@@ -1,13 +1,122 @@
 # AGENTS.md
 
-## 测试
+本文件面向在本仓库工作的 AI 代理。先读「依赖链」与「微妙依赖关系」再动手；改动前对照「维护注意事项」与「迭代同步要求」。
+
+---
+
+## 1. 组件与构建依赖链
+
+构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.6.2；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
+
+```
+quickjs-wrapper/            node build.mjs jar
+   │  (node 代码生成 native/polyfill/js/*.js → js.generated.h，再 zig build)
+   │  mvn install:install-file → wiki.yexin:yeow-quickjs:<quickjsVersion>
+   ▼
+yeow-runtime/jvm/           mvn clean install
+   │  core → paper / folia（shaded：core + yeow-quickjs + gson(→ yeow.lib.gson) + snakeyaml）
+   │  拷贝 paper/target/yeow-runtime-<v>.jar、folia/target/yeow-runtime-folia-<v>.jar
+   ▼
+create-yeow/templates/default/.yeow/assets/     ← 三个 jar 必须与此处文件名一致
+   ▲
+yeow-template/              mvn package（依赖 m2 中的 yeow-runtime:<v>）
+   │  拷贝 target/yeow-template-<v>.jar → 同上 assets/
+   ▼
+create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 assets/ 读取这三个 jar
+```
+
+插件侧（开发期，与上面解耦）：`yeow-api`（TS 源）由 `create-yeow` 的 esbuild 打包进插件；`yeow-dev` 是构建期虚拟模块，由 `.yeow/yeow-assets.mjs` 拦截，不实际加载。
+
+---
+
+## 2. 微妙依赖关系（改一处必须顾及另一处）
+
+**版本同构**
+- `yeow-runtime/jvm/pom.xml` 的父 `<version>` 被 core/paper/folia 的 `<parent><version>` 引用；同时该文件的 `<quickjs.version>` 决定 core 依赖哪个桥版本。
+- `yeow-template/pom.xml` 的 `<version>` 与它依赖的 `yeow-runtime` `<version>` 必须与运行时一致。
+- `create-yeow/package.json`、`create-yeow/templates/default/package.json` 的 `yeow-api` 依赖范围、`yeow-api/package.json` 三者联动（见 §4）。
+- 桥没有版本清单文件：`quickjs-wrapper` 的版本只写在 `CHANGELOG.md`，安装到 m2 时用 `-Dversion=` 指定，必须等于运行时的 `<quickjs.version>`。
+
+**模板资产 jar 是"钉死的文件名"**
+- `create-yeow/templates/default/.yeow/build.js` 硬编码 `assets/yeow-template-<v>.jar`；`dev-server.js` 硬编码 `assets/yeow-runtime-<v>.jar`。改了版本号就必须同步改名 + 更新这两处引用，否则脚手架报文件缺失。
+- 这三个 jar 是**提交进仓库的二进制**（`.gitignore` 里 `*.jar` 的例外 `!create-yeow/templates/default/.yeow/assets/*.jar`）。不要把 `target/` 的直接提交。
+
+**通信层跨越 Java / JS / API 三层**
+- 运行时的 JS 桥是 `yeow-runtime/jvm/core/src/main/resources/js/init.js`（打进 core jar）：定义 `$send`、`$hm`、`console`、定时器、`_registerCallback`；`$_send` 被闭包持有并从全局移除。
+- `PluginThread.inject()` 在 `evaluate(init.js)` **之前**注入 `__plugin`、`$dev`、`$binary`（= `BinaryCodec.ENABLED`，二进制传输默认停用）。`init.js` 读取 `globalThis.$binary` 决定 `$send` 走二进制还是 JSON。
+- `yeow-api` 依赖 init.js 注入的全局（`$send`、`_registerCallback`、`performance`、`$dev`…），声明在 `yeow-api/src/global.d.ts`。改 init.js 的全局契约必须同步 `global.d.ts` 与 API 实现。
+- 事件键是 **camelCase**（`playerJoin`/`playerQuit`…），由 `EventBridge.EVENTS`、`FoliaEventBridge` 与 `yeow-api` 的 `EventMap` 三处共同定义，必须一致。
+- 事件处理器必须回 `event.complete` 释放（`yeow-api` 的 `eventOn` 会自动释放；手写插件需自己发），否则事件桥阻塞至超时。
+
+**调度器去 JSON 化**
+- `submitGameSync` 返回 `CompletableFuture<Object>`；平台调度器（`PaperScheduler`/`FoliaScheduler`）的 `finish`/`fail`/`purge*` **不得**做 `gson.toJson`——序列化收归通信层。新增平台实现时遵守此约定。
+- 下行消息生产者只把**原始对象**交给队列（`cbMessageObject` 等），由 JS 线程在分发前编码；`MsgQueue.sendJs` 同时接受 String（现成 JSON）。
+
+**权限门控默认策略**
+- `PermissionGate.DEFAULT_DENIED`：`fs:server.*`、`fs:outer.*`、`http:*`、`service:registerNative` 等默认拒绝；`task:*` 默认拥有；`worker`/`debug`/`lifecycle` 为内部通道。改默认策略会影响所有插件，需更新 `PermissionGateTest` 与相关文档。
+
+**文档站点**
+- `docs/cn/` 是源，`docs/en/` 是镜像；两侧都要改。
+- `sitemap.md`（`docs/cn/sitemap.md`、`docs/en/sitemap.md`）是**手工维护**的页面索引；`npm run build` 只把 `docs/cn/sitemap.md` 复制到 `create-yeow/templates/default/sitemap.md`，**不会生成行**。新增页面必须手改这两个 sitemap + 侧边栏 `vp-roots/<lang>/.vitepress/config.mts`。
+- 文档内相对链接保留 `.md` 后缀（站点构建重写）；「上次修改」由 VitePress 读取 git 提交日期，勿手写。
+
+**`.gitignore` 的通用规则会误伤**
+- `plugins/` 规则会命中 `tests/e2e/plugins/`，因此有反选 `!tests/e2e/plugins/`；`*.jar` 规则命中模板资产，因此有 `!create-yeow/templates/default/.yeow/assets/*.jar`。新增同类目录/资产时要检查是否需要反选。
+- 生成物已忽略：`quickjs-wrapper/native/polyfill/js.generated.h`、`tests/quickjs/out/`、`tests/e2e/.work/`、`tests/e2e/.paper/`、`tests/e2e/plugins/*/.yeow/`、`tests/e2e/plugins/*/dist/`。
+
+**测试工具链**
+- `tests/e2e/plugins/*` 是**标准 Yeow 项目**（TS，`yeow-api` 以相对路径 `file:` 依赖）。`tests/e2e/build-plugin.mjs` 会把模板 `.yeow` 工具链复制进项目、把 `yeow-api` 链接到 `node_modules`，再运行 `build.js`——所以模板 `build.js`/`yeow-assets.mjs` 的改动会直接影响 e2e 构建。
+- `full` 的运行时 jar 解析顺序：`--runtime` → `$YEOW_RUNTIME_JAR` → **本地最新构建 `yeow-runtime/jvm/paper/target/yeow-runtime-*.jar`** → 模板资产。因此验证运行时源码改动前必须 `mvn install`，否则会跑到模板里的旧 jar。
+- `tests/` 需要 `npm install`（`minecraft-protocol`/`systeminformation`/`esbuild`/`adm-zip`）。
+
+---
+
+## 3. 维护注意事项
+
+- **改版本号**：按 §1 顺序同步 `<v>`；桥用 `CHANGELOG.md` + `-Dversion`；`yeow-api` 走 §4；`create-yeow` 模板 `package.json` 的 `yeow-api` 范围随之上调。
+- **改 `quickjs-wrapper`（C/Java/polyfill JS）**：`node build.mjs jar` → `mvn install:install-file`（版本=<quickjs.version>）→ 重建运行时（否则运行时仍链旧桥）。`zig build` 单独运行需要先有 `js.generated.h`（由 build.mjs 生成）。
+- **改 `yeow-runtime`（core/paper/folia）**：`mvn clean install` → **必须把 paper/folia 的 shaded jar 复制到模板资产并改名**（否则模板项目仍用旧运行时，可能出现 `NoSuchMethodError`）；改动 `yeow-template` 同理。
+- **改 `yeow-api` 行为/协议**：同步 `tests/e2e` 场景；发版时按 §4 三处版本并交由用户 `npm publish`。
+- **`native/quickjs` 是 git submodule**（QuickJS 本体），锁定其自身版本；本仓库只维护桥接层，不修改引擎源码。
+- **`yeow-tools`** 依赖 `lib/quickjs-java-wrapper.jar`（旧包装器，已过时），仅作历史诊断；新工作不要沿用其 API。
+- **`packages/`** 为独立发布的关联包，各自独立仓库，本地被 gitignore，**不入本仓库版本线**。
+- **Windows 控制台编码**：dev-server 的「继承控制台」路径不要强制 `-Dstdout.encoding=UTF-8`（中文 GBK 控制台会乱码）；headless 路径才强制 UTF-8。e2e harness 属 headless，强制 UTF-8。
+- **强杀/线程亲和**：`QuickJSContext` 有 owner-thread 守卫（除 `interrupt()` 外跨线程调用抛错）；中断不可捕获（`catch`/`finally` 吞不掉）；终止失败时遗弃+隔离是**临时**的（卡住调用返回后自回收）。不要移除这些不变量。
+- **Profile 插桩**：检测点通过 `ProfileSink` 判空短路调用（`if (s != null) …`），聚合/告警逻辑放在 `collector`/`warnings`，运行时组件不直接依赖 Profiler（见 `CONTRIBUTING.md`）。
+- **二进制传输**：`BinaryCodec.ENABLED = false`（默认纯 JSON）；代码隔离保留。若要重新启用，改该开关（注入 `$binary`），并跑 `full`。
+
+---
+
+## 4. 发布模式（运行时 / yeow-api 变更后）
+
+复制编译产物到模板（`<v>` 为当前版本）：
+
+```
+create-yeow\templates\default\.yeow\assets\yeow-runtime-<v>.jar         ← yeow-runtime\jvm\paper\target\yeow-runtime-<v>.jar
+create-yeow\templates\default\.yeow\assets\yeow-runtime-folia-<v>.jar   ← yeow-runtime\jvm\folia\target\yeow-runtime-folia-<v>.jar
+create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow-template\target\yeow-template-<v>.jar
+```
+
+改名 jar 的同时更新 `create-yeow/templates/default/.yeow/build.js` 与 `dev-server.js` 中的文件名引用。
+
+若变更涉及 `yeow-api`（TypeScript），依次执行：
+
+1. 修改 `yeow-api/package.json` 中的版本号
+2. 修改 `create-yeow/templates/default/package.json` 中 `yeow-api` 的版本号（依赖范围）
+3. 更新 `create-yeow/package.json` 中的版本号
+
+然后由用户发布至 npm（`yeow-api`/`create-yeow`/`yeow-dev`）与 Hangar（运行时）。
+
+---
+
+## 5. 测试
 
 统一入口 `node tests/run.mjs <tier>`（详见 `tests/README.md`）：
 
-- `simple`：QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改动 `quickjs-wrapper` 或 `yeow-runtime` 后先跑此层。
-- `full`：实机 Paper，加载 `tests/e2e/plugins/*` 测试插件校验断言（`node tests/run.mjs full`）。Paper jar 自动定位/下载，或 `--paper=<jar>`。
+- `simple`：QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层。
+- `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件并校验断言（含通信层基准与离线假玩家）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）。
 
-新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`main.js` + `yeow.json`），harness 自动打包并等待其 `[YEOW-E2E]` 哨兵报告。
+新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），harness 自动构建并等待其 `[YEOW-E2E]` 哨兵报告。
 
 ### 迭代同步要求（强制）
 
@@ -24,32 +133,11 @@
 
 提交/发布前至少跑通 `simple`；涉及协议、运行时行为或 API 语义时再跑 `full`。测试组件与实现同等对待：只改实现不改测试视为未完成。
 
-## 发布模式（运行时 / yeow-api 变更后）
+---
 
-修改 `yeow-runtime/jvm/paper`（Paper 平台实现）或 `yeow-runtime/jvm/folia`（Folia 平台实现）后，将编译产物复制到模板：
+## 6. 文档站点
 
-```
-create-yeow\templates\default\.yeow\assets\yeow-runtime-0.6.1.jar         ← yeow-runtime\jvm\paper\target\yeow-runtime-0.6.1.jar
-create-yeow\templates\default\.yeow\assets\yeow-runtime-folia-0.6.1.jar   ← yeow-runtime\jvm\folia\target\yeow-runtime-folia-0.6.1.jar
-```
-
-修改 `yeow-template` 后同样需要复制：
-
-```
-create-yeow\templates\default\.yeow\assets\yeow-template-0.6.1.jar   ← yeow-template\target\yeow-template-0.6.1.jar
-```
-
-若变更涉及 `yeow-api`（TypeScript），依次执行：
-
-1. 修改 `yeow-api\package.json` 中的版本号
-2. 修改 `create-yeow\templates\default\package.json` 中 `yeow-api` 的版本号（依赖范围）
-3. 更新 `create-yeow\package.json` 中的版本号
-
-然后由用户发布至 npm。
-
-## 文档站点
-
-- 文档源：`yeow-doc-website\docs\cn\`（仓库内文档目录，直接提交；`docs\` 为多语言根，`cn\` 为中文、`en\` 为英文占位）；站点工程 `yeow-doc-website`
-- 构建：`npm run build`——双语言两个构建（`vp-roots\cn` 中文 → `vp-roots\cn\.vitepress\dist`，`vp-roots\en` 英文 → `vp-roots\en\.vitepress\dist`；配置在各自的 `.vitepress\config.mts`，多语言切换组件在各自 `.vitepress\theme`）
-- 发布：`npm run publish`（构建 + 按 `.env` 中 `CN_PATH`/`EN_PATH` 逐个上传各语言 dist，配置不入库；模板见 `.env.example`）
-- `sitemap.md` 会在构建时自动同步到 `create-yeow\templates\default\sitemap.md`
+- 文档源：`yeow-doc-website/docs/cn/`（直接提交）；`docs/` 为多语言根（`cn` 中文、`en` 英文）。
+- 构建：`npm run build`（双语言；`vp-roots/<lang>/.vitepress/config.mts` 配置，侧边栏/导航在此）；产物在 `vp-roots/<lang>/.vitepress/dist`。
+- 发布：`npm run publish`（构建 + 按 `.env` 的 `CN_PATH`/`EN_PATH` 上传；配置不入库，模板见 `.env.example`）。
+- `docs/cn/sitemap.md` 在构建时同步到 `create-yeow/templates/default/sitemap.md`（仅复制，不生成内容）。
