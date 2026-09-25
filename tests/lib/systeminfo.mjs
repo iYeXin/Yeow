@@ -1,6 +1,8 @@
-// 测试平台信息（CPU 型号/物理核、内存总量与规格、OS、Node）。
+// 测试平台信息（CPU 型号/物理核、内存总量与规格、OS、Node、Java）。
 // 优先使用 systeminformation（含内存类型/频率），不可用时回退 node:os。
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { color, kv } from './theme.mjs';
 
 async function loadSi() {
   try {
@@ -13,10 +15,26 @@ async function loadSi() {
 
 const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
 
+/** Java 版本/厂商/可执行文件（`java -XshowSettings:properties -version`；缺失时返回 null）。 */
+function collectJava() {
+  const probe = spawnSync('java', ['-XshowSettings:properties', '-version'], { encoding: 'utf8' });
+  if (probe.error || probe.status === null) return null;
+  const text = `${probe.stdout ?? ''}\n${probe.stderr ?? ''}`;
+  const prop = (name) => {
+    const m = text.match(new RegExp(`^\\s*${name}\\s*=\\s*(.+)$`, 'm'));
+    return m ? m[1].trim() : '';
+  };
+  const version = prop('java.version') || (text.match(/version "([^"]+)"/)?.[1] ?? 'unknown');
+  const vendor = prop('java.vendor') || prop('java.vm.name') || '';
+  const home = prop('java.home') || process.env.JAVA_HOME || '';
+  return { version, vendor, home };
+}
+
 export async function collectSystemInfo() {
   const info = {
     os: `${os.type()} ${os.release()} (${os.arch()})`,
     node: process.version,
+    java: collectJava(),
   };
   const si = await loadSi();
   if (si) {
@@ -38,5 +56,13 @@ export async function collectSystemInfo() {
 }
 
 export function formatSystemInfo(info) {
-  return `cpu:  ${info.cpu}\nram:  ${info.memory}\nos:   ${info.os}  node: ${info.node}`;
+  const java = info.java
+    ? `${info.java.version}${info.java.vendor ? ` ${color.dim('(' + info.java.vendor + ')')}` : ''}${info.java.home ? `  ${color.dim('@')} ${info.java.home}` : ''}`
+    : color.yellow('not found (JDK 21+ required for quickjs/full tiers)');
+  return [
+    kv('cpu', info.cpu),
+    kv('ram', info.memory),
+    kv('os', `${info.os}  ${color.dim('·')}  node ${info.node}`),
+    kv('java', java),
+  ].join('\n');
 }

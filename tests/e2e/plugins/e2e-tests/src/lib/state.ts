@@ -1,0 +1,20 @@
+import type { Inventory, Player } from 'yeow-api';
+
+/** 跨套件共享的可变状态（玩家/窗口/HTTP server/事件观测值）。 */
+export const state = {
+  /** 假玩家（onJoin 时确定）。 */
+  player: null as Player | null,
+  playerName: '',
+  playerUuid: '',
+  /** 自定义 Inventory（onJoin 打开，客户端点击后由插件断言事件）。 */
+  inventory: null as Inventory | null,
+  inventoryItemType: 'minecraft:diamond',
+  /** 插件自建 HTTP server（net 套件 listen 后填入；随 /ready 上报给套件）。 */
+  httpPort: 0,
+  httpHits: 0,
+  httpLastQuery: '',
+  /** 交互套件（onJoin）是否已全部完成——orchestrator 在 POST /ready 前等待它。 */
+  onJoinDone: false,
+  /** 事件观测值（事件处理器写入，套件断言读取）。 */
+  observed: {} as Record<string, unknown>,
+};

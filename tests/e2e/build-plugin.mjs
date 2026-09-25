@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync }
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { color } from '../lib/theme.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -37,7 +38,7 @@ export function prepareToolchain(pluginDir) {
 export function buildPlugin(pluginDir, log = console.log) {
   prepareToolchain(pluginDir);
   const cfg = JSON.parse(readFileSync(join(pluginDir, 'yeow.config.json'), 'utf8'));
-  log(`[build] ${cfg.name}: node .yeow/build.js`);
+  log(`${color.dim('[build]')} ${color.bold(cfg.name)} ${color.dim('· node .yeow/build.js')}`);
   const r = spawnSync(process.execPath, [join(pluginDir, '.yeow', 'build.js')], { cwd: pluginDir, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`build failed for ${cfg.name} (exit ${r.status})`);
   const zip = join(pluginDir, 'dist', `${cfg.name}-${cfg.version}.yeow.zip`);

@@ -94,6 +94,19 @@ public final class Cases {
             Assert.eq("\uD83D\uDE00", ctx.evaluate("'\\u{1F600}'"), "emoji");
             Assert.eq("\u4E2D\uD83D\uDE00", ctx.evaluate("'\\u4E2D\\u{1F600}'"), "cjk+emoji");
         }));
+        // 自引用对象：转换必须有深度上界，否则 C 栈溢出直接崩 JVM（binary.c 有同款上界）。
+        l.add(c("values", "cyclic-object-bounded", ctx -> {
+            Object v = ctx.evaluate("(function () { var o = {}; o.self = o; o.n = 1; return o; })()");
+            Assert.ok(v instanceof Map, "cyclic object must be bounded, was "
+                    + (v == null ? "null" : v.getClass().getName()));
+            Assert.eq(1L, ((Map<?, ?>) v).get("n"), "sibling property");
+        }));
+        l.add(c("values", "deep-object-bounded", ctx -> {
+            Object v = ctx.evaluate("(function () { var root = {}, cur = root;"
+                    + " for (var i = 0; i < 200; i++) { cur.next = {}; cur = cur.next; } return root; })()");
+            Assert.ok(v instanceof Map, "deep object must be depth-capped, was "
+                    + (v == null ? "null" : v.getClass().getName()));
+        }));
     }
 
     // ── polyfill ────────────────────────────────────────────────────
@@ -183,6 +196,22 @@ public final class Cases {
             ctx.drainJobs();
             Assert.eq(1L, ctx.evaluate("globalThis.__job"), "drainJobs ran microtask");
         }));
+        l.add(c("callbacks", "call-handle-args", ctx -> {
+            ctx.evaluate("function three(t, p, r){ return t + '|' + p + '|' + r; }"
+                    + " function zero(){ return 'z'; }");
+            long h = ctx.bindGlobal("three");
+            Assert.ok(h != 0, "bind");
+            Assert.eq("cb|c1|7", ctx.callHandleArgs(h, "cb", "c1", "7"), "three args");
+            Assert.eq("z", ctx.callHandleArgs(ctx.bindGlobal("zero")), "zero args");
+        }));
+        // 多参下行必须按长度构造字符串：U+0000 在标准 UTF-8 里是裸 0x00，
+        // JS_NewString(strlen) 会在此截断（callHandle/callGlobal 一直是长度感知的）。
+        l.add(c("callbacks", "call-handle-args-nul-preserved", ctx -> {
+            ctx.evaluate("function probe(x){ return x.length + ':' + (x.charCodeAt(1) === 0 ? 'NUL' : 'no'); }");
+            long h = ctx.bindGlobal("probe");
+            Assert.ok(h != 0, "bind");
+            Assert.eq("3:NUL", ctx.callHandleArgs(h, "a\u0000b"), "embedded NUL preserved");
+        }));
     }
 
     // ── jobs ────────────────────────────────────────────────────────
@@ -257,6 +286,22 @@ public final class Cases {
                 Assert.fail("$_send checkpoint should abort uncatchably, got: " + r);
             } catch (QuickJSException e) {
                 Assert.contains(String.valueOf(e.getMessage()), "terminated", "message");
+            }
+        }));
+        // destroy 后再 interrupt（含跨线程）必须是无害的 no-op：句柄在释放前就已清零，
+        // 否则会操作已 free 的上下文（use-after-free → JVM 崩溃）。
+        l.add(c("safety", "interrupt-after-destroy-noop", ctx -> {
+            ctx.destroy();
+            ctx.interrupt();
+            Thread t = new Thread(ctx::interrupt);
+            t.setDaemon(true);
+            t.start();
+            t.join(2000);
+            try {
+                ctx.evaluate("1");
+                Assert.fail("evaluate after destroy should still throw");
+            } catch (QuickJSException expected) {
+                Assert.contains(String.valueOf(expected.getMessage()), "destroyed", "message");
             }
         }));
     }

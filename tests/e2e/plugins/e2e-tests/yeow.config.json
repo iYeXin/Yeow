@@ -4,6 +4,19 @@
     "description": "Yeow e2e test plugin (built with yeow-api)",
     "api": "1.18",
     "typecheck": false,
-    "permissions": [],
-    "computedPermissions": []
+    "permissions": [
+        "http:*"
+    ],
+    "computedPermissions": [
+        "http:*"
+    ],
+    "dev": {
+        "worker": [
+            {
+                "name": "e2e-worker",
+                "entry": "src/worker/ping.ts",
+                "dist": "assets/worker/ping.js"
+            }
+        ]
+    }
 }

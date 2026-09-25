@@ -1,0 +1,99 @@
+// Minecraft（JVM 系）服务器的共享适配实现：Paper / Folia 组合本工厂 + 各自的 jar 解析。
+// 契约见 suite.mjs：start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), kill() }。
+// 假玩家由套件核心默认提供（minecraft-protocol / 1.21.4）；平台不兼容时适配器可实现 connectClients 覆盖。
+import { existsSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readdirSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+
+/** 从目录挑最新匹配 jar（按文件名排序取最后一个）。 */
+export function newestJar(dir, matches) {
+  if (!existsSync(dir)) return null;
+  const jars = readdirSync(dir).filter((n) => n.endsWith('.jar') && matches(n)).sort();
+  return jars.length ? join(dir, jars[jars.length - 1]) : null;
+}
+
+/**
+ * 构造一个 Minecraft JVM 适配器。
+ * @param {{name:string, resolveServerJar:(opts)=>Promise<string>, resolveRuntimeJar:(opts)=>string}} platform
+ */
+export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) {
+  return {
+    name,
+    async start({ pluginPackages, onLine, onReady, onExit, options }) {
+      const serverJar = await resolveServerJar(options);
+      const runtimeJar = resolveRuntimeJar(options);
+      if (!existsSync(runtimeJar)) throw new Error(`runtime artifact not found: ${runtimeJar}`);
+
+      const serverDir = options.serverDir;
+      const pluginsDir = join(serverDir, 'plugins');
+      const yeowDir = join(pluginsDir, 'Yeow');
+      mkdirSync(serverDir, { recursive: true });
+
+      // 世界数据每次运行重建：上次运行残留的实体（假玩家曾被残留僵尸击杀）/PDC/方块改动
+      // 会让协同断言不稳定。`--keep-world` 可保留以加速本地反复调试。
+      if (!options.keepWorld) {
+        for (const d of ['world', 'world_nether', 'world_the_end']) {
+          rmSync(join(serverDir, d), { recursive: true, force: true });
+        }
+      }
+
+      // 服务器基础文件
+      if (!existsSync(join(serverDir, 'eula.txt'))) writeFileSync(join(serverDir, 'eula.txt'), 'eula=true\n');
+      if (!existsSync(join(serverDir, 'server.properties'))) {
+        writeFileSync(join(serverDir, 'server.properties'),
+          `online-mode=false\nserver-port=${options.port}\nspawn-protection=0\nmax-players=20\ndifficulty=easy\n`);
+      }
+
+      // 部署 runtime 与服务器 jar
+      mkdirSync(pluginsDir, { recursive: true });
+      for (const d of [pluginsDir, join(pluginsDir, '.paper-remapped')]) {
+        if (!existsSync(d)) continue;
+        for (const n of readdirSync(d)) if (/^yeow-runtime.*\.jar$/.test(n)) rmSync(join(d, n), { force: true });
+      }
+      copyFileSync(runtimeJar, join(pluginsDir, 'yeow-runtime.jar'));
+      const serverDest = join(serverDir, basename(serverJar));
+      if (resolve(serverJar) !== resolve(serverDest) && !existsSync(serverDest)) copyFileSync(serverJar, serverDest);
+
+      // 加载给定的 Yeow 插件包（.yeow.zip → plugins/Yeow/）
+      mkdirSync(yeowDir, { recursive: true });
+      for (const n of readdirSync(yeowDir)) if (n.endsWith('.yeow.zip')) rmSync(join(yeowDir, n), { force: true });
+      for (const pkg of pluginPackages) copyFileSync(pkg.path, join(yeowDir, basename(pkg.path)));
+
+      // 测试端点：把套件的本地上报端口写进各插件数据目录（`plugins/<name>/e2e.json`）。
+      // 插件由此获得 `GET /config`（测试配置，如是否跑 block bench）与 `POST /report`（结果回传）的入口；
+      // 套件不再解析服务器日志中的哨兵。运行时 fs 的 plugin 级 base 正是 `plugins/<插件名>`。
+      if (!options.e2ePort) throw new Error('suite did not provide options.e2ePort (report endpoint)');
+      for (const pkg of pluginPackages) {
+        const dataDir = join(pluginsDir, pkg.name);
+        mkdirSync(dataDir, { recursive: true });
+        writeFileSync(join(dataDir, 'e2e.json'), JSON.stringify({ port: options.e2ePort, plugin: pkg.name }));
+      }
+
+      // 启动
+      const jvm = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-jar', basename(serverDest), '--nogui'];
+      onLine(`[e2e] starting: java ${jvm.join(' ')}`);
+      const proc = spawn('java', jvm, { cwd: serverDir, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+
+      let buf = '';
+      let ready = false;
+      const onData = (chunk) => {
+        buf += chunk.toString('utf8');
+        let idx;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, idx).replace(/\r$/, '');
+          buf = buf.slice(idx + 1);
+          if (!ready && /Done \(.*\)! For help/.test(line)) { ready = true; onReady(); }
+          onLine(line);
+        }
+      };
+      proc.stdout.on('data', onData);
+      proc.stderr.on('data', onData);
+      proc.on('exit', (code) => onExit(code ?? -1));
+
+      return {
+        stop() { if (proc.stdin && proc.stdin.writable) { try { proc.stdin.write('stop\n'); return; } catch { /* fall through */ } } try { proc.kill('SIGKILL'); } catch { /* ignore */ } },
+        kill() { try { proc.kill('SIGKILL'); } catch { /* ignore */ } },
+      };
+    },
+  };
+}

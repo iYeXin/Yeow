@@ -155,21 +155,46 @@ public final class Runner {
     private static void add(String suite, String name, boolean ok, String detail) {
         if (!match(suite, name)) return;
         results.add(new Result(suite, name, ok, detail));
-        if (!quiet) {
-            if (ok) System.out.println("  ok   " + suite + " :: " + name);
-            else System.out.println("  FAIL " + suite + " :: " + name + "  — " + oneLine(detail));
+    }
+
+    /** 按套件分组的用例清单（色彩与格式与 Node 侧 theme.mjs 保持一致）。 */
+    private static void printGrouped() {
+        java.util.Map<String, List<Result>> bySuite = new java.util.LinkedHashMap<>();
+        for (Result r : results) bySuite.computeIfAbsent(r.suite(), k -> new ArrayList<>()).add(r);
+        for (var e : bySuite.entrySet()) {
+            List<Result> rs = e.getValue();
+            long failed = rs.stream().filter(r -> !r.ok()).count();
+            System.out.printf("%n  %s  %s%n", Ansi.bold(e.getKey()),
+                    Ansi.dim(rs.size() + " checks" + (failed > 0 ? ", " + failed + " failed" : "")));
+            int w = rs.stream().mapToInt(r -> r.name().length()).max().orElse(12);
+            for (Result r : rs) {
+                String name = r.name();
+                String pad = name + " ".repeat(Math.max(0, w - name.length()));
+                if (r.ok()) {
+                    System.out.printf("    %s %s%n", Ansi.green("✔"), pad);
+                } else {
+                    System.out.printf("    %s %s  %s%n", Ansi.red("✘"), Ansi.red(pad), Ansi.red(oneLine(r.detail())));
+                }
+            }
         }
     }
 
     private static void report(String jsonOut, int javaRan) throws IOException {
         long failed = results.stream().filter(r -> !r.ok()).count();
+        long passed = results.size() - failed;
         double ms = (System.nanoTime() - startedAt) / 1e6;
-        System.out.printf("%n[quickjs] %d passed, %d failed  (java cases run: %d, %.0f ms)%n",
-                results.size() - failed, failed, javaRan, ms);
+        if (!quiet) printGrouped();
+        String mark = failed > 0 ? Ansi.red("✘") : Ansi.green("✔");
+        String count = failed > 0
+                ? Ansi.red(failed + " failed") + Ansi.dim(", " + passed + " passed")
+                : Ansi.green(passed + " passed") + Ansi.dim(", 0 failed");
+        System.out.printf("%n  %s %s  %s  %s%n", mark, Ansi.bold("quickjs bridge"), count,
+                Ansi.dim(String.format("· %d java cases · %.0f ms", javaRan, ms)));
         if (failed > 0) {
-            System.out.println("Failures:");
+            System.out.println("\n  " + Ansi.bold("failures"));
             results.stream().filter(r -> !r.ok()).forEach(r ->
-                    System.out.println("  - " + r.suite() + " :: " + r.name() + "\n    " + r.detail()));
+                    System.out.println("    " + Ansi.red("✘") + " " + r.suite() + " :: " + r.name()
+                            + "\n" + Ansi.dim("      " + r.detail().replace("\n", "\n      "))));
         }
         if (jsonOut != null) {
             Files.writeString(Path.of(jsonOut), toJson(), StandardCharsets.UTF_8);

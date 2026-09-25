@@ -5,6 +5,9 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { color } from '../lib/theme.mjs';
+
+const tag = color.dim('[quickjs]');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -36,13 +39,13 @@ function listJava(dir, acc = []) {
 
 if (wantBuild || !existsSync(JAR)) {
   if (wantBuild) {
-    console.log('[quickjs] building wrapper (node build.mjs jar) …');
+    console.log(`${tag} building wrapper ${color.dim('(node build.mjs jar)')} …`);
     const r = spawnSync(process.execPath, [join(WRAPPER, 'build.mjs'), 'jar'], { cwd: WRAPPER, stdio: 'inherit', shell: false });
     if (r.status !== 0) process.exit(r.status ?? 1);
   }
 }
 if (!existsSync(JAR)) {
-  console.error(`[quickjs] missing wrapper jar: ${JAR}\n  build it with: node quickjs-wrapper/build.mjs jar`);
+  console.error(`${tag} ${color.red('missing wrapper jar')}: ${JAR}\n  build it with: node quickjs-wrapper/build.mjs jar`);
   process.exit(1);
 }
 
@@ -50,15 +53,17 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const sources = listJava(SRC);
 if (sources.length === 0) {
-  console.error(`[quickjs] no sources under ${SRC}`);
+  console.error(`${tag} no sources under ${SRC}`);
   process.exit(1);
 }
-console.log(`[quickjs] javac ${sources.length} file(s) …`);
-const javac = spawnSync(javaExe('javac'), ['-cp', JAR, '-d', OUT, ...sources], { stdio: 'inherit', shell: false });
+console.log(`${tag} javac ${sources.length} file(s) …`);
+// -encoding UTF-8：用例名与输出符号含非 ASCII（Windows 默认编码会把它们变成 '?'）
+const javac = spawnSync(javaExe('javac'), ['-encoding', 'UTF-8', '-cp', JAR, '-d', OUT, ...sources], { stdio: 'inherit', shell: false });
 if (javac.status !== 0) process.exit(javac.status ?? 1);
 
 const cp = [JAR, OUT].join(WIN ? ';' : ':');
-const runArgs = ['-cp', cp, 'yeow.tests.quickjs.Runner', `--cases=${CASES}`, ...passthrough];
-console.log('[quickjs] running …');
+// stdout 固定 UTF-8，保证符号/中文在任意控制台编码下不乱码
+const runArgs = ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-cp', cp, 'yeow.tests.quickjs.Runner', `--cases=${CASES}`, ...passthrough];
+console.log(`${tag} running …`);
 const run = spawnSync(javaExe('java'), runArgs, { stdio: 'inherit', shell: false });
 process.exit(run.status ?? 1);

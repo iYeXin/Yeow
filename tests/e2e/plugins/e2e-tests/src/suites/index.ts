@@ -1,0 +1,46 @@
+import type { Suite } from '../lib/suite.js';
+import { envSuite } from './env.js';
+import { serverSuite } from './server.js';
+import { taskSuite } from './task.js';
+import { timerSuite } from './timer.js';
+import { utilSuite } from './util.js';
+import { fsSuite } from './fs.js';
+import { assetsSuite } from './assets.js';
+import { logSuite } from './log.js';
+import { netSuite } from './net.js';
+import { worldSuite } from './world.js';
+import { commandSuite } from './command.js';
+import { pdcSuite } from './pdc.js';
+import { workerSuite } from './worker.js';
+import { serviceSuite } from './service.js';
+import { benchSuite } from './bench.js';
+import { blockBenchSuite } from './blockbench.js';
+import { interactSuite } from './interact.js';
+import { eventsSuite } from './events.js';
+
+/**
+ * 套件注册表：新增一项能力 = 新增一个 suites/<capability>.ts 并在此登记。
+ * 执行顺序：run（静态）→ onJoin（假玩家加入）→ finalize（协同结束，断言事件观测值）。
+ * `--suite=<a,b>`（套件 CLI）可只跑其中若干项，便于定位单个能力。
+ */
+export const SUITES: Suite[] = [
+  // 静态：不依赖假玩家
+  envSuite,
+  serverSuite,
+  taskSuite,
+  timerSuite,
+  utilSuite,
+  fsSuite,
+  assetsSuite,
+  logSuite,
+  netSuite,
+  worldSuite,
+  commandSuite,
+  pdcSuite,
+  workerSuite,
+  serviceSuite,
+  eventsSuite,   // run 阶段无工作；onJoin 注册处理器并自触发
+  interactSuite, // 同上
+  benchSuite,
+  blockBenchSuite, // 受套件配置控制（blockBench）
+];

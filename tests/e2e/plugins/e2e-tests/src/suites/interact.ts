@@ -1,0 +1,101 @@
+import { eventOn, Inventory, Player } from 'yeow-api';
+import type { PlayerChatEvent } from 'yeow-api';
+import { state } from '../lib/state.js';
+import { isFolia } from '../lib/platform.js';
+import type { Suite } from '../lib/suite.js';
+
+/**
+ * 玩家协同（服务端侧）：加入/查询/定向消息、自定义 Inventory（客户端点击 → InventoryClickEvent）、
+ * 聊天事件（客户端发消息 → 改写 message 后广播）与生命值修改（客户端观测 update_health）。
+ * 客户端侧的对应断言见 tests/e2e/client-script.mjs —— 同一行为两侧各验一次。
+ */
+export const interactSuite: Suite = {
+  name: 'interact',
+  needsPlayer: true,
+  async onJoin({ rec }) {
+    const p = state.player;
+    if (!p) throw new Error('interact: player not available');
+
+    rec.check('player.join', () => {
+      if (typeof p.name !== 'string' || !p.name) throw new Error('player.name unavailable');
+      return p.name;
+    });
+
+    rec.check('player.get', () => {
+      const q = Player.getSync(p.name);
+      if (!q) throw new Error('Player.getSync returned null');
+      if (q.uuid !== p.uuid) throw new Error(`uuid mismatch: ${q.uuid} vs ${p.uuid}`);
+      return `uuid=${q.uuid}`;
+    });
+
+    // 记录加入时坐标：events 套件据此判定"客户端确实移动了"（重力只改 y）
+    rec.check('player.location', () => {
+      const loc = p.location;
+      if (typeof loc?.x !== 'number') throw new Error('player.location unavailable');
+      state.observed.joinX = loc.x;
+      state.observed.joinZ = loc.z;
+      return `(${loc.x.toFixed(1)}, ${loc.y.toFixed(1)}, ${loc.z.toFixed(1)}) world=${loc.world}`;
+    });
+
+    rec.check('player.message', () => {
+      p.sendMessageSync(`E2E-MSG:${p.name}`);
+      return `sent E2E-MSG:${p.name}`;
+    });
+
+    // 自定义 Inventory：客户端应观测 open_window，并点击槽位 0（事件在 finalize 断言）
+    await rec.checkAsync('inventory-open', async () => {
+      const inv = await Inventory.create(9, 'E2E Inventory');
+      inv.setItemSync(0, { type: state.inventoryItemType, amount: 1 });
+      state.inventory = inv;
+      await inv.open(p);
+      return `id=${inv.toString()} slot0=${state.inventoryItemType}`;
+    });
+
+    eventOn('inventoryClick', (e) => {
+      if (state.observed.inventoryClick) return;
+      state.observed.inventoryClick = {
+        slot: e.slot,
+        itemType: (e as unknown as { clickedItem?: { type?: string } }).clickedItem?.type ?? null,
+        inventoryType: e.inventoryType,
+        isLeftClick: e.isLeftClick,
+      };
+    });
+
+    // 聊天事件（只读观测）：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 不影响广播
+    //（setMessage / 取消均被 Adventure 管线忽略）——协同断言只看"事件是否带正确载荷到达"。
+    eventOn('playerChat', (e: PlayerChatEvent) => {
+      if (!state.observed.chatEvent) {
+        state.observed.chatEvent = { message: e.message };
+        rec.pass('chat-event', `incoming=${JSON.stringify(e.message)}`);
+      }
+      const pl = state.player;
+      if (pl) {
+        try { pl.health = 5; } catch (err) { rec.fail('health.chat-set', err); }
+      }
+    });
+
+    // 生命值 API：同步 set 后立即读回
+    rec.check('health.api', () => {
+      p.health = 5;
+      const h = p.health;
+      if (h !== 5) throw new Error(`health read-back = ${h}`);
+      return `set/get = ${h}`;
+    });
+  },
+
+  finalize({ rec }) {
+    rec.check('inventory-click-event', () => {
+      const o = state.observed.inventoryClick as { slot: number; itemType: string | null; inventoryType: string } | undefined;
+      if (!o) throw new Error('InventoryClickEvent never fired (fake client click did not reach the server)');
+      if (o.slot !== 0) throw new Error(`unexpected slot: ${o.slot}`);
+      if (o.itemType !== state.inventoryItemType) throw new Error(`clickedItem mismatch: ${o.itemType}`);
+      return `slot=${o.slot} item=${o.itemType} type=${o.inventoryType}`;
+    });
+
+    if (!rec.has('chat-event')) {
+      // Folia 不向插件派发 legacy AsyncPlayerChatEvent（聊天已由服务端广播，客户端侧断言仍通过）
+      if (isFolia()) rec.degraded('chat-event', 'legacy AsyncPlayerChatEvent not delivered on Folia');
+      else rec.fail('chat-event', new Error('PlayerChatEvent never fired (fake client chat did not reach the plugin)'));
+    }
+  },
+};
