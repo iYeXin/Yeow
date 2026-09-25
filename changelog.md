@@ -145,6 +145,34 @@
   「插件侧 teleport 到确定坐标 + 轮询确认落地（Folia 传送为异步完成）」，不再依赖会被服务端回拉的
   假客户端位置包。实测：Paper 3×78/78、Folia 4×78/78（此前 Folia 有 1–2 项偶发失败）。
 
+### 测试面扩展：游戏操作与事件（+ 又修一个事件桥缺陷）
+
+- **又一处事件桥缺陷（Paper + Folia）**：`ProjectileLaunchEvent` / `CreatureSpawnEvent` / `ItemSpawnEvent`
+  都没有各自的 `getHandlerList()`（javap 可证）——整个 `EntitySpawnEvent` 家族**共用一个 HandlerList**，
+  为其中一个注册监听器会收到兄弟事件（`PlayerTeleportEvent` 与 `PlayerMoveEvent` 同理）。原实现只在
+  `dispatch` 内部做有效性守卫：功能上被丢弃，但**每个刷怪/掉落物都会产生一次无效派发 + 一条
+  `[EventValidity] Dropped projectileLaunch …` 告警**。现两个桥都在**监听器入口**按注册类型静默丢弃。
+- **新增游戏对象套件**：`bossbar`（创建/显示/更新/移除/销毁）、`scoreboard`（板/目标/队伍/计分/附加）、
+  `player-extra`（经验/等级/游戏模式/饥饿/列表名/标题/动作栏/选项卡/手持物/速度/飞行）、
+  `entity-extra`（名/发光/静默/重力/无敌/包围盒/乘客/载具/类型/世界 + 药水效果增删查）、
+  `world-extra`（实体与玩家查询/游戏规则往返/时间-天气-难度/边界/区块快照/光照/生物群系/掉落物/音效/粒子）。
+- **新增客户端驱动的游戏操作**（`client-extra` + 客户端脚本双侧断言）：潜行（`entity_action`）、
+  丢弃（`window_click` DROP 模式）、挖掘（`block_dig` → 断言 `location.world`）、空挥（`use_item`）、
+  进食（`playerItemConsume` + `foodLevelChange` 12→20）、关窗（`close_window`）、
+  客户端命令（`chat_command` → `PlayerCommandPreprocessEvent` + 执行体 sender/args）、拾取（插件掉落）。
+  客户端协议要点记录在案：1.21.4 **没有 `player_action`**（挖掘是 `block_dig`，丢弃走 `window_click`），
+  命令走 `chat_command`（不是以 `/` 开头的聊天消息，因此 `PlayerCommandPreprocessEvent` 不会因聊天触发）。
+- **新增事件覆盖**：`entityRegainHealth` / `entityTarget` / `projectileLaunch` / `projectileHit` /
+  `blockExplode` / `inventoryOpen` / `playerCommand` / `playerToggleSneak` / `playerDropItem` /
+  `playerPickupItem` / `blockBreak` / `inventoryClose` / `foodLevelChange` / `playerItemConsume` /
+  `playerLevelChange` / `playerGameModeChange` / `playerTeleport`。
+- **Folia 平台契约改为断言**（不是降级）：`scoreboard` 断言 Folia 的
+  `Folia does not support creating new objectives`；`World#getPlayers` 断言数组形态并记录"区域范围"语义；
+  生物的生成 y 改用玩家当前 y（两平台地表高度不同，硬编码会埋进石头里导致 AI/物理不生效）。
+- **未决项（如实保持失败，未包装成平台限制）**：Folia 上 ① `teleportAsync` 路径未观测到
+  `PlayerTeleportEvent`（同操作的 `PlayerMoveEvent` 正常）；② 未观测到 `EntityTargetLivingEntityEvent`。
+  两项待查清后再决定修复或契约化。实测：Paper 121/121；Folia 119/121。
+
 ---
 
 ## 2026-09-24
