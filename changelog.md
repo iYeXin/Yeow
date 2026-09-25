@@ -56,8 +56,8 @@
 - **`playerTeleport` 根因（字节码取证）**：Folia 1.21.4-6 的 `CraftEntity#teleportAsync` 不构造传送事件
   （只引用 `EntityRemoveEvent`；`CraftPlayer` 全类无 `PlayerTeleportEvent` 引用），Paper 侧则引用
   `isCancelled/getFrom/getTo` —— 属**平台行为**，改为契约断言（Folia 不派发 / Paper 必须派发）。
-- **`entityTarget`**：改用 `Mob#setTarget` **确定性触发**，只断言事件投递（Folia 载荷 target 为 null 属平台差异，
-  记入 info）；**`projectileHit`**：命中结算依赖物理时序、无确定性触发，移出套件（保留 `projectileLaunch`）。
+- **`entityTarget`**：改用 `Mob#setTarget` **确定性触发**，只断言事件投递（载荷 target 因"目标变更/清空"
+  多次派发而不稳定——实测同一脚本两次运行分别为 null 与真实 uuid——故**不对取值断言**，仅记录）；
   测试套件不再包含时序不确定的断言。
 
 ### 验证
