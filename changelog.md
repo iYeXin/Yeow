@@ -6,69 +6,49 @@
 
 ## 2026-09-25
 
-破坏性重构（消息协议统一，0.7.0）+ 由测试套件挖出并修复的一批缺陷。
+### 运行时与 API（0.7.0，破坏性，暂不发布）
 
-### 运行时与桥
-
-- **消息帧统一**：上行 `$send(channel, t, p)` → `$_send(channel, t, json)`；下行 `$hm(t, p, r)` 经 `callHandleArgs`
-  多参投递（载体 `DownMessage`）。同步删去调度器里的 gson 序列化（原始对象入队），`PermissionGate`
-  改为 `channel:op` 节点并明确默认拒绝集。桥加固：转换深度上限 64（循环/深对象不再爆栈）、
-  `nativeCallHandleArgs` 按 UTF-8 长度读取（保留内嵌 NUL）、`interrupt()`/`destroy()` 在锁内读取句柄。
-- **worker 重载丢消息**：`messageCbId` 是字段，重载时未清空 → 主插件紧随其后的 `postMessage` 被投递到
-  已销毁上下文的旧回调 id 并静默丢弃。现 `reloadInternal` 与 `run()` 入口都清空（同时覆盖 `unload→load`）。
-- **事件桥**：
-  - 补 `world` 字段（`entityExplode`/`blockBreak`/`blockPlace`/`blockFade`/`blockGrow`/`blockSpread`/
-    `blockExplode` 与嵌套 `block`/`hitBlock`）——此前 `location.world` 为 undefined。
-  - **兄弟事件串扰**：`ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` 没有自己的
-    `getHandlerList()`，整个 `EntitySpawnEvent` 家族共用一个 HandlerList（`PlayerTeleportEvent`/
-    `PlayerMoveEvent` 同理）→ 现于**监听器入口**按注册类型丢弃，消除每次刷怪/掉落物的无效派发与告警。
-  - **Folia `playerChat` 用错事件类**（注册了废弃的同步 `PlayerChatEvent`）→ 统一 `AsyncPlayerChatEvent`。
-  - **Folia 实体解析线程安全**：先查并发玩家表（`Bukkit.getPlayer`），再 `getEntity`；AsyncCatcher 异常
-    降级而非中止调度泵（此前表现为 `task dispatch timed out: player.setHealth`）。
-  - **Folia 异步事件**跳到目标 region/实体调度器再派发（对齐 Paper 的"跳主线程"）；`player/entity.teleport`
-    改用 `teleportAsync`（同步版在区域线程抛错）。
-- **方块 PDC 目标解析**：`BlockState` 不是 `PersistentDataHolder`（只有 `TileState` 是），而 `World` 是——
-  Paper 曾静默写入**世界 PDC**（跨坐标共享、读回假值）、Folia 静默返回 null。现两平台一致：tile entity
-  正常读写，非 tile entity **显式报错**。PDC 键语义（`keys` 全名 / `getAll` 裸键且限本插件命名空间）一并固化。
+- **消息帧统一**：上行 `$send(channel, t, p)` → `$_send(channel, t, json)`；下行 `$hm(t, p, r)` 经
+  `callHandleArgs` 多参投递（载体 `DownMessage`）。调度器去掉 gson 序列化（原始对象入队），
+  `PermissionGate` 改为 `channel:op` 节点并明确默认拒绝集；桥加固转换深度上限、UTF-8 长度读取、中断安全。
+- **worker 重载丢消息**：`messageCbId` 未在重载时清空 → 紧随其后的 `postMessage` 被投递到已销毁上下文的旧回调并静默丢弃。
+- **事件桥**：补 `world` 字段（8 类方块/爆炸事件与嵌套 `block`/`hitBlock`）；**兄弟事件串扰**修复
+  （`ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` 缺自有 `getHandlerList()`，整个
+  `EntitySpawnEvent` 家族共用一个 HandlerList → 监听器入口按注册类型丢弃）；Folia `playerChat` 改用
+  `AsyncPlayerChatEvent`；Folia 实体解析改为并发玩家表优先 + AsyncCatcher 异常降级；异步事件跳到目标
+  region/实体调度器；`player/entity.teleport` 走 `teleportAsync`。
+- **方块 PDC**：`BlockState` 非 `PersistentDataHolder`（仅 `TileState` 是，`World` 是）——Paper 曾静默写入
+  世界 PDC、Folia 静默失败；现两平台一致：tile entity 正常，非 tile entity 显式报错。
+- **fix(folia)**：in-flight 上限不再阻断**可就地执行**的任务。事件自旋期间通用 cycle 全局暂停，此前上限一满
+  连可本地执行的任务也不取，导致 JS 线程等待的同步任务无人执行 → 事件与同步调用互等至双超时 + watchdog
+  报警（方块基准可复现）。现在只为"需要跨区投递"的任务回队等待。
 
 ### 测试套件
 
-- tier `simple` → **`quickjs`**；`system` 段落增加 Java 版本/厂商/安装目录。
-- **上报改 HTTP**（不再用日志哨兵）：套件把端口写进 `plugins/<插件名>/e2e.json`，插件 `GET /config`
-  （含是否跑方块基准）、`POST /ready`、`POST /report`；日志仅用于诊断与 `[e2e-log]` 标记核验。
-- **假客户端协同**：定向消息、聊天广播、生命值、Tab 补全、自定义窗口打开/点击/关闭、移动、命令、
-  潜行、丢弃、挖掘（断言 `location.world`）、进食（`playerItemConsume` + `foodLevelChange`）——
-  每个行为**两侧各断言一次**。
-- **插件多模块化**：`e2e-tests` 拆为 `src/lib` + `src/suites/*`（24 个能力套件：env/server/task/timer/
-  util/fs/assets/log/net/world/world-extra/command/pdc/worker/service/bossbar/scoreboard/entity-extra/
-  events/extra-events/interact/player-extra/client-extra/bench/blockbench），支持 `--suite=<a,b>` 过滤；
-  另加轻量冒烟插件 `minimal`。
-- **输出抽象**：调用方只传结构化数据，渲染器可选终端（picocolors）或 Markdown；`--markdown=<path>`
-  另存一份纯文本报告（真正的 Markdown 表格），`--outfile` 仍是终端转录。新增 `--keep-world`、
-  `--suite`、`--markdown` 等选项。
-- **平台契约（断言而非降级）**：Folia 记分板目标创建抛 `Folia does not support creating new objectives`；
-  `World#getPlayers` 为区域范围；生物生成改用玩家当前 y（两平台地表高度不同）。
-- **未决（保持失败，未包装成平台限制）**：Folia 上 `playerTeleport` 未被投递（监听器入口诊断证明
-  **从未被调用**，且注册分支存在、订阅未报错）、`entityTarget`/`projectileHit` 时序抖动。
-
-### 三项 Folia 疑点的收尾
-
-- **`playerTeleport` 根因（字节码取证）**：Folia 1.21.4-6 的 `CraftEntity#teleportAsync` 不构造传送事件
-  （只引用 `EntityRemoveEvent`；`CraftPlayer` 全类无 `PlayerTeleportEvent` 引用），Paper 侧则引用
-  `isCancelled/getFrom/getTo` —— 属**平台行为**，改为契约断言（Folia 不派发 / Paper 必须派发）。
-- **`entityTarget`**：改用 `Mob#setTarget` **确定性触发**，只断言事件投递（载荷 target 因"目标变更/清空"
-  多次派发而不稳定——实测同一脚本两次运行分别为 null 与真实 uuid——故**不对取值断言**，仅记录）；
-  测试套件不再包含时序不确定的断言。
-
-### 测试策略：平台差异不做特判
-
-Folia 上的差异**不再写平台分支/契约断言**，一律以失败呈现（插件真实会遇到，暴露出来更有价值）；
-full-folia 允许长期带红，Paper 保持全绿。
+- tier `simple` → **`quickjs`**；`system` 段增加 Java 版本/厂商。
+- **上报改 HTTP**（不再用日志哨兵）：插件 `GET /config`、`POST /ready`、`POST /report`；端口写在
+  `plugins/<插件名>/e2e.json`。
+- **假客户端协同**：定向消息、聊天广播、生命值、Tab 补全、自定义窗口开关/点击、移动、命令、潜行、丢弃、
+  挖掘、进食、交互——同一行为两侧各断言一次。
+- **插件多模块化**：`e2e-tests` 拆为 `src/lib` + `src/suites/*`（24 个能力套件，`--suite=<a,b>` 过滤），
+  另有轻量冒烟插件 `minimal`。
+- **报告：结构化模型 + 渲染器分离**（单一写者）。调用点只产出可序列化节点；子进程把 e2e 段写成
+  `<report>.json`（每次尝试覆盖），父进程合并 `[前言][e2e][尾声]` 后**结束时一次性渲染**——顺序由数据决定，
+  不再与运行日志交错，也不会因重试叠加或丢段落。`renderMarkdown(model)` 为纯函数，后续可加 json/junit。
+- **选项**：`--report=<path>`（旧 `--markdown` 仍作别名，路径绝对化后透传到子进程）、`--details`
+  （**默认不输出**服务器日志尾部与完整堆栈）、`--suite`、`--keep-world`、`--block-bench/--no-block-bench`、
+  `--server-log`。
+- **步骤三态**：exit 0 全绿；exit 1 = **已跑完但部分断言未通过（预计结果，按提示语气呈现）**；≥2 = 运行失败。
+  任一失败都不再中止整个 tier，其余步骤照跑，最后返回首个非零码。
+- **平台差异不做特判**：Folia 上不符合统一断言的就是失败（当前 `scoreboard` 目标创建、`playerTeleport`
+  不派发），差异以**报告专区**（平台 notes）呈现说明，不改变判定。
+- **移除不确定断言**：`playerPickupItem`（Folia 拾取不确定）、`projectileHit`（无确定性触发，保留
+  `projectileLaunch`）；`entityTarget` 改 `Mob#setTarget` 确定性触发，只断言事件投递。
 
 ### 验证
 
-`quickjs` 46/46 桥用例 + JUnit；**Paper `full` 122/122**（两插件 + 方块基准）；`full-folia` 121/121。
-
+`quickjs` 46/46 桥用例 + JUnit 全绿；Paper `full` 全绿；`full-folia` **如实红**（上述平台差异项），
+报告含平台已知差异专区与完整 e2e 结果。
 
 ---
 
