@@ -1,8 +1,10 @@
 // Runtime globals injected by init.js / yeow-api
 declare global {
   var $dev: boolean | undefined;
-  var $send: (channel: string, payload: Record<string, unknown>) => unknown | null;
-  var $hm: (json: string) => string | null;
+  var $send: (channel: string, t?: string | null, p?: Record<string, unknown> | null, options?: { json?: boolean }) => unknown | null;
+  // 下行分发入口：运行时经桥层 callHandleArgs 以 (t, p, r) 三元组投递
+  //（INIT / LOAD / DISABLE / RELOAD / DEBUG / cb），线缆上无 JSON 信封。
+  var $hm: (t: string | null, p: string | null, r?: unknown) => unknown;
 
   function _registerCallback(
     fn: (...args: any[]) => any,

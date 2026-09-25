@@ -1,7 +1,7 @@
 import type { FsEncoding, ReadFileOptions } from './fs.js';
 
 function _sendAssets(payload: Record<string, unknown>): unknown {
-  const r = $send('assets', payload);
+  const r = $send('assets', payload.t as string, payload.p as Record<string, unknown>);
   if (r == null) return undefined;
   if ((r as any)?.err) throw new Error((r as any).err);
   return r;
@@ -13,7 +13,7 @@ function _sendAssetsAsync(payload: Record<string, unknown>): Promise<unknown> {
       if ((result as any)?.err) reject(new Error((result as any).err));
       else resolve(result);
     });
-    $send('assets', { ...payload, cb: cbId });
+    $send('assets', payload.t as string, { ...(payload.p as Record<string, unknown>), cb: cbId });
   });
 }
 
@@ -39,15 +39,19 @@ type AssetsReadSyncFn = {
   (path: string, options: ReadFileOptions): Uint8Array | string;
 };
 
+// 条目不存在时运行时返回 JSON 字面量 "null"（JS 侧解析为 null）——显式报错，
+// 否则会在 r.data 处抛出难以定位的 TypeError。
 const readImpl = async (path: string, options?: FsEncoding | ReadFileOptions): Promise<Uint8Array | string> => {
   const enc = _encoding(options);
-  const r = await _sendAssetsAsync({ t: enc === 'utf8' ? 'read' : 'readBase64', p: { path } }) as { data: string };
+  const r = await _sendAssetsAsync({ t: enc === 'utf8' ? 'read' : 'readBase64', p: { path } }) as { data: string } | null;
+  if (r == null) throw new Error('Asset not found: ' + path);
   if (enc === 'utf8' || enc === 'base64') return r.data;
   return Uint8Array.fromBase64(r.data);
 };
 const readSyncImpl = (path: string, options?: FsEncoding | ReadFileOptions): Uint8Array | string => {
   const enc = _encoding(options);
-  const r = _sendAssets({ t: enc === 'utf8' ? 'read' : 'readBase64', p: { path } }) as { data: string };
+  const r = _sendAssets({ t: enc === 'utf8' ? 'read' : 'readBase64', p: { path } }) as { data: string } | null;
+  if (r == null) throw new Error('Asset not found: ' + path);
   if (enc === 'utf8' || enc === 'base64') return r.data;
   return Uint8Array.fromBase64(r.data);
 };

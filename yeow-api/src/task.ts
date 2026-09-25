@@ -32,9 +32,9 @@ export function post<T = unknown>(
         reject(e);
       } else resolve(result as T);
     });
-    const pld: Record<string, unknown> = { type, params, cb: cbId };
+    const pld: Record<string, unknown> = { params, cb: cbId };
     applyOptions(pld, options);
-    $send('task', pld);
+    $send('task', type, pld);
   });
 }
 
@@ -43,9 +43,9 @@ export function call<T = unknown>(
   params: Record<string, unknown> = {},
   options?: TaskOptionsArg
 ): T {
-  const pld: Record<string, unknown> = { type, params };
+  const pld: Record<string, unknown> = { params };
   applyOptions(pld, options);
-  const r = $send('task', pld);
+  const r = $send('task', type, pld);
   if (r == null) return undefined as T;
   if ((r as any)?.err) {
     // 与 post() 对齐的错误上下文（type/task/Java 堆栈），2026-08-13 审计修复
@@ -76,7 +76,7 @@ export interface BatchTask {
 /** 同步批量：阻塞直到全部任务完成，返回结果数组（顺序对应 tasks；单个任务失败时对应项为 `{err}` 对象——与单任务 call/post 抛 Error 不同，批量保留部分结果）。 */
 export function callBatch(tasks: BatchTask[]): unknown[] {
   if (tasks.length === 0) return [];
-  const r = $send('task', { tasks });
+  const r = $send('task', null, { tasks });
   if (r == null) return [];
   if ((r as any)?.err) {
     // 与 call/post 对齐的错误上下文（type/task/Java 堆栈）
@@ -99,12 +99,20 @@ export function postBatch<T = unknown>(tasks: BatchTask[]): Promise<T[]> {
     if (tasks.length === 0) { resolve([] as T[]); return; }
     const cbId = _registerCallback((result: any) => {
       if (result?.err) {
+        // 与 post() 对齐的错误上下文（type/task/Java 堆栈 + dev 栈）
         const msg = result.type ? `[${result.type}] ${result.err}` : result.err;
-        reject(new Error(msg));
+        const e = new Error(msg);
+        if ($dev && typeof _attachCbStack === 'function') _attachCbStack(e);
+        if (result.stack) {
+          e.stack += '\n    --- runtime executer error(for reference) ---\n' + result.stack;
+        }
+        (e as any).javaType = result.type || null;
+        (e as any).taskType = result.task || null;
+        reject(e);
       } else {
         resolve(result as T[]);
       }
     });
-    $send('task', { tasks, cb: cbId });
+    $send('task', null, { tasks, cb: cbId });
   });
 }

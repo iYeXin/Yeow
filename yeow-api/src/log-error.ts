@@ -12,5 +12,5 @@ export function logError(err: any, context?: string): void {
         const m = err?.stack?.match(/at\s+(?:\S+\s+)?\(?([^\s(]+):(\d+):(\d+)\)?/);
         if (m) { info.fileName = m[1]; info.lineNumber = parseInt(m[2]); info.columnNumber = parseInt(m[3]); }
     }
-    (globalThis as any).$send('debug', { t: 'reportError', p: info });
+    (globalThis as any).$send('debug', 'reportError', info);
 }

@@ -18,5 +18,5 @@ export interface EnvInfo {
 
 /** 获取运行时环境信息（同步；含微秒时间戳）。 */
 export function getEnv(): EnvInfo {
-  return $send('env', {}) as EnvInfo;
+  return $send('env', null, null) as EnvInfo;
 }

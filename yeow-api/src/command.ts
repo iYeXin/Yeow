@@ -64,42 +64,26 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
       completerFn = completer as CompleterFn;
     }
 
+    const releaseTab = (completions: string[]) => {
+      $send('task', 'command.tabComplete', { params: { callbackId: compCbId, completions }, cb: '' });
+    };
     compCbId = _registerCallback((data: any) => {
       try {
         const sender = adaptSender(data.sender);
         if (manualRelease) {
-          const complete = (result: string[]) => {
-            $send('task', {
-              type: 'command.tabComplete',
-              params: { callbackId: compCbId, completions: result },
-              cb: '',
-            });
-          };
-          completerFn(sender, data.args, complete);
+          completerFn(sender, data.args, (result: string[]) => releaseTab(result));
         } else {
           const result = completerFn(sender, data.args);
           if (result && typeof result.then === 'function') {
             // 自动模式不等待 Promise（与事件处理一致）：收到 Promise 视为无补全，
             // 立即释放（空补全）；异步补全请使用手动模式 complete(res)
-            $send('task', {
-              type: 'command.tabComplete',
-              params: { callbackId: compCbId, completions: [] },
-              cb: '',
-            });
+            releaseTab([]);
           } else {
-            $send('task', {
-              type: 'command.tabComplete',
-              params: { callbackId: compCbId, completions: result || [] },
-              cb: '',
-            });
+            releaseTab(result || []);
           }
         }
       } catch (_e) {
-        $send('task', {
-          type: 'command.tabComplete',
-          params: { callbackId: compCbId, completions: [] },
-          cb: '',
-        });
+        releaseTab([]);
       }
     }, { persistent: true });
   }

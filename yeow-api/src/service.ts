@@ -1,3 +1,9 @@
+/** 服务通道统一上行：把扁平 `{ t, ...rest }` 拆为 `(t, rest)` 帧。 */
+function _sendService(p: Record<string, unknown>): unknown {
+  const { t, ...rest } = p;
+  return $send('service', t as string, rest);
+}
+
 export type ServiceKind = 'plugin' | 'native';
 
 export interface ServiceRequestOptions {
@@ -54,9 +60,10 @@ function _response(r: { headers?: Record<string, string>; contentType?: string; 
   const ct = r.contentType || headers['content-type'] || 'application/octet-stream';
   headers['content-type'] = ct;
   const decode = () => new TextDecoder().decode(Uint8Array.fromBase64(b64));
+  const status = r.status ?? 200;
   return {
-    ok: true,
-    status: r.status ?? 200,
+    ok: status < 400,
+    status,
     contentType: ct,
     headers,
     base64: () => Promise.resolve(b64),
@@ -94,15 +101,15 @@ function _request(serviceId: string, path: string, options: ServiceRequestOption
     } else if (body !== undefined && body !== null) {
       p.body = body;
     }
-    $send('service', p);
+    _sendService(p);
   });
 }
 
 function _subscribe(serviceId: string, eventPath: string, handler: (body: any, eventPath: string) => void): () => void {
   const cbId = _registerCallback((payload: any) => { handler(payload.body, payload.eventPath); }, { persistent: true });
-  $send('service', { t: 'subscribe', serviceId, eventPath, cb: cbId });
+  _sendService({ t: 'subscribe', serviceId, eventPath, cb: cbId });
   return () => {
-    $send('service', { t: 'unsubscribe', serviceId, eventPath });
+    _sendService({ t: 'unsubscribe', serviceId, eventPath });
     _unregisterCallback(cbId);
   };
 }
@@ -111,7 +118,7 @@ function _unregister(serviceId: string, token?: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const p: Record<string, unknown> = { t: 'unregister', serviceId };
     if (token) p.token = token;
-    const r = $send('service', p) as any;
+    const r = _sendService(p) as any;
     if (r?.err) reject(new Error(r.err)); else resolve();
   });
 }
@@ -131,13 +138,13 @@ function _awaitReady(serviceId: string): Promise<void> {
         }
       } else resolve();
     });
-    $send('service', { t: 'awaitReady', serviceId, cb: cbId });
+    _sendService({ t: 'awaitReady', serviceId, cb: cbId });
   });
 }
 
 function _info(serviceId: string): Promise<{ exists: boolean; kind: ServiceKind | null }> {
   return new Promise((resolve, reject) => {
-    const r = $send('service', { t: 'info', serviceId }) as any;
+    const r = _sendService({ t: 'info', serviceId }) as any;
     if (r?.err) { reject(new Error(r.err)); return; }
     resolve({ exists: !!r.exists, kind: (r.kind ?? null) as ServiceKind | null });
   });
@@ -178,7 +185,7 @@ export class PluginService extends Service {
   /** 发布事件（仅属主：需 token）。 */
   publish(eventPath: string, body?: any): void {
     if (!this.token) throw new Error('publish requires the owner token of plugin service ' + this.id);
-    $send('service', { t: 'publish', token: this.token, eventPath, body: body ?? {} });
+    _sendService({ t: 'publish', token: this.token, eventPath, body: body ?? {} });
   }
 
   override unregister(): Promise<void> {
@@ -200,7 +207,7 @@ export class NativeService extends Service {
   onTerminate(handler: (info: NativeTerminateInfo) => void): void {
     if (this._terminateCb) _unregisterCallback(this._terminateCb);
     this._terminateCb = _registerCallback((info: unknown) => handler(info as NativeTerminateInfo), { persistent: true });
-    $send('service', { t: 'registerNativeTerminate', serviceId: this.id, cb: this._terminateCb });
+    _sendService({ t: 'registerNativeTerminate', serviceId: this.id, cb: this._terminateCb });
   }
 }
 
@@ -216,13 +223,13 @@ export function registerService(refName: string, onRequest: (path: string, body:
       if (payload?._svc === 'request') {
         const result = onRequest(payload.path, payload.body ?? null);
         if (result instanceof ServiceReply) {
-          $send('service', { t: 'response', requestId: payload.requestId, headers: result.headers, body: result.body });
+          _sendService({ t: 'response', requestId: payload.requestId, headers: result.headers, body: result.body });
         } else {
-          $send('service', { t: 'response', requestId: payload.requestId, body: result });
+          _sendService({ t: 'response', requestId: payload.requestId, body: result });
         }
       }
     }, { persistent: true });
-    const r = $send('service', { t: 'register', refName, onRequest: svcCbId, public: isPublic }) as any;
+    const r = _sendService({ t: 'register', refName, onRequest: svcCbId, public: isPublic }) as any;
     if (r?.err) {
       _unregisterCallback(svcCbId);
       const e: any = new Error(r.err);
@@ -237,7 +244,7 @@ export function registerService(refName: string, onRequest: (path: string, body:
 /** 注册 Native Service。成功返回 {@link NativeService}；失败抛错。 */
 export function registerNativeService(refName: string, platforms: NativePlatforms, isPublic = true): Promise<NativeService> {
   return new Promise((resolve, reject) => {
-    const r = $send('service', { t: 'registerNative', refName, platforms, public: isPublic }) as any;
+    const r = _sendService({ t: 'registerNative', refName, platforms, public: isPublic }) as any;
     if (r?.err) {
       const e: any = new Error(r.err);
       if (r.serviceId) e.serviceId = r.serviceId;

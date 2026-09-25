@@ -2,7 +2,7 @@
 /// <reference path="yeow-dev.d.ts" />
 
 export { call, post, callBatch, postBatch } from './task.js';
-export type { BatchTask } from './task.js';
+export type { BatchTask, TaskOptions } from './task.js';
 export { Location } from './location.js';
 export { Player } from './player.js';
 export { World } from './world.js';

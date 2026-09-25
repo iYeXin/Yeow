@@ -1,6 +1,6 @@
 function _sendLog(level: string, prefix: string, ...args: unknown[]): void {
   const msg = (prefix || '') + args.map((v) => { try { return String(v); } catch { return '?'; } }).join(' ');
-  $send('log', { level, message: msg });
+  $send('log', level, { message: msg });
 }
 
 function _pluginPrefix(): string {

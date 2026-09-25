@@ -27,7 +27,7 @@ const _created: Record<string, boolean> = {};
 const _msgCbs: Record<string, string> = {};
 
 function _sendWorker(payload: Record<string, unknown>): unknown {
-  const r = $send('worker', payload);
+  const r = $send('worker', payload.t as string, payload.p as Record<string, unknown>);
   if (r == null) return undefined;
   if ((r as any)?.err) throw new Error((r as any).err);
   return r;
@@ -159,8 +159,18 @@ export function createWorker(options: WorkerOptions): Worker {
   }
   _created[key] = true;
   const w = new Worker(name, options.entry, options.code, options.permissions);
-  // 注册到运行时注册表（同步；重复/非法名抛错）
-  const p: Record<string, unknown> = { name, msgCb: _msgCbs[w.id] };
+  // 注册到运行时（本 API 同步返回句柄，无法 await）。运行时只经 cb 回投结果
+  //（handler 不抛错），因此必须带 cb——否则非法名/入口缺失的 {"err"} 会被静默丢弃。
+  // 失败时回滚本地状态（_created/_msgCbs）并上报，允许调用方修正后重试。
+  const createCb = _registerCallback((r: any) => {
+    if (r?.err) {
+      delete _created[key];
+      const msgCb = _msgCbs[w.id];
+      if (msgCb) { _unregisterCallback(msgCb); delete _msgCbs[w.id]; }
+      try { reportError(new Error('createWorker: ' + r.err)); } catch { /* ignore */ }
+    }
+  });
+  const p: Record<string, unknown> = { name, msgCb: _msgCbs[w.id], cb: createCb };
   if (options.entry) p.entry = options.entry;
   else p.code = options.code;
   if (options.permissions) p.permissions = options.permissions;
@@ -175,7 +185,11 @@ const _isWorker = typeof (globalThis as any).__workerId !== 'undefined';
 /** Worker 侧：注册消息接收回调（主插件 `worker.postMessage` 触发）。主插件环境调用抛错。 */
 export function onMessage(cb: (msg: any) => void): void {
   if (!_isWorker) throw new Error('onMessage is only available inside a Worker');
+  // 链式挂接：worker-inject.js 注入的是基于 _msgCbs 的扇出实现，
+  // 直接覆盖会让后一次 onMessage 顶掉前一次（多注册静默失效）。
+  const prev = (globalThis as any)._workerOnMessage;
   (globalThis as any)._workerOnMessage = (msg: any) => {
+    if (typeof prev === 'function') { try { prev(msg); } catch (e) { reportError(e); } }
     try { cb(msg); } catch (e) { reportError(e); }
   };
 }

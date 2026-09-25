@@ -59,7 +59,7 @@ export interface HttpResponse {
 }
 
 function _sendHttp(payload: Record<string, unknown>): HttpResult {
-  const r = $send('http', payload);
+  const r = $send('http', payload.t as string, payload.p as Record<string, unknown>);
   if (!r) return {};
   if ((r as any).err) throw new Error((r as any).err);
   return r as HttpResult;
@@ -101,13 +101,10 @@ export function close(serverId: string): void {
   _sendHttp({ t: 'close', p: { serverId } });
 }
 
-// Auto-close servers on shutdown
-_registerCallback(() => {
-  for (const id of _servers) {
-    try { _sendHttp({ t: 'close', p: { serverId: id } }); } catch { /* ignore */ }
-  }
-  _servers.clear();
-}, { persistent: true });
+// 注：此处原有一个「shutdown 时自动关闭全部 server」的 persistent 回调，但其 id
+// 从未上报运行时（DISABLE/RELOAD 只执行 __yeowUnloadCbs，不遍历 _cbs），属死代码。
+// 服务器实际由运行时按 `plugins/<插件名>/` 前缀在卸载/热重载时清理
+//（PluginThread.cleanupResources），因此不再保留该回调以免误导。
 
 /**
  * 异步 HTTP 请求（不阻塞 JS 线程）——底层走 `http:requestAsync` 通道。

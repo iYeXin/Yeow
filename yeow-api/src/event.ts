@@ -440,11 +440,7 @@ export function eventOn<K extends keyof EventMap>(
     // 直到 5s 超时（EventBridge.timeoutMs），每次抛错都会卡住该事件并产生 event.timeout 噪音。
     const release = (mods?: Record<string, unknown>) => {
       try {
-        $send('task', {
-          type: 'event.complete',
-          params: { eventId, mods },
-          cb: '',
-        });
+        $send('task', 'event.complete', { params: { eventId, mods }, cb: '' });
       } catch { /* 桥故障：保留原始错误（若有），事件由 Java 侧超时兜底 */ }
     };
 

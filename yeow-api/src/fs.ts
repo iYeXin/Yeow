@@ -18,7 +18,7 @@ export interface WriteFileOptions {
 export type FsData = string | Uint8Array;
 
 function _sendFs(payload: Record<string, unknown>): unknown {
-  const r = $send('fs', payload);
+  const r = $send('fs', payload.t as string, payload.p as Record<string, unknown>);
   if (r == null) return undefined;
   if ((r as any)?.err) throw new Error((r as any).err);
   return r;
@@ -30,7 +30,7 @@ function _sendFsAsync(payload: Record<string, unknown>): Promise<unknown> {
       if ((result as any)?.err) reject(new Error((result as any).err));
       else resolve(result);
     });
-    $send('fs', { ...payload, cb: cbId });
+    $send('fs', payload.t as string, { ...(payload.p as Record<string, unknown>), cb: cbId });
   });
 }
 

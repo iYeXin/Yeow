@@ -7,7 +7,7 @@
 
 /** util 通道同步调用：err → 抛 Error。 */
 function send<T>(t: string, p: Record<string, unknown>): T {
-  const r = $send('util', { t, p }) as T | { err?: string } | null;
+  const r = $send('util', t, p) as T | { err?: string } | null;
   if (r == null) return undefined as T;
   if ((r as { err?: string }).err) throw new Error((r as { err?: string }).err);
   return r as T;
@@ -20,7 +20,7 @@ function sendAsync<T>(t: string, p: Record<string, unknown>): Promise<T> {
       if ((r as { err?: string })?.err) reject(new Error((r as { err?: string }).err));
       else resolve(r as T);
     });
-    $send('util', { t, p, cb: cbId });
+    $send('util', t, { ...p, cb: cbId });
   });
 }
 
