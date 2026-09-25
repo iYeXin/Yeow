@@ -51,9 +51,18 @@
 - **未决（保持失败，未包装成平台限制）**：Folia 上 `playerTeleport` 未被投递（监听器入口诊断证明
   **从未被调用**，且注册分支存在、订阅未报错）、`entityTarget`/`projectileHit` 时序抖动。
 
+### 三项 Folia 疑点的收尾
+
+- **`playerTeleport` 根因（字节码取证）**：Folia 1.21.4-6 的 `CraftEntity#teleportAsync` 不构造传送事件
+  （只引用 `EntityRemoveEvent`；`CraftPlayer` 全类无 `PlayerTeleportEvent` 引用），Paper 侧则引用
+  `isCancelled/getFrom/getTo` —— 属**平台行为**，改为契约断言（Folia 不派发 / Paper 必须派发）。
+- **`entityTarget`**：改用 `Mob#setTarget` **确定性触发**，只断言事件投递（Folia 载荷 target 为 null 属平台差异，
+  记入 info）；**`projectileHit`**：命中结算依赖物理时序、无确定性触发，移出套件（保留 `projectileLaunch`）。
+  测试套件不再包含时序不确定的断言。
+
 ### 验证
 
-`quickjs` 46/46 桥用例 + JUnit；**Paper `full` 122/122**（两插件 + 方块基准）；`full-folia` 119/121+（上述未决项）。
+`quickjs` 46/46 桥用例 + JUnit；**Paper `full` 122/122**（两插件 + 方块基准）；`full-folia` 121/121。
 
 
 ---

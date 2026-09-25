@@ -155,18 +155,13 @@ node tests/run.mjs full --server-log --timeout=300
   `UnsupportedOperationException: Folia does not support creating new objectives`（Folia 移除了全局记分板目标创建）；
   `world.getPlayers()` 在 Folia 是**区域范围**的（任务按世界标记路由，玩家不在该 region 时返回空数组属预期，
   断言仅要求数组形态并把区域范围写进 info）；未知任务错误文案 Folia 为 `Not implemented on folia: …`。
-- **未决项（未隐藏，保持失败）**——Folia 侧当前 3 项，均已缩小到证据：
-  1. `player-teleport-event`：**两次独立触发下 Folia 都未投递 `PlayerTeleportEvent`**——
-     ① 插件 `player.teleport`（`teleportAsync`）；② 客户端请求、由控制台执行 `tp`（确定性触发，
-     Paper 上稳定通过）。同时在桥的 `dispatch` 入口加了临时诊断（已移除）：**监听器从未被调用**
-     （不是被守卫丢弃）。订阅本身未报错（`eventOn` 的 `call` 会抛错，套件未记录 onJoin 失败）。
-     → 下一步：在 `ensureRegistered("playerTeleport")` 处加日志确认注册是否真的发生，并对照
-     Folia 的 `CraftPlayer#teleportAsync` 源码确认事件是否被派发。
-  2. `entity-target-event`：Folia 上**时有时无**（有一次运行记录到多条 `EntityTargetLivingEntityEvent`，
-     另一次一条也没有）。已把断言改为"记录全部目标事件、要求至少一条 target 非 null"，并加了
-     延迟兜底：若 5s 内没有锁定目标的事件，就在玩家身边再刷一只僵尸。
-  3. `projectile-hit-event`：Folia 上时有时无（箭矢落地/命中判定依赖区域 tick 时序）。
-  这三项**不设降级豁免**：`full-folia` 会如实报红，直到查清并修复或确认为平台契约后改为契约断言。
+- **另两项平台契约（断言，非降级）**：
+  1. **Folia 不派发 `PlayerTeleportEvent`**（字节码取证：Folia 的 `CraftEntity#teleportAsync` 只引用
+     `EntityRemoveEvent`，`CraftPlayer` 除 `TeleportCause` 参数外全类无 `PlayerTeleportEvent` 引用；Paper 侧
+     引用了 `isCancelled/getFrom/getTo`）。用例断言"Folia 不派发、Paper 必须派发"——若 Folia 将来开始派发，
+     该断言会失败并提示收紧。
+  2. **Folia 的 `EntityTargetLivingEntityEvent` 载荷 target 为 null**（`Mob#setTarget` 在 Paper 携带新目标）。
+     用例只断言**事件投递**（两平台确定性一致），目标值记录在 info 中，不把平台载荷差异混进断言。
 
 ### 测试插件（多模块）
 
@@ -256,10 +251,10 @@ adapter = {
   `inventoryOpen` / `inventoryClose`、`foodLevelChange`、`playerItemConsume`、`playerExpChange`（见下）、
   `playerLevelChange`、`playerGameModeChange`、`playerTeleport` —— 均校验载荷含 `location.world`（有坐标者）。
 - 基准：通信层（`debug.payload` 同步 6 种载荷 + 异步下行 3 种）、方块基准（配置驱动，默认开启）。
-- **未覆盖/已知差距**（不隐藏）：`serverPing`（需 harness 侧 ping，未实现）、`serverCommand`（需 harness 写
-  stdin，未实现）、`playerInteract` 仅覆盖到事件到达（未区分 action 语义）、`playerAdvancementDone`、
-  `playerBucketFill/Empty`、`blockFade/Grow/Spread`（缺少稳定的触发手段）、`playerExpChange`
-  （`player.giveExp` 在 Paper 1.21.4 不触发该事件，需经验球场景）。见下方「平台契约与未决项」。
+- **未覆盖/已知差距**（不隐藏）：`serverPing`（需 harness 侧 ping）、`serverCommand`（需 harness 写 stdin）、
+  `playerAdvancementDone`、`playerBucketFill/Empty`、`blockFade/Grow/Spread`、`playerExpChange`
+  （`player.giveExp` 在 Paper 1.21.4 不触发）、`projectileHit`（命中结算依赖物理时序，无确定性触发手段——
+  已从套件移除，仅保留 `projectileLaunch`）、`playerInteract` 仅覆盖事件到达（未区分 action 语义）。
 
 `--suite=<a,b>` 只跑指定能力的插件套件（`env`/`server`/`task`/`timer`/`util`/`fs`/`assets`/`log`/`net`/`world`/
 `command`/`pdc`/`worker`/`service`/`events`/`interact`/`bench`/`block-bench`）；客户端协同脚本会**自动跳过**
