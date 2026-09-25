@@ -121,12 +121,37 @@ const mdTheme = {
   stepsSummary: (label, ok, fail, time = '') =>
     `\n**${fail > 0 ? '❌' : '✅'} ${label} — ${fail > 0 ? `${fail} step(s) failed, ${ok} ok` : `${ok}/${ok} steps ok`}**${time ? ` · ${time}` : ''}`,
   hint: (text) => `\n> ⚠️ ${text}`,
+
+  legend: () => '> 图例：✅ 通过 · ❌ 失败 · ⚠️ 提示；基准数据为单次运行采样（ms/op）',
+  kvTable: (rows) => ['| 项 | 值 |', '| --- | --- |', ...rows.map((r) => '| ' + r[0] + ' | ' + mdEsc(r[1]) + ' |')].join('\n'),
+  checks: (results) => {
+    const out = ['| 状态 | 断言 | 详情 |', '| :--: | --- | --- |'];
+    for (const r of results) {
+      const info = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
+      out.push('| ' + (r.ok ? '✅' : '❌') + ' | ' + mdEsc(r.name) + ' | ' + mdEsc(info) + ' |');
+    }
+    for (const f of results.filter((r) => !r.ok && String(r.detail ?? '').includes('\n'))) {
+      out.push('', '<details><summary>❌ ' + mdEsc(f.name) + ' 详情</summary>', '', '    ' + String(f.detail).split('\n').join('\n    '), '', '</details>');
+    }
+    return out.join('\n');
+  },
+  details: (title, lines) => ['', '<details><summary>' + mdEsc(title) + '</summary>', '', '    ' + lines.join('\n    '), '', '</details>'].join('\n'),
+  counts: (rows) => ['| 范围 | 通过 | 失败 |', '| --- | --: | --: |', ...rows.map((r) => '| ' + r[0] + ' | ' + r[1] + ' | ' + r[2] + ' |')].join('\n'),
 };
 
 /** 终端渲染器（模块顶层导出的默认实现）。 */
 export const terminalTheme = {
   rule, banner, section, kv, stepStart, stepOk, stepFail, check, detail, table, summary, stepsSummary, hint,
   raw: (line) => String(line ?? ''),
+  legend: () => '',
+  kvTable: (rows) => rows.map((r) => kv(r[0], r[1])).join('\n'),
+  checks: (results, { nameWidth = 20 } = {}) => results.map((r) => {
+    const info = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
+    const line = check(r.ok, r.name, info, { nameWidth });
+    return r.ok ? line : [line, ...String(r.detail ?? '').split('\n').slice(1).filter((l) => l.trim()).map(detail)].join('\n');
+  }).join('\n'),
+  details: (title, lines) => section(title) + '\n' + lines.map((l) => detail(l)).join('\n'),
+  counts: (rows) => rows.map((r) => '  ' + String(r[0]).padEnd(24) + String(r[1]).padStart(5) + String(r[2]).padStart(7)).join('\n'),
 };
 
 /** 按格式取渲染器：`terminal`（带色，默认）| `markdown`。 */

@@ -85,12 +85,23 @@ if (!fn) {
   process.exit(2);
 }
 
+const sysInfo = await collectSystemInfo();
 report.banner('test suite', `tier ${tier}`);
-report.kv('root', ROOT);
-report.kv('args', rest.length ? rest.join(' ') : '(none)');
-report.kv('markdown', markdownPath ?? '(terminal only)');
+report.legend();
+report.kvTable([
+  ['层级', tier],
+  ['根目录', ROOT],
+  ['参数', rest.length ? rest.join(' ') : '(无)'],
+  ['Markdown 报告', markdownPath ?? '(仅终端)'],
+  ['开始时间', new Date().toLocaleString('sv-SE')],
+]);
 report.section('system');
-for (const line of formatSystemInfo(await collectSystemInfo()).split('\n')) report.raw(line);
+report.kvTable([
+  ['cpu', sysInfo.cpu],
+  ['ram', sysInfo.memory],
+  ['os', `${sysInfo.os}  node ${sysInfo.node}`],
+  ['java', sysInfo.java ? `${sysInfo.java.version} (${sysInfo.java.vendor})` : 'not found'],
+]);
 
 const code = await fn(rest);
 report.stepsSummary(`${tier} tier`, steps.ok, steps.fail, secs(startedAt));

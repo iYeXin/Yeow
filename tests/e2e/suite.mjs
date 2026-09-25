@@ -245,8 +245,7 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
   const report = opts.report ?? createReport({});
   const dumpTail = () => {
     if (opts.serverLog || tail.length === 0) return;
-    report.section('server output', `tail ${tail.length} lines`);
-    for (const l of tail) report.raw(ui.color.dim(l));
+    report.details(`服务器输出（尾部 ${tail.length} 行）`, tail);
   };
 
   if (reports.length === 0) {
@@ -262,16 +261,8 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     const nameWidth = Math.min(30, Math.max(12, ...results.map((r) => String(r.name).length)) + 2);
     const failed = results.filter((r) => !r.ok).length;
     report.section(title, failed ? `${results.length} checks, ${failed} failed` : `${results.length} checks`);
-    let fails = 0;
-    for (const r of results) {
-      const text = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
-      report.check(r.ok, r.name, text, { nameWidth });
-      if (!r.ok) {
-        fails++;
-        for (const l of String(r.detail ?? '').split('\n').slice(1)) if (l.trim()) report.detail(l.trim());
-      }
-    }
-    return fails;
+    report.checks(results, { nameWidth });
+    return failed;
   };
 
   let totalOk = 0;

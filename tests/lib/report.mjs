@@ -46,6 +46,11 @@ export function createReport({ markdownPath = null, stdout = process.stdout } = 
     summary: both('summary'),
     stepsSummary: both('stepsSummary'),
     hint: both('hint'),
+    legend: both('legend'),
+    kvTable: both('kvTable'),
+    checks: both('checks'),
+    details: both('details'),
+    counts: both('counts'),
     /** 原始行：终端原样（保留服务器自带色彩），markdown 作为缩进代码块。 */
     raw(line) {
       headerWritten = true;
