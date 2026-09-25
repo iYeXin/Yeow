@@ -24,7 +24,7 @@ const WIN = process.platform === 'win32';
 
 const reportPath = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ?? arg('markdown')) : null;
 const childJson = reportPath ? reportPath + '.json' : null;
-const report = createReport({ reportPath, jsonPath: childJson, role: 'parent' });
+const report = createReport({ reportPath, jsonPath: childJson, role: 'parent', includeLogs: has('details') });
 
 /** --report/--outfile 解析为**绝对路径**后透传（父进程 cwd 与子进程 cwd 可能不同）。 */
 const childArgs = (args) => args.map((a) => {

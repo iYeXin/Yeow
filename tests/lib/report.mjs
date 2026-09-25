@@ -3,7 +3,10 @@
 // 调用方只产出可序列化节点；文件由模型在运行结束后**一次性渲染**，终端仍实时输出。
 //   · 子进程（e2e）：把自己那段的模型写成 <report>.json（覆盖 → 重试不叠加）
 //   · 父进程（tier）：读入子模型，按 mid() 位置合并为 [前言][e2e][尾声]，一次性渲染出 <report>
-// 因此不需要 prepend/append/临时文本段：顺序由数据决定，不会丢段落、也不会与运行日志交错。
+// 两条独立通道：
+//   · nodes —— 结构化段落（标题/表/断言/汇总），构成报告的正文；
+//   · logs  —— 运行期进度与服务器输出，**默认不进报告**（--details 时以折叠块附在末尾）。
+// 这样正文不会被日志切碎，也不会与终端的实时输出相互干扰。
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createTheme, stripAnsi } from './theme.mjs';
 
@@ -31,25 +34,29 @@ export function renderMarkdown(model) {
     const s = fn(...(n.args ?? []));
     if (s !== undefined && s !== null && s !== '') out.push(stripAnsi(s));
   }
+  const logs = model.logs ?? [];
+  if (model.includeLogs && logs.length > 0) out.push(MD.details(`运行日志（${logs.length} 行：构建/客户端/服务器输出）`, logs));
   return out.join('\n') + '\n';
 }
 
-/** 合并父子模型：前言 + 子进程节点 + 尾声。 */
+/** 合并父子模型：前言 + 子进程节点 + 尾声；日志统一归入 logs 通道。 */
 export function mergeModels(parent, child) {
   const at = parent.midAt >= 0 ? parent.midAt : parent.nodes.length;
   return {
     schema: 1,
     generatedAt: new Date().toISOString(),
+    includeLogs: parent.includeLogs || !!child?.includeLogs,
     nodes: [...parent.nodes.slice(0, at), ...(child?.nodes ?? []), ...parent.nodes.slice(at)],
+    logs: [...(parent.logs ?? []), ...(child?.logs ?? [])],
   };
 }
 
 /**
  * @param {{ reportPath?: string|null, jsonPath?: string|null, role?: 'parent'|'child',
- *           stdout?: { write(s: string): void } }} opts
+ *           includeLogs?: boolean, stdout?: { write(s: string): void } }} opts
  */
-export function createReport({ reportPath = null, jsonPath = null, role = 'child', stdout = process.stdout } = {}) {
-  const model = { schema: 1, role, midAt: -1, nodes: [] };
+export function createReport({ reportPath = null, jsonPath = null, role = 'child', includeLogs = false, stdout = process.stdout } = {}) {
+  const model = { schema: 1, role, midAt: -1, includeLogs, nodes: [], logs: [] };
 
   const both = (kind) => (...args) => {
     stdout.write(TERM[kind](...args) + '\n');
@@ -77,9 +84,10 @@ export function createReport({ reportPath = null, jsonPath = null, role = 'child
     stepFail: both('stepFail'), check: both('check'), checks: both('checks'), detail: both('detail'),
     details: both('details'), table: both('table'), summary: both('summary'),
     stepsSummary: both('stepsSummary'), hint: both('hint'), legend: both('legend'), counts: both('counts'),
+    /** 运行期进度/服务器输出：终端实时打印；模型里进 logs 通道（默认不渲染进报告）。 */
     raw(line) {
       stdout.write(String(line ?? '') + '\n');
-      model.nodes.push({ kind: 'raw', args: [stripAnsi(line)] }); // 文件里剥离 ANSI
+      model.logs.push(stripAnsi(line));
     },
   };
 }
