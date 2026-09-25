@@ -170,7 +170,7 @@ public class RuntimeCore {
     /** 向所有已注册插件发送 LOAD（宿主在 tick 驱动就绪后调用一次）。 */
     public void loadAllPlugins() {
         for (var pt : plugins.values()) {
-            pt.postMessage(gson.toJson(Map.of("t", "LOAD")));
+            pt.postMessage(yeow.channel.DownMessage.of("LOAD"));
         }
     }
 
@@ -372,7 +372,7 @@ public class RuntimeCore {
         plugins.put(name, entity);
         if (profiler != null) profiler.registerPlugin(entity);
         entity.start();
-        if (sendLoad) entity.postMessage(new Gson().toJson(Map.of("t", "LOAD")));
+        if (sendLoad) entity.postMessage(yeow.channel.DownMessage.of("LOAD"));
         LOG.info("Loaded plugin (entity): " + name + " (" + entity.type() + ")"
             + (entity.isVirtual() ? " [virtual]" : "")
             + (entity.source() != null ? " - source: " + entity.source() : ""));
@@ -381,43 +381,35 @@ public class RuntimeCore {
 
     /**
      * 运行时级游戏任务提交--插件实体（JS 插件 / Worker）提交游戏任务的统一入口
-     * （等价于 JS 的 `$_send('task', ...)`）。
-     * 回调约定：payload 含 `cb` 字段时异步执行（立即返回 null），结果经
-     * {@link PluginEntity#postMessage} 回投 `{"t":"cb","p":"<cbId>","r":<data>}`；
+     * （对应 JS 的 `$send('task', t, p)`）。处理器直接接收统一上行帧 `(t, p)`（无包装对象）。
+     * 回调约定：`p` 含 `cb` 字段时异步执行（立即返回 null），结果经
+     * {@link PluginEntity#postMessage} 以 {@code (t,p,r)} 下行帧回投；
      * 无 `cb` 时同步阻塞返回结果 JSON。`cbId` 由调用方自行生成与管理。
      *
-     * **批量扩展**：payload 含 `tasks` 数组（`[{type, params, priority?}, ...]`）时执行批处理——
+     * **批量扩展**：`type` 为空且 `p` 含 `tasks` 数组（`[{type, params, priority?}, ...]`）时执行批处理——
      * 按顺序向调度器提交全部任务、收集结果数组一次返回（同步阻塞 / 异步回调
      * `r` 为结果数组）。任务逐个独立执行，无原子性。
      *
-     * @param entity  提交方实体（注册表中的插件）
-     * @param message 任务消息：JSON 字符串，或 POJO（**直接使用**，避免序列化开销--
-     *               gson `JsonObject` 零转换直接执行；一般 POJO 由运行时一次转换）
+     * @param entity 提交方实体（注册表中的插件）
+     * @param type   单任务类型（批量时为 null/空）
+     * @param p      任务参数帧：`{ params, cb?, priority? }` 或批量 `{ tasks, cb? }`
      * @return 结果原始对象（同步）或 null（异步）；序列化由通信层负责
      */
-    public Object submitTask(PluginEntity entity, Object message) {
+    public Object submitTask(PluginEntity entity, String type, JsonObject p) {
         if (entity == null) return Map.of("err", "unknown plugin entity");
         try {
-            JsonObject obj;
-            if (message instanceof String s) {
-                obj = gson.fromJson(s.isEmpty() ? "{}" : s, JsonObject.class);
-            } else if (message instanceof JsonObject jo) {
-                obj = jo; // 直接使用，零序列化
-            } else {
-                obj = gson.toJsonTree(message).getAsJsonObject(); // 一般 POJO 一次转换
+            if (p.has("tasks") && p.get("tasks").isJsonArray()) {
+                return submitTasks(entity, p); // 批量：tasks 数组
             }
-            if (obj.has("tasks") && obj.get("tasks").isJsonArray()) {
-                return submitTasks(entity, obj); // 批量：tasks 数组
-            }
-            var taskType = obj.get("type").getAsString();
-            var params = obj.has("params") ? obj.getAsJsonObject("params") : new JsonObject();
+            var taskType = type;
+            var params = p.has("params") ? p.getAsJsonObject("params") : new JsonObject();
             params.addProperty("_plugin", entity.name()); // ownership for per-plugin cleanup (gui/bossbar etc.)
             // 空字符串 cb（如 `cb: ''` 表示"同步执行，不关心结果"）不视为异步--
             // 否则 cbId 为空字符串，结果回投匹配不到任何注册的 pend（事件/补全完成会永久超时）。
-            var hasCb = obj.has("cb") && !obj.get("cb").getAsString().isEmpty();
-            var priority = parsePriority(obj.has("priority") ? obj.get("priority").getAsString() : null);
+            var hasCb = p.has("cb") && !p.get("cb").getAsString().isEmpty();
+            var priority = parsePriority(p.has("priority") ? p.get("priority").getAsString() : null);
             if (hasCb) {
-                var cbId = obj.get("cb").getAsString();
+                var cbId = p.get("cb").getAsString();
                 scheduler.submitGameAsync(taskType, params, r -> entity.postMessage(yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, r)), priority, entity.name());
                 return null;
             }
@@ -799,7 +791,7 @@ public class RuntimeCore {
             pt.reload(code);
         }
         var current = plugins.get(pname);
-        if (current != null) current.postMessage(gson.toJson(Map.of("t", "LOAD")));
+        if (current != null) current.postMessage(yeow.channel.DownMessage.of("LOAD"));
         host.syncCommands();
         LOG.info("Hot reload complete for " + pname);
     }

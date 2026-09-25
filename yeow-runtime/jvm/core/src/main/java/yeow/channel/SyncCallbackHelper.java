@@ -11,39 +11,19 @@ public class SyncCallbackHelper {
     static final Gson gson = new Gson();
 
     /**
-     * Build the Java→JS callback message {@code {"t":"cb","p":"<cbId>","r":<result>}}.
-     * Null-safe: task results and service responses may legitimately be null
-     * (e.g. Player.get for an offline player), and Map.of would throw NPE on null values.
+     * Java→JS 回调消息（对象结果；由 JS 线程序列化）。
+     * 空值安全：任务结果与服务响应可能合法为 null（如离线玩家的 Player.get）。
      */
-    public static String cbMessage(String cbId, Object result) {
-        var m = new LinkedHashMap<String, Object>();
-        m.put("t", "cb");
-        m.put("p", cbId);
-        m.put("r", result);
-        return gson.toJson(m);
+    public static DownMessage cbMessageObject(String cbId, Object result) {
+        return DownMessage.cb(cbId, result);
     }
 
     /**
-     * Same envelope as {@link #cbMessage}, but returned as a raw Map object so the
-     * JS thread can encode it into the binary resident buffer (with JSON fallback if
-     * it does not fit). Null-safe like {@link #cbMessage}.
+     * Java→JS 回调消息（结果已是序列化 JSON 字符串，直接透传，不再解析/重序列化）。
+     * {@code resultJson} 必须是合法 JSON，或 null 表示 JSON null。
      */
-    public static Object cbMessageObject(String cbId, Object result) {
-        var m = new LinkedHashMap<String, Object>();
-        m.put("t", "cb");
-        m.put("p", cbId);
-        m.put("r", result);
-        return m;
-    }
-
-    /**
-     * Same envelope, but the result is already a serialized JSON string —
-     * concatenated directly instead of parsed and re-serialized. `resultJson`
-     * must be valid JSON, or null for a JSON null.
-     */
-    public static String cbMessageRaw(String cbId, String resultJson) {
-        return "{\"t\":\"cb\",\"p\":" + gson.toJson(cbId) + ",\"r\":"
-            + (resultJson == null ? "null" : resultJson) + "}";
+    public static DownMessage cbMessageRaw(String cbId, String resultJson) {
+        return DownMessage.cbRaw(cbId, resultJson);
     }
 
     public static class Pending {

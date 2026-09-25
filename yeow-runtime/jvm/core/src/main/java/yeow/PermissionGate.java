@@ -76,37 +76,35 @@ public final class PermissionGate {
      * （内部基础设施：{@code worker} / {@code debug} / {@code lifecycle}）。
      *
      * <p>{@code task} 批量（{@code tasks} 数组）需调用方逐个校验，见
-     * {@link #taskNodes(JsonObject)}。
+     * {@link #taskNodes(String, JsonObject)}。
      */
-    public static String nodeFor(String channel, JsonObject obj) {
+    public static String nodeFor(String channel, String t, JsonObject p) {
         if (channel == null) return null;
         return switch (channel) {
-            case "task" -> obj != null && obj.has("type") ? "task:" + obj.get("type").getAsString() : null;
-            case "timer" -> obj != null && obj.has("type") ? "timer:" + obj.get("type").getAsString() : null;
-            case "fs", "http", "service", "assets", "util" ->
-                obj != null && obj.has("t") ? channel + ":" + obj.get("t").getAsString() : null;
-            case "log" -> obj != null && obj.has("level") ? "log:" + obj.get("level").getAsString() : "log:INFO";
+            case "task" -> (t != null && !t.isEmpty()) ? "task:" + t : null;
+            case "timer" -> t != null ? "timer:" + t : null;
+            case "fs", "http", "service", "assets", "util" -> t != null ? channel + ":" + t : null;
+            case "log" -> t != null ? "log:" + t : "log:INFO";
             case "env" -> "env:";
             default -> null; // worker / debug / lifecycle 等内部通道
         };
     }
 
     /**
-     * task 通道的全部节点（单个 {@code type} 或批量 {@code tasks[].type}）。
+     * task 通道的全部节点：批量（{@code p.tasks[].type}）或单任务（{@code t}）。
      * 返回 null 表示无 type（按默认策略放行）。
      */
-    public static String[] taskNodes(JsonObject obj) {
-        if (obj == null) return null;
-        if (obj.has("tasks") && obj.get("tasks").isJsonArray()) {
-            var arr = obj.getAsJsonArray("tasks");
+    public static String[] taskNodes(String t, JsonObject p) {
+        if (p != null && p.has("tasks") && p.get("tasks").isJsonArray()) {
+            var arr = p.getAsJsonArray("tasks");
             var out = new java.util.ArrayList<String>(arr.size());
             for (var el : arr) {
                 if (!el.isJsonObject()) continue;
-                var t = el.getAsJsonObject();
-                if (t.has("type")) out.add("task:" + t.get("type").getAsString());
+                var e = el.getAsJsonObject();
+                if (e.has("type")) out.add("task:" + e.get("type").getAsString());
             }
             return out.isEmpty() ? null : out.toArray(new String[0]);
         }
-        return obj.has("type") ? new String[] { "task:" + obj.get("type").getAsString() } : null;
+        return (t != null && !t.isEmpty()) ? new String[] { "task:" + t } : null;
     }
 }

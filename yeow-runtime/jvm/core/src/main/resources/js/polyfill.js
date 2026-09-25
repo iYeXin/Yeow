@@ -43,7 +43,10 @@ globalThis.fetch = (url, options = {}) => {
             if (options.body instanceof Uint8Array) { p.body = options.body.toBase64(); p.encoding = 'base64'; }
             else if (options.body != null) { p.body = options.body; if (options.encoding === 'base64') p.encoding = 'base64'; }
             if (options.timeout !== undefined) p.timeout = options.timeout;
-            ret = $_send('http', JSON.stringify({ t: 'requestAsync', p }));
+            // 统一上行帧：$send(channel, t, p) —— t 为操作名，p 为参数对象（cb 在 p 内）。
+            // 旧写法把 {t,p} 信封塞进第二个参数：运行时把整个 JSON 串当作 t，
+            // handleHttp 落到 Unknown http op 分支，fetch 必然 reject。
+            ret = $_send('http', 'requestAsync', JSON.stringify(p));
         } catch (ex) {
             // 桥调用失败：Java 不会投递回调——注销回调并拒绝，防 _cbs 泄漏与 Promise 悬挂
             _unregisterCallback(cb);

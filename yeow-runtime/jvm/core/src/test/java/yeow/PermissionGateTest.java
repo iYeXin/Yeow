@@ -79,11 +79,13 @@ class PermissionGateTest {
 
     @Test
     void nodeForChannels() {
-        var taskObj = new com.google.gson.JsonObject();
-        taskObj.addProperty("type", "player.get");
-        assertEquals("task:player.get", PermissionGate.nodeFor("task", taskObj));
-        assertEquals("env:", PermissionGate.nodeFor("env", new com.google.gson.JsonObject()));
-        assertNull(PermissionGate.nodeFor("lifecycle", new com.google.gson.JsonObject()));
-        assertNull(PermissionGate.nodeFor("debug", new com.google.gson.JsonObject()));
+        assertEquals("task:player.get", PermissionGate.nodeFor("task", "player.get", new com.google.gson.JsonObject()));
+        assertEquals("timer:timeout", PermissionGate.nodeFor("timer", "timeout", new com.google.gson.JsonObject()));
+        assertEquals("fs:readFile", PermissionGate.nodeFor("fs", "readFile", new com.google.gson.JsonObject()));
+        assertEquals("log:WARN", PermissionGate.nodeFor("log", "WARN", new com.google.gson.JsonObject()));
+        assertEquals("log:INFO", PermissionGate.nodeFor("log", null, new com.google.gson.JsonObject()));
+        assertEquals("env:", PermissionGate.nodeFor("env", null, new com.google.gson.JsonObject()));
+        assertNull(PermissionGate.nodeFor("lifecycle", "unloadDone", new com.google.gson.JsonObject()));
+        assertNull(PermissionGate.nodeFor("debug", "ping", new com.google.gson.JsonObject()));
     }
 }

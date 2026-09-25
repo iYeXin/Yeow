@@ -91,7 +91,7 @@ public class PluginThread implements Runnable, PluginEntity {
             var fut = new CompletableFuture<Long>();
             pendingPing = fut;
             pendingPingSentAt = System.nanoTime();
-            queue.sendJs("{\"t\":\"DEBUG\",\"p\":\"ping\"}");
+            queue.sendJs(yeow.channel.DownMessage.of("DEBUG", "ping"));
             return fut;
         }
     }
@@ -153,7 +153,7 @@ public class PluginThread implements Runnable, PluginEntity {
 
     /** Fire-and-forget: ask the JS thread to run onUnload and exit. */
     public void stop() {
-        if (ctx != null) queue.sendJs(gson.toJson(Map.of("t","DISABLE")));
+        if (ctx != null) queue.sendJs(yeow.channel.DownMessage.of("DISABLE"));
     }
 
     /**
@@ -179,7 +179,7 @@ public class PluginThread implements Runnable, PluginEntity {
      * 共享队列偷取消息（双线程并发执行同一插件逻辑）。
      */
     public boolean reloadInternal(String newCode) {
-        queue.sendJs(gson.toJson(Map.of("t","RELOAD")));
+        queue.sendJs(yeow.channel.DownMessage.of("RELOAD"));
         waitForExit();
         boolean killed = forceKilled;
         forceKilled = false;
@@ -266,6 +266,12 @@ public class PluginThread implements Runnable, PluginEntity {
         try { return ctx.callHandle(handle, arg); } finally { executingJs = false; }
     }
 
+    /** 下行多参数调用：{@code $hm(t, p, r)}（无 JSON 信封）。 */
+    private Object jsCallArgs(long handle, String... args) {
+        executingJs = true;
+        try { return ctx.callHandleArgs(handle, args); } finally { executingJs = false; }
+    }
+
     private void jsDrain() {
         executingJs = true;
         try { ctx.drainJobs(); } finally { executingJs = false; }
@@ -297,7 +303,7 @@ public class PluginThread implements Runnable, PluginEntity {
     /** 定时器回调投递：代际校验——热重载后旧代 timer 消息不得进入新生代队列（防跨代 cbId 串扰）。 */
     private void sendTimerCb(String cbId, long gen) {
         if (gen != generation) return;
-        queue.sendJs(gson.toJson(Map.of("t","cb","p",cbId,"r",true)));
+        queue.sendJs(yeow.channel.DownMessage.cb(cbId, true));
     }
 
     @Override
@@ -319,8 +325,11 @@ public class PluginThread implements Runnable, PluginEntity {
             jsEval(userCode, "main.js");
 
             long hmHandle = ctx.bindGlobal("$hm");
-            if (hmHandle == 0) log.warning("[" + name + "] $hm not found");
-            if (hmHandle != 0) jsCall(hmHandle, gson.toJson(Map.of("t", "INIT")));
+            if (hmHandle == 0) {
+                log.severe("[" + name + "] $hm not found — bootstrap failed, plugin thread aborted");
+                return;
+            }
+            jsCallArgs(hmHandle, "INIT", null, null);
 
             var prof = core.profiler();
             if (prof != null) prof.registerPlugin(PluginThread.this);
@@ -330,34 +339,10 @@ public class PluginThread implements Runnable, PluginEntity {
             //   - 收到消息 → 处理 → 队列有剩余立即继续（pollJs），空则回 takeJs
             // 退出：DISABLE/RELOAD 消息 → JS 侧 unloadDone → running=false → 退出循环。
             while (running) {
-                var raw = queue.takeJs();
-                while (running) {
-                    if (raw == null) break;
-                    try {
-                        if (hmHandle != 0) {
-                            if (raw instanceof String s) {
-                                jsCall(hmHandle, s); // ready JSON
-                            } else if (yeow.transport.BinaryCodec.ENABLED
-                                    && yeow.transport.BinaryCodec.encodeBinary(ctx.buffer(), null, raw, gson)) {
-                                jsCall(hmHandle, null); // binary in resident buffer
-                            } else {
-                                jsCall(hmHandle, gson.toJson(raw)); // JSON (default / overflow / unsupported)
-                            }
-                        } else {
-                            String json = (raw instanceof String s) ? s : gson.toJson(raw);
-                            var escaped = json.replace("\\","\\\\").replace("'","\\'");
-                            jsEval("$hm('" + escaped + "')", "dispatch.js");
-                        }
-                    } catch (QuickJSException ex) { handleJSError(ex); } catch (Exception ignored) {}
-                    try {
-                        jsDrain();
-                    } catch (QuickJSException ex) {
-                        // A pending job threw (e.g. an async error surfaced by the native wrapper).
-                        // Report it but keep the message loop alive - the plugin must not die here.
-                        handleJSError(ex);
-                    } catch (Exception e) {
-                        log.warning("[" + name + "] job error: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-                    }
+                Object raw = queue.takeJs();
+                while (running && raw != null) {
+                    dispatchMessage(raw, hmHandle);
+                    drainJobsQuietly();
                     raw = queue.pollJs(); // 有剩余立即取；空则退出内层，回到 takeJs 阻塞
                 }
             }
@@ -379,6 +364,38 @@ public class PluginThread implements Runnable, PluginEntity {
         }
     }
 
+    /**
+     * 单条下行消息分发：统一为 {@link yeow.channel.DownMessage} 的 {@code (t, p, r)} 三元组，
+     * 经 {@code callHandleArgs} 直接投递给 {@code $hm}（无 JSON 信封）。句柄在 run() 启动时绑定，
+     * 缺失即中止线程——不再有 evaluate 回退路径。
+     */
+    private void dispatchMessage(Object raw, long hmHandle) {
+        try {
+            if (raw instanceof yeow.channel.DownMessage m) {
+                jsCallArgs(hmHandle, m.t(), m.p(), m.rawR() ? (String) m.r() : gson.toJson(m.r()));
+            } else if (raw instanceof String s) {
+                // 兼容：现成 JSON 字符串（统一协议后不应再有生产者）
+                jsCall(hmHandle, s);
+            }
+        } catch (QuickJSException ex) { handleJSError(ex); } catch (Exception ignored) {}
+    }
+
+    /**
+     * 分发后泵空微任务队列，并把 job 抛出的异常降级为上报：消息循环必须存活，
+     * 单个 pending job（如原生包装器浮现的异步错误）不得终止插件线程。
+     */
+    private void drainJobsQuietly() {
+        try {
+            jsDrain();
+        } catch (QuickJSException ex) {
+            // A pending job threw (e.g. an async error surfaced by the native wrapper).
+            // Report it but keep the message loop alive - the plugin must not die here.
+            handleJSError(ex);
+        } catch (Exception e) {
+            log.warning("[" + name + "] job error: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
+        }
+    }
+
     private void inject() {
         // __plugin 元信息来自 yeow.json（加载时解析，经构造传入；Worker 见 WorkerThread.inject，继承主插件版本/作者）
         ctx.evaluate("globalThis.__plugin = {name:'" + esc(name) + "',version:'" + esc(version) + "',author:'" + esc(author) + "'};");
@@ -391,159 +408,26 @@ public class PluginThread implements Runnable, PluginEntity {
                 throw new QuickJSException("this JS engine is abandoned and quarantined; $send is disabled");
             }
             try {
-                // 上行请求 payload：二进制（args[1] == null，载荷已由 $send 写入常驻缓冲区）
-                // 或 JSON 字符串。二进制停用时恒为 JSON 字符串。
+                // 上行请求统一为 (channel, t, p)：t = 操作/类型（可空），p = 参数 JSON（可空）。
+                // 二进制（args[1] == null，载荷已由 $send 写入常驻缓冲区）与 JSON 路径在此归一。
                 boolean binary = yeow.transport.BinaryCodec.ENABLED && args.length > 1 && args[1] == null;
                 String channel;
-                JsonObject obj;
-                String pld = null;
+                String t = null;
+                JsonElement p = null;
+                String rawJson = null;
                 if (binary) {
                     channel = yeow.transport.BinaryCodec.decodeChannel(ctx.buffer());
                     JsonElement e = yeow.transport.BinaryCodec.decodeBinary(ctx.buffer());
-                    obj = (e != null && e.isJsonObject()) ? e.getAsJsonObject() : new JsonObject();
+                    var o = (e != null && e.isJsonObject()) ? e.getAsJsonObject() : new JsonObject();
+                    if (o.has("t") && !o.get("t").isJsonNull()) t = o.get("t").getAsString();
+                    if (o.has("p")) p = o.get("p");
                 } else {
                     channel = String.valueOf(args[0]);
-                    pld = String.valueOf(args.length > 1 ? args[1] : "{}");
-                    obj = gson.fromJson(pld.isEmpty() ? "{}" : pld, JsonObject.class);
+                    if (args.length > 1 && args[1] != null) t = String.valueOf(args[1]);
+                    var pj = (args.length > 2 && args[2] != null) ? String.valueOf(args[2]) : null;
+                    if (pj != null && !pj.isEmpty() && !"null".equals(pj)) { p = JsonParser.parseString(pj); rawJson = pj; }
                 }
-                var rt = core;
-                if ("worker".equals(channel)) {
-                    // Worker 通道（内部控制，不受权限模型约束）：创建/卸载/投递/重载主插件的 Worker
-                    return handleWorker(obj);
-                } else if ("task".equals(channel)) {
-                    // task 通道为共有接口（与 YeowRuntime.submitTask 同一实现）；
-                    // 经统一门控（task:* 默认拥有，仅 Worker 的 allow/deny 会收紧）
-                    var denied = checkTaskPermission(obj);
-                    if (denied != null) return permissionDenied(obj, denied);
-                    Object result = rt != null ? rt.submitTask(PluginThread.this, obj) : Map.of("err", "runtime unavailable");
-                    return encodeResult(result);
-                } else if ("timer".equals(channel)) {
-                    var type = obj.get("type").getAsString();
-                    var denied = checkChannelPermission("timer", type);
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
-                    if ("clear".equals(type)) {
-                        // clear 协议：JS 侧 clearTimeout/clearInterval 取消 Java 定时任务
-                        // （此前只做本地注销——interval 的 scheduleAtFixedRate 会永久空转）
-                        var cbId = obj.get("cb").getAsString();
-                        var f = timerTasks.remove(cbId);
-                        if (f != null) f.cancel(false);
-                        return null;
-                    }
-                    var cbId = obj.get("cb").getAsString(); var delay = obj.get("delay").getAsLong();
-                    // 延迟下限（协议层防御）：timeout ≥0；interval ≥1（scheduleAtFixedRate period 必须 >0，
-                    // 否则抛 IAE 且 JS 侧回调已注册——静默失败 + 悬挂注册）
-                    final long gen = generation; // 代际捕获：热重载后旧任务投递前校验
-                    if ("timeout".equals(type)) {
-                        var f = timer.schedule(() -> { timerTasks.remove(cbId); sendTimerCb(cbId, gen); },
-                            Math.max(0, delay), TimeUnit.MILLISECONDS);
-                        timerTasks.put(cbId, f);
-                    } else if ("interval".equals(type)) {
-                        var f = timer.scheduleAtFixedRate(() -> sendTimerCb(cbId, gen),
-                            Math.max(1, delay), Math.max(1, delay), TimeUnit.MILLISECONDS);
-                        timerTasks.put(cbId, f);
-                    }
-                    return null;
-                } else if ("fs".equals(channel)) {
-                    var denied = checkChannelPermission("fs", obj.has("t") ? obj.get("t").getAsString() : "");
-                    if (denied != null) {
-                        if (obj.has("cb")) { var cbId = obj.get("cb").getAsString(); queue.sendJs(gson.toJson(Map.of("t","cb","p",cbId,"r",Map.of("err", denied)))); return null; }
-                        return gson.toJson(Map.of("err", denied));
-                    }
-                    if (obj.has("cb")) {
-                        var cbId = obj.get("cb").getAsString();
-                        ioExecutor.submit(() -> { var result = handleFs(obj); queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, result)); });
-                        return null;
-                    }
-                    return handleFs(obj);
-                } else if ("http".equals(channel)) {
-                    var denied = checkChannelPermission("http", obj.has("t") ? obj.get("t").getAsString() : "");
-                    if (denied != null) {
-                        if (obj.has("cb")) { var cbId = obj.get("cb").getAsString(); queue.sendJs(gson.toJson(Map.of("t","cb","p",cbId,"r",Map.of("err", denied)))); return null; }
-                        return gson.toJson(Map.of("err", denied));
-                    }
-                    return handleHttp(obj);
-                } else if ("assets".equals(channel)) {
-                    // assets 资源只读 / 解压被限定在本插件数据目录内（见 handleAssets）；
-                    // 统一门控下默认允许，仅 Worker 的 allow/deny 可收紧
-                    var denied = checkChannelPermission("assets", obj.has("t") ? obj.get("t").getAsString() : "");
-                    if (denied != null) return permissionDenied(obj, denied);
-                    if (obj.has("cb")) {
-                        var cbId = obj.get("cb").getAsString();
-                        ioExecutor.submit(() -> { var result = handleAssets(obj); queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, result)); });
-                        return null;
-                    }
-                    return handleAssets(obj);
-                } else if ("util".equals(channel)) {
-                    // util 通道（纯计算）：gzip 压缩/解压 + UTF-8 ↔ 字节转换。
-                    // 字节数据以 base64 字符串承载（JS 侧引擎原生 Uint8Array.toBase64/fromBase64）；
-                    // encode/decode 语义 = buffer ↔ 字符串，base64 只是承载形式。
-                    var denied = checkChannelPermission("util", obj.has("t") ? obj.get("t").getAsString() : "");
-                    if (denied != null) return permissionDenied(obj, denied);
-                    if (obj.has("cb")) {
-                        var cbId = obj.get("cb").getAsString();
-                        ioExecutor.submit(() -> { var result = handleUtil(obj); queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, result)); });
-                        return null;
-                    }
-                    return handleUtil(obj);
-                } else if ("debug".equals(channel)) {
-                    var dt = obj.get("t").getAsString();
-                    if ("reportError".equals(dt)) { handleJSReport(gson.toJson(obj.get("p"))); }
-                    else if ("pong".equals(dt)) { onPong(); }
-                    else if ("payload".equals(dt)) {
-                        // 任意载荷回显（基准测试/往返延迟测量）：内容即原样返回，零解释。
-                        // 传输方向与请求保持对称：二进制请求（binary=true）→ 二进制结果；
-                        // JSON 请求（$send 的 json 开关，含 >16KB 回退）→ JSON 字符串结果。
-                        var body = obj.has("p") ? obj.get("p") : null;
-                        if (obj.has("cb")) {
-                            var cbId = obj.get("cb").getAsString();
-                            queue.sendJs(binary
-                                ? yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, body)
-                                : yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, gson.toJson(body)));
-                            return null;
-                        }
-                        return binary ? encodeResult(body) : gson.toJson(body);
-                    }
-                    else if ("command".equals(dt)) {
-                        // 运行时内部测试节点（如性能基准）：**仅开发模式开放**（-Dyeow.dev=true，
-                        // dev-server 默认启用）——生产环境拒绝。
-                        // core 只转发、不关心具体逻辑（指令解析/执行线程由平台实现负责；
-                        // 可选接口，平台不实现返回 not implemented；Folia 不实现）。
-                        if (!devMode) return gson.toJson(Map.of("err", "debug command disabled (dev-only)"));
-                        var cp = obj.has("p") ? obj.getAsJsonObject("p") : new JsonObject();
-                        return gson.toJson(core.host().debugCommand(cp));
-                    }
-                    return null;
-                } else if ("lifecycle".equals(channel)) {
-                    var lt = obj.has("type") ? obj.get("type").getAsString() : "";
-                    if ("gc-collect".equals(lt)) {
-                        var ids = obj.getAsJsonArray("ids");
-                        for (var el : ids) { core.instances().release(el.getAsString()); }
-                        return null;
-                    }
-                    if ("unloadDone".equals(lt)) { running = false; return null; }
-                    running = false; return null;
-                } else if ("log".equals(channel)) {
-                    var msg = obj.has("message") ? obj.get("message").getAsString() : (pld != null ? pld : obj.toString());
-                    var level = obj.has("level") ? obj.get("level").getAsString() : "INFO";
-                    // 被门控拒绝时静默丢弃（避免错误日志再触发日志通道形成回环）
-                    if (checkChannelPermission("log", level) != null) return null;
-                    switch (level) {
-                        case "WARN" -> log.warning(msg);
-                        case "ERROR" -> log.severe(msg);
-                        default -> log.info(msg);
-                    }
-                    return null;
-                } else if ("env".equals(channel)) {
-                    var denied = checkChannelPermission("env", "");
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
-                    return handleEnv();
-                }
-                else if ("service".equals(channel)) {
-                    var denied = checkChannelPermission("service", obj.has("t") ? obj.get("t").getAsString() : "");
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
-                    return handleService(obj);
-                }
-                else { return null; }
+                return dispatchChannel(channel, t, p, binary, rawJson);
             } catch (Exception ex) {
                 log.warning("[" + name + "] $_send err: " + ex.getMessage());
                 return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString()));
@@ -552,6 +436,150 @@ public class PluginThread implements Runnable, PluginEntity {
 
         // init.js 已定义 console；这里静默插件直接 console.log（日志统一走 $_send → log 通道）
         ctx.evaluate("if (globalThis.console) { globalThis.console.log = function() {}; }");
+    }
+
+    /** 共享空参数对象（只读；处理器不得改写）。 */
+    private static final JsonObject EMPTY_PARAMS = new JsonObject();
+
+    /** 上行参数归一：非对象/null → 共享空对象（不分配包装对象）。 */
+    static JsonObject asObj(JsonElement p) {
+        return (p != null && p.isJsonObject()) ? p.getAsJsonObject() : EMPTY_PARAMS;
+    }
+
+    /**
+     * $_send 上行请求的通道分发（自 inject() 抽出）。按 channel 路由到对应处理器，
+     * 返回 JS 侧可用的原始结果：null、可序列化对象、或已序列化的 JSON 字符串。
+     * 处理器直接接收 {@code (t, p)}（无中间包装对象）；{@code binary} 仅供 debug.payload 使用。
+     */
+    private Object dispatchChannel(String channel, String t, JsonElement p, boolean binary, String rawJson) {
+        // rawJson = 解析前的原始参数 JSON（JSON 路径才有）；仅 log 兜底与 debug.payload 回显复用，
+        // 避免对同一 payload 二次序列化。
+        var rt = core;
+        if ("worker".equals(channel)) {
+            // Worker 通道（内部控制，不受权限模型约束）：创建/卸载/投递/重载主插件的 Worker
+            return handleWorker(t, asObj(p));
+        } else if ("task".equals(channel)) {
+            // task 通道为共有接口（与 YeowRuntime.submitTask 同一实现）；
+            // 经统一门控（task:* 默认拥有，仅 Worker 的 allow/deny 会收紧）
+            var params = asObj(p);
+            var denied = checkTaskPermission(t, params);
+            if (denied != null) return permissionDenied(params, denied);
+            Object result = rt != null ? rt.submitTask(this, t, params) : Map.of("err", "runtime unavailable");
+            return encodeResult(result);
+        } else if ("timer".equals(channel)) {
+            var denied = checkChannelPermission("timer", t);
+            if (denied != null) return gson.toJson(Map.of("err", denied));
+            var params = asObj(p);
+            if ("clear".equals(t)) {
+                // clear 协议：JS 侧 clearTimeout/clearInterval 取消 Java 定时任务
+                // （此前只做本地注销——interval 的 scheduleAtFixedRate 会永久空转）
+                var cbId = params.get("cb").getAsString();
+                var f = timerTasks.remove(cbId);
+                if (f != null) f.cancel(false);
+                return null;
+            }
+            var cbId = params.get("cb").getAsString(); var delay = params.get("delay").getAsLong();
+            // 延迟下限（协议层防御）：timeout ≥0；interval ≥1（scheduleAtFixedRate period 必须 >0，
+            // 否则抛 IAE 且 JS 侧回调已注册——静默失败 + 悬挂注册）
+            final long gen = generation; // 代际捕获：热重载后旧任务投递前校验
+            if ("timeout".equals(t)) {
+                var f = timer.schedule(() -> { timerTasks.remove(cbId); sendTimerCb(cbId, gen); },
+                    Math.max(0, delay), TimeUnit.MILLISECONDS);
+                timerTasks.put(cbId, f);
+            } else if ("interval".equals(t)) {
+                var f = timer.scheduleAtFixedRate(() -> sendTimerCb(cbId, gen),
+                    Math.max(1, delay), Math.max(1, delay), TimeUnit.MILLISECONDS);
+                timerTasks.put(cbId, f);
+            }
+            return null;
+        } else if ("fs".equals(channel)) {
+            var params = asObj(p);
+            var denied = checkChannelPermission("fs", t == null ? "" : t);
+            if (denied != null) {
+                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied))); return null; }
+                return gson.toJson(Map.of("err", denied));
+            }
+            return dispatchIo(params, pp -> handleFs(t, pp));
+        } else if ("http".equals(channel)) {
+            var params = asObj(p);
+            var denied = checkChannelPermission("http", t == null ? "" : t);
+            if (denied != null) {
+                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied))); return null; }
+                return gson.toJson(Map.of("err", denied));
+            }
+            return handleHttp(t, params);
+        } else if ("assets".equals(channel)) {
+            // assets 资源只读 / 解压被限定在本插件数据目录内（见 handleAssets）；
+            // 统一门控下默认允许，仅 Worker 的 allow/deny 可收紧
+            var params = asObj(p);
+            var denied = checkChannelPermission("assets", t == null ? "" : t);
+            if (denied != null) return permissionDenied(params, denied);
+            return dispatchIo(params, pp -> handleAssets(t, pp));
+        } else if ("util".equals(channel)) {
+            // util 通道（纯计算）：gzip 压缩/解压 + UTF-8 ↔ 字节转换。
+            // 字节数据以 base64 字符串承载（JS 侧引擎原生 Uint8Array.toBase64/fromBase64）；
+            // encode/decode 语义 = buffer ↔ 字符串，base64 只是承载形式。
+            var params = asObj(p);
+            var denied = checkChannelPermission("util", t == null ? "" : t);
+            if (denied != null) return permissionDenied(params, denied);
+            return dispatchIo(params, pp -> handleUtil(t, pp));
+        } else if ("debug".equals(channel)) {
+            if ("reportError".equals(t)) { handleJSReport(gson.toJson(p)); }
+            else if ("pong".equals(t)) { onPong(); }
+            else if ("payload".equals(t)) {
+                // 任意载荷回显（基准测试/往返延迟测量）：内容即原样返回，零解释。
+                // 传输方向与请求保持对称：二进制请求（binary=true）→ 二进制结果；
+                // JSON 请求（$send 的 json 开关，含 >16KB 回退）→ JSON 字符串结果。
+                // 回调 id 位于对象载荷内（p.cb）；标量载荷不支持异步。
+                if (p != null && p.isJsonObject() && p.getAsJsonObject().has("cb")) {
+                    var cbId = p.getAsJsonObject().get("cb").getAsString();
+                    queue.sendJs(yeow.channel.DownMessage.cb(cbId, p));
+                    return null;
+                }
+                // 回显：JSON 路径直接返回原始参数串（无需再序列化）；二进制路径写回缓冲区
+                return binary ? encodeResult(p) : (rawJson != null ? rawJson : gson.toJson(p));
+            }
+            else if ("command".equals(t)) {
+                // 运行时内部测试节点（如性能基准）：**仅开发模式开放**（-Dyeow.dev=true，
+                // dev-server 默认启用）——生产环境拒绝。
+                // core 只转发、不关心具体逻辑（指令解析/执行线程由平台实现负责；
+                // 可选接口，平台不实现返回 not implemented；Folia 不实现）。
+                if (!devMode) return gson.toJson(Map.of("err", "debug command disabled (dev-only)"));
+                return gson.toJson(core.host().debugCommand(asObj(p)));
+            }
+            return null;
+        } else if ("lifecycle".equals(channel)) {
+            var params = asObj(p);
+            if ("gc-collect".equals(t)) {
+                var ids = params.getAsJsonArray("ids");
+                for (var el : ids) { core.instances().release(el.getAsString()); }
+                return null;
+            }
+            running = false; return null;
+        } else if ("log".equals(channel)) {
+            var params = asObj(p);
+            var msg = params.has("message") ? params.get("message").getAsString() : (rawJson != null ? rawJson : params.toString());
+            var level = (t == null || t.isEmpty()) ? "INFO" : t;
+            // 被门控拒绝时静默丢弃（避免错误日志再触发日志通道形成回环）
+            if (checkChannelPermission("log", level) != null) return null;
+            switch (level) {
+                case "WARN" -> log.warning(msg);
+                case "ERROR" -> log.severe(msg);
+                default -> log.info(msg);
+            }
+            return null;
+        } else if ("env".equals(channel)) {
+            var denied = checkChannelPermission("env", "");
+            if (denied != null) return gson.toJson(Map.of("err", denied));
+            return handleEnv();
+        }
+        else if ("service".equals(channel)) {
+            var params = asObj(p);
+            var denied = checkChannelPermission("service", t == null ? "" : t);
+            if (denied != null) return gson.toJson(Map.of("err", denied));
+            return handleService(t, params);
+        }
+        else { return null; }
     }
 
     /** JS 单引号字符串转义（__plugin 注入用）。 */
@@ -569,8 +597,8 @@ public class PluginThread implements Runnable, PluginEntity {
     }
 
     /** task 通道门控：校验全部任务节点（单任务 `type` 或批量 `tasks[].type`）。 */
-    private String checkTaskPermission(JsonObject obj) {
-        var nodes = PermissionGate.taskNodes(obj);
+    private String checkTaskPermission(String t, JsonObject p) {
+        var nodes = PermissionGate.taskNodes(t, p);
         if (nodes == null) return null;
         for (var node : nodes) {
             var denied = PermissionGate.check(permissions, null, null, node);
@@ -583,13 +611,27 @@ public class PluginThread implements Runnable, PluginEntity {
      * 权限拒绝的统一响应：含非空 `cb` 时经回调异步回投 `{"err":...}`（返回 null），
      * 否则同步返回 `{"err":...}`。
      */
-    private Object permissionDenied(JsonObject obj, String denied) {
-        if (obj != null && obj.has("cb") && !obj.get("cb").getAsString().isEmpty()) {
-            var cbId = obj.get("cb").getAsString();
-            queue.sendJs(gson.toJson(Map.of("t", "cb", "p", cbId, "r", Map.of("err", denied))));
+    private Object permissionDenied(JsonObject p, String denied) {
+        if (p != null && p.has("cb") && !p.get("cb").getAsString().isEmpty()) {
+            var cbId = p.get("cb").getAsString();
+            queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied)));
             return null;
         }
         return gson.toJson(Map.of("err", denied));
+    }
+
+    /**
+     * I/O 通道统一派发（fs / assets / util 共用）：载荷含 `cb` 时提交到 io 线程执行、
+     * 结果经该 `cb` 回投（返回 null 表示异步）；否则在当前（JS）线程同步执行并返回结果 JSON。
+     * 语义与拆分前一致：`cb` 字段存在（即使为空串）即视为异步。
+     */
+    private Object dispatchIo(JsonObject p, java.util.function.Function<JsonObject, String> handler) {
+        if (p.has("cb")) {
+            var cbId = p.get("cb").getAsString();
+            ioExecutor.submit(() -> queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, handler.apply(p))));
+            return null;
+        }
+        return handler.apply(p);
     }
 
     /** 运行时配置目录（plugins/Yeow/runtime/）：fs 写操作一律禁止修改（读取不受限）。 */
@@ -601,13 +643,11 @@ public class PluginThread implements Runnable, PluginEntity {
      * Worker 通道：主插件 JS 侧的 createWorker/load/unload/postMessage/reload。
      * 请求：{ "t": "create|unload|post|reload|postToMain", "p": {...} }--p 含 cb（异步回调 ok/err）。
      */
-    private String handleWorker(JsonObject obj) {
+    private String handleWorker(String t, JsonObject p) {
         try {
-            var t = obj.get("t").getAsString();
-            var p = obj.has("p") ? obj.getAsJsonObject("p") : new JsonObject();
             var cb = p.has("cb") ? p.get("cb").getAsString() : null;
             java.util.function.Consumer<String> respond = (result) -> {
-                if (cb != null) queue.sendJs(gson.toJson(Map.of("t","cb","p",cb,"r",result)));
+                if (cb != null) queue.sendJs(yeow.channel.DownMessage.cbRaw(cb, result));
             };
             return switch (t) {
                 case "create" -> {
@@ -654,7 +694,7 @@ public class PluginThread implements Runnable, PluginEntity {
                     var w = workers.get(p.get("name").getAsString());
                     if (w == null || !w.isRunning() || w.messageCbId() == null) { respond.accept("{\"err\":\"worker not loaded\"}"); yield null; }
                     var msg = p.has("msg") ? p.get("msg") : JsonNull.INSTANCE;
-                    w.postMessage(gson.toJson(Map.of("t","cb","p",w.messageCbId(),"r", gson.fromJson(msg.toString(), Object.class))));
+                    w.postMessage(yeow.channel.DownMessage.cb(w.messageCbId(), gson.fromJson(msg.toString(), Object.class)));
                     respond.accept("true");
                     yield null;
                 }
@@ -721,7 +761,8 @@ public class PluginThread implements Runnable, PluginEntity {
             return p.get("code").getAsString();
         if (p.has("entry") && !p.get("entry").isJsonNull()) {
             var entry = p.get("entry").getAsString();
-            var raw = handleAssetsPublic(gson.toJson(Map.of("t","read","p",Map.of("path", entry))));
+            var readParams = new JsonObject(); readParams.addProperty("path", entry);
+            var raw = handleAssets("read", readParams);
             var j = gson.fromJson(raw, JsonObject.class);
             if (j != null && j.has("data")) return j.get("data").getAsString();
         }
@@ -730,12 +771,10 @@ public class PluginThread implements Runnable, PluginEntity {
 
     public TaskScheduler getSchedulerRef() { return scheduler; }
     public String checkChannelPermissionPublic(String channel, String op) { return checkChannelPermission(channel, op); }
-    public String handleFsPublic(JsonObject obj) { return handleFs(obj); }
-    public String handleAssetsPublic(JsonObject obj) { return handleAssets(obj); }
-    public String handleHttpPublic(JsonObject obj) { return handleHttp(obj); }
-    public String handleFsPublic(String pld) { return handleFs(gson.fromJson(pld.isEmpty() ? "{}" : pld, JsonObject.class)); }
-    public String handleAssetsPublic(String pld) { return handleAssets(gson.fromJson(pld.isEmpty() ? "{}" : pld, JsonObject.class)); }
-    public String handleHttpPublic(String pld) { return handleHttp(gson.fromJson(pld.isEmpty() ? "{}" : pld, JsonObject.class)); }
+    public String handleFsPublic(String t, JsonObject p) { return handleFs(t, p); }
+    public String handleAssetsPublic(String t, JsonObject p) { return handleAssets(t, p); }
+    public String handleHttpPublic(String t, JsonObject p) { return handleHttp(t, p); }
+    public String handleUtilPublic(String t, JsonObject p) { return handleUtil(t, p); }
     public void handleJSReportPublic(String pld, String origin) { handleJSReport(pld, origin); }
     public void handleJSErrorPublic(QuickJSException e, String origin) { handleJSError(e, origin); }
     public String handleEnvPublic() { return handleEnv(); }
@@ -760,7 +799,9 @@ public class PluginThread implements Runnable, PluginEntity {
         var instant = java.time.Instant.now();
         double timestamp = instant.getEpochSecond() * 1000.0 + instant.getNano() / 1_000_000.0;
         String yeowVersion = core.host().runtimeVersion();
-        if (yeowVersion == null) yeowVersion = "0.5.0";
+        // 兜底不写死版本号：宿主未提供版本时如实返回 unknown，避免随版本升级
+        // 变成一个错误的版本信息（该兜底曾长期停留在 0.5.0）。
+        if (yeowVersion == null || yeowVersion.isEmpty()) yeowVersion = "unknown";
         return gson.toJson(Map.of(
             "cpus", Runtime.getRuntime().availableProcessors(),
             "memory", Runtime.getRuntime().totalMemory(),
@@ -792,8 +833,8 @@ public class PluginThread implements Runnable, PluginEntity {
         });
     }
 
-    private String handleFs(JsonObject obj) {        try {
-            var task = obj.get("t").getAsString(); var p = obj.get("p").getAsJsonObject();
+    private String handleFs(String task, JsonObject p) {
+        try {
             var dot = task.indexOf('.');
             var level = dot > 0 ? task.substring(0, dot) : "plugin";
             var op = dot > 0 ? task.substring(dot + 1) : task;
@@ -927,9 +968,8 @@ public class PluginThread implements Runnable, PluginEntity {
         }
     }
 
-    private String handleHttp(JsonObject obj) {
+    private String handleHttp(String t, JsonObject p) {
         try {
-            var t = obj.get("t").getAsString(); var p = obj.get("p").getAsJsonObject();
             return switch (t) {
                 case "listen" -> {
                     var pluginName = p.get("pluginName").getAsString(); var callbackId = p.get("callbackId").getAsString(); var port = p.get("port").getAsInt();
@@ -956,7 +996,7 @@ public class PluginThread implements Runnable, PluginEntity {
                                 req.put("body", "");
                             }
                             httpPending.put(connId, new HttpConn(id, System.currentTimeMillis(), exchange));
-                            queue.sendJs(gson.toJson(Map.of("t","cb","p",callbackId,"r",req)));
+                            queue.sendJs(yeow.channel.DownMessage.cb(callbackId, req));
                         } catch (Exception ex) {
                             log.warning("[" + name + "] http request handling error: " + ex.getMessage());
                         }
@@ -1076,9 +1116,8 @@ public class PluginThread implements Runnable, PluginEntity {
         return target;
     }
 
-    private String handleAssets(JsonObject obj) {
+    private String handleAssets(String task, JsonObject p) {
         try {
-            var task = obj.get("t").getAsString(); var p = obj.get("p").getAsJsonObject();
             var rawPath = p.get("path").getAsString();
             // extract 必须指定 dest；extractDir 的 dest 可选（默认 assets/<path>）——dest 均基于插件数据目录计算并限定其内
             var hasDest = p.has("dest") && !p.get("dest").isJsonNull();
@@ -1108,77 +1147,101 @@ public class PluginThread implements Runnable, PluginEntity {
                     default -> gson.toJson(Map.of("err", "Unknown assets op: " + task));
                 };
             }
-            // 生产：优先走加载时预解析的内存包（零 open/close）；缓存关闭或加载失败时回退 ZipFile 直读
-            if (pkg != null) {
-                return switch (task) {
-                    case "read" -> { var b = pkg.read(rawPath); if (b == null) yield "null"; yield gson.toJson(Map.of("data", new String(b, StandardCharsets.UTF_8))); }
-                    case "readBase64" -> { var b = pkg.read(rawPath); if (b == null) yield "null"; yield gson.toJson(Map.of("data", Base64.getEncoder().encodeToString(b))); }
-                    case "extract" -> {
-                        if (!hasDest) yield gson.toJson(Map.of("err", "extract requires dest"));
-                        var b = pkg.read(rawPath);
-                        if (b == null) yield gson.toJson(Map.of("err", "Asset not found: " + rawPath));
-                        var target = assetsTarget(dest);
-                        Files.write(target, b, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                        yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
-                    }
-                    case "extractDir" -> {
-                        var prefix = rawPath.endsWith("/") ? rawPath : rawPath + "/";
-                        var target = assetsTarget(dest);
-                        var found = false;
-                        for (var zn : pkg.names()) {
-                            if (!zn.startsWith(prefix) || zn.endsWith("/")) continue;
-                            found = true;
-                            var rel = zn.substring(prefix.length());
-                            var dst = target.resolve(rel).normalize();
-                            // zip-slip 防护：entry 相对路径含 ../ 时不得逃逸目标目录
-                            if (!dst.startsWith(target)) throw new SecurityException("Zip entry escapes target dir: " + zn);
-                            assertNotRuntimeDir(dst);
-                            Files.createDirectories(dst.getParent());
-                            Files.write(dst, pkg.read(zn), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                        }
-                        if (!found) yield gson.toJson(Map.of("err", "Asset directory not found: " + rawPath));
-                        yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
-                    }
-                    default -> gson.toJson(Map.of("err", "Unknown assets op: " + task));
-                };
-            }
-            try (var zip = new ZipFile(jarPath)) {
-                return switch (task) {
-                    case "read" -> { var entry = zip.getEntry(rawPath); if (entry == null) yield "null"; yield gson.toJson(Map.of("data", new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8))); }
-                    case "readBase64" -> { var entry = zip.getEntry(rawPath); if (entry == null) yield "null"; yield gson.toJson(Map.of("data", Base64.getEncoder().encodeToString(zip.getInputStream(entry).readAllBytes()))); }
-                    case "extract" -> {
-                        if (!hasDest) yield gson.toJson(Map.of("err", "extract requires dest"));
-                        var entry = zip.getEntry(rawPath);
-                        if (entry == null || entry.isDirectory()) yield gson.toJson(Map.of("err", "Asset not found: " + rawPath));
-                        var target = assetsTarget(dest);
-                        Files.copy(zip.getInputStream(entry), target, StandardCopyOption.REPLACE_EXISTING);
-                        yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
-                    }
-                    case "extractDir" -> {
-                        var prefix = rawPath.endsWith("/") ? rawPath : rawPath + "/";
-                        var target = assetsTarget(dest);
-                        var found = false;
-                        var entries = zip.entries();
-                        while (entries.hasMoreElements()) {
-                            var ze = entries.nextElement();
-                            var zn = ze.getName();
-                            if (!zn.startsWith(prefix) || ze.isDirectory()) continue;
-                            found = true;
-                            var rel = zn.substring(prefix.length());
-                            var dst = target.resolve(rel).normalize();
-                            // zip-slip 防护：entry 相对路径含 ../ 时不得逃逸目标目录
-                            if (!dst.startsWith(target)) throw new SecurityException("Zip entry escapes target dir: " + zn);
-                            assertNotRuntimeDir(dst);
-                            Files.createDirectories(dst.getParent());
-                            Files.copy(zip.getInputStream(ze), dst, StandardCopyOption.REPLACE_EXISTING);
-                        }
-                        if (!found) yield gson.toJson(Map.of("err", "Asset directory not found: " + rawPath));
-                        yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
-                    }
-                    default -> gson.toJson(Map.of("err", "Unknown assets op: " + task));
-                };
+            // 生产：优先走加载时预解析的内存包（零 open/close）；缓存关闭或加载失败时回退 ZipFile 直读。
+            // 两种归档来源共享同一套任务语义（见 handleArchiveAssets）。
+            try (var arc = pkg != null ? packageArchive() : zipArchive(jarPath)) {
+                return handleArchiveAssets(task, rawPath, hasDest, dest, arc);
             }
         } catch (Exception e) { return gson.toJson(Map.of("err", e.getMessage() != null ? e.getMessage() : e.toString())); }
+    }
+
+    /** assets 归档来源抽象：内存包镜像（{@link PluginPackage}）与 ZipFile 直读共享同一套语义。 */
+    private interface AssetArchive extends AutoCloseable {
+        /** 读取条目字节；不存在返回 null。 */
+        byte[] read(String path) throws IOException;
+        /** 目录下全部文件条目（相对该目录的路径）；目录不存在返回空列表。 */
+        List<String> listFiles(String dir) throws IOException;
+        @Override default void close() throws IOException {}
+    }
+
+    /** 内存包镜像来源（{@link PluginPackage#read}，零 open/close）。 */
+    private AssetArchive packageArchive() {
+        return new AssetArchive() {
+            @Override public byte[] read(String path) throws IOException { return pkg.read(path); }
+            @Override public List<String> listFiles(String dir) {
+                var prefix = dir.endsWith("/") ? dir : dir + "/";
+                var out = new ArrayList<String>();
+                for (var zn : pkg.names()) {
+                    if (zn.startsWith(prefix) && !zn.endsWith("/")) out.add(zn.substring(prefix.length()));
+                }
+                return out;
+            }
+        };
+    }
+
+    /** ZipFile 直读来源（assets 缓存关闭/加载失败时的回退）。 */
+    private AssetArchive zipArchive(String jarPath) throws IOException {
+        final var zip = new ZipFile(jarPath);
+        return new AssetArchive() {
+            @Override public byte[] read(String path) throws IOException {
+                var e = zip.getEntry(path);
+                return e == null ? null : zip.getInputStream(e).readAllBytes();
+            }
+            @Override public List<String> listFiles(String dir) {
+                var prefix = dir.endsWith("/") ? dir : dir + "/";
+                var out = new ArrayList<String>();
+                var entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    var ze = entries.nextElement();
+                    var zn = ze.getName();
+                    if (zn.startsWith(prefix) && !ze.isDirectory()) out.add(zn.substring(prefix.length()));
+                }
+                return out;
+            }
+            @Override public void close() throws IOException { zip.close(); }
+        };
+    }
+
+    /**
+     * 归档来源的 read / readBase64 / extract / extractDir 统一实现（dev 目录来源单独实现）。
+     * 目标目录解析（{@code assetsTarget}）先于“源是否存在”的判断执行——保留拆分前
+     * extractDir 即使源目录缺失也会创建目标目录的副作用。
+     */
+    private String handleArchiveAssets(String task, String rawPath, boolean hasDest, String dest, AssetArchive arc) throws IOException {
+        return switch (task) {
+            case "read" -> {
+                var b = arc.read(rawPath);
+                yield b == null ? "null" : gson.toJson(Map.of("data", new String(b, StandardCharsets.UTF_8)));
+            }
+            case "readBase64" -> {
+                var b = arc.read(rawPath);
+                yield b == null ? "null" : gson.toJson(Map.of("data", Base64.getEncoder().encodeToString(b)));
+            }
+            case "extract" -> {
+                if (!hasDest) yield gson.toJson(Map.of("err", "extract requires dest"));
+                var b = arc.read(rawPath);
+                if (b == null) yield gson.toJson(Map.of("err", "Asset not found: " + rawPath));
+                var target = assetsTarget(dest);
+                Files.write(target, b, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
+            }
+            case "extractDir" -> {
+                var prefix = rawPath.endsWith("/") ? rawPath : rawPath + "/";
+                var target = assetsTarget(dest);
+                var files = arc.listFiles(rawPath);
+                if (files.isEmpty()) yield gson.toJson(Map.of("err", "Asset directory not found: " + rawPath));
+                for (var rel : files) {
+                    var dst = target.resolve(rel).normalize();
+                    // zip-slip 防护：entry 相对路径含 ../ 时不得逃逸目标目录
+                    if (!dst.startsWith(target)) throw new SecurityException("Zip entry escapes target dir: " + prefix + rel);
+                    assertNotRuntimeDir(dst);
+                    Files.createDirectories(dst.getParent());
+                    Files.write(dst, arc.read(prefix + rel), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                }
+                yield gson.toJson(Map.of("path", Path.of("").toAbsolutePath().normalize().relativize(target).toString()));
+            }
+            default -> gson.toJson(Map.of("err", "Unknown assets op: " + task));
+        };
     }
 
     /**
@@ -1222,10 +1285,8 @@ public class PluginThread implements Runnable, PluginEntity {
      * 字节数据一律以 base64 字符串承载；流式操作分块显式响应（背压基于调用方等待返回值）。
      * 输入/输出上限由 config.yml `util` 段配置（默认 256 MiB）。
      */
-    private String handleUtil(JsonObject obj) {
+    private String handleUtil(String t, JsonObject p) {
         try {
-            var t = obj.get("t").getAsString();
-            var p = obj.has("p") ? obj.getAsJsonObject("p") : new JsonObject();
             int maxInput = core.config().utilMaxInputBytes();
             int maxOutput = core.config().utilMaxOutputBytes();
             // 输入上限：二进制操作（data 为 base64 承载）解码后按原始字节校验；
@@ -1333,42 +1394,41 @@ public class PluginThread implements Runnable, PluginEntity {
         if (h != null) h.close();
     }
 
-    private String handleService(JsonObject obj) {
+    private String handleService(String t, JsonObject p) {
         try {
-            var t = obj.get("t").getAsString();
             var sm = core.serviceManager();
             return switch (t) {
-                case "register" -> { var refName = obj.get("refName").getAsString(); var onReq = obj.get("onRequest").getAsString(); var isPublic = obj.has("public") && obj.get("public").getAsBoolean(); yield sm.registerPluginService(refName, name, onReq, isPublic); }
-                case "registerNative" -> { var refName = obj.get("refName").getAsString(); var platforms = obj.getAsJsonObject("platforms"); var isPublic = obj.has("public") && obj.get("public").getAsBoolean(); yield sm.registerNativeService(refName, name, platforms, isPublic, pkg, jarPath, devAssetsDir, nativeManifest); }
-                case "registerNativeTerminate" -> { var svcId = obj.get("serviceId").getAsString(); var cbId = obj.get("cb").getAsString(); sm.registerTerminateCb(svcId, cbId, name); yield "true"; }
+                case "register" -> { var refName = p.get("refName").getAsString(); var onReq = p.get("onRequest").getAsString(); var isPublic = p.has("public") && p.get("public").getAsBoolean(); yield sm.registerPluginService(refName, name, onReq, isPublic); }
+                case "registerNative" -> { var refName = p.get("refName").getAsString(); var platforms = p.getAsJsonObject("platforms"); var isPublic = p.has("public") && p.get("public").getAsBoolean(); yield sm.registerNativeService(refName, name, platforms, isPublic, pkg, jarPath, devAssetsDir, nativeManifest); }
+                case "registerNativeTerminate" -> { var svcId = p.get("serviceId").getAsString(); var cbId = p.get("cb").getAsString(); sm.registerTerminateCb(svcId, cbId, name); yield "true"; }
                 case "request" -> {
-                    var svcId = obj.get("serviceId").getAsString();
-                    var path = obj.has("path") ? obj.get("path").getAsString() : "/";
-                    var ct = obj.has("contentType") && !obj.get("contentType").isJsonNull() ? obj.get("contentType").getAsString() : null;
-                    var headers = obj.has("headers") && obj.get("headers").isJsonObject() ? obj.getAsJsonObject("headers") : new JsonObject();
-                    var timeout = obj.has("timeout") ? obj.get("timeout").getAsLong() : core.config().serviceRequestTimeoutMs();
-                    var reqId = obj.get("requestId").getAsString();
+                    var svcId = p.get("serviceId").getAsString();
+                    var path = p.has("path") ? p.get("path").getAsString() : "/";
+                    var ct = p.has("contentType") && !p.get("contentType").isJsonNull() ? p.get("contentType").getAsString() : null;
+                    var headers = p.has("headers") && p.get("headers").isJsonObject() ? p.getAsJsonObject("headers") : new JsonObject();
+                    var timeout = p.has("timeout") ? p.get("timeout").getAsLong() : core.config().serviceRequestTimeoutMs();
+                    var reqId = p.get("requestId").getAsString();
                     sm.trackRequestConsumer(reqId, name, svcId, timeout);
-                    sm.request(svcId, path, headers, ct, yeow.service.ServiceManager.bodyBytes(obj), reqId, name);
+                    sm.request(svcId, path, headers, ct, yeow.service.ServiceManager.bodyBytes(p), reqId, name);
                     yield null;
                 }
-                case "awaitReady" -> { var svcId = obj.get("serviceId").getAsString(); var cbId = obj.get("cb").getAsString(); sm.awaitReady(svcId, cbId, name); yield null; }
+                case "awaitReady" -> { var svcId = p.get("serviceId").getAsString(); var cbId = p.get("cb").getAsString(); sm.awaitReady(svcId, cbId, name); yield null; }
                 case "response" -> {
-                    var reqId = obj.get("requestId").getAsString();
-                    var ct = obj.has("contentType") && !obj.get("contentType").isJsonNull() ? obj.get("contentType").getAsString() : null;
-                    var headers = obj.has("headers") && obj.get("headers").isJsonObject() ? obj.getAsJsonObject("headers") : new JsonObject();
-                    sm.respondBody(reqId, name, headers, ct, yeow.service.ServiceManager.bodyBytes(obj));
+                    var reqId = p.get("requestId").getAsString();
+                    var ct = p.has("contentType") && !p.get("contentType").isJsonNull() ? p.get("contentType").getAsString() : null;
+                    var headers = p.has("headers") && p.get("headers").isJsonObject() ? p.getAsJsonObject("headers") : new JsonObject();
+                    sm.respondBody(reqId, name, headers, ct, yeow.service.ServiceManager.bodyBytes(p));
                     yield null;
                 }
-                case "info" -> sm.serviceInfo(obj.get("serviceId").getAsString()).toString();
+                case "info" -> sm.serviceInfo(p.get("serviceId").getAsString()).toString();
                 case "unregister" -> {
-                    var svcId = obj.get("serviceId").getAsString();
-                    var token = obj.has("token") && !obj.get("token").isJsonNull() ? obj.get("token").getAsString() : null;
+                    var svcId = p.get("serviceId").getAsString();
+                    var token = p.has("token") && !p.get("token").isJsonNull() ? p.get("token").getAsString() : null;
                     yield sm.unregisterService(svcId, token, name);
                 }
-                case "subscribe" -> { var svcId = obj.get("serviceId").getAsString(); var eventPath = obj.get("eventPath").getAsString(); var cbId = obj.get("cb").getAsString(); sm.subscribe(svcId, eventPath, cbId, name); yield "true"; }
-                case "unsubscribe" -> { var svcId = obj.get("serviceId").getAsString(); var eventPath = obj.get("eventPath").getAsString(); sm.unsubscribe(svcId, eventPath, name); yield "true"; }
-                case "publish" -> { var token = obj.get("token").getAsString(); var eventPath = obj.get("eventPath").getAsString(); var body = obj.has("body") ? obj.getAsJsonObject("body") : new JsonObject(); sm.publish(token, eventPath, body); yield "true"; }
+                case "subscribe" -> { var svcId = p.get("serviceId").getAsString(); var eventPath = p.get("eventPath").getAsString(); var cbId = p.get("cb").getAsString(); sm.subscribe(svcId, eventPath, cbId, name); yield "true"; }
+                case "unsubscribe" -> { var svcId = p.get("serviceId").getAsString(); var eventPath = p.get("eventPath").getAsString(); sm.unsubscribe(svcId, eventPath, name); yield "true"; }
+                case "publish" -> { var token = p.get("token").getAsString(); var eventPath = p.get("eventPath").getAsString(); var body = p.has("body") ? p.getAsJsonObject("body") : new JsonObject(); sm.publish(token, eventPath, body); yield "true"; }
                 default -> gson.toJson(Map.of("err", "Unknown service op: " + t));
             };
         } catch (Exception e) { return gson.toJson(Map.of("err", e.getMessage() != null ? e.getMessage() : e.toString())); }

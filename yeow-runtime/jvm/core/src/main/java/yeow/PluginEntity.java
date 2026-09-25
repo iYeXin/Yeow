@@ -10,14 +10,15 @@ import java.util.concurrent.CompletableFuture;
  * JS 插件（{@link PluginThread}）与 Worker 虚拟插件（{@link WorkerThread}）；
  * JS 的特殊性（QuickJS 上下文、消息协议）只存在于实现内部。
  *
- * <p><b>消息契约</b>：{@link #postMessage(String)} 投递 JSON 字符串：
+ * <p><b>消息契约</b>：{@link #postMessage(Object)} 投递 {@link yeow.channel.DownMessage}
+ * （{@code (t, p, r)} 三元组，经桥层 {@code callHandleArgs} 投递给 {@code $hm}）：
  * <ul>
- *   <li>生命周期：`{"t":"INIT"|"LOAD"|"DISABLE"|"RELOAD"}`（注册后投递 LOAD）</li>
- *   <li>回调：`{"t":"cb","p":"<cbId>","r":<data>}`（事件 / 命令 / 异步结果）</li>
- *   <li>心跳：`{"t":"DEBUG","p":"ping"}` → 实现应回 `{"t":"pong"}`（经各自通道）</li>
+ *   <li>生命周期：t = {@code INIT|LOAD|DISABLE|RELOAD}（注册后投递 LOAD）</li>
+ *   <li>回调：t = {@code cb}，p = cbId，r = 结果（事件 / 命令 / 异步结果）</li>
+ *   <li>心跳：t = {@code DEBUG}，p = {@code ping} → 实现应回 {@code DEBUG:pong}（经各自通道）</li>
  * </ul>
  * 完成回报（如事件的 `event.complete`）由实现经 task 通道回传
- * （SyncCallbackHelper 契约）。实现可定义自己的消息格式，只要满足本接口语义。
+ * （SyncCallbackHelper 契约）。
  */
 public interface PluginEntity {
 
@@ -43,8 +44,7 @@ public interface PluginEntity {
     boolean isVirtual();
 
     /**
-     * 向插件投递消息。接受 JSON 字符串或 POJO（实现自行决定是否序列化：
-     * String 按消息契约直接消化；POJO 可序列化为自身格式或按字段处理）。
+     * 向插件投递消息（通常为 {@link yeow.channel.DownMessage}）。
      * 线程安全，不阻塞。
      */
     void postMessage(Object message);

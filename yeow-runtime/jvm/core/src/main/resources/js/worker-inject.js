@@ -10,6 +10,6 @@ globalThis._workerOnMessage = (msg) => {
     }
 };
 
-// 主插件 → worker 消息：Java 投递 {"t":"cb","p":"<该 id>","r":msg}
+// 主插件 → worker 消息：Java 经 callHandleArgs 投递 (cb, "<该 id>", rJson)
 const _mid = _registerCallback((msg) => { _workerOnMessage(msg); }, { persistent: true });
 globalThis.__workerMessageCbId = _mid;

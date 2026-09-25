@@ -166,7 +166,7 @@ globalThis._unregisterCallback = (id) => { delete _cbs[id]; };
 // ── Console ─────────────────────────────────────────────────────────
 const _s = (v) => { try { return String(v); } catch { return '?'; } };
 const _prefix = () => { try { return globalThis.__plugin ? '[' + globalThis.__plugin.name + '] ' : ''; } catch { return ''; } };
-const _log = (level, ...args) => { try { $_send('log', JSON.stringify({ level, message: _prefix() + args.map(_s).join(' ') })); } catch (ex) { } };
+const _log = (level, ...args) => { try { $_send('log', level, JSON.stringify({ message: _prefix() + args.map(_s).join(' ') })); } catch (ex) { } };
 globalThis.console = {
     log: (...a) => _log('INFO', ...a),
     warn: (...a) => _log('WARN', ...a),
@@ -175,8 +175,9 @@ globalThis.console = {
 };
 
 // ── $send (high-level bridge) ─────────────────────────────────────
-// 传输开关 $binary（由 Java BinaryCodec.ENABLED 注入）。默认 false = 纯 JSON：
-//   $send(channel, payload) → $_send(channel, JSON.stringify(payload)) → 结果 JSON.parse。
+// 统一上行协议：$send(channel, t, p) → $_send(channel, t, JSON.stringify(p))。
+// t = 操作/类型（可空），p = 参数对象（可空）；线缆上无 {t,p} 信封嵌套。
+// 传输开关 $binary（由 Java BinaryCodec.ENABLED 注入）。默认 false = 纯 JSON；
 // 二进制快速通道（常驻缓冲区 __yeowWrite/__yeowRead）代码保留、隔离在 $binary 分支内，
 // 默认不可达；重新启用只需把 BinaryCodec.ENABLED 置 true。
 const _binary = !!globalThis.$binary;
@@ -191,24 +192,20 @@ const _decodeSendResult = (raw) => {
     return raw;
 };
 
-globalThis.$send = (channel, payload, options) => {
+globalThis.$send = (channel, t, p, options) => {
+    const ts = (t === undefined || t === null) ? null : String(t);
+    const json = JSON.stringify(p === undefined ? null : p);
     if (_binary) {
         // options.json：强制该次走 JSON 文本路径（与二进制路径对照用）。
-        if (options && options.json) {
-            const j = JSON.stringify(payload);
-            return _decodeSendResult($_send(channel, j === undefined ? 'null' : j));
-        }
-        // 二进制请求 payload 优先写入常驻缓冲区（同一 JS 线程私有，安全），并以
-        // $_send(null,null) 作为"去缓冲区读取"的信号（Java 侧 args[1] == null 即二进制）。
-        // __yeowWrite 失败（越界/不支持类型/function 等）或 payload 为 null/undefined 时回退 JSON。
-        const useBin = payload !== null && payload !== undefined && __yeowWrite(channel, payload);
-        const json = useBin ? null : JSON.stringify(payload);
-        return _decodeSendResult(useBin ? $_send(null, null) : $_send(channel, json === undefined ? 'null' : json));
+        if (options && options.json) return _decodeSendResult($_send(channel, ts, json));
+        // 二进制请求优先写入常驻缓冲区（同一 JS 线程私有，安全），并以
+        // $_send(null,null,null)（args[1] == null）作为"去缓冲区读取"的信号。
+        // __yeowWrite 失败（越界/不支持类型/function 等）或 p 为 null/undefined 时回退 JSON。
+        const useBin = p !== null && p !== undefined && __yeowWrite(channel, { t: ts, p });
+        return _decodeSendResult(useBin ? $_send(null, null, null) : $_send(channel, ts, json));
     }
-
     // 纯 JSON 路径（默认）：一次字符串进出，结果 JSON.parse。
-    const json = JSON.stringify(payload);
-    return _decodeSendResult($_send(channel, json === undefined ? 'null' : json));
+    return _decodeSendResult($_send(channel, ts, json));
 };
 
 // ── Timers ──────────────────────────────────────────────────────────
@@ -216,16 +213,16 @@ const _timers = {};
 let _tSeq = 1;
 globalThis.setTimeout = (fn, ms) => {
     const id = 't' + (_tSeq++); const cb = _registerCallback(() => { delete _timers[id]; return fn(); }); _timers[id] = cb;
-    $_send('timer', JSON.stringify({ type: 'timeout', cb, delay: ms || 0 })); return id;
+    $_send('timer', 'timeout', JSON.stringify({ cb, delay: ms || 0 })); return id;
 };
-globalThis.clearTimeout = (id) => { const c = _timers[id]; if (c) { _unregisterCallback(c); try { $_send('timer', JSON.stringify({ type: 'clear', cb: c })); } catch (ex) { /* ignore */ } } delete _timers[id]; };
+globalThis.clearTimeout = (id) => { const c = _timers[id]; if (c) { _unregisterCallback(c); try { $_send('timer', 'clear', JSON.stringify({ cb: c })); } catch (ex) { /* ignore */ } } delete _timers[id]; };
 globalThis.setInterval = (fn, ms) => {
     const id = 'i' + (_tSeq++);
     // 丢弃 Java 投递的载荷实参（interval 回调投递 r=true）：标准语义下 interval 回调无参
     //（setTimeout 已由外层包装忽略实参，此处同样包装保持一致）。
     const cb = _registerCallback(() => fn(), { persistent: true });
     _timers[id] = cb;
-    $_send('timer', JSON.stringify({ type: 'interval', cb, delay: ms || 0 })); return id;
+    $_send('timer', 'interval', JSON.stringify({ cb, delay: ms || 0 })); return id;
 };
 globalThis.clearInterval = globalThis.clearTimeout;
 
@@ -266,7 +263,7 @@ function reportError(e) {
         if (parsed.lineNumber) info.lineNumber = parsed.lineNumber;
         if (parsed.columnNumber) info.columnNumber = parsed.columnNumber;
     }
-    try { $_send('debug', JSON.stringify({ t: 'reportError', p: info })); }
+    try { $_send('debug', 'reportError', JSON.stringify(info)); }
     catch (ex) { console.error('js', msg); } // debug 通道失败时兜底到 console（log 通道）——正常路径由 Java 侧统一打印，避免双份日志
 }
 
@@ -280,7 +277,7 @@ function _flushGC() {
     if (_gcCollected.length > 0) {
         const ids = _gcCollected;
         try {
-            $_send('lifecycle', JSON.stringify({ type: 'gc-collect', ids }));
+            $_send('lifecycle', 'gc-collect', JSON.stringify({ ids }));
             // 发送成功后才清空（同数组原地置空，__yeowGcQueue 引用不变）：
             // 失败时保留 id，待下一次消息分发再冲刷，防止句柄回收上报丢失
             ids.length = 0;
@@ -314,9 +311,9 @@ function _runLifecycleCallbacks(cbs) {
     }
 }
 
-function _hm(msg) {
-    const t = msg.t, p = msg.p, r = msg.r;
-
+// 统一下行协议：Java 经 callHandleArgs 投递 (t, p, r)；t = 类型，p = 主字符串载荷（cbId/ping），
+// r = 结果 JSON（cb 时解析为值）。
+function _hm(t, p, r) {
     // Non-callback messages (INIT/LOAD/DISABLE/RELOAD/DEBUG) must NOT carry the
     // previous callback's context — clear it so top-level / lifecycle async work
     // is never misattributed to an unrelated earlier callback.
@@ -334,22 +331,14 @@ function _hm(msg) {
         return;
     }
 
-    if (t === 'DISABLE') {
+    if (t === 'DISABLE' || t === 'RELOAD') {
         _runLifecycleCallbacks(globalThis.__yeowUnloadCbs || []);
-        globalThis.$send('lifecycle', { type: 'unloadDone' });
-        return;
-    }
-
-    if (t === 'RELOAD') {
-        _runLifecycleCallbacks(globalThis.__yeowUnloadCbs || []);
-        globalThis.$send('lifecycle', { type: 'unloadDone' });
+        globalThis.$send('lifecycle', 'unloadDone', null);
         return;
     }
 
     if (t === 'DEBUG') {
-        if (p === 'ping') {
-            globalThis.$send('debug', { t: 'pong' });
-        }
+        if (p === 'ping') globalThis.$send('debug', 'pong', null);
         return;
     }
 
@@ -366,21 +355,19 @@ function _hm(msg) {
             // 一次性回调先注销再调用：handler 同步抛错时（$cb 包装会重新抛出）
             // 不能因 delete 在调用之后而泄漏注册表项。
             if (!e.persistent) delete _cbs[p];
+            // r 为结果 JSON 字符串（Java 侧 gson.toJson / 现成 JSON）；null/空 → null
+            const result = (r == null || r === '') ? null : (typeof r === 'string' ? JSON.parse(r) : r);
             try {
-                e.h(r);
+                e.h(result);
             } catch (ex) { _enhanceStack(ex, e.stack); throw ex; }
         }
         return;
     }
 }
 
-globalThis.$hm = (json) => {
+globalThis.$hm = (t, p, r) => {
     try {
-        // 二进制路径（$binary 开启时）：Java 已把消息写入常驻缓冲区并以无参调用 $hm → __yeowRead() 解码。
-        // JSON 路径（默认）：直接传入现成 JSON 字符串。
-        const msg = (typeof json === 'string') ? JSON.parse(json)
-                  : (json == null) ? (_binary ? __yeowRead() : null) : json;
-        _hm(msg);
+        _hm(t, p, r);
         return null;
     } catch (e) {
         if (e instanceof SyntaxError) return null;
