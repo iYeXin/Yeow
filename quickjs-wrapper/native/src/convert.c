@@ -113,7 +113,18 @@ static jobject js_string_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
     return r;
 }
 
-static jobject js_array_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
+/*
+ * Recursion bound for JS -> Java container conversion. A cyclic or
+ * pathologically deep object graph would otherwise recurse until the C stack
+ * overflows and takes the whole JVM down (a JS `catch` cannot help here).
+ * Beyond the bound the value degrades to null, like other unsupported values;
+ * binary.c applies the same bound when it encodes a value.
+ */
+#define YEO_MAX_CONVERT_DEPTH 64
+
+static jobject js_to_java_depth(YeowCtx *c, JNIEnv *env, JSValueConst v, int depth);
+
+static jobject js_array_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v, int depth) {
     JSValue lenv = JS_GetPropertyStr(c->ctx, v, "length");
     int32_t n = 0;
     JS_ToInt32(c->ctx, &n, lenv);
@@ -125,7 +136,7 @@ static jobject js_array_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
 
     for (int32_t i = 0; i < n; i++) {
         JSValue e = JS_GetPropertyUint32(c->ctx, v, (uint32_t)i);
-        jobject je = yeow_js_to_java(c, env, e);
+        jobject je = js_to_java_depth(c, env, e, depth + 1);
         JS_FreeValue(c->ctx, e);
         if (je) {
             (*env)->SetObjectArrayElement(env, arr, (jsize)i, je);
@@ -135,7 +146,7 @@ static jobject js_array_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
     return arr;
 }
 
-static jobject js_object_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
+static jobject js_object_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v, int depth) {
     JSPropertyEnum *tab = NULL;
     uint32_t n = 0;
     if (JS_GetOwnPropertyNames(c->ctx, &tab, &n, v, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0) {
@@ -152,7 +163,7 @@ static jobject js_object_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
         JSAtom atom = tab[i].atom;
         JSValue val = JS_GetProperty(c->ctx, v, atom);
         const char *key = JS_AtomToCString(c->ctx, atom);
-        jobject jv = yeow_js_to_java(c, env, val);
+        jobject jv = js_to_java_depth(c, env, val, depth + 1);
         if (key) {
             jstring jk = yeow_new_jstring(env, c, key, strlen(key));
             if (jk) {
@@ -170,6 +181,12 @@ static jobject js_object_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
 }
 
 jobject yeow_js_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
+    return js_to_java_depth(c, env, v, 0);
+}
+
+static jobject js_to_java_depth(YeowCtx *c, JNIEnv *env, JSValueConst v, int depth) {
+    if (depth > YEO_MAX_CONVERT_DEPTH) return NULL; /* cyclic / too deep -> null, never recurse */
+
     switch (JS_VALUE_GET_NORM_TAG(v)) {
         case JS_TAG_EXCEPTION:
         case JS_TAG_NULL:
@@ -214,9 +231,13 @@ jobject yeow_js_to_java(YeowCtx *c, JNIEnv *env, JSValueConst v) {
                 }
                 return a;
             }
-            if (JS_IsArray(c->ctx, v)) return js_array_to_java(c, env, v);
+            /* Not an ArrayBuffer: the probe above left a TypeError pending.
+               Clear it (same handling as text_codec.c) so it cannot resurface
+               later as a misleading error on an unrelated operation. */
+            JS_FreeValue(c->ctx, JS_GetException(c->ctx));
+            if (JS_IsArray(c->ctx, v)) return js_array_to_java(c, env, v, depth);
             if (JS_IsFunction(c->ctx, v)) return NULL;
-            return js_object_to_java(c, env, v);
+            return js_object_to_java(c, env, v, depth);
         }
 
         default:

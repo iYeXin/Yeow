@@ -92,6 +92,9 @@ static void enc_value(BW *b, JSContext *ctx, JSValueConst v, int depth) {
                 bw_bytes(b, ab, blen);
                 return;
             }
+            /* Not an ArrayBuffer: the probe left a TypeError pending - clear it
+               (see convert.c) so it cannot poison a later error report. */
+            JS_FreeValue(ctx, JS_GetException(ctx));
             if (JS_IsArray(ctx, v)) {
                 JSValue lv = JS_GetPropertyStr(ctx, v, "length");
                 int32_t n = 0;

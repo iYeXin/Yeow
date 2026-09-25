@@ -31,6 +31,14 @@ public final class QuickJSContext implements Closeable {
 
     private volatile long handle;
     private final long ownerThreadId = Thread.currentThread().threadId();
+    /**
+     * Serializes the handle swap in {@link #destroy()} against
+     * {@link #interrupt()}. Without it a foreign-thread interrupt could read
+     * {@code handle} just before the owner thread zeroes it and then call into a
+     * {@code YeowCtx} that {@code nativeDestroy} has already freed
+     * (use-after-free -> JVM crash).
+     */
+    private final Object lifeLock = new Object();
     private final java.nio.ByteBuffer buffer =
             java.nio.ByteBuffer.allocateDirect(BUFFER_SIZE).order(java.nio.ByteOrder.LITTLE_ENDIAN);
     private final HashMap<Integer, Callback> callbacks = new HashMap<>();
@@ -101,6 +109,15 @@ public final class QuickJSContext implements Closeable {
         return nativeCallHandle(handle, fnHandle, arg);
     }
 
+    /**
+     * Calls a handle returned by {@link #bindGlobal} with N string arguments.
+     * Used for the runtime's envelope-free {@code (t, p, r)} downlink.
+     */
+    public Object callHandleArgs(long fnHandle, String... args) {
+        checkAlive();
+        return nativeCallHandleArgs(handle, fnHandle, args);
+    }
+
     /** Runs all pending microtasks in one native transition. */
     public void drainJobs() {
         checkAlive();
@@ -117,15 +134,27 @@ public final class QuickJSContext implements Closeable {
      * catastrophic regex backtracking) may not be interrupted promptly.
      */
     public void interrupt() {
-        if (handle != 0) nativeInterrupt(handle);
+        // Safe against a concurrent destroy() on the owner thread: the swap to
+        // handle == 0 happens under lifeLock and nativeDestroy only runs after
+        // that swap, so any handle observed here is still alive.
+        synchronized (lifeLock) {
+            long h = handle;
+            if (h != 0) nativeInterrupt(h);
+        }
     }
 
     public void destroy() {
         if (handle == 0) return;
         checkThread();
-        long h = handle;
-        handle = 0;
-        callbacks.clear();
+        long h;
+        synchronized (lifeLock) {
+            h = handle;
+            if (h == 0) return;
+            // Zero the handle before freeing: a later interrupt() then observes
+            // 0 and never touches the freed context.
+            handle = 0;
+            callbacks.clear();
+        }
         nativeDestroy(h);
     }
 
@@ -172,6 +201,8 @@ public final class QuickJSContext implements Closeable {
     private native long nativeBindGlobal(long handle, String name);
 
     private native Object nativeCallHandle(long handle, long fnHandle, String arg);
+
+    private native Object nativeCallHandleArgs(long handle, long fnHandle, String[] args);
 
     private native void nativeDrainJobs(long handle);
 

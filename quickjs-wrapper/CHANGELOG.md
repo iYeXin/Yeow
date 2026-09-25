@@ -1,5 +1,31 @@
 # Change Log
 
+## 0.7.0 *(2026-09-24)*
+
+### Changes
+- **Multi-argument downcall**: added `QuickJSContext.callHandleArgs(long, String...)` backed by the
+  new native `nativeCallHandleArgs` entry (N string arguments, zero args allowed). The runtime uses
+  it to deliver its `(t, p, r)` downlink protocol to the bound `$hm` handle without a JSON envelope.
+- The single-argument `callHandle` / `callGlobal` remain unchanged.
+
+### Fixes
+- **`interrupt()` / `destroy()` race**: `interrupt()` read the volatile `handle` twice, so a
+  foreign-thread interrupt racing the owner thread's `destroy()` could call into an already freed
+  `YeowCtx` (use-after-free → JVM crash). The handle swap now happens under a lock that `interrupt()`
+  also takes, and `nativeDestroy` only runs after `handle` is zeroed.
+- **Bounded JS → Java conversion**: `convert.c` recursed without a depth limit, so a cyclic or
+  pathologically deep object graph (e.g. `o.self = o`) overflowed the C stack and killed the JVM.
+  Values beyond depth 64 now degrade to `null`, matching `binary.c`'s existing bound.
+- **Stray pending exception from the ArrayBuffer probe**: `JS_GetArrayBuffer` throws a `TypeError`
+  for non-ArrayBuffer objects; `convert.c` / `binary.c` used it as a type probe without clearing the
+  exception (unlike `text_codec.c`), which could later surface as a misleading error.
+- **`callHandleArgs` string length**: arguments were built with `JS_NewString` (strlen), so a payload
+  containing U+0000 was silently truncated; it now uses `JS_NewStringLen` like `callHandle` /
+  `callGlobal`.
+- **`jar` packaging**: `zig-out/staging` was reused without cleanup, so classes from renamed or
+  deleted sources were shipped (a stale `io/yeow/quickjs` package was present in the built jar).
+  `node build.mjs jar` now wipes the staging tree first.
+
 ## 0.6.2 *(2026-09-18)*
 
 ### Changes

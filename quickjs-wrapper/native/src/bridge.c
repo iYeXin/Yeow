@@ -194,6 +194,58 @@ JNIEXPORT jobject JNICALL Java_wiki_yexin_quickjs_QuickJSContext_nativeCallHandl
     return out;
 }
 
+/*
+ * Multi-argument downcall: invokes a bound global function with N string arguments.
+ * The Yeow runtime delivers its (t, p, r) protocol through this entry, so the
+ * downlink carries no JSON envelope (see QuickJSContext#callHandleArgs).
+ */
+JNIEXPORT jobject JNICALL Java_wiki_yexin_quickjs_QuickJSContext_nativeCallHandleArgs(
+    JNIEnv *env, jobject thiz, jlong handle, jlong fn_handle, jobjectArray args) {
+    (void)thiz;
+    YeowCtx *c = (YeowCtx *)(intptr_t)handle;
+    if (!c || fn_handle < 1 || fn_handle > c->bound_len) return NULL;
+
+    JSValue fn = c->bound[fn_handle - 1];
+
+    jsize argc = args ? (*env)->GetArrayLength(env, args) : 0;
+    JSValue *argv = argc > 0 ? (JSValue *)malloc(sizeof(JSValue) * (size_t)argc) : NULL;
+    if (argc > 0 && !argv) {
+        yeow_throw_native(env, "out of memory");
+        return NULL;
+    }
+    for (jsize i = 0; i < argc; i++) {
+        jstring s = (jstring)(*env)->GetObjectArrayElement(env, args, i);
+        if (s) {
+            /* Length-aware: yeow_jstring_to_utf8 emits standard UTF-8, so a
+               U+0000 in the payload is a raw 0x00 byte - JS_NewString(strlen)
+               would silently truncate the argument there. */
+            size_t n = 0;
+            char *utf8 = yeow_jstring_to_utf8(env, s, &n);
+            argv[i] = JS_NewStringLen(c->ctx, utf8 ? utf8 : "", n);
+            free(utf8);
+            (*env)->DeleteLocalRef(env, s);
+        } else {
+            argv[i] = JS_UNDEFINED;
+        }
+    }
+
+    JSValue r = JS_Call(c->ctx, fn, JS_UNDEFINED, (int)argc, argv);
+    for (jsize i = 0; i < argc; i++) JS_FreeValue(c->ctx, argv[i]);
+    free(argv);
+
+    if (JS_IsException(r)) {
+        yeow_throw_js(env, c);
+        return NULL;
+    }
+    if (!yeow_run_jobs(c, env)) {
+        JS_FreeValue(c->ctx, r);
+        return NULL;
+    }
+    jobject out = yeow_js_to_java(c, env, r);
+    JS_FreeValue(c->ctx, r);
+    return out;
+}
+
 JNIEXPORT jobject JNICALL Java_wiki_yexin_quickjs_QuickJSContext_nativeCallGlobal(
     JNIEnv *env, jobject thiz, jlong handle, jstring name, jstring arg) {
     (void)thiz;

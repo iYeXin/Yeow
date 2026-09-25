@@ -9,6 +9,7 @@
 // 参数原样透传给 `zig build`。代码生成（native/polyfill/js/*.js -> js.generated.h）
 // 与构建编排属于 build.mjs；build.zig 只负责编译与打包。
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)));
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: false });
   if ((r.status ?? 1) !== 0) process.exit(r.status ?? 1);
+}
+
+// `zig build jar` accumulates compiled classes in zig-out/staging and nothing in
+// the build graph ever removes them, so classes from renamed or deleted sources
+// kept being packaged (a stale `io/yeow/quickjs` package was shipped for
+// releases). Wipe the staging tree first; the jar step re-creates it fresh.
+if (process.argv.includes('jar')) {
+  rmSync(resolve(ROOT, 'zig-out', 'staging'), { recursive: true, force: true });
 }
 
 run(process.execPath, [resolve(ROOT, 'scripts', 'gen-polyfill.mjs')]);
