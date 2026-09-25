@@ -1,7 +1,6 @@
-import { eventOn, LivingEntity, World } from 'yeow-api';
+import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
-import { isFolia } from '../lib/platform.js';
 import { sleep, waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
@@ -28,18 +27,42 @@ export const eventsSuite: Suite = {
   name: 'events',
   needsPlayer: true,
   async onJoin({ rec }) {
-    eventOn('playerMove', (e: PlayerMoveEvent) => {
+    eventOn('playerMove', async (e: PlayerMoveEvent) => {
       recordMove({ x: e.to.x, y: e.to.y, z: e.to.z, world: (e.to as unknown as { world?: string }).world ?? '' });
     });
 
-    eventOn('playerQuit', (e) => {
+    // PlayerMoveEvent 的**精确**驱动：插件侧 teleport 到确定坐标，并**在此 await 完成**——
+    // 这样传送发生在 interactSuite 打开自定义库存**之前**，不会因窗口同步打断后续的点击协同。
+    // （假客户端的位置包会被服务端校正/回拉——观测到的坐标不是它发的那一步，无法作为精确依据；
+    //   客户端侧另有 smoke 断言 client:move-sent 只证明包已发出。teleport 触发 PlayerTeleportEvent，
+    //   它是 PlayerMoveEvent 的子类，因此本监听器会收到，`to` 即目标坐标。）
+    const p = state.player;
+    const from = p?.location;
+    if (p && from) {
+      const target = { x: from.x + 3.5, y: from.y, z: from.z + 1.5, world: from.world };
+      state.observed.moveTarget = target;
+      try {
+        await p.teleport(new Location(target.x, target.y, target.z, from.yaw ?? 0, from.pitch ?? 0, target.world));
+        // Folia 的传送是 teleportAsync（任务即刻返回、实际生效在稍后）：轮询确认落到目标附近，
+        // 才能保证 (a) 移动事件确实产生、(b) 传送发生在 interactSuite 打自定义库存**之前**。
+        const arrived = await waitFor(() => {
+          const loc = p.location;
+          return !!loc && Math.abs(loc.x - target.x) <= 1.0 && Math.abs(loc.z - target.z) <= 1.0;
+        }, 5000);
+        if (!arrived) throw new Error(`teleport did not take effect within 5s (now ${JSON.stringify(p.location)})`);
+      } catch (e) {
+        rec.fail('player-move-trigger', e);
+      }
+    }
+
+    eventOn('playerQuit', async (e) => {
       if (state.observed.playerQuit) return;
       const name = e.player?.name ?? '';
       state.observed.playerQuit = { name };
       rec.pass('player.quit-event', `name=${name}`);
     });
 
-    eventOn('entitySpawn', (e) => {
+    eventOn('entitySpawn', async (e) => {
       const list = (state.observed.entitySpawns as Array<Record<string, unknown>> | undefined) ?? [];
       if (list.length < 10) {
         list.push({ entity: e.entity, entityType: e.entityType, world: (e.location as unknown as { world?: string })?.world ?? '' });
@@ -47,19 +70,19 @@ export const eventsSuite: Suite = {
       }
     });
 
-    eventOn('entityDamage', (e) => {
+    eventOn('entityDamage', async (e) => {
       if (state.observed.entityDamage) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDamage = { entity: e.entity, damage: e.damage, cause: e.cause };
     });
 
-    eventOn('entityDeath', (e) => {
+    eventOn('entityDeath', async (e) => {
       if (state.observed.entityDeath) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDeath = { entity: e.entity, entityType: e.entityType };
     });
 
-    eventOn('entityExplode', (e) => {
+    eventOn('entityExplode', async (e) => {
       if (state.observed.entityExplode) return;
       state.observed.entityExplode = { entity: e.entity, blockCount: e.blockCount, world: (e as unknown as { location?: { world?: string } }).location?.world ?? null };
     });
@@ -131,20 +154,21 @@ export const eventsSuite: Suite = {
       return `blockCount=${o.blockCount} world=${o.world}`;
     });
 
-    // 客户端协同移动：重力只改 y，故要求出现水平位移（服务端会回拉，步长取阈值以上）才算协同生效。
-    // Folia 实测不接受假玩家的位置包（只观测到出生/落地那一次 move）——平台能力缺失按 degraded 记录。
-    try {
+    // 移动事件：断言确实收到指向**插件指定坐标**的 PlayerMoveEvent（精确，两平台同一口径）
+    rec.check('player-move-event', () => {
       const moves = (state.observed.moves as MoveObs[] | undefined) ?? [];
+      const t = state.observed.moveTarget as { x: number; y: number; z: number } | undefined;
+      if (!t) throw new Error('move target was never set (player missing at onJoin?)');
       if (moves.length === 0) throw new Error('PlayerMoveEvent not observed');
-      const joinX = Number(state.observed.joinX ?? 0);
-      const hit = moves.find((m) => Math.abs(m.x - joinX) >= 0.25);
-      if (!hit) throw new Error(`no horizontal move (joinX=${joinX}) among ${moves.length} moves`);
+      const hit = moves.find((m) => Math.abs(m.x - t.x) <= 1.0 && Math.abs(m.z - t.z) <= 1.0);
+      if (!hit) {
+        const seen = moves.slice(0, 4).map((m) => `(${m.x.toFixed(1)},${m.y.toFixed(1)},${m.z.toFixed(1)})`).join(' ');
+        throw new Error(`no move to the teleport target (${t.x.toFixed(1)},${t.z.toFixed(1)}) among ${moves.length} moves; first: ${seen}`);
+      }
       if (hit.world !== 'world') throw new Error(`move world = ${JSON.stringify(hit.world)}`);
-      rec.pass('player-move-event', `${moves.length} moves, client move found at (${hit.x.toFixed(1)}, ${hit.y.toFixed(1)}, ${hit.z.toFixed(1)}) world=${hit.world}`);
-    } catch (e) {
-      if (isFolia()) rec.degraded('player-move-event', `Folia does not apply fake-client position packets (${String((e as { message?: string })?.message ?? e)})`);
-      else rec.fail('player-move-event', e);
-    }
+      const dx = hit.x - t.x, dz = hit.z - t.z;
+      return `target (${t.x.toFixed(1)},${t.z.toFixed(1)}) reached at (${hit.x.toFixed(1)}, ${hit.y.toFixed(1)}, ${hit.z.toFixed(1)}) Δ(${dx.toFixed(2)},${dz.toFixed(2)}) world=${hit.world} · ${moves.length} moves`;
+    });
 
     rec.requireRecorded('player.quit-event', 'PlayerQuitEvent never fired (fake client did not disconnect cleanly)');
   },

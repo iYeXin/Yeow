@@ -42,14 +42,6 @@ export class Recorder {
     this.results.push({ name, ok: true, info });
   }
 
-  /**
-   * 平台能力缺失时的降级记录：`ok=true` 但 info 标注 `degraded:`（与 Folia 无 TPS 时降级同一策略）。
-   * 仅用于**平台确实不提供该能力**的场景；实现缺陷一律走 `fail`。
-   */
-  degraded(name: string, reason: string): void {
-    this.results.push({ name, ok: true, info: `degraded: ${reason}` });
-  }
-
   fail(name: string, err: unknown): void {
     this.results.push({ name, ok: false, detail: detail(err) });
   }

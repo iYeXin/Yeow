@@ -15,7 +15,7 @@ export function protocolSupports(version) {
 
 /** 会被缓冲的入站包（协同断言用到的全部协议信号）。 */
 const OBSERVED = [
-  'systemChat', 'playerChat', 'update_health', 'tab_complete', 'window_items', 'open_window',
+  'systemChat', 'playerChat', 'update_health', 'tab_complete', 'window_items', 'open_window', 'close_window',
   'position', 'login', 'disconnect', 'kick_disconnect',
 ];
 

@@ -68,11 +68,18 @@ export async function runClientScript({ client, cfg, log }) {
     return `windowId=${p.windowId}`;
   }));
 
-  // 6. 点击槽位（服务端应触发 InventoryClickEvent；插件侧另行断言）
+  // 6. 点击槽位（服务端应触发 InventoryClickEvent；插件侧另行断言）。
+  //    窗口 stateId 随服务端同步变化，过期的 stateId 会被服务端丢弃——故用**最新 stateId** 重试几次；
+  //    插件侧断言的是"点击事件到达"，重复点击不影响该断言。
   await only('interact', 'inventory-click-sent', () => check('inventory-click-sent', async () => {
-    need(await client.waitFor('window_items', undefined, 5000), 'no window_items (stateId unknown)');
-    client.clickSlot(0);
-    return 'slot 0 clicked';
+    let attempts = 0;
+    for (let i = 0; i < 3; i++) {
+      need(await client.waitFor('window_items', undefined, 5000), 'no window_items (stateId unknown)');
+      client.clickSlot(0);
+      attempts++;
+      await sleep(400);
+    }
+    return `slot 0 clicked (${attempts} attempts, latest stateId)`;
   }));
 
   // 7. 移动：相对服务端当前位置小步移动（大步会被"移动过快"检查忽略）；插件侧断言 PlayerMoveEvent。

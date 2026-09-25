@@ -23,7 +23,7 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 ### 输出约定
 
 - **统一主题**：`tests/lib/theme.mjs`（基于 picocolors）—— 横幅/分隔线、小节标题（含计数徽标）、断言行
-  `✔`（通过）/ `✘`（失败）/ `•`（平台降级 `degraded:`）、右对齐数字表格、结尾汇总行
+  `✔`（通过）/ `✘`（失败）、右对齐数字表格、结尾汇总行
   （`✔ e2e · paper 77 passed, 0 failed · plugins 2/2 · 26.9s`）。
 - **配色自动判定**：非交互输出（管道/重定向）或 `NO_COLOR` 时不着色，`FORCE_COLOR=1` 强制着色。
   `--outfile` 落盘内容**剥离 ANSI**（含服务器控制台自带的 RGB 转义），日志文件始终保持纯文本可检索。
@@ -101,17 +101,41 @@ node tests/run.mjs full --server-log --timeout=300
 | 客户端小步移动 | `client:move-sent` | `player-move-event`（相对加入点有水平位移） |
 | 客户端断开 | —（触发 `playerQuit`） | `player.quit-event`（插件据此上报） |
 
-**平台限制（已在断言口径中体现）**：
+**平台差异（断言口径，无"降级=通过"豁免）**：
 
 - **Paper**：legacy `AsyncPlayerChatEvent` 为**只读观测**——事件会触发且载荷正确，但 `setMessage` / `cancelled`
   不影响广播（聊天由 Adventure 管线驱动）。聊天协同只断言"事件到达"与"广播可达"。
-- **Folia**：① 不向插件派发 legacy `AsyncPlayerChatEvent`（广播本身正常，客户端侧断言仍通过）；
-  ② 方块 PDC（tile state）由非属主 region 写入不落盘，读回为 `null`；
-  ③ 假玩家的位置包**可能**不被接受（实测同一脚本有时只观测到出生那一次 `PlayerMoveEvent`），
-  该断言在未观测到水平位移时按 `degraded` 记录而非失败。
-  以上按 `degraded:` 记录（`ok=true` 但 info 标注原因，与"Folia 无全局 TPS"同一降级策略）；
-  若运行时/测试基建将来补齐能力，对应断言会自动转为正常通过。未知任务类型的错误文案在 Folia 为
-  `Not implemented on folia: …`（Paper 为 `Unknown: …`），断言两者都接受。
+- **Folia**：与 Paper 使用**同一批事件类**（`playerChat` → `AsyncPlayerChatEvent`）；无全局 TPS，
+  `server` 断言的 TPS 记为 `n/a`、方块基准的 TPS 段落记为 `unavailable`（能力缺失写在断言 info 里，
+  不改变通过/失败判定）。未知任务类型的错误文案在 Folia 为 `Not implemented on folia: …`
+  （Paper 为 `Unknown: …`），断言两者都接受。
+- **原则**：任何平台差异都必须先判定"是本项目缺陷还是平台能力缺失"——缺陷一律修复（下例），
+  能力缺失才写进断言口径并在本文档说明。**不得**用"通过但标注异常"的方式掩盖实现缺陷。
+
+  已被该原则修正的**真实缺陷**（全部由本套件发现、已修复并有断言守护）：
+
+  1. **Folia `playerChat` 永不触发**：Folia 桥注册的是早已废弃的**同步** `PlayerChatEvent`
+     （Paper 侧注册 `AsyncPlayerChatEvent`），现代服务端不会派发前者。
+  2. **方块 PDC 目标解析错误**：`BlockState` 本身**不是** `PersistentDataHolder`（只有 `TileState` 是），
+     而 `World` **是**。Paper 侧实现从方块分支落空后落到 world 分支 → 方块 PDC 被静默写进**世界 PDC**
+     （跨坐标共享、读回假值）；Folia 侧则返回 `null`（静默失败）。现在两平台一致：tile entity
+     （箱子/熔炉/告示牌/木桶…）正常读写，非 tile entity **显式报错**
+     （`… is STONE, which is not a tile entity — block PDC requires a tile entity`）。
+  3. **Folia 同步传送不可用**：`player.teleport` / `entity.teleport` 任务用的是同步 `teleport(...)`，
+     在区域线程上抛 `Must use teleportAsync while in region threading`。现改用 `teleportAsync`
+     且**不阻塞等待**（任务本身运行在属主 region 线程，等待会自锁）。
+  4. **uuid → 实体解析顺序错误**：原实现先 `Bukkit.getEntity(uuid)`（访问区块实体表，Folia 的
+     AsyncCatcher 要求属主 region 线程）再回退玩家表。同步事件 handler 里的同步游戏调用因此在
+     非 tick 线程上被拦截——异常还会中止调度泵，最终表现为
+     `task dispatch timed out: player.setHealth`。现在一律**先查玩家表**（`Bukkit.getPlayer` 走并发
+     玩家表，任意线程安全），并把 AsyncCatcher 异常按"无法在该上下文解析"降级处理。
+  5. **异步事件在 Folia 上没有"主线程"可跳**：Paper 会把 `AsyncPlayerChatEvent` 跳到主线程再派发；
+     Folia 改为跳到**目标所在 region/实体调度器**再派发——否则自旋泵运行在聊天线程上，同步 handler
+     里的同步游戏调用只能投递，而事件回调又在等 handler 完成，互等至超时。
+  6. **套件侧教训**：测试插件的事件观测器一律用 **async handler**（本框架推荐写法）——高频事件
+     （`playerMove`）配同步 handler 会让事件桥在区域线程上长时间自旋，饿死其他派发（表现为
+     移动/点击断言偶发失败）。移动断言改为**插件侧 teleport 到确定坐标 + 轮询确认落地**，
+     不再依赖假客户端的位置包（会被服务端回拉）。
 
 ### 测试插件（多模块）
 
@@ -120,7 +144,7 @@ node tests/run.mjs full --server-log --timeout=300
 ```
 src/
   index.ts                # 编排：配置 → 静态套件 → /ready → 协同 → finalize → 重套件 → /report
-  lib/{recorder,report,state,suite,wait,platform}.ts   # 断言记录、端点/配置、共享状态、套件契约、等待、平台判定
+  lib/{recorder,report,state,suite,wait}.ts   # 断言记录、端点/配置、共享状态、套件契约、等待
   suites/index.ts         # 注册表：新增能力只需加一个模块并登记
   suites/{env,server,task,timer,util,fs,assets,log,net,world,command,pdc,worker,service,events,interact,bench,blockbench}.ts
   worker/ping.ts          # Worker 入口（构建期 dev.worker 打成 IIFE 注入 assets）
@@ -179,7 +203,8 @@ adapter = {
   （timeout/clear/interval/与微任务顺序）、`debug.payload`、`util`（UTF-8/gzip 同步+异步+流式）、
   `fs`（读写/追加/目录/列举/stat/删除 + 缺失文件错误）、`assets`（读取/解压/缺失错误）、
   `log`（三级别 + 套件侧标记核验）、`http`（`fetch` + 插件自建 server 双侧）、
-  `world`（信息/方块往返/材料表）、`pdc`（玩家 + 方块 + 命名空间语义）、`command`（注册/派发/Tab 补全）、
+  `world`（信息/方块往返/材料表）、`pdc`（玩家 + 方块 tile entity 往返 + 非 tile entity 显式报错 +
+  命名空间语义）、`command`（注册/派发/Tab 补全）、
   `worker`（create/load/reload/unload/destroy、双向消息、独立上下文身份、重复名与卸载后发送的错误路径）、
   `service`（注册/请求响应/ServiceReply 头/订阅发布/hasService/未知服务/注销）。
 - 玩家协同：加入/查询/坐标、定向消息、生命值（客户端观测 `update_health`）、自定义 Inventory（打开 + 点击事件）、

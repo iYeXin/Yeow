@@ -348,7 +348,7 @@ function printBench(rep, log) {
       const f = (t) => (t ? `${Number(t.tps1m).toFixed(2)}/${Number(t.tps5m).toFixed(2)}/${Number(t.tps15m).toFixed(2)}` : 'n/a');
       log(ui.kv('tps', `${ui.color.dim('1m/5m/15m')}  before ${f(rep.tps.before)}  ${ui.color.dim('·')}  after ${f(rep.tps.after)}  ${ui.color.dim('·')}  min 1m ${rep.tps.min1m == null ? 'n/a' : Number(rep.tps.min1m).toFixed(2)}  ${ui.color.dim('·')}  net ${elapsed}`));
     } else {
-      log(ui.kv('tps', ui.color.dim(`unavailable on this platform (degraded) · net ${elapsed}`)));
+      log(ui.kv('tps', ui.color.dim(`n/a — Folia has no global TPS (regionised ticking) · net ${elapsed}`)));
     }
   }
 }

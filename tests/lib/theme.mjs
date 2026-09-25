@@ -47,16 +47,12 @@ export function stepFail(title, note = '') {
 
 /**
  * 断言行：`✔ name   info` / `✘ name   detail`。
- * degraded（平台能力缺失）用黄色圆点标注，仍计入通过。
  */
 export function check(ok, name, info = '', { nameWidth = 20, indent = 4 } = {}) {
   const pad = ' '.repeat(indent);
   const label = String(name).padEnd(nameWidth);
   if (!ok) return `${pad}${pc.red('✘')} ${pc.red(label)} ${pc.red(String(info))}`;
-  const degraded = /^degraded:/.test(String(info));
-  const mark = degraded ? pc.yellow('•') : pc.green('✔');
-  const body = degraded ? pc.yellow(label) : label;
-  return `${pad}${mark} ${body}${info ? ' ' + pc.dim(String(info)) : ''}`;
+  return `${pad}${pc.green('✔')} ${label}${info ? ' ' + pc.dim(String(info)) : ''}`;
 }
 
 /** 缩进的补充行（栈/细节）。 */

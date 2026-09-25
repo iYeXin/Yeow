@@ -1,7 +1,6 @@
 import { eventOn, Inventory, Player } from 'yeow-api';
 import type { PlayerChatEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
-import { isFolia } from '../lib/platform.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -51,7 +50,7 @@ export const interactSuite: Suite = {
       return `id=${inv.toString()} slot0=${state.inventoryItemType}`;
     });
 
-    eventOn('inventoryClick', (e) => {
+    eventOn('inventoryClick', async (e) => {
       if (state.observed.inventoryClick) return;
       state.observed.inventoryClick = {
         slot: e.slot,
@@ -63,7 +62,7 @@ export const interactSuite: Suite = {
 
     // 聊天事件（只读观测）：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 不影响广播
     //（setMessage / 取消均被 Adventure 管线忽略）——协同断言只看"事件是否带正确载荷到达"。
-    eventOn('playerChat', (e: PlayerChatEvent) => {
+    eventOn('playerChat', async (e: PlayerChatEvent) => {
       if (!state.observed.chatEvent) {
         state.observed.chatEvent = { message: e.message };
         rec.pass('chat-event', `incoming=${JSON.stringify(e.message)}`);
@@ -93,9 +92,7 @@ export const interactSuite: Suite = {
     });
 
     if (!rec.has('chat-event')) {
-      // Folia 不向插件派发 legacy AsyncPlayerChatEvent（聊天已由服务端广播，客户端侧断言仍通过）
-      if (isFolia()) rec.degraded('chat-event', 'legacy AsyncPlayerChatEvent not delivered on Folia');
-      else rec.fail('chat-event', new Error('PlayerChatEvent never fired (fake client chat did not reach the plugin)'));
+      rec.fail('chat-event', new Error('PlayerChatEvent never fired (fake client chat did not reach the plugin)'));
     }
   },
 };
