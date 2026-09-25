@@ -186,13 +186,7 @@ export const eventsSuite: Suite = {
 
     rec.check('player-teleport-event', () => {
       const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;
-      if (!o) {
-        // 已知差距（**未修复**，见 changelog）：Folia 的 teleportAsync 路径下未观测到 PlayerTeleportEvent，
-        // 但同一操作的 PlayerMoveEvent（其子类）确实到达（player-move-event 已断言落点）。
-        // 这里是显式平台分支 + 记录，不是"通过但标注异常"的静默降级。
-        if (isFolia()) throw new Error('KNOWN GAP: Folia teleportAsync did not surface PlayerTeleportEvent (PlayerMoveEvent did reach the plugin)');
-        throw new Error('PlayerTeleportEvent not observed (the plugin teleport did not fire it)');
-      }
+      if (!o) throw new Error('PlayerTeleportEvent not observed (client `/e2ecmd tpme` console tp did not fire it)');
       return `to=(${Number(o.to?.x).toFixed(1)},${Number(o.to?.z).toFixed(1)}) cause=${o.cause}`;
     });
   },

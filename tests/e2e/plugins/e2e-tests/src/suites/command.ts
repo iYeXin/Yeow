@@ -1,5 +1,4 @@
-import { registerCommand, dispatchCommandSync, Player } from 'yeow-api';
-import { state } from '../lib/state.js';
+import { registerCommand, dispatchCommandSync, Player } from 'yeow-api';import { state } from '../lib/state.js';
 import { waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
@@ -36,6 +35,11 @@ export const commandSuite: Suite = {
             //（客户端↔插件的确定性握手——避免用 sleep 猜时序）
             if (payload.args?.[0] === 'eat') {
               void (payload.sender as Player).setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
+            }
+            // `/e2ecmd tpme`：由控制台执行 `tp` —— 确定性触发 PlayerTeleportEvent（两平台一致，
+            // 且不依赖 player.teleport → teleportAsync 路径的事件语义）
+            if (payload.args?.[0] === 'tpme') {
+              dispatchCommandSync(`tp ${(payload.sender as Player).name} ~ ~5 ~`);
             }
           }
         },

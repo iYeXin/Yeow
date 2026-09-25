@@ -148,12 +148,18 @@ node tests/run.mjs full --server-log --timeout=300
   `UnsupportedOperationException: Folia does not support creating new objectives`（Folia 移除了全局记分板目标创建）；
   `world.getPlayers()` 在 Folia 是**区域范围**的（任务按世界标记路由，玩家不在该 region 时返回空数组属预期，
   断言仅要求数组形态并把区域范围写进 info）；未知任务错误文案 Folia 为 `Not implemented on folia: …`。
-- **未决项（未隐藏，保持失败）**：
-  1. `player-teleport-event`：Folia 的 `teleportAsync` 路径下未观测到 `PlayerTeleportEvent`
-     （同一操作的 `PlayerMoveEvent` 确实到达，落点断言通过）—— 待判定是我方桥还是平台行为。
-  2. `entity-target-event`：Folia 上未观测到 `EntityTargetLivingEntityEvent`（生物已生成在玩家所在 region
-     且使用玩家 y 坐标）—— 待判定是 Folia 的 AI 事件触发差异还是我方注册问题。
-  这两项**不设降级豁免**：`full-folia` 会如实报红，直到查清并修复或确认为平台契约后改为契约断言。
+- **未决项（未隐藏，保持失败）**——Folia 侧当前 3 项，均已缩小到证据：
+  1. `player-teleport-event`：**两次独立触发下 Folia 都未投递 `PlayerTeleportEvent`**——
+     ① 插件 `player.teleport`（`teleportAsync`）；② 客户端请求、由控制台执行 `tp`（确定性触发，
+     Paper 上稳定通过）。同时在桥的 `dispatch` 入口加了临时诊断（已移除）：**监听器从未被调用**
+     （不是被守卫丢弃）。订阅本身未报错（`eventOn` 的 `call` 会抛错，套件未记录 onJoin 失败）。
+     → 下一步：在 `ensureRegistered("playerTeleport")` 处加日志确认注册是否真的发生，并对照
+     Folia 的 `CraftPlayer#teleportAsync` 源码确认事件是否被派发。
+  2. `entity-target-event`：Folia 上**时有时无**（有一次运行记录到多条 `EntityTargetLivingEntityEvent`，
+     另一次一条也没有）。已把断言改为"记录全部目标事件、要求至少一条 target 非 null"，并加了
+     延迟兜底：若 5s 内没有锁定目标的事件，就在玩家身边再刷一只僵尸。
+  3. `projectile-hit-event`：Folia 上时有时无（箭矢落地/命中判定依赖区域 tick 时序）。
+  这三项**不设降级豁免**：`full-folia` 会如实报红，直到查清并修复或确认为平台契约后改为契约断言。
 
 ### 测试插件（多模块）
 

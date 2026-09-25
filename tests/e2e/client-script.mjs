@@ -143,6 +143,14 @@ export async function runClientScript({ client, cfg, log }) {
     return `block_dig at (${loc.x},${loc.y},${loc.z})`;
   }));
 
+  // 最后：请插件用控制台 `tp` 传送玩家 → 确定性触发 PlayerTeleportEvent（两平台一致，
+  // 不依赖 player.teleport → teleportAsync 路径的事件语义）
+  await only('client-extra', 'tp-sent', () => check('tp-sent', async () => {
+    client.command('e2ecmd tpme');
+    await sleep(900);
+    return 'console tp requested (expects PlayerTeleportEvent)';
+  }));
+
   await sleep(600); // 收尾静置：让最后一批事件抵达插件后再断开
   if (skipped.length) lg(`skipped (suite filter): ${skipped.join(', ')}`);
   return { results };

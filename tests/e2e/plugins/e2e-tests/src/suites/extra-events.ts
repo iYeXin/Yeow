@@ -1,7 +1,7 @@
 import { eventOn, LivingEntity, World } from 'yeow-api';
 import type { PlayerCommandEvent, EntityRegainHealthEvent, EntityTargetEvent, ProjectileLaunchEvent, ProjectileHitEvent, BlockExplodeEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
-import { waitFor } from '../lib/wait.js';
+import { sleep, waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -20,8 +20,9 @@ export const extraEventsSuite: Suite = {
       state.observed.regain = { entity: e.entity, amount: e.amount, reason: e.reason };
     });
     eventOn('entityTarget', async (e: EntityTargetEvent) => {
-      if (state.observed.target || !e.target) return; // 只记录"锁定了目标"的那次（清空目标也会触发）
-      state.observed.target = { entity: e.entity, target: e.target };
+      // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null
+      const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
+      if (seen.length < 30) { seen.push({ entity: e.entity, target: e.target }); state.observed.targets = seen; }
     });
     eventOn('projectileLaunch', async (e: ProjectileLaunchEvent) => {
       if (state.observed.projLaunch) return;
@@ -57,10 +58,11 @@ export const extraEventsSuite: Suite = {
     });
 
     rec.check('entity-target-event', () => {
-      const o = state.observed.target as { entity?: string; target?: string } | undefined;
-      if (!o) throw new Error('EntityTargetLivingEntityEvent not observed (no mob in the player region acquired a target)');
-      if (!o.target) throw new Error('target payload is null (expected a non-null target)');
-      return `entity=${o.entity} → target=${o.target}`;
+      const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
+      if (seen.length === 0) throw new Error('EntityTargetLivingEntityEvent not observed (no mob in the player region acquired/cleared a target)');
+      const hit = seen.find((s) => s.target);
+      if (!hit) throw new Error(`no event carried a non-null target (${seen.length} events, all null)`);
+      return `${seen.length} events · entity=${hit.entity} → target=${hit.target}`;
     });
 
     rec.check('projectile-launch-event', () => {
@@ -131,7 +133,15 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     await w.createExplosion(30.5, -59, 30.5, 3, false, true);
 
     // 等待事件到达（有界）
-    await waitFor(() => !!(state.observed.regain && state.observed.target && state.observed.projHit && state.observed.blockExplode), 12000);
+    await waitFor(() => !!(state.observed.regain && state.observed.targets && state.observed.projHit && state.observed.blockExplode), 12000);
+
+    // 兜底：若还没有"锁定目标"的事件，就在玩家身边刷一只僵尸（玩家为创造模式，不会被伤害）
+    const seen = (state.observed.targets as Array<{ target: string | null }> | undefined) ?? [];
+    if (!seen.some((s) => s.target) && loc) {
+      await sleep(5000);
+      await w.spawnEntity('minecraft:zombie', loc.x + 2.5, loc.y, loc.z + 2.5);
+      await waitFor(() => ((state.observed.targets as Array<{ target: string | null }> | undefined) ?? []).some((s) => s.target), 8000);
+    }
   } catch (e) {
     rec.fail('extra-events-trigger', e);
   }
