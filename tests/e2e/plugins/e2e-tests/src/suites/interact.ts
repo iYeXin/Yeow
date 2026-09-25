@@ -42,6 +42,11 @@ export const interactSuite: Suite = {
     });
 
     // 自定义 Inventory：客户端应观测 open_window，并点击槽位 0（事件在 finalize 断言）
+    eventOn('inventoryOpen', async (e) => {
+      if (state.observed.inventoryOpen) return;
+      state.observed.inventoryOpen = { title: (e as unknown as { title?: string }).title ?? null, inventoryType: e.inventoryType };
+    });
+
     await rec.checkAsync('inventory-open', async () => {
       const inv = await Inventory.create(9, 'E2E Inventory');
       inv.setItemSync(0, { type: state.inventoryItemType, amount: 1 });
@@ -83,6 +88,12 @@ export const interactSuite: Suite = {
   },
 
   finalize({ rec }) {
+    rec.check('inventory-open-event', () => {
+      const o = state.observed.inventoryOpen as { inventoryType?: string } | undefined;
+      if (!o) throw new Error('InventoryOpenEvent not observed (Inventory.open did not fire it)');
+      return `inventoryType=${o.inventoryType}`;
+    });
+
     rec.check('inventory-click-event', () => {
       const o = state.observed.inventoryClick as { slot: number; itemType: string | null; inventoryType: string } | undefined;
       if (!o) throw new Error('InventoryClickEvent never fired (fake client click did not reach the server)');

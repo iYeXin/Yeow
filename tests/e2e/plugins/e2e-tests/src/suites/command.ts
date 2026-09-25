@@ -15,11 +15,29 @@ export const commandSuite: Suite = {
         description: 'e2e command',
         usage: '/e2ecmd <a> <b>',
         executor: (payload) => {
-          state.observed.command = {
-            label: payload.label,
-            args: payload.args,
-            sender: payload.sender === 'CONSOLE' ? 'CONSOLE' : (payload.sender as Player).name,
-          };
+          const sender = payload.sender === 'CONSOLE' ? 'CONSOLE' : (payload.sender as Player).name;
+          state.observed.command = { label: payload.label, args: payload.args, sender };
+          // 控制台派发单独记录：假玩家可能在静态阶段就跑过 performCommand/命令，
+          // 共用同一个槽位会让 command-executor 断言读到别的命令（实测竞态）
+          if (sender === 'CONSOLE') state.observed.consoleCommand = { label: payload.label, args: payload.args };
+          // player.performCommand 的到达证明（事件断言见 extra-events：performCommand **不触发**
+          // PlayerCommandPreprocessEvent——该事件只对客户端发送的 `/` 消息触发，由客户端协同覆盖）
+          if (payload.args?.[0] === 'perform-check') {
+            state.observed.performCommand = { label: payload.label, args: payload.args };
+          }
+          // 客户端（假玩家）发送的命令：单独记录，供 client-extra 断言 sender/args
+          if (payload.sender !== 'CONSOLE') {
+            state.observed.clientCommand = {
+              label: payload.label,
+              args: payload.args,
+              sender: (payload.sender as Player).name,
+            };
+            // `/e2ecmd eat`：把手持物换成食物，供客户端 use_item 触发 PlayerItemConsumeEvent
+            //（客户端↔插件的确定性握手——避免用 sleep 猜时序）
+            if (payload.args?.[0] === 'eat') {
+              void (payload.sender as Player).setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
+            }
+          }
         },
         completer: (sender, args) => {
           state.observed.completer = { sender: sender === 'CONSOLE' ? 'CONSOLE' : (sender as Player).name, args };
@@ -27,16 +45,21 @@ export const commandSuite: Suite = {
         },
       });
       if (!ok) throw new Error('registerCommand returned false');
+      state.observed.commandRegistered = true;
       return 'e2ecmd registered';
     });
 
     await rec.checkAsync('command-executor', async () => {
       dispatchCommandSync('e2ecmd hello world');
-      const got = await waitFor(() => !!state.observed.command, 5000);
-      if (!got) throw new Error('command executor not invoked within 5s');
-      const c = state.observed.command as { label: string; args: string[]; sender: string };
-      if (c.label !== 'e2ecmd' || c.args.join(',') !== 'hello,world') throw new Error(`unexpected payload ${JSON.stringify(c)}`);
-      return `label=${c.label} args=[${c.args.join(',')}] sender=${c.sender}`;
+      // 等**期望的**载荷（不是"任意命令"）——玩家命令可能先到，共用槽位会误判
+      const got = await waitFor(() => {
+        const c = state.observed.consoleCommand as { args?: string[] } | undefined;
+        return !!c && c.args?.join(',') === 'hello,world';
+      }, 5000);
+      if (!got) throw new Error(`console dispatch not observed within 5s (saw ${JSON.stringify(state.observed.consoleCommand ?? null)})`);
+      const c = state.observed.consoleCommand as { label: string; args: string[] };
+      if (c.label !== 'e2ecmd') throw new Error(`unexpected label ${JSON.stringify(c.label)}`);
+      return `label=${c.label} args=[${c.args.join(',')}] sender=CONSOLE`;
     });
   },
 

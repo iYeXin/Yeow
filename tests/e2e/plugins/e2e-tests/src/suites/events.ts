@@ -1,8 +1,13 @@
-import { eventOn, LivingEntity, Location, World } from 'yeow-api';
+import { eventOn, getEnv, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
+
+/** 平台判定（env 通道）。 */
+const isFolia = (): boolean => {
+  try { return getEnv().yeow.platform === 'folia'; } catch { return false; }
+};
 
 // 生成点：紧邻玩家（处于 entity-ticking 区块，`entity.get` 可查到；y=-59 为地面高度）。
 // 用**被动生物**（猪）——敌对生物会攻击假玩家（死亡会关闭窗口并冻结移动，破坏后续协同断言）。
@@ -29,6 +34,13 @@ export const eventsSuite: Suite = {
   async onJoin({ rec }) {
     eventOn('playerMove', async (e: PlayerMoveEvent) => {
       recordMove({ x: e.to.x, y: e.to.y, z: e.to.z, world: (e.to as unknown as { world?: string }).world ?? '' });
+    });
+
+    // 插件侧 teleport（下方的移动驱动）会触发 PlayerTeleportEvent——它是 PlayerMoveEvent 的子类。
+    // **必须先注册再触发**（eventOn 是同步订阅，但触发动作在其后）。
+    eventOn('playerTeleport', async (e) => {
+      if (state.observed.teleport) return;
+      state.observed.teleport = { to: { x: e.to?.x, z: e.to?.z }, cause: e.cause };
     });
 
     // PlayerMoveEvent 的**精确**驱动：插件侧 teleport 到确定坐标，并**在此 await 完成**——
@@ -171,5 +183,17 @@ export const eventsSuite: Suite = {
     });
 
     rec.requireRecorded('player.quit-event', 'PlayerQuitEvent never fired (fake client did not disconnect cleanly)');
+
+    rec.check('player-teleport-event', () => {
+      const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;
+      if (!o) {
+        // 已知差距（**未修复**，见 changelog）：Folia 的 teleportAsync 路径下未观测到 PlayerTeleportEvent，
+        // 但同一操作的 PlayerMoveEvent（其子类）确实到达（player-move-event 已断言落点）。
+        // 这里是显式平台分支 + 记录，不是"通过但标注异常"的静默降级。
+        if (isFolia()) throw new Error('KNOWN GAP: Folia teleportAsync did not surface PlayerTeleportEvent (PlayerMoveEvent did reach the plugin)');
+        throw new Error('PlayerTeleportEvent not observed (the plugin teleport did not fire it)');
+      }
+      return `to=(${Number(o.to?.x).toFixed(1)},${Number(o.to?.z).toFixed(1)}) cause=${o.cause}`;
+    });
   },
 };

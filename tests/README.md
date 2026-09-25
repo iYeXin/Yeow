@@ -136,6 +136,24 @@ node tests/run.mjs full --server-log --timeout=300
      （`playerMove`）配同步 handler 会让事件桥在区域线程上长时间自旋，饿死其他派发（表现为
      移动/点击断言偶发失败）。移动断言改为**插件侧 teleport 到确定坐标 + 轮询确认落地**，
      不再依赖假客户端的位置包（会被服务端回拉）。
+  7. **兄弟事件串扰（共享 HandlerList）**：`ProjectileLaunchEvent` / `CreatureSpawnEvent` / `ItemSpawnEvent`
+     都没有自己的 `getHandlerList()`（javap 可证），整个 `EntitySpawnEvent` 家族共用一个 HandlerList——
+     为其中一个注册监听器会收到兄弟事件。此前表现为每个刷怪/掉落物都触发一次
+     `[EventValidity] Dropped projectileLaunch dispatch …` 告警与一次无效派发。现两个桥都在**监听器入口**
+     按注册类型静默丢弃不匹配的事件（`c.isInstance(ev)` / 家族守卫）。
+
+### 平台契约与未决项（Folia）
+
+- **平台契约（断言，非降级）**：`scoreboard` 在 Folia 上断言
+  `UnsupportedOperationException: Folia does not support creating new objectives`（Folia 移除了全局记分板目标创建）；
+  `world.getPlayers()` 在 Folia 是**区域范围**的（任务按世界标记路由，玩家不在该 region 时返回空数组属预期，
+  断言仅要求数组形态并把区域范围写进 info）；未知任务错误文案 Folia 为 `Not implemented on folia: …`。
+- **未决项（未隐藏，保持失败）**：
+  1. `player-teleport-event`：Folia 的 `teleportAsync` 路径下未观测到 `PlayerTeleportEvent`
+     （同一操作的 `PlayerMoveEvent` 确实到达，落点断言通过）—— 待判定是我方桥还是平台行为。
+  2. `entity-target-event`：Folia 上未观测到 `EntityTargetLivingEntityEvent`（生物已生成在玩家所在 region
+     且使用玩家 y 坐标）—— 待判定是 Folia 的 AI 事件触发差异还是我方注册问题。
+  这两项**不设降级豁免**：`full-folia` 会如实报红，直到查清并修复或确认为平台契约后改为契约断言。
 
 ### 测试插件（多模块）
 
@@ -199,19 +217,36 @@ adapter = {
 
 ### 当前覆盖（`e2e-tests`）
 
-- 通道：`env`、`server`（版本/MOTD/最大玩家/TPS/广播）、`task`（同步/异步/批量/错误形状）、`timer`
+- 通道：`env`、`server`（版本/MOTD/最大玩家/TPS/广播/材料表）、`task`（同步/异步/批量/错误形状）、`timer`
   （timeout/clear/interval/与微任务顺序）、`debug.payload`、`util`（UTF-8/gzip 同步+异步+流式）、
   `fs`（读写/追加/目录/列举/stat/删除 + 缺失文件错误）、`assets`（读取/解压/缺失错误）、
   `log`（三级别 + 套件侧标记核验）、`http`（`fetch` + 插件自建 server 双侧）、
-  `world`（信息/方块往返/材料表）、`pdc`（玩家 + 方块 tile entity 往返 + 非 tile entity 显式报错 +
-  命名空间语义）、`command`（注册/派发/Tab 补全）、
-  `worker`（create/load/reload/unload/destroy、双向消息、独立上下文身份、重复名与卸载后发送的错误路径）、
+  `pdc`（玩家 + 方块 tile entity 往返 + 非 tile entity 显式报错 + 命名空间语义）、
+  `command`（注册/控制台派发/Tab 补全/客户端命令派发）、
+  `worker`（create/load/reload/unload/destroy、双向消息、独立上下文身份、错误路径）、
   `service`（注册/请求响应/ServiceReply 头/订阅发布/hasService/未知服务/注销）。
-- 玩家协同：加入/查询/坐标、定向消息、生命值（客户端观测 `update_health`）、自定义 Inventory（打开 + 点击事件）、
-  聊天事件（只读观测）、移动事件、`playerQuit`。
-- 事件：`entitySpawn` / `entityDamage` / `entityDeath`（插件生成被动生物并击杀）、`entityExplode`（TNT 引信）
-  —— 均校验载荷含 `location.world`。
+- **游戏对象面**（常用任务类型，插件侧 + 客户端包观测）：`world`（信息/方块往返/实体与玩家查询/游戏规则
+  往返/时间-天气-难度/边界/区块快照/光照/生物群系/最高方块/掉落物/音效/粒子）、
+  `player-extra`（经验/等级/游戏模式/饥饿/列表名/标题/动作栏/选项卡/手持物/步速与飞行）、
+  `entity-extra`（自定义名/可见性/发光/静默/重力/无敌/包围盒/乘客/载具/类型/所在世界/药水效果增删查）、
+  `bossbar`（创建/显示给玩家/更新标题进度颜色/移除/销毁）、`scoreboard`（板/目标/队伍/计分/附加/删除）。
+- **客户端驱动的游戏操作**（`client-extra` + `client-script.mjs` 两侧断言）：潜行切换（`entity_action`）、
+  丢弃物品（`window_click` DROP 模式）、挖掘方块（`block_dig`，断言 `location.world`）、
+  空挥交互（`use_item`）、进食（`playerItemConsume` + `foodLevelChange` 12→20）、关闭窗口
+  （`close_window`）、客户端命令（`chat_command` → `PlayerCommandPreprocessEvent` + 执行体 sender/args）、
+  物品拾取（插件在脚下掉落）。
+- 玩家协同：加入/查询/坐标、定向消息、生命值（客户端观测 `update_health`）、自定义 Inventory（打开 + 点击 +
+  关闭事件）、聊天事件（只读观测）、移动事件（插件侧精确 teleport 驱动）、传送事件、`playerQuit`。
+- 事件：`entitySpawn` / `entityDamage` / `entityDeath`（被动生物击杀）、`entityExplode` / `blockExplode`、
+  `entityRegainHealth`（再生药水）、`entityTarget`（铁傀儡锁定）、`projectileLaunch` / `projectileHit`
+  （下落的箭）、`playerCommand`、`playerToggleSneak`、`playerDropItem`、`playerPickupItem`、`blockBreak`、
+  `inventoryOpen` / `inventoryClose`、`foodLevelChange`、`playerItemConsume`、`playerExpChange`（见下）、
+  `playerLevelChange`、`playerGameModeChange`、`playerTeleport` —— 均校验载荷含 `location.world`（有坐标者）。
 - 基准：通信层（`debug.payload` 同步 6 种载荷 + 异步下行 3 种）、方块基准（配置驱动，默认开启）。
+- **未覆盖/已知差距**（不隐藏）：`serverPing`（需 harness 侧 ping，未实现）、`serverCommand`（需 harness 写
+  stdin，未实现）、`playerInteract` 仅覆盖到事件到达（未区分 action 语义）、`playerAdvancementDone`、
+  `playerBucketFill/Empty`、`blockFade/Grow/Spread`（缺少稳定的触发手段）、`playerExpChange`
+  （`player.giveExp` 在 Paper 1.21.4 不触发该事件，需经验球场景）。见下方「平台契约与未决项」。
 
 `--suite=<a,b>` 只跑指定能力的插件套件（`env`/`server`/`task`/`timer`/`util`/`fs`/`assets`/`log`/`net`/`world`/
 `command`/`pdc`/`worker`/`service`/`events`/`interact`/`bench`/`block-bench`）；客户端协同脚本会**自动跳过**

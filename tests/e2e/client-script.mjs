@@ -93,6 +93,57 @@ export async function runClientScript({ client, cfg, log }) {
     return 'position sent (8 small steps)';
   }));
 
+  // 8. 客户端驱动的**游戏操作**（插件侧 client-extra 套件断言相应事件载荷）：
+  //    潜行切换 → 丢弃手持物 → 挖掘脚下方块（创造模式）→ 关闭窗口 → 发送 `/` 命令
+  await only('client-extra', 'sneak-sent', () => check('sneak-sent', async () => {
+    const id = need(client.state.entityId, 'no entityId from login (cannot send entity_action)');
+    client.client.write('entity_action', { entityId: id, actionId: 0, jumpBoost: 0 }); // start sneaking
+    await sleep(400);
+    client.client.write('entity_action', { entityId: id, actionId: 1, jumpBoost: 0 }); // stop sneaking
+    await sleep(400);
+    return 'sneak start/stop sent';
+  }));
+
+
+  await only('client-extra', 'interact-sent', () => check('interact-sent', async () => {
+    client.useItem(0); // 手持木棍右键空挥 → PlayerInteractEvent
+    await sleep(400);
+    return 'use_item sent (stick)';
+  }));
+
+  await only('client-extra', 'command-sent', () => check('command-sent', async () => {
+    client.command('e2ecmd hello from client'); // chat_command
+    await sleep(600);
+    return 'chat_command sent (expects playerCommand event + executor dispatch)';
+  }));
+
+  // 吃食物：先让插件把手持物换成食物（命令握手，避免猜时序），再 use_item
+  await only('client-extra', 'eat-sent', () => check('eat-sent', async () => {
+    client.command('e2ecmd eat');
+    await sleep(500);
+    client.useItem(0);
+    await sleep(2600); // 进食时长约 1.6s
+    return 'ate cooked_beef (expects itemConsume + foodLevelChange)';
+  }));
+
+  await only('client-extra', 'close-window-sent', () => check('close-window-sent', async () => {
+    client.closeWindow();
+    await sleep(400);
+    return 'close_window sent';
+  }));
+  await only('client-extra', 'drop-sent', () => check('drop-sent', async () => {
+    client.dropHeld(0); // window_click DROP 模式（1.21.4 无 player_action）
+    await sleep(400);
+    return 'drop held item sent (window_click mode 4)';
+  }));
+
+  await only('client-extra', 'dig-sent', () => check('dig-sent', async () => {
+    const loc = client.digBelow(1);
+    await sleep(500);
+    return `block_dig at (${loc.x},${loc.y},${loc.z})`;
+  }));
+
+  await sleep(600); // 收尾静置：让最后一批事件抵达插件后再断开
   if (skipped.length) lg(`skipped (suite filter): ${skipped.join(', ')}`);
   return { results };
 }

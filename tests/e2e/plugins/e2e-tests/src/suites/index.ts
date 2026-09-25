@@ -17,6 +17,13 @@ import { benchSuite } from './bench.js';
 import { blockBenchSuite } from './blockbench.js';
 import { interactSuite } from './interact.js';
 import { eventsSuite } from './events.js';
+import { extraEventsSuite } from './extra-events.js';
+import { clientExtraSuite } from './client-extra.js';
+import { playerExtraSuite } from './player-extra.js';
+import { entityExtraSuite } from './entity-extra.js';
+import { worldExtraSuite } from './world-extra.js';
+import { bossbarSuite } from './bossbar.js';
+import { scoreboardSuite } from './scoreboard.js';
 
 /**
  * 套件注册表：新增一项能力 = 新增一个 suites/<capability>.ts 并在此登记。
@@ -35,12 +42,19 @@ export const SUITES: Suite[] = [
   logSuite,
   netSuite,
   worldSuite,
+  worldExtraSuite,
   commandSuite,
   pdcSuite,
   workerSuite,
   serviceSuite,
+  bossbarSuite,
+  scoreboardSuite,
+  entityExtraSuite,
   eventsSuite,   // run 阶段无工作；onJoin 注册处理器并自触发
+  extraEventsSuite,
   interactSuite, // 同上
+  playerExtraSuite,
+  clientExtraSuite, // 客户端驱动的游戏操作（潜行/丢弃/挖掘/关窗/命令）
   benchSuite,
   blockBenchSuite, // 受套件配置控制（blockBench）
 ];

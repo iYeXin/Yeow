@@ -17,6 +17,11 @@ export function protocolSupports(version) {
 const OBSERVED = [
   'systemChat', 'playerChat', 'update_health', 'tab_complete', 'window_items', 'open_window', 'close_window',
   'position', 'login', 'disconnect', 'kick_disconnect',
+  // 游戏对象观测（bossbar / scoreboard / 标题 / 经验 / 物品 / 实体元数据 / 音效粒子 / 药水效果）
+  'boss_bar', 'scoreboard_objective', 'scoreboard_score', 'scoreboard_team', 'scoreboard_display_objective',
+  'set_title_text', 'set_title_subtitle', 'set_action_bar_text', 'set_experience', 'player_info_update',
+  'set_slot', 'entity_metadata', 'set_passengers', 'spawn_entity', 'sound_effect', 'world_particles',
+  'entity_effect', 'remove_entity_effect', 'game_state_change', 'tab_list',
 ];
 
 /**
@@ -55,8 +60,20 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）
-  client.on('window_items', (p) => { if (p) state.window = { windowId: p.windowId, stateId: p.stateId }; });
+  client.on('login', (p) => { if (p && p.entityId !== undefined) state.entityId = p.entityId; });
+  client.on('window_items', (p) => {
+    if (!p) return;
+    state.window = { windowId: p.windowId, stateId: p.stateId };
+    state.windowState = state.windowState || {};
+    state.windowState[p.windowId] = p.stateId; // 按窗口记录 stateId（丢弃物品要用玩家背包窗口 0 的）
+  });
   client.on('open_window', (p) => { if (p) state.window = { windowId: p.windowId, stateId: state.window?.stateId ?? 0 }; });
+  // 单槽更新也携带 stateId：丢弃物品等 window_click 必须用**最新** stateId，否则服务端按过期丢弃
+  client.on('set_slot', (p) => {
+    if (!p) return;
+    state.windowState = state.windowState || {};
+    state.windowState[p.windowId] = p.stateId;
+  });
   client.on('position', (p) => {
     if (p && typeof p.x === 'number') state.server = { x: p.x, y: p.y, z: p.z };
     try {
@@ -121,5 +138,39 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
         cursorItem: { itemCount: 0 },
       });
     },
+    /** 关闭当前窗口（触发 InventoryCloseEvent）。 */
+    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write('close_window', { windowId }); },
+    /** 挖掘**脚下的**方块（1.21.4 的挖掘包是 `block_dig`；创造模式 status 0 即时破坏）。 */
+    digBelow: (dy = 1) => {
+      const p = state.server || { x: 0, y: 0, z: 0 };
+      const loc = { x: Math.floor(p.x), y: Math.floor(p.y) - dy, z: Math.floor(p.z) };
+      const seq = () => { state.actions = (state.actions || 0) + 1; return state.actions; };
+      client.write('block_dig', { status: 0, location: loc, face: 1, sequence: seq() });
+      client.write('block_dig', { status: 2, location: loc, face: 1, sequence: seq() });
+      return loc;
+    },
+    /** 使用手持物品（右键）：`use_item`（1.21.4 无 player_action）。 */
+    useItem: (hand = 0) => {
+      state.actions = (state.actions || 0) + 1;
+      client.write('use_item', { hand, sequence: state.actions, rotation: { x: 0, y: 0 } });
+    },
+    /** 丢弃手持物品堆：`window_click` 的 DROP 模式（mode 4，button 1 = 整堆），目标是玩家背包窗口。
+     *  1.21.4 已无 player_action（丢弃走 window_click）。 */
+    dropHeld: (hotbarSlot = 0) => {
+      const stateId = state.windowState?.[0] ?? 0;
+      client.write('window_click', {
+        windowId: 0,
+        stateId,
+        slot: 36 + hotbarSlot, // 玩家背包窗口的快捷栏槽位
+        mouseButton: 1,
+        mode: 4,
+        changedSlots: [],
+        cursorItem: { itemCount: 0 },
+      });
+    },
+    /** 发送命令（1.21.4 走 `chat_command`，不是以 `/` 开头的聊天消息）。 */
+    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write('chat_command', { command: cmd.replace(/^\//, '') }); },
+    /** 死亡后请求重生（client_command actionId 0）。 */
+    respawn: () => { client.write('client_command', { actionId: 0 }); },
   };
 }
