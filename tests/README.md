@@ -160,8 +160,9 @@ node tests/run.mjs full --server-log --timeout=300
      `EntityRemoveEvent`，`CraftPlayer` 除 `TeleportCause` 参数外全类无 `PlayerTeleportEvent` 引用；Paper 侧
      引用了 `isCancelled/getFrom/getTo`）。用例断言"Folia 不派发、Paper 必须派发"——若 Folia 将来开始派发，
      该断言会失败并提示收紧。
-  2. **Folia 的 `EntityTargetLivingEntityEvent` 载荷 target 为 null**（`Mob#setTarget` 在 Paper 携带新目标）。
-     用例只断言**事件投递**（两平台确定性一致），目标值记录在 info 中，不把平台载荷差异混进断言。
+  2. **`EntityTargetLivingEntityEvent` 的 target 载荷不稳定**：同一动作会派发多次事件（目标变更/清空），
+     部分载荷为 null——Folia 上实测同一脚本两次运行分别得到 null 与真实 uuid。用例因此只断言**事件投递**
+     （两平台确定性一致），目标值仅记录在 info 中；**不对载荷取值断言**（既非稳定平台契约，也非我方缺陷）。
 
 ### 测试插件（多模块）
 
