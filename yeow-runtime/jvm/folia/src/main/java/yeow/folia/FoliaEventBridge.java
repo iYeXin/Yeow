@@ -287,6 +287,17 @@ public class FoliaEventBridge implements Listener {
                 + ev.getClass().getSimpleName() + " mismatch");
             return;
         }
+        // **兄弟事件守卫（共享 HandlerList）**：`ProjectileLaunchEvent` / `CreatureSpawnEvent` /
+        // `ItemSpawnEvent` 没有各自的 getHandlerList()（javap 可证），整个 EntitySpawnEvent 家族共用
+        // 一个 HandlerList；`PlayerTeleportEvent` 与 `PlayerMoveEvent` 同理。为其中一个键注册的监听器
+        // 会收到兄弟事件——必须在入口静默丢弃，否则刷怪/掉落物会被当成 projectileLaunch，
+        // 移动事件会被当成 playerTeleport（并产生大量无效告警与载荷构造开销）。
+        if (("projectileLaunch".equals(et) && !(ev instanceof ProjectileLaunchEvent))
+            || ("entitySpawn".equals(et) && !(ev instanceof EntitySpawnEvent))
+            || ("playerTeleport".equals(et) && !(ev instanceof PlayerTeleportEvent))
+            || ("playerMove".equals(et) && !(ev instanceof PlayerMoveEvent))) {
+            return;
+        }
         var pluginMap = subs.get(et);
         if (pluginMap == null || pluginMap.isEmpty()) return;
         var target = routeTarget(ev);

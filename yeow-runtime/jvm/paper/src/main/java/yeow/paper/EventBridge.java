@@ -131,6 +131,12 @@ public class EventBridge implements Listener {
             var async = AsyncPlayerChatEvent.class.isAssignableFrom(c);
             Bukkit.getPluginManager().registerEvent(c, this, EventPriority.NORMAL, (l, e) -> {
                 var ev = (Event) e;
+                // **兄弟事件守卫**：Bukkit 的 HandlerList 按"声明类"共享——`ProjectileLaunchEvent` /
+                // `CreatureSpawnEvent` / `ItemSpawnEvent` 等子类没有各自的 getHandlerList()，整个
+                // EntitySpawnEvent 家族共用同一个 HandlerList，为其中一个注册监听器会收到兄弟事件
+                //（反之亦然）。这类事件必须在入口按注册类型静默丢弃：否则每个刷怪/掉落物都会走一遍
+                // dispatch + 有效性告警。（playerTeleport/playerMove 同理：子类缺 HandlerList 时共享。）
+                if (!c.isInstance(ev)) return;
                 if (async && !Bukkit.isPrimaryThread()) {
                     try { Bukkit.getScheduler().runTask(runtime, () -> dispatch(ev, et)); }
                     catch (Exception ignored) { dispatch(ev, et); }
