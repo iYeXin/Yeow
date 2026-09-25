@@ -100,6 +100,51 @@
 - **system 段落新增 Java 信息**（版本/厂商/安装目录，经 `java -XshowSettings:properties -version`）。
 - `tests` 新增开发依赖 `picocolors@^1.1.1`。
 
+### 又两个真实缺陷被测试揪出并修复（Folia 聊天事件 / 方块 PDC 目标解析）
+
+> 起因：e2e 在 Folia 上把这两项标成"平台限制（degraded）"。逐条查证后确认**都是本项目缺陷**，
+> 与平台无关；现已修复，并**移除全部降级豁免**（断言重新变严）。
+
+- **Folia 的 `playerChat` 永不触发**：Folia 桥注册的是**早已废弃的同步** `org.bukkit.event.player.PlayerChatEvent`，
+  而 Paper 桥注册的是 `AsyncPlayerChatEvent` —— 现代服务端只派发后者，因此 Folia 上该事件从未到达插件
+  （聊天广播本身正常，所以只表现为"监听不到"）。已统一为 `AsyncPlayerChatEvent`（注册类、事件键映射、
+  回写分支、载荷构造四处同步）。
+- **方块 PDC 的目标解析错误**：`org.bukkit.block.BlockState` **不是** `PersistentDataHolder`
+  （只有 `TileState` 是——箱子/熔炉/告示牌/木桶…），而 `org.bukkit.World` **是**。原实现：
+  - Paper：从方块分支落空后**落到 world 分支** → 方块 PDC 被静默写进**世界 PDC**（所有坐标共享同一份数据、
+    `getBlock` 读回"假值"）——测试之前"通过"正是因为写入与读取都走了这条错误路径；
+  - Folia：方块分支直接 `return null` → 写入返回 `false`、读取返回 `null`（静默失败）。
+  现两平台一致且显式：tile entity 正常读写；非 tile entity 抛
+  `IllegalArgumentException("block <world> (x,y,z) is <MATERIAL>, which is not a tile entity — block PDC requires a tile entity (chest / furnace / sign / barrel / …)")`
+  （`PdcTasks` 的 6 个方法对 `IllegalArgumentException` 直接上抛，不再吞成 `null`/`false`）。
+- **测试侧**：`pdc` 套件改为「tile entity 完整往返 + 非 tile entity 断言显式报错（两平台同一报错）」，
+  并删除 `recorder.degraded()`、主题里的降级标记、`lib/platform.ts` 与相关文档段落——
+  平台差异必须先判定"本项目缺陷 vs 平台能力缺失"，前者修复，**不得**用"通过但标注异常"掩盖缺陷。
+
+### Folia 侧继续揪出四个真实缺陷（传送 / 实体解析 / 异步事件派发）
+
+> 严断言（去掉降级豁免）后的连锁发现：聊天改生命值在 Folia 上超时，顺栈查下去是实体解析线程安全问题；
+> 移动断言改为插件侧精确驱动后又暴露同步传送不可用。
+
+- **Folia 传送不可用**：`player.teleport` / `entity.teleport` 任务用同步 `teleport(...)`，在区域线程上抛
+  `UnsupportedOperationException: Must use teleportAsync while in region threading`。改用
+  `Player/Entity#teleportAsync` 且**不阻塞等待**——任务本身已运行在属主 region 线程，`join()` 会自锁。
+- **uuid → 实体解析顺序错误（线程安全）**：原实现先 `Bukkit.getEntity(uuid)`（访问区块实体表，
+  Folia 的 AsyncCatcher 要求属主 region 线程）再回退玩家表，且 `TargetKey.resolveEntity` 只捕获
+  `IllegalArgumentException`——同步事件 handler 内的同步游戏调用（如 `player.setHealth`）会在
+  聊天线程上被 AsyncCatcher 拦下，异常还会**中止自旋泵**，最终表现为
+  `task dispatch timed out: player.setHealth`。现在 `TargetKey.resolveEntity`、
+  `FoliaTasks.entityOwnedHere/entityOf/pdcHolder` 一律**先查玩家表**（`Bukkit.getPlayer` 走并发玩家表，
+  任意线程安全），并把 AsyncCatcher 异常按"该上下文无法解析实体引用"降级（不再中止泵）。
+- **异步事件缺少 Folia 版"跳主线程"**：Paper 会把 `AsyncPlayerChatEvent` 跳到主线程再派发；Folia 无主线程，
+  原实现直接在聊天线程上自旋——同步 handler 内的同步游戏调用只能投递，而事件回调又在等 handler 完成，
+  互等至超时。现新增 `routeTarget` + `scheduleOnTarget`：**异步事件**改投递到目标所在
+  实体/区块 region 调度器（`EntityScheduler` / `RegionScheduler`，失败退回当前线程）后再派发。
+- **测试侧**：套件的事件观测器改为 **async handler**（框架推荐写法）——高频 `playerMove` 配同步 handler
+  会让事件桥在区域线程上长时间自旋、饿死其他派发（移动/点击断言偶发失败）；移动断言改为
+  「插件侧 teleport 到确定坐标 + 轮询确认落地（Folia 传送为异步完成）」，不再依赖会被服务端回拉的
+  假客户端位置包。实测：Paper 3×78/78、Folia 4×78/78（此前 Folia 有 1–2 项偶发失败）。
+
 ---
 
 ## 2026-09-24
