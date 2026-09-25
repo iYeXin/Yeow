@@ -81,6 +81,13 @@ await pdcKeysBlock('world', 0, 64, 0);
 await pdcGetAllBlock('world', 0, 64, 0);
 ```
 
+> [!IMPORTANT]
+> **The target must be a tile entity**: block PDC lives on the block's **block entity** (`TileState`) — chests,
+> furnaces, signs, barrels, hoppers, spawners, banners, etc. Plain blocks (stone/dirt/air/…) have **no** PDC
+> container in Bukkit (`BlockState` is not a `PersistentDataHolder`), so such a call **throws**:
+> `block world (0,200,2) is STONE, which is not a tile entity — block PDC requires a tile entity (…)`.
+> Address a tile entity instead, or store the data on an entity/player PDC.
+
 > **Persistence**: writing block PDC immediately updates the block state and persists it (`TileState.update()`), surviving restarts. **Offline players**: reading/writing an offline player's PDC automatically falls back to offline storage (only effective for players who have played on that server; older server builds may fail to write offline data and return `false`).
 
 ## Key format

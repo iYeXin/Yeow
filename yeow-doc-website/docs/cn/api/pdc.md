@@ -81,6 +81,13 @@ await pdcKeysBlock('world', 0, 64, 0);
 await pdcGetAllBlock('world', 0, 64, 0);
 ```
 
+> [!IMPORTANT]
+> **目标必须是 tile entity**：方块 PDC 依附于方块的**方块实体**（`TileState`）——箱子、熔炉、告示牌、
+> 木桶、漏斗、刷怪笼、旗帜等。普通方块（石头/泥土/空气…）在 Bukkit 中**没有**可承载 PDC 的容器
+> （`BlockState` 不是 `PersistentDataHolder`），此时调用会**显式抛错**：
+> `block world (0,200,2) is STONE, which is not a tile entity — block PDC requires a tile entity (…)`。
+> 请改为寻址一个 tile entity，或把数据挂到实体/玩家的 PDC 上。
+
 > **持久化**：方块 PDC 写入会立即更新方块状态并持久化（`TileState.update()`），重启不丢失。**离线玩家**：读写离线玩家 PDC 自动回退离线存储（仅对玩过该服务器的玩家生效；旧版本服务端写入离线数据可能失败并返回 `false`）。
 
 ## Key 格式
