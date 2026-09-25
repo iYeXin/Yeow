@@ -22,7 +22,8 @@ export function createReport({ markdownPath = null, stdout = process.stdout } = 
   let headerWritten = false;
 
   const toTerm = (s) => { if (s !== undefined && s !== null && s !== '') stdout.write(s + '\n'); };
-  const toMd = (s) => { if (md && s !== undefined && s !== null && s !== '') appendFileSync(markdownPath, s + '\n'); };
+  // 统一去 ANSI：调用点可能传入带色值（终端需要着色），markdown 文件必须纯净无控制字符
+  const toMd = (s) => { if (md && s !== undefined && s !== null && s !== '') appendFileSync(markdownPath, stripAnsi(s) + '\n'); };
 
   /** 同时写两个渲染目标：终端用终端渲染器，markdown 用 markdown 渲染器。 */
   const both = (name) => (...args) => {
