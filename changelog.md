@@ -176,6 +176,18 @@
   ② `entity-target-event`、③ `projectile-hit-event`：Folia 上时有时无（区域 tick 时序/AI）。
   实测：Paper 122/122；Folia 119/121+。
 
+### 测试输出：格式化与输出去耦（终端 + Markdown）
+
+- **结构化输出抽象**：调用方只传数据（`report.check(ok, name, info)` / `report.table(headers, rows)` / `report.raw(line)` …），
+  由渲染器决定呈现。`tests/lib/theme.mjs` 提供**同签名**的 `terminal`（picocolors 上色）与 `markdown` 渲染器
+  （`createTheme(format)`）；`tests/lib/report.mjs` 的 `createReport({ markdownPath })` 把同一份数据
+  同时写到终端与 Markdown 文件——新增输出格式（json/sarif…）无需改动任何调用点。
+- **用法**：`node tests/run.mjs <tier> --markdown=report.md`（tier 与 e2e 各写自己那段，顺序追加）。
+  Markdown 为纯文本（自动剥离 ANSI）：标题/小节/步骤为 `#`/`##`/`###`，断言为
+  `- ✅ **name** — info`，基准为真正的 Markdown 表格，汇总为加粗行，原始行（服务器/子进程输出）为缩进代码块。
+- 终端渲染保持不变（横幅/分隔线/计数徽标/右对齐表格/汇总行；`NO_COLOR` 与管道自动无色，`FORCE_COLOR=1` 强制上色）；
+  `--outfile` 仍是纯文本转录，可与 `--markdown` 并用。
+
 ---
 
 ## 2026-09-24

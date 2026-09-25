@@ -92,3 +92,44 @@ export function summary(label, ok, fail, extra = '') {
 export function hint(text) {
   return `\n  ${pc.yellow('!')} ${pc.yellow(text)}`;
 }
+
+// ══════════════════════════════════════════════════════════════════
+// Markdown 渲染器：与终端渲染器**同签名**，供 --markdown 报告使用
+// ══════════════════════════════════════════════════════════════════
+
+const mdEsc = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const mdCode = (line) => `    ${String(line ?? '')}`;
+
+const mdTheme = {
+  rule: () => '\n---',
+  banner: (title, subtitle = '') => `# Yeow · ${title}${subtitle ? `  \n\n**${subtitle}**` : ''}`,
+  section: (title, badge = '') => `\n## ${title}${badge ? ` (${badge})` : ''}`,
+  kv: (label, value, { indent = 0 } = {}) => `${' '.repeat(indent)}- **${label}**: ${mdEsc(value)}`,
+  stepStart: (title) => `\n### ▸ ${title}`,
+  stepOk: (title, note = '') => `- ✅ ${title}${note ? ` — ${note}` : ''}`,
+  stepFail: (title, note = '') => `- ❌ ${title}${note ? ` — ${note}` : ''}`,
+  check: (ok, name, info = '') => `- ${ok ? '✅' : '❌'} **${name}**${info ? ` — ${mdEsc(info)}` : ''}`,
+  detail: mdCode,
+  raw: mdCode,
+  table: (headers, rows) => [
+    `| ${headers.map(mdEsc).join(' | ')} |`,
+    `| ${headers.map(() => '---').join(' | ')} |`,
+    ...rows.map((r) => `| ${r.map((c) => mdEsc(c)).join(' | ')} |`),
+  ].join('\n'),
+  summary: (label, ok, fail, extra = '') =>
+    `\n**${fail > 0 ? '❌' : '✅'} ${label} — ${fail > 0 ? `${fail} failed, ${ok} passed` : `${ok} passed, 0 failed`}**${extra ? `  \n${extra}` : ''}`,
+  stepsSummary: (label, ok, fail, time = '') =>
+    `\n**${fail > 0 ? '❌' : '✅'} ${label} — ${fail > 0 ? `${fail} step(s) failed, ${ok} ok` : `${ok}/${ok} steps ok`}**${time ? ` · ${time}` : ''}`,
+  hint: (text) => `\n> ⚠️ ${text}`,
+};
+
+/** 终端渲染器（模块顶层导出的默认实现）。 */
+export const terminalTheme = {
+  rule, banner, section, kv, stepStart, stepOk, stepFail, check, detail, table, summary, stepsSummary, hint,
+  raw: (line) => String(line ?? ''),
+};
+
+/** 按格式取渲染器：`terminal`（带色，默认）| `markdown`。 */
+export function createTheme(format = 'terminal') {
+  return format === 'markdown' ? mdTheme : terminalTheme;
+}

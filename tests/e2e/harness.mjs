@@ -14,6 +14,7 @@ import { runSuite } from './suite.mjs';
 import { paperAdapter } from './adapters/paper.mjs';
 import { foliaAdapter } from './adapters/folia.mjs';
 import { color, stripAnsi } from '../lib/theme.mjs';
+import { createReport } from '../lib/report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -27,13 +28,16 @@ const has = (n) => process.argv.includes(`--${n}`) || process.argv.some((x) => x
 
 const PLATFORM = arg('platform', 'paper').toLowerCase();
 const OUT = arg('outfile', null);
+const MARKDOWN = arg('markdown', null);
+const report = createReport({ markdownPath: MARKDOWN });
 // 终端输出保留色彩；落盘内容剥离 ANSI（--outfile 供检索/贴附）
-function log(line) { process.stdout.write(line + '\n'); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
+function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
 
 const opts = {
   root: ROOT,
   here: HERE,
   pluginsSrc: join(HERE, 'plugins'),
+  report,
   only: (arg('only', null) ? arg('only').split(',').map((s) => s.trim()).filter(Boolean) : null),
   suites: (arg('suite', null) ? arg('suite').split(',').map((s) => s.trim()).filter(Boolean) : null),
   serverDir: resolve(arg('server', join(HERE, '.work', PLATFORM === 'folia' ? 'server-folia' : 'server'))),

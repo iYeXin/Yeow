@@ -22,6 +22,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { connectFake } from '../lib/mc.mjs';
 import * as ui from '../lib/theme.mjs';
+import { createReport } from '../lib/report.mjs';
 import { buildPlugin } from './build-plugin.mjs';
 import { runClientScript } from './client-script.mjs';
 
@@ -37,11 +38,12 @@ const LOG_MARKER = /\[e2e-log\]\s+(INFO|WARN|ERROR)\s+(\S+)/;
  */
 export async function runSuite(adapter, opts) {
   const { log } = opts;
+  const report = opts.report ?? createReport({});
   const op = (msg) => log(`${ui.color.dim('[e2e]')} ${msg}`);   // 运维行：着色但保留 [e2e] 前缀便于检索
   const { packages, expected } = buildPackages(opts.pluginsSrc, log, opts.only);
 
   if (opts.buildOnly) {
-    log(ui.check(true, 'packaging', 'build-only: plugins built, server not started'));
+    report.check(true, 'packaging', 'build-only: plugins built, server not started');
     return 0;
   }
   opts.platformName = adapter.name;
@@ -122,11 +124,11 @@ export async function runSuite(adapter, opts) {
   await new Promise((r) => reportServer.listen(0, '127.0.0.1', r));
   const e2ePort = reportServer.address().port;
   opts.e2ePort = e2ePort;
-  log(`\n  ${ui.rule()}`);
-  log(ui.kv('platform', ui.color.bold(adapter.name)));
-  log(ui.kv('plugins', expected.join(', ') + (opts.suites ? ui.color.dim(`  (suites: ${opts.suites.join(',')})`) : '')));
-  log(ui.kv('clients', clientCount > 0 ? `${clientCount} fake client(s)` : ui.color.dim('none')));
-  log(ui.kv('endpoint', `http://127.0.0.1:${e2ePort}`));
+  report.rule();
+  report.kv('platform', ui.color.bold(adapter.name));
+  report.kv('plugins', expected.join(', ') + (opts.suites ? ui.color.dim(`  (suites: ${opts.suites.join(',')})`) : ''));
+  report.kv('clients', clientCount > 0 ? `${clientCount} fake client(s)` : ui.color.dim('none'));
+  report.kv('endpoint', `http://127.0.0.1:${e2ePort}`);
 
   /** 插件就绪：校验自建 http server 的外部可达性 + 驱动假客户端协同脚本。 */
   const onPluginReady = async (body) => {
@@ -189,7 +191,7 @@ export async function runSuite(adapter, opts) {
     clearTimeout(timer);
     if (!opts.keep) { try { handle.stop(); } catch (e) { op(ui.color.yellow(`stop failed: ${e.message}`)); } }
   } catch (e) {
-    log(ui.hint(`start failed: ${e.message}`));
+    report.hint(`start failed: ${e.message}`);
     if (handle) { try { handle.kill?.() ?? handle.stop(); } catch { /* ignore */ } }
     reportServer.close();
     return 1;
@@ -240,16 +242,17 @@ function buildPackages(pluginsSrc, log, only) {
 }
 
 function aggregate({ reports, expected, opts, log, tail, clients, clientCount, clientResults, logMarkers }) {
+  const report = opts.report ?? createReport({});
   const dumpTail = () => {
     if (opts.serverLog || tail.length === 0) return;
-    log(ui.section('server output', `tail ${tail.length} lines`));
-    for (const l of tail) log(ui.color.dim(l));
+    report.section('server output', `tail ${tail.length} lines`);
+    for (const l of tail) report.raw(ui.color.dim(l));
   };
 
   if (reports.length === 0) {
     dumpTail();
-    log(ui.hint('no test report received — the plugin never POSTed /report'));
-    log(ui.summary(`e2e · ${opts.platformName ?? 'unknown'}`, 0, 1, `plugins 0/${expected.length}`));
+    report.hint('no test report received — the plugin never POSTed /report');
+    report.summary(`e2e · ${opts.platformName ?? 'unknown'}`, 0, 1, `plugins 0/${expected.length}`);
     return 1;
   }
 
@@ -258,14 +261,14 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     if (!results.length) return 0;
     const nameWidth = Math.min(30, Math.max(12, ...results.map((r) => String(r.name).length)) + 2);
     const failed = results.filter((r) => !r.ok).length;
-    log(ui.section(title, failed ? `${results.length} checks, ${failed} failed` : `${results.length} checks`));
+    report.section(title, failed ? `${results.length} checks, ${failed} failed` : `${results.length} checks`);
     let fails = 0;
     for (const r of results) {
       const text = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
-      log(ui.check(r.ok, r.name, text, { nameWidth }));
+      report.check(r.ok, r.name, text, { nameWidth });
       if (!r.ok) {
         fails++;
-        for (const l of String(r.detail ?? '').split('\n').slice(1)) if (l.trim()) log(ui.detail(l.trim()));
+        for (const l of String(r.detail ?? '').split('\n').slice(1)) if (l.trim()) report.detail(l.trim());
       }
     }
     return fails;
@@ -280,8 +283,8 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     const pluginFails = printResults(rep.plugin, pluginSide) + (pluginSide.length ? 0 : (rep.fail || 0));
     totalOk += pluginSide.filter((r) => r.ok).length;
     totalFail += pluginFails;
-    if (Array.isArray(rep.joined) && rep.joined.length) log(ui.kv('joined', rep.joined.join(', ')));
-    printBench(rep, log);
+    if (Array.isArray(rep.joined) && rep.joined.length) report.kv('joined', rep.joined.join(', '));
+    printBench(rep, report);
 
     // 套件侧断言：假客户端协同 + httpServer 可达性 + log 通道标记可见性
     const suiteSide = [...(clientResults.get(rep.plugin) || [])];
@@ -304,51 +307,51 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
   if (playersRep && playersRep.joined.length && clients.length) {
     for (const c of clients) {
       if (!playersRep.joined.includes(c.username)) {
-        log(ui.hint(`player.join report missing ${c.username}; got [${playersRep.joined.join(', ')}]`));
+        report.hint(`player.join report missing ${c.username}; got [${playersRep.joined.join(', ')}]`);
         totalFail++;
       }
     }
   }
   if (clientCount > 0 && clients.length === 0) {
-    log(ui.hint('no fake client connected'));
+    report.hint('no fake client connected');
     totalFail++;
   }
 
   const missing = expected.filter((n) => !reports.some((r) => r.plugin === n));
   if (missing.length) {
-    log(ui.hint(`missing reports: ${missing.join(', ')} (plugin never POSTed /report)`));
+    report.hint(`missing reports: ${missing.join(', ')} (plugin never POSTed /report)`);
     totalFail += missing.length;
   }
   const elapsed = opts.startedAt ? `${((Date.now() - opts.startedAt) / 1000).toFixed(1)}s` : '';
   const okPlugins = expected.length - missing.length;
-  log(ui.summary(`e2e · ${opts.platformName ?? 'unknown'}`, totalOk, totalFail,
-    `plugins ${okPlugins}/${expected.length}${elapsed ? ` · ${elapsed}` : ''}`));
+  report.summary(`e2e · ${opts.platformName ?? 'unknown'}`, totalOk, totalFail,
+    `plugins ${okPlugins}/${expected.length}${elapsed ? ` · ${elapsed}` : ''}`);
   if (totalFail > 0) { dumpTail(); return 1; }
   return 0;
 }
 
-function printBench(rep, log) {
+function printBench(rep, report) {
   if (Array.isArray(rep.bench) && rep.bench.length) {
-    log(ui.section('bench', `${rep.bench.length} payloads · debug.payload round-trip (ms/op)`));
-    log(ui.table(
+    report.section('bench', `${rep.bench.length} payloads · debug.payload round-trip (ms/op)`);
+    report.table(
       ['payload', 'n', 'mean', 'min', 'p50', 'p99', 'max'],
       rep.bench.map((b) => [b.name, b.n, b.mean, b.min, b.p50, b.p99, b.max]),
-    ));
+    );
   }
   if (Array.isArray(rep.blocks) && rep.blocks.length > 0) {
-    log(ui.section('block bench', 'world.setBlock (in-memory region)'));
-    log(ui.table(
+    report.section('block bench', 'world.setBlock (in-memory region)');
+    report.table(
       ['mode', 'pass', 'blocks', 'total ms', 'ms/op', 'blocks/s'],
       rep.blocks.map((b) => [b.mode, b.pass, b.blocks, b.totalMs, b.perOpMs, b.perSec ?? 0]),
-    ));
+    );
   }
   if (rep.tps) {
     const elapsed = rep.tps.elapsedMs != null ? `${(Number(rep.tps.elapsedMs) / 1000).toFixed(1)}s` : 'n/a';
     if (rep.tps.available) {
       const f = (t) => (t ? `${Number(t.tps1m).toFixed(2)}/${Number(t.tps5m).toFixed(2)}/${Number(t.tps15m).toFixed(2)}` : 'n/a');
-      log(ui.kv('tps', `${ui.color.dim('1m/5m/15m')}  before ${f(rep.tps.before)}  ${ui.color.dim('·')}  after ${f(rep.tps.after)}  ${ui.color.dim('·')}  min 1m ${rep.tps.min1m == null ? 'n/a' : Number(rep.tps.min1m).toFixed(2)}  ${ui.color.dim('·')}  net ${elapsed}`));
+      report.kv('tps', `${ui.color.dim('1m/5m/15m')}  before ${f(rep.tps.before)}  ${ui.color.dim('·')}  after ${f(rep.tps.after)}  ${ui.color.dim('·')}  min 1m ${rep.tps.min1m == null ? 'n/a' : Number(rep.tps.min1m).toFixed(2)}  ${ui.color.dim('·')}  net ${elapsed}`);
     } else {
-      log(ui.kv('tps', ui.color.dim(`n/a — Folia has no global TPS (regionised ticking) · net ${elapsed}`)));
+      report.kv('tps', ui.color.dim(`n/a — Folia has no global TPS (regionised ticking) · net ${elapsed}`));
     }
   }
 }
