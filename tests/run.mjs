@@ -8,6 +8,7 @@
 // quickjs：离线快速 —— QuickJS 桥测试组件 + runtime JUnit（maven）；--api 追加 yeow-api 类型检查。
 // full   ：实机 Paper（缓存 jar）+ 测试插件 + 假客户端协同 + 断言；full-folia 复用同一套件切 Folia 适配器。
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSystemInfo, formatSystemInfo } from './lib/systeminfo.mjs';
@@ -34,7 +35,19 @@ const reportPath = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ??
     if (a.startsWith('--outfile=')) return '--outfile=' + resolve(a.substring('--outfile='.length));
     return a;
   });
-const report = createReport({ reportPath, mode: 'prepend' });
+// 子进程（e2e）把内容写到临时文件（每次尝试覆盖），父进程退出时合成最终文件：
+  // 这样重试不会在报告里留下失败尝试的残段，顺序也恒为 [tier][e2e]。
+  const e2eReport = reportPath ? reportPath + '.e2e' : null;
+  const report = createReport({
+    reportPath,
+    finalize: reportPath
+      ? (body) => {
+          const tail = existsSync(e2eReport) ? readFileSync(e2eReport, 'utf8') : '';
+          writeFileSync(reportPath, body + tail);
+          if (existsSync(e2eReport)) rmSync(e2eReport, { force: true });
+        }
+      : null,
+  });
 if (reportPath && has('--md-only')) { /* 保留位：纯 markdown 输出（当前仍同时写终端） */ }
 
 const steps = { ok: 0, fail: 0 };

@@ -22,7 +22,7 @@ import { createTheme, stripAnsi } from './theme.mjs';
  * @param {{ reportPath?: string|null, mode?: 'append'|'prepend',
  *           stdout?: { write(s: string): void } }} opts
  */
-export function createReport({ reportPath = null, mode = 'append', stdout = process.stdout } = {}) {
+export function createReport({ reportPath = null, mode = 'append', finalize = null, stdout = process.stdout } = {}) {
   const term = createTheme('terminal');
   const md = reportPath ? createTheme('markdown') : null;
   const buf = [];
@@ -42,6 +42,8 @@ export function createReport({ reportPath = null, mode = 'append', stdout = proc
     if (!md || buf.length === 0) return;
     const body = buf.join('\n') + '\n';
     buf.length = 0;
+    if (finalize) { finalize(body); return; }          // 父进程：合成最终文件
+    if (mode === 'overwrite') { writeFileSync(reportPath, body); return; } // 子进程：重试即覆盖，不叠加
     if (mode === 'prepend' && existsSync(reportPath)) {
       writeFileSync(reportPath, body + readFileSync(reportPath, 'utf8'));
     } else {
