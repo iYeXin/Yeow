@@ -10,6 +10,18 @@ import { createTheme, stripAnsi } from './theme.mjs';
 const TERM = createTheme('terminal');
 const MD = createTheme('markdown');
 
+/** 深层剥离 ANSI：模型只保存纯数据（终端着色在打印时已完成，不进入模型/JSON）。 */
+function deepStrip(v) {
+  if (typeof v === 'string') return stripAnsi(v);
+  if (Array.isArray(v)) return v.map(deepStrip);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[k] = deepStrip(x);
+    return o;
+  }
+  return v;
+}
+
 /** 纯函数：模型 → Markdown（可扩展 json/junit 等）。 */
 export function renderMarkdown(model) {
   const out = [];
@@ -17,7 +29,7 @@ export function renderMarkdown(model) {
     const fn = MD[n.kind];
     if (typeof fn !== 'function') continue;
     const s = fn(...(n.args ?? []));
-    if (s !== undefined && s !== null && s !== '') out.push(s);
+    if (s !== undefined && s !== null && s !== '') out.push(stripAnsi(s));
   }
   return out.join('\n') + '\n';
 }
@@ -41,7 +53,7 @@ export function createReport({ reportPath = null, jsonPath = null, role = 'child
 
   const both = (kind) => (...args) => {
     stdout.write(TERM[kind](...args) + '\n');
-    model.nodes.push({ kind, args });
+    model.nodes.push({ kind, args: deepStrip(args) });
   };
   const mid = () => { model.midAt = model.nodes.length; };
 
