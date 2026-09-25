@@ -3,7 +3,7 @@
 //   node tests/run.mjs quickjs [--build] [--filter=...] [--json=...] [--api]
 //   node tests/run.mjs full     [--only=...] [--suite=...] [--no-block-bench] ...
 //   node tests/run.mjs full-folia [...]
-//   --markdown=<path>：除终端外，另写一份 Markdown 报告（同一份结构化数据，两种渲染）
+//   --report=<path>：测试结束后另写一份 Markdown 报告（同一份结构化数据，两种渲染；旧名 --markdown 仍可用）
 //
 // quickjs：离线快速 —— QuickJS 桥测试组件 + runtime JUnit（maven）；--api 追加 yeow-api 类型检查。
 // full   ：实机 Paper（缓存 jar）+ 测试插件 + 假客户端协同 + 断言；full-folia 复用同一套件切 Folia 适配器。
@@ -23,17 +23,19 @@ const arg = (name, dflt = null) => {
 };
 const WIN = process.platform === 'win32';
 
-const markdownPath = arg('markdown') ? resolve(arg('markdown')) : null;
-/** 子进程参数：把 --markdown 透传给 harness（它自己再写一份到同一文件，顺序追加）。 */
-// --markdown/--outfile 解析为**绝对路径**后透传：父进程 cwd 与子进程（cwd=仓库根）可能不同，
+const reportPath = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ?? arg('markdown')) : null;
+/** 子进程参数：把 --report 透传给 harness（它写自己那一段；两段在退出时统一落盘）。 */
+// --report/--outfile 解析为**绝对路径**后透传：父进程 cwd 与子进程（cwd=仓库根）可能不同，
   // 直接用相对路径会让两段报告落到不同文件（曾导致 e2e 段落"消失"）。
   const childArgs = (args) => args.map((a) => {
-    if (a.startsWith('--markdown=')) return '--markdown=' + (markdownPath ?? a.substring('--markdown='.length));
+    for (const flag of ['--report=', '--markdown=']) {
+      if (a.startsWith(flag)) return '--report=' + (reportPath ?? resolve(a.substring(flag.length)));
+    }
     if (a.startsWith('--outfile=')) return '--outfile=' + resolve(a.substring('--outfile='.length));
     return a;
   });
-const report = createReport({ markdownPath });
-if (markdownPath && has('--md-only')) { /* 保留位：纯 markdown 输出（当前仍同时写终端） */ }
+const report = createReport({ reportPath, mode: 'prepend' });
+if (reportPath && has('--md-only')) { /* 保留位：纯 markdown 输出（当前仍同时写终端） */ }
 
 const steps = { ok: 0, fail: 0 };
 let firstFail = null; // 首个失败步骤的退出码：跑完全部步骤后再返回
@@ -99,7 +101,7 @@ report.kvTable([
   ['层级', tier],
   ['根目录', ROOT],
   ['参数', rest.length ? rest.join(' ') : '(无)'],
-  ['Markdown 报告', markdownPath ?? '(仅终端)'],
+  ['报告文件（跑完统一写入）', reportPath ?? '(仅终端)'],
   ['开始时间', new Date().toLocaleString('sv-SE')],
 ]);
 report.section('system');

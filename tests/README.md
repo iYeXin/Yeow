@@ -22,17 +22,20 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 ### 输出约定
 
+- **报告文件在测试结束后一次性写入**（缓冲 + 退出时落盘）：tier 段在前、e2e 段在后，
+  不会与运行日志交错；终端仍是实时输出。旧选项名 `--markdown`（旧名，仍作别名） 仍作为别名可用。
+
 - **格式化与输出去耦**：调用方只传**结构化数据**（`report.check(ok, name, info)`、`report.table(headers, rows)` …），
   由渲染器决定呈现方式。渲染器有两套且**同签名**：`terminal`（picocolors 上色）与 `markdown`
   （`tests/lib/theme.mjs` 的 `createTheme(format)`）；`tests/lib/report.mjs` 的 `createReport({ markdownPath })`
   把同一份数据同时写到终端与 Markdown 文件——新增格式（json/sarif…）不需要改动任何调用点。
-- **用法**：`node tests/run.mjs full --markdown=report.md`（tier 层与 e2e 层各写自己那一段，
+- **用法**：`node tests/run.mjs full --report=report.md`（tier 层与 e2e 层各写自己那一段，
   同一文件顺序追加）。Markdown 报告为纯文本（自动剥离 ANSI），结构为
   `# 标题` → `## system` → `### ▸ 步骤` → `## <插件> (N checks)` → `- ✅ **断言** — info` → `**✅ 汇总**`；
   基准数据渲染为真正的 Markdown 表格；原始行（服务器/子进程输出）渲染为缩进代码块。
 - **终端**：横幅/分隔线、小节标题（含计数徽标）、`✔/✘`、右对齐数字表格、结尾汇总行；
   非交互输出或 `NO_COLOR` 时自动关闭着色，`FORCE_COLOR=1` 强制着色。
-- `--outfile=<path>` 仍是终端输出的纯文本转录（含服务器行、剥离 ANSI），与 `--markdown` 可同时使用。
+- `--outfile=<path>` 仍是终端输出的纯文本转录（含服务器行、剥离 ANSI），与 `--markdown`（旧名，仍作别名） 可同时使用。
 
 - **quickjs 层**同口径：桥测试组件按套件分组输出（`tests/quickjs/java/yeow/tests/quickjs/Ansi.java`，
   `NO_COLOR`/`FORCE_COLOR`/交互终端判定与 `theme.mjs` 一致），`javac -encoding UTF-8` +

@@ -28,8 +28,8 @@ const has = (n) => process.argv.includes(`--${n}`) || process.argv.some((x) => x
 
 const PLATFORM = arg('platform', 'paper').toLowerCase();
 const OUT = arg('outfile', null) ? resolve(arg('outfile')) : null;
-const MARKDOWN = arg('markdown', null) ? resolve(arg('markdown')) : null;
-const report = createReport({ markdownPath: MARKDOWN });
+const REPORT = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ?? arg('markdown')) : null;
+const report = createReport({ reportPath: REPORT });
 // 终端输出保留色彩；落盘内容剥离 ANSI（--outfile 供检索/贴附）
 function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
 
