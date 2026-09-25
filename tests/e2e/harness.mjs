@@ -52,6 +52,7 @@ const opts = {
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),
   blockBench: !has('no-block-bench'),
+  details: has('details'), // 失败时才输出服务器日志尾部与完整堆栈（默认关闭）
   keepWorld: has('keep-world'),
   outfile: OUT,
   log,

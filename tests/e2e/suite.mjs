@@ -244,7 +244,7 @@ function buildPackages(pluginsSrc, log, only) {
 function aggregate({ reports, expected, opts, log, tail, clients, clientCount, clientResults, logMarkers }) {
   const report = opts.report ?? createReport({});
   const dumpTail = () => {
-    if (opts.serverLog || tail.length === 0) return;
+    if (!opts.details || opts.serverLog || tail.length === 0) return;
     report.details(`服务器输出（尾部 ${tail.length} 行）`, tail);
   };
 
@@ -261,7 +261,7 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     const nameWidth = Math.min(30, Math.max(12, ...results.map((r) => String(r.name).length)) + 2);
     const failed = results.filter((r) => !r.ok).length;
     report.section(title, failed ? `${results.length} checks, ${failed} failed` : `${results.length} checks`);
-    report.checks(results, { nameWidth });
+    report.checks(results, { nameWidth, details: !!opts.details });
     return failed;
   };
 
