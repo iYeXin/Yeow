@@ -23,9 +23,15 @@ const arg = (name, dflt = null) => {
 };
 const WIN = process.platform === 'win32';
 
-const markdownPath = arg('markdown');
+const markdownPath = arg('markdown') ? resolve(arg('markdown')) : null;
 /** 子进程参数：把 --markdown 透传给 harness（它自己再写一份到同一文件，顺序追加）。 */
-const childArgs = (args) => args; // --markdown 透传：harness 自己写 e2e 段落的 markdown
+// --markdown/--outfile 解析为**绝对路径**后透传：父进程 cwd 与子进程（cwd=仓库根）可能不同，
+  // 直接用相对路径会让两段报告落到不同文件（曾导致 e2e 段落"消失"）。
+  const childArgs = (args) => args.map((a) => {
+    if (a.startsWith('--markdown=')) return '--markdown=' + (markdownPath ?? a.substring('--markdown='.length));
+    if (a.startsWith('--outfile=')) return '--outfile=' + resolve(a.substring('--outfile='.length));
+    return a;
+  });
 const report = createReport({ markdownPath });
 if (markdownPath && has('--md-only')) { /* 保留位：纯 markdown 输出（当前仍同时写终端） */ }
 
