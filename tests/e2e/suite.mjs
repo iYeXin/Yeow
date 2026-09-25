@@ -39,6 +39,7 @@ const LOG_MARKER = /\[e2e-log\]\s+(INFO|WARN|ERROR)\s+(\S+)/;
 export async function runSuite(adapter, opts) {
   const { log } = opts;
   const report = opts.report ?? createReport({});
+  const notes = opts.notes ?? []; // 平台已知差异（核心不判断平台，只展示）
   const op = (msg) => log(`${ui.color.dim('[e2e]')} ${msg}`);   // 运维行：着色但保留 [e2e] 前缀便于检索
   const { packages, expected } = buildPackages(opts.pluginsSrc, log, opts.only);
 
@@ -129,6 +130,10 @@ export async function runSuite(adapter, opts) {
   report.kv('plugins', expected.join(', ') + (opts.suites ? ui.color.dim(`  (suites: ${opts.suites.join(',')})`) : ''));
   report.kv('clients', clientCount > 0 ? `${clientCount} fake client(s)` : ui.color.dim('none'));
   report.kv('endpoint', `http://127.0.0.1:${e2ePort}`);
+  if (notes.length > 0) {
+    report.section('平台已知差异', notes.length + ' 项 · ' + (opts.platformName ?? 'adapter'));
+    report.list(notes);
+  }
 
   /** 插件就绪：校验自建 http server 的外部可达性 + 驱动假客户端协同脚本。 */
   const onPluginReady = async (body) => {
@@ -243,6 +248,7 @@ function buildPackages(pluginsSrc, log, only) {
 
 function aggregate({ reports, expected, opts, log, tail, clients, clientCount, clientResults, logMarkers }) {
   const report = opts.report ?? createReport({});
+  const notes = opts.notes ?? []; // 平台已知差异（核心不判断平台，只展示）
   const dumpTail = () => {
     if (!opts.details || opts.serverLog || tail.length === 0) return;
     report.details(`服务器输出（尾部 ${tail.length} 行）`, tail);

@@ -47,6 +47,7 @@ export function createReport({ markdownPath = null, stdout = process.stdout } = 
     summary: both('summary'),
     stepsSummary: both('stepsSummary'),
     hint: both('hint'),
+    list: both('list'),
     legend: both('legend'),
     kvTable: both('kvTable'),
     checks: both('checks'),

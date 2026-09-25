@@ -120,6 +120,7 @@ const mdTheme = {
     `\n**${fail > 0 ? '❌' : '✅'} ${label} — ${fail > 0 ? `${fail} failed, ${ok} passed` : `${ok} passed, 0 failed`}**${extra ? `  \n${extra}` : ''}`,
   stepsSummary: (label, ok, fail, time = '') =>
     `\n**${fail > 0 ? '❌' : '✅'} ${label} — ${fail > 0 ? `${fail} step(s) failed, ${ok} ok` : `${ok}/${ok} steps ok`}**${time ? ` · ${time}` : ''}`,
+  list: (items) => '\n' + items.map((i) => '- ' + i).join('\n'),
   hint: (text) => `\n> ⚠️ ${text}`,
 
   legend: () => '> 图例：✅ 通过 · ❌ 失败 · ⚠️ 提示；基准数据为单次运行采样（ms/op）',
@@ -143,6 +144,7 @@ const mdTheme = {
 export const terminalTheme = {
   rule, banner, section, kv, stepStart, stepOk, stepFail, check, detail, table, summary, stepsSummary, hint,
   raw: (line) => String(line ?? ''),
+  list: (items) => items.map((i) => '  • ' + i).join('\n'),
   legend: () => '',
   kvTable: (rows) => rows.map((r) => kv(r[0], r[1])).join('\n'),
   checks: (results, { nameWidth = 20, details = false } = {}) => results.map((r) => {

@@ -58,7 +58,18 @@ const opts = {
   log,
 };
 
+const ADAPTER_NOTES = {
+  // 平台已知差异：不做特判、不影响判定，仅在报告中单列一节；测试项该失败就失败。
+  folia: [
+    'Folia 不支持创建全局记分板目标（registerNewObjective 抛 UnsupportedOperationException）。',
+    'Folia 的 CraftEntity#teleportAsync 不构造 PlayerTeleportEvent（字节码可证），该事件不会到达插件。',
+    'Folia 的 World#getPlayers 是区域范围的：任务所在 region 无玩家时返回空数组。',
+    'Folia 禁止在区域线程内同步传送（Player#teleport 抛 Must use teleportAsync）。',
+  ],
+  paper: [],
+};
 const adapter = PLATFORM === 'folia' ? foliaAdapter() : paperAdapter();
+opts.notes = ADAPTER_NOTES[adapter.name] ?? []; // → 报告"平台已知差异"专区
 try {
   process.exit(await runSuite(adapter, opts));
 } catch (e) {

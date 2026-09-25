@@ -36,6 +36,7 @@ const report = createReport({ markdownPath });
 if (markdownPath && has('--md-only')) { /* 保留位：纯 markdown 输出（当前仍同时写终端） */ }
 
 const steps = { ok: 0, fail: 0 };
+let firstFail = null; // 首个失败步骤的退出码：跑完全部步骤后再返回
 const startedAt = Date.now();
 
 function secs(from) {
@@ -49,9 +50,9 @@ function step(title, fn) {
   if (code !== 0) {
     steps.fail++;
     report.stepFail(title, `exit ${code}`);
-    report.hint(`已中止：${title} 失败（可用 --server-log / --outfile 查看细节）`);
-    report.stepsSummary(`${tier} tier`, steps.ok, steps.fail, secs(startedAt));
-    process.exit(code);
+    report.hint(`${title} 失败——继续执行其余步骤（详情用 --details / --server-log）`);
+    firstFail = firstFail ?? code;
+    return;
   }
   steps.ok++;
   report.stepOk(title, secs(t0));
@@ -109,6 +110,7 @@ report.kvTable([
   ['java', sysInfo.java ? `${sysInfo.java.version} (${sysInfo.java.vendor})` : 'not found'],
 ]);
 
-const code = await fn(rest);
+await fn(rest);
+const code = firstFail ?? 0;
 report.stepsSummary(`${tier} tier`, steps.ok, steps.fail, secs(startedAt));
 process.exit(code);
