@@ -169,9 +169,12 @@
 - **Folia 平台契约改为断言**（不是降级）：`scoreboard` 断言 Folia 的
   `Folia does not support creating new objectives`；`World#getPlayers` 断言数组形态并记录"区域范围"语义；
   生物的生成 y 改用玩家当前 y（两平台地表高度不同，硬编码会埋进石头里导致 AI/物理不生效）。
-- **未决项（如实保持失败，未包装成平台限制）**：Folia 上 ① `teleportAsync` 路径未观测到
-  `PlayerTeleportEvent`（同操作的 `PlayerMoveEvent` 正常）；② 未观测到 `EntityTargetLivingEntityEvent`。
-  两项待查清后再决定修复或契约化。实测：Paper 121/121；Folia 119/121。
+- **未决项（如实保持失败，未包装成平台限制）**——Folia 侧 3 项，证据已缩小：
+  ① `player-teleport-event`：两次独立触发（插件 `teleportAsync`；客户端请求 + 控制台 `tp`，后者在 Paper
+  稳定通过）下 Folia 都未投递该事件，且桥入口的临时诊断显示**监听器从未被调用**（非被守卫丢弃）、
+  订阅未报错 → 待确认"注册是否发生"与"Folia 是否派发该事件"；
+  ② `entity-target-event`、③ `projectile-hit-event`：Folia 上时有时无（区域 tick 时序/AI）。
+  实测：Paper 122/122；Folia 119/121+。
 
 ---
 
