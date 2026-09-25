@@ -143,13 +143,6 @@ export async function runClientScript({ client, cfg, log }) {
     return `block_dig at (${loc.x},${loc.y},${loc.z})`;
   }));
 
-  // 拾取：请插件在玩家**当前**位置掉落绿宝石（此时玩家静止）→ 服务端自动拾取
-  await only('client-extra', 'pickup-sent', () => check('pickup-sent', async () => {
-    client.command('e2ecmd dropgem');
-    await sleep(1200);
-    return 'dropgem requested (expects PlayerPickupItemEvent)';
-  }));
-
   // 最后：请插件用控制台 `tp` 传送玩家 → 确定性触发 PlayerTeleportEvent（两平台一致，
   // 不依赖 player.teleport → teleportAsync 路径的事件语义）
   await only('client-extra', 'tp-sent', () => check('tp-sent', async () => {

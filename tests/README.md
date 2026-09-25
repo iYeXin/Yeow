@@ -252,7 +252,7 @@ adapter = {
   关闭事件）、聊天事件（只读观测）、移动事件（插件侧精确 teleport 驱动）、传送事件、`playerQuit`。
 - 事件：`entitySpawn` / `entityDamage` / `entityDeath`（被动生物击杀）、`entityExplode` / `blockExplode`、
   `entityRegainHealth`（再生药水）、`entityTarget`（铁傀儡锁定）、`projectileLaunch` / `projectileHit`
-  （下落的箭）、`playerCommand`、`playerToggleSneak`、`playerDropItem`、`playerPickupItem`、`blockBreak`、
+  （下落的箭）、`playerCommand`、`playerToggleSneak`、`playerDropItem`、`blockBreak`、
   `inventoryOpen` / `inventoryClose`、`foodLevelChange`、`playerItemConsume`、`playerExpChange`（见下）、
   `playerLevelChange`、`playerGameModeChange`、`playerTeleport` —— 均校验载荷含 `location.world`（有坐标者）。
 - 基准：通信层（`debug.payload` 同步 6 种载荷 + 异步下行 3 种）、方块基准（配置驱动，默认开启）。

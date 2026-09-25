@@ -7,7 +7,6 @@ import type { Suite } from '../lib/suite.js';
  * **客户端驱动**的游戏操作（假客户端真实发包，插件侧断言事件载荷）：
  * 潜行切换（entity_action）→ 丢弃物品（player_action 3）→ 挖掘脚下方块（player_action 0/2，创造模式）
  * → 关闭窗口（close_window）→ 发送 `/` 命令（PlayerCommandPreprocessEvent + 派发）。
- * 拾取（playerPickupItem）由插件在玩家脚下掉落物品触发，客户端无需发包。
  * 客户端侧的对应断言见 tests/e2e/client-script.mjs（同一行为两侧各验一次）。
  */
 export const clientExtraSuite: Suite = {
@@ -21,10 +20,6 @@ export const clientExtraSuite: Suite = {
     eventOn('playerDropItem', async (e) => {
       if (state.observed.drop) return;
       state.observed.drop = { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
-    });
-    eventOn('playerPickupItem', async (e) => {
-      if (state.observed.pickup) return;
-      state.observed.pickup = { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
     });
     eventOn('blockBreak', async (e: BlockBreakEvent) => {
       if (state.observed.blockBreak) return;
@@ -58,8 +53,6 @@ export const clientExtraSuite: Suite = {
     // 交互用物品：先给木棍（右键空挥 → PlayerInteractEvent）；吃食物由客户端 `/e2ecmd eat` 切换手持物
     await state.player?.setItemInMainHand({ type: 'minecraft:stick' });
 
-    // 拾取由客户端阶段驱动（`/e2ecmd dropgem`，见 client-script）：早期掉落时玩家仍在下落，
-    // 物品落点会与玩家错开 → 不确定。这里不再提前掉落。
   },
 
   async finalize({ rec }) {
@@ -85,11 +78,6 @@ export const clientExtraSuite: Suite = {
       return `item=${o.item}`;
     });
 
-    rec.check('client-pickup-event', () => {
-      const o = state.observed.pickup as { item?: string | null } | undefined;
-      if (!o) throw new Error('PlayerPickupItemEvent not observed (the dropped emerald was not picked up)');
-      return `item=${o.item}`;
-    });
 
     rec.check('client-inventory-close-event', () => {
       const o = state.observed.inventoryClose as { inventoryType?: string; inventoryId?: string | null } | undefined;

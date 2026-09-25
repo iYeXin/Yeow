@@ -37,7 +37,7 @@
 - **上报改 HTTP**（不再用日志哨兵）：套件把端口写进 `plugins/<插件名>/e2e.json`，插件 `GET /config`
   （含是否跑方块基准）、`POST /ready`、`POST /report`；日志仅用于诊断与 `[e2e-log]` 标记核验。
 - **假客户端协同**：定向消息、聊天广播、生命值、Tab 补全、自定义窗口打开/点击/关闭、移动、命令、
-  潜行、丢弃、挖掘（断言 `location.world`）、进食（`playerItemConsume` + `foodLevelChange`）、拾取——
+  潜行、丢弃、挖掘（断言 `location.world`）、进食（`playerItemConsume` + `foodLevelChange`）——
   每个行为**两侧各断言一次**。
 - **插件多模块化**：`e2e-tests` 拆为 `src/lib` + `src/suites/*`（24 个能力套件：env/server/task/timer/
   util/fs/assets/log/net/world/world-extra/command/pdc/worker/service/bossbar/scoreboard/entity-extra/
