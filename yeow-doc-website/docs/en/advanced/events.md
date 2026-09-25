@@ -9,7 +9,7 @@ Paper-based event triggered
   → EventBridge: check JS subscriptions
   → eventData() extract fields (primitive types, no platform object references)
   → SyncCallbackHelper.register(cbId)
-  → queue.sendJs({t:"cb", p:cbId, r:{event data}}) → JS thread
+  → queue.sendJs($hm(t="cb", p=cbId, r={event data})) → JS thread
   → Main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
       while (not completed && not timed out) {
           runtime.getScheduler().drainAll();
@@ -18,8 +18,8 @@ Paper-based event triggered
   → JS $hm → _hm → _cbs[cbId].h(r)
   → yeow-api callback:
       Auto mode:
-        Synchronous handler: executes → collects modifications (return value mods + direct assignment of event parameters) → $send('task', {type:'event.complete', params:{eventId, mods}})
-        Returns Promise: → immediately $send('event.complete'), only synchronous-phase modifications take effect
+        Synchronous handler: executes → collects modifications (return value mods + direct assignment of event parameters) → $send('task', 'event.complete', {params:{eventId, mods}})
+        Returns Promise: → immediately $send('task', 'event.complete', {params:{eventId, mods}}), only synchronous-phase modifications take effect
       Manual mode:
         handler(e, complete) → user calls complete(mods)
   → Scheduler → Tasks.execute('event.complete')
@@ -44,6 +44,13 @@ All event fields are primitive types (string/number/boolean/object). On the JS s
 - `player` UUID → `new Player(uuid)` constructed directly (**zero round-trips**; `name` is lazily fetched synchronously and cached on first access).
 - `from`/`to`/`respawnLocation` → `Location` objects.
 - All fields are wrapped with getters/setters — handlers can **directly assign** (`e.deathMessage = ...`, etc.) and the assignment is recorded as a write-back mod (merged with the return value; direct assignment takes priority). `cancelled` can only cancel the event where it is exposed.
+
+> [!WARNING]
+> **`playerChat` write-backs have no effect on Paper 1.21.4**: this event bridges to Bukkit's legacy
+> `AsyncPlayerChatEvent`, while chat broadcast is driven by the Adventure (`AsyncChatEvent`) pipeline — the
+> event fires with a correct payload, but **`e.message = …` / `return { message }` / `e.cancelled = true` do not
+> affect the broadcast**. Use a command or `player.sendMessage` instead when the change must take effect.
+> This limitation is baked into the e2e assertion expectations (see `tests/README.md`).
 
 ## Operations in Event Handlers
 
@@ -124,6 +131,6 @@ In the example above, the event does not need to be cancelled, nor does it need 
 | -------- | ---------------- | ------ |
 | Only need to trigger logic (send messages, modify data, log events) | Auto mode + async | Does not block the main thread, clean code |
 | Need to synchronously determine the result (cancel, modify death message/MOTD, etc.) | Auto mode + synchronous handler | Directly assign event fields (or return mods), takes effect before `await` |
-| Need to asynchronously fetch data before determining the result | Manual mode + `complete()` | User controls the timing of `$send('event.complete')` |
+| Need to asynchronously fetch data before determining the result | Manual mode + `complete()` | User controls the timing of `$send('task', 'event.complete', {params:{eventId, mods}})` |
 
 > **Rule**: If your event handler logic does not need to block the main thread waiting for results, boldly use async. The main thread cannot process ticks, AI, physics, etc. while spin-waiting for JS results, and prolonged spin-waits affect server performance.

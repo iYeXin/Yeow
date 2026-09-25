@@ -8,7 +8,7 @@ PluginThread registers a single underlying function in the JS context; **init.js
 
 | Function                      | Signature                            | Description                                        |
 | ----------------------------- | ------------------------------------ | -------------------------------------------------- |
-| `$_send(channel, jsonString)` | `(string, string) => string \| null` | The sole JS→Java communication entry (internal implementation, not exposed globally) |
+| `$_send(channel, t, p)` | `(string, string) => string \| null` | The sole JS→Java communication entry (internal implementation, not exposed globally) |
 
 Supported message channels:
 
@@ -27,33 +27,31 @@ Supported message channels:
 
 ### `$send` Wrapper Layer
 
-init.js wraps `$_send` into `$send(channel, payload)`, automatically performing JSON conversion. **`$_send` only exists within the init.js closure** — plugin code (including dependency packages) that calls `$_send` directly will receive a `ReferenceError`:
+init.js wraps `$_send` into `$send(channel, t, p)`: `channel` is the namespace, `t` the operation/type (nullable) and `p` the params object (nullable); JSON conversion is automatic. **`$_send` only exists within the init.js closure** — plugin code (including dependency packages) that calls `$_send` directly will receive a `ReferenceError`:
 
 ```js
-// $send handles JSON automatically (the only usable entry point for plugins)
-$send('task', {type: 'player.get', params: {identifier: 'uuid'}});
+// $send(channel, t, p) (the only usable entry point for plugins)
+$send('task', 'player.get', { params: { identifier: 'uuid' } });
 ```
 
 ### Channel Descriptions
 
-**task channel** — Game tasks, routed through the main thread scheduler:
+**task channel** — Game tasks, routed through the main thread scheduler. Frame: `t` = task type, `p` = `{ params, cb?, priority? }`:
 
-```json
-{
-    "type": "player.get",
-    "params": {"identifier": "uuid"},
-    "cb": "cb_1",         // Async callback ID (optional)
-    "priority": "high"     // Priority (optional)
-}
+```js
+$send('task', 'player.get', { params: { identifier: 'uuid' } });              // sync
+$send('task', 'player.get', { params: { identifier: 'uuid' }, cb: 'cb_1' });  // async
+$send('task', null, { tasks: [{ type: 'server.getVersion' }] });              // batch (t empty)
 ```
 
 Synchronous tasks (no `cb`) block and wait for the result; asynchronous tasks (with `cb`) resolve via callback Promise.
 
-**timer channel** — Replaces `$timeout`/`$interval`:
+**timer channel** — Replaces `$timeout`/`$interval`. Frame: `t` = `timeout` / `interval` / `clear`, `p` = `{ cb, delay? }`:
 
-```json
-{"type": "timeout", "cb": "cb_1", "delay": 1000}
-{"type": "interval", "cb": "cb_2", "delay": 5000}
+```js
+$send('timer', 'timeout', { cb: 'cb_1', delay: 1000 });
+$send('timer', 'interval', { cb: 'cb_2', delay: 5000 });
+$send('timer', 'clear', { cb: 'cb_1' });
 ```
 
 **log channel** — Console logging auto-adds the `[PluginName]` prefix:
@@ -72,21 +70,21 @@ try { riskyOp(); } catch (e) { logError(e, 'custom context'); }
 
 **lifecycle channel** — Lifecycle confirmation (used internally by plugins):
 
-```
-$send('lifecycle', {type: 'unloadDone'})    // Confirmation of disable or hot-reload completion
+```js
+$send('lifecycle', 'unloadDone');   // Confirmation of disable or hot-reload completion
 ```
 
-The JS side sends `$send('lifecycle')` to the Java side for confirmation after the `onUnload` callback has finished executing. Upon receiving the confirmation, the Java side sets `running = false`, and the message loop exits naturally.
+The JS side sends `$send('lifecycle', 'unloadDone')` to the Java side for confirmation after the `onUnload` callback has finished executing. Upon receiving the confirmation, the Java side sets `running = false`, and the message loop exits naturally.
 
 ### Wrapper Layer
 
 init.js wraps `$_send` into a standard JS API:
 
 ```
-$_send(channel, jsonString)   ← The only Java-native function (held in init.js closure, not exposed globally)
+$_send(channel, t, p)   ← The only Java-native function (held in init.js closure, not exposed globally)
     ↓
 init.js wrapper layer
-    ├── $send(channel, object)   ← Automatic JSON conversion (the only usable entry point for plugins)
+    ├── $send(channel, t, p)   ← Automatic JSON conversion (the only usable entry point for plugins)
     ├── console.log/warn/error   ← Auto-adds [pluginName] prefix
     ├── setTimeout / clearTimeout
     ├── setInterval / clearInterval

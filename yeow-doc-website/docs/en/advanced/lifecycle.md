@@ -9,7 +9,7 @@
 All Java→JS callbacks (events, completions, async results) use the same message format:
 
 ```json
-{"t":"cb", "p":"cb_42", "r":{...}}
+$hm(t="cb", p="cb_42", r={...})
 ```
 
 - `t` — fixed `"cb"`
@@ -25,19 +25,19 @@ if (t === 'cb' || t === 'CALLBACK') {
 }
 ```
 
-Java registers waits via `SyncCallbackHelper`; JS responds via `$_send('task')`:
+Java registers waits via `SyncCallbackHelper`; JS responds via `$send('task', …)`:
 
 | Scenario      | Java sends                                      | JS response                                                                          |
 | ------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Event         | `{t:"cb", p:cbId, eventId, r:{event data}}`    | `$send('task', {type:'event.complete', params:{eventId, mods}})`                     |
-| Completion    | `{t:"cb", p:cbId, r:{sender, args}}`           | `$send('task', {type:'command.tabComplete', params:{callbackId, completions}})`      |
-| Async post    | `{t:"cb", p:cbId, r:result}`                   | Automatic — callback function handles `r`                                            |
+| Event         | `$hm(t="cb", p=cbId, r={event data})`    | `$send('task', 'event.complete', {params:{eventId, mods}})`                     |
+| Completion    | `$hm(t="cb", p=cbId, r={sender, args})`           | `$send('task', 'command.tabComplete', {params:{callbackId, completions}})`      |
+| Async post    | `$hm(t="cb", p=cbId, r=result)`                   | Automatic — callback function handles `r`                                            |
 
 All response messages go through the Scheduler's `Tasks.execute()` → `SyncCallbackHelper.complete()` — no new JNI functions are added.
 
 ### Event Registration
 
-`eventOn()` internally calls `_registerCallback(fn, {persistent:true})` to register a callback, and sends the generated `cbId` to the Java side via `$_send('task', {type:'event.subscribe', params:{callbackId, eventType}})`. Java's `EventBridge.subs` maintains an `eventType → plugin → cbId` mapping:
+`eventOn()` internally calls `_registerCallback(fn, {persistent:true})` to register a callback, and sends the generated `cbId` to the Java side via `$send('task', 'event.subscribe', {params:{callbackId, eventType}})`. Java's `EventBridge.subs` maintains an `eventType → plugin → cbId` mapping:
 
 ```
 subs = {
@@ -46,7 +46,7 @@ subs = {
 }
 ```
 
-When an event fires, EventBridge looks up the corresponding `cbId` via `subs[eventType][plugin]` and sends `{t:"cb", p:cbId, r:data}` directly. No prefix or encoding is needed. For each plugin, the entry in the callback registry `_cbs` is called, triggering the user's event handler.
+When an event fires, EventBridge looks up the corresponding `cbId` via `subs[eventType][plugin]` and sends `$hm(t="cb", p=cbId, r=data)` directly. No prefix or encoding is needed. For each plugin, the entry in the callback registry `_cbs` is called, triggering the user's event handler.
 
 ### Completer Registration
 
@@ -93,7 +93,7 @@ dev-server → WebSocket hot-reload → Java main thread
        │
        ├─ Phase 1: Send RELOAD → JS queue → wait for graceful exit (up to ~5s)
        │    ├─ _hm → onUnload callback
-       │    ├─ $send('lifecycle', {type:'unloadDone'})
+       │    ├─ $send('lifecycle', 'unloadDone')
        │    └─ running = false → Message loop exits → Old context destroyed (JS thread self-destructs)
        │
        ├─ Phase 2: Timeout without unloadDone → graceful exit failed

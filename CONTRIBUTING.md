@@ -54,7 +54,7 @@ cd quickjs-wrapper
 node build.mjs jar     # 生成 polyfill JS 头 + 产出 zig-out/yeow-quickjs.jar（Java 类 + 全部平台原生库）
 mvn install:install-file \
   -Dfile=zig-out/yeow-quickjs.jar \
-  -DgroupId=wiki.yexin -DartifactId=yeow-quickjs -Dversion=0.6.2 -Dpackaging=jar
+  -DgroupId=wiki.yexin -DartifactId=yeow-quickjs -Dversion=0.7.0 -Dpackaging=jar
 ```
 
 - 构建由 `build.mjs` 主持：先生成 `native/polyfill/js/*.js` 对应的 C 头（`scripts/gen-polyfill.mjs`），再调用 `zig build`。
@@ -72,10 +72,10 @@ cd yeow-runtime/jvm
 mvn clean install -DskipTests    # 一次构建 core + paper + folia 并安装到本地 Maven 仓库
 ```
 
-构建产物 `paper/target/yeow-runtime-0.6.1.jar` 与 `folia/target/yeow-runtime-folia-0.6.1.jar`（均 shaded，含 core + 引擎 + 配置解析）需要**复制到脚手架模板**，供 `create-yeow` 生成的插件项目使用：
+构建产物 `paper/target/yeow-runtime-0.7.0.jar` 与 `folia/target/yeow-runtime-folia-0.7.0.jar`（均 shaded，含 core + 引擎 + 配置解析）需要**复制到脚手架模板**，供 `create-yeow` 生成的插件项目使用：
 
 ```bash
-cp paper/target/yeow-runtime-0.6.1.jar folia/target/yeow-runtime-folia-0.6.1.jar ../create-yeow/templates/default/.yeow/assets/
+cp paper/target/yeow-runtime-0.7.0.jar folia/target/yeow-runtime-folia-0.7.0.jar ../create-yeow/templates/default/.yeow/assets/
 ```
 
 ### 3. yeow-template
@@ -88,7 +88,7 @@ mvn clean package -DskipTests
 编译时解析 `yeow-runtime/jvm` 来自本地 Maven 仓库（第 2 步已安装）。产物同样复制到模板：
 
 ```bash
-cp target/yeow-template-0.6.1.jar ../create-yeow/templates/default/.yeow/assets/
+cp target/yeow-template-0.7.0.jar ../create-yeow/templates/default/.yeow/assets/
 ```
 
 > **为什么必须同步复制？** `create-yeow` 生成的项目在 `npm run dev` / `npm run build` 时从 `.yeow/assets/` 读取这三个 jar。不同步会导致旧签名（如 `registerPlugin` 返回类型变化）引发 `NoSuchMethodError`。
@@ -156,10 +156,13 @@ mvn install:install-file \
 
 测试套件分为两层，统一入口 `node tests/run.mjs <tier>`（详见 [tests/README.md](tests/README.md)）：
 
-- **simple**（不启动服务器）：`node tests/run.mjs simple`——QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia）。改动 `quickjs-wrapper` 或运行时逻辑后应先跑此层。
-- **full**（实机 Paper）：`node tests/run.mjs full`——启动 Paper，加载 `tests/e2e/plugins/*` 测试插件并校验断言。需要 JDK 21；Paper jar 自动定位或下载（或 `--paper=<jar>`）。
+- **quickjs**（不启动服务器）：`node tests/run.mjs quickjs`——QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia）。改动 `quickjs-wrapper` 或运行时逻辑后应先跑此层（`simple` 为旧名）。
+- **full**（实机 Paper）：`node tests/run.mjs full`——启动 Paper，加载 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言；结果经套件的本地 HTTP 端点上报（非日志哨兵）。需要 JDK 21；服务器 jar 经 PaperMC Fill API v3 自动定位或下载（或 `--server-jar=<jar>`）。
+- **full-folia**（实机 Folia）：`node tests/run.mjs full-folia`——**复用同一套件核心**，仅切换 Folia 适配器（`--platform=folia`）；Folia 无全局 TPS，相关断言自动降级。
 
-profile 相关改动需同步更新对应单测；`tests/e2e/plugins/` 新增场景只需添加插件目录（`main.js` + `yeow.json`）。
+profile 相关改动需同步更新对应单测；`tests/e2e/plugins/` 新增场景只需添加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。能力断言按模块放在该插件的 `src/suites/`。
+
+套件核心（`tests/e2e/suite.mjs`）平台无关；接入新平台只需新增适配器（`tests/e2e/adapters/`，实现 `start({ pluginPackages, onLine, onReady, onExit, options })`），详见 [tests/README.md](tests/README.md)。
 
 **迭代同步要求（强制）**：改动实现必须**在同一次改动中**更新对应测试组件，不得留待后续；组件与测试层的对应关系见 `AGENTS.md` 的「迭代同步要求」表格。只改实现不改测试视为未完成。
 
@@ -168,5 +171,5 @@ profile 相关改动需同步更新对应单测；`tests/e2e/plugins/` 新增场
 ## 提交规范
 
 - 遵循 conventional commits：`feat:` / `fix:` / `docs:` / `refactor:` / `chore:`
-- 提交前运行 `node tests/run.mjs simple`；涉及协议/运行时行为再运行 `full`。改动实现必须同步更新对应测试（见「测试」与 `AGENTS.md`）
+- 提交前运行 `node tests/run.mjs quickjs`；涉及协议/运行时行为再运行 `full`。改动实现必须同步更新对应测试（见「测试」与 `AGENTS.md`）
 - 二进制产物（`target/`、`node_modules/`、`dist/`）不提交，模板资产 jar 除外（见 `.gitignore`）

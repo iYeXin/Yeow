@@ -15,7 +15,7 @@
       → registry 定位服务归属插件
         → 通过 onRequestCb 回调投递 {_svc:"request", path, headers, body}
           → 插件 A 的 onRequest(path, body) 处理
-          → $send('service', {t:"response", requestId, headers, body})
+          → $send('service', "response", {requestId, headers, body})
       → respond(requestId, consumer)
     → 插件 B 的 Promise resolve
 ```

@@ -89,7 +89,7 @@ All event names use `camelCase` format. Complete list:
 Example:
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "target": "<uuid>", "node": "myplugin.home", "permission": { "node": "myplugin.home", "default": "all" } } }
+$hm(t="cb", p="<cbId>", r={ "target": "<uuid>", "node": "myplugin.home", "permission": { "node": "myplugin.home", "default": "all" } })
 // handler returns: { "allowed": true } or { "allowed": false }; or returns nothing (unhandled)
 ```
 

@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-09-24
+
+- **消息协议统一（破坏性，0.7.0；暂不发布）**：上行统一为 `$send(channel, t, p)`、下行统一为 `$hm(t, p, r)`（桥层新增多参 `callHandleArgs`），移除 JSON 信封嵌套与 `PluginThread.normalize` 过渡层；完整性能/格式/签名变更见仓库根 `changelog.md`
+
+- **e2e 套件抽象 + Folia**：`tests/e2e/suite.mjs` 平台无关（不假设 JVM），适配器只需实现 `start({ pluginPackages, onLine, onReady, onExit, options })`；新增 `full-folia`（复用同一套件）、轻量冒烟插件 `minimal`、方块基准探针；服务器 jar 改用 PaperMC Fill API v3（v2 已 sunset）
+
+- 方块基准区域改为 `(-150,-5,10)..(149,4,9)`（6000 方块，**跨 Region**）；`server` 断言与基准 TPS 在 TPS 不可用时降级
+
+- 文档全面同步统一帧签名（`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / 消息规范 cn+en）
+
 ## 2026-09-19
 
 - 测试套件：新增测试平台信息输出（CPU/内存规格，`systeminformation`）与假玩家 e2e（`minecraft-protocol`，离线 1.21.4 客户端；`e2e-players` 订阅 `playerJoin` 并经 `player.get` 校验，harness 交叉校验用户名）；新增 `tests/package.json`

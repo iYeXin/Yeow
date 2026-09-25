@@ -54,7 +54,7 @@ Yeow 事件系统使用 `event.subscribe` 注册事件监听，`event.complete` 
 ```
 1. 游戏事件触发
 2. 运行时查找订阅该事件的插件及其 callbackId
-3. 通过 cb 通道投递事件数据 → {t:"cb", p:callbackId, eventId, r:{...事件数据, _cancellable:bool, _eventId}}
+3. 通过 cb 通道投递事件数据 → $hm(t="cb", p=callbackId, r={...事件数据, _cancellable:bool, _eventId})
 4. JS 端事件处理器执行
 5. JS 端发送 event.complete（params 含 eventId）→ 运行时收到
 6. 运行时按 eventId 匹配本次分发并应用 mods（如 cancelled）

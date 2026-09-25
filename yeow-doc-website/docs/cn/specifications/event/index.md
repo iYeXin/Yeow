@@ -89,7 +89,7 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 示例：
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "target": "<uuid>", "node": "myplugin.home", "permission": { "node": "myplugin.home", "default": "all" } } }
+$hm(t="cb", p="<cbId>", r={ "target": "<uuid>", "node": "myplugin.home", "permission": { "node": "myplugin.home", "default": "all" } })
 // handler 返回：{ "allowed": true } 或 { "allowed": false }；或不返回（未处理）
 ```
 

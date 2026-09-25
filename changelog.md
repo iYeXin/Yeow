@@ -4,6 +4,138 @@
 
 ---
 
+## 2026-09-25
+
+### 缺陷修复（0.7.0 未发布期间的审计修复）
+
+> 依据一次全仓审计（桥 / 运行时 / yeow-api / 脚手架 / 测试 / 文档）逐条复核后修复；每条均已就地验证。
+
+**编译阻断（工作区未提交状态，`clean` 构建必失败——此前被 Maven 增量编译掩盖）**
+
+- `PluginThread` / `WorkerThread`：`ServiceManager.bodyBytes(obj)` 引用了重构后不存在的标识符（应为载荷 `p`）——4 处，`mvn clean` 无法编译。
+- `WorkerThread`：fs/assets/http 异步分支的 `ioExecutor.submit` lambda 捕获了分支赋值、非 effectively final 的 `channel` / `t`——改为先取 `final` 副本。
+
+**宿主健壮性（会导致 JVM 崩溃 / 永久悬挂）**
+
+- **桥：`interrupt()` / `destroy()` 竞态**——`interrupt()` 两次读取 volatile `handle`，与 owner 线程 `destroy()` 交错时可操作已 `free` 的 `YeowCtx`（use-after-free → JVM 崩溃）。句柄清零改为在 `interrupt()` 同样持有的锁内完成，`nativeDestroy` 只在清零后执行。
+- **桥：`convert.c` 转换无深度上界**——自引用/超深对象（`o.self = o`）导致 C 栈溢出直接崩 JVM（同仓 `binary.c` 本有 `depth > 64`）。新增同值上界，超限降级为 `null`。
+- **调度器：插件卸载丢弃异步任务**——`purgePool` / `purge` 只 complete 同步 future，异步任务的回调永不触发，插件侧 `post()` 的 Promise 永久悬挂（API 无客户端超时）。Paper 与 Folia 现均回投 `{"err":"plugin unloaded"}`。
+
+**协议 / API 正确性**
+
+- **`fetch` 完全不可用**——`polyfill.js` 仍用旧两参帧 `$_send('http', JSON.stringify({t,p}))`，统一协议下运行时把整个 JSON 串当作 `t`，`handleHttp` 落入 `Unknown http op` 分支（有权限）或返回带整串 payload 的权限拒绝（无权限），Promise 必然 reject。改为 `$_send('http','requestAsync', JSON.stringify(p))`。
+- **`worker:create` 错误被静默丢弃**——运行时只经 cb 回投（`respond` 需要 `p.cb`），而 `createWorker` 未带 cb；现带 cb 回投并在失败时回滚 `_created` / `_msgCbs` 后上报。
+- **Worker 侧 `onMessage` 覆盖扇出实现**（第二次注册顶掉第一次）——改为链式挂接。
+- **`assets.read` 读不存在的资产抛 `TypeError`**（Java 返回 JSON `"null"` → `r.data`）——显式抛 `Asset not found: <path>`。
+- **`postBatch` 丢失错误上下文**（`type` / `task` / Java 堆栈 / dev 栈）——与 `post()` 对齐。
+- **`service` 响应 `ok` 恒为 `true`**——改为 `status < 400`。
+- **契约声明漂移**：`global.d.ts` 的 `$hm` 由旧一参 `(json: string)` 改为 `(t, p, r?)`；`core.ts` 补导出 `TaskOptions`。
+- **`http.ts` 死回调**：模块级「shutdown 自动关闭 server」的 persistent 回调 id 从未上报运行时（DISABLE/RELOAD 不遍历 `_cbs`），删除并注明真实清理由运行时按插件目录前缀完成。
+- **`env` 版本兜底**：`0.5.0` 硬编码改为 `unknown`（避免随版本升级变成错误信息）。
+- **桥 jar 陈旧 class**：`zig-out/staging` 复用且从不清理，旧包 `io/yeow/quickjs/*.class` 被打进发布 jar；`node build.mjs jar` 现先清空 staging。
+- **桥：`callHandleArgs` 用 `JS_NewString`（strlen）**——含 U+0000 的载荷被截断（`callHandle` / `callGlobal` 一直是长度感知的）；改用 `JS_NewStringLen`。
+
+**测试同步**
+
+- 桥组件新增 4 个用例（自引用对象有界、超深对象有界、`callHandleArgs` 保留 U+0000、destroy 后 interrupt 无害）→ 46/46。
+- 新增 `PaperSchedulerPurgeTest` / `FoliaSchedulerPurgeTest`（卸载时同步与异步提交方都收到 err）。
+- e2e `minimal` 新增 `fetch-frame` 断言（未声明 http 权限时必须精确拒到 `http:requestAsync`，无需网络即可区分修复前后）；套件核心的客户端 `systemChat` 断言改为**仅在玩家场景插件在场时强制**（此前 `--only=minimal` 恒判失败）。
+
+**文档同步**
+
+- `tests/README.md`：方块基准区域/规模（6000，跨 `x=0`）、快速探针、`lib/` 文件清单、tail 100 行、假玩家条件、新增场景格式、客户端断言范围。
+- `specifications/README.md`（cn/en）：任务类型数 224 → **225**（与 `task/index.md` 表内合计及其统计口径一致）。
+- `advanced/lifecycle.md`（cn/en）：JS 响应示例由内部 `$_send` 改为 `$send`。
+- `sitemap.md`（cn/en）：侧边栏导航结构按实际 `config.mts` 重写，补 `advanced/folia` 行；en 版源目录自指修正。
+
+### 测试套件重构（quickjs 层更名 / full 层 HTTP 上报 / 假客户端协同 / 插件多模块）
+
+- **层级更名**：`simple` → **`quickjs`**（`tests/run.mjs`；传入旧名会提示改名）。文档（`tests/README.md`、`AGENTS.md`、`CONTRIBUTING.md`）同步。
+- **上报通道改为 HTTP（不再走日志）**：套件在本进程监听本地端口并写入 `plugins/<插件名>/e2e.json`；插件据此 `GET /config`（含是否跑方块基准、期望假玩家数）、`POST /ready`（可带自建 http server 端口）、`POST /report`（结果 JSON）。移除 `[YEOW-E2E]` 日志哨兵；服务器日志只用于诊断与 **log 通道标记核验**（插件输出 `[e2e-log] <LEVEL> <name>` 并在报告 `logMarkers` 中声明，套件核验其到达控制台）。
+- **假客户端协同**（`tests/e2e/client-script.mjs`）：`POST /ready` 后驱动离线假玩家执行固定脚本——收定向消息、发聊天、观测 `update_health`、请求 Tab 补全、观测并点击自定义窗口、小步移动、断开触发 `playerQuit`；**同一行为在插件侧与客户端侧各断言一次**。
+- **e2e 插件多模块化**（`tests/e2e/plugins/e2e-tests/src/`）：`suites/<capability>.ts` 每能力一模块（env/server/task/util/fs/assets/log/net/world/command/pdc/events/interact/bench/blockbench）+ 注册表 `suites/index.ts`；套件契约 `lib/suite.ts` 提供 `run`（静态）/`onJoin`（协同注册）/`finalize`（事件观测断言）三阶段与 `needsPlayer`/`heavy`（基准延后到协同之后）标记；`lib/` 承载断言记录、端点/配置、共享状态与等待工具。`assets/e2e-asset.txt` 供 assets 用例读取。
+- **覆盖扩展**：新增 `fetch`（全局 polyfill 帧）、`httpServer`（插件自建 server，套件从进程外请求，双侧验证）、`assets`（读取/解压/缺失错误）、`log`（三级别 + 标记核验）、`pdc`（玩家 + 方块 + 命名空间语义）、`world`（信息/方块往返/材料表）、`command`（注册/派发/Tab 补全）、`player.location`、生命值（客户端观测）、自定义 Inventory（打开 + 点击事件）、`entitySpawn`/`entityDamage`/`entityDeath`/`entityExplode` 事件、`fs` 缺失文件错误、流式 gzip、`task` 错误形状。
+- **适配器 / harness**：`adapters/minecraft.mjs` 写端点文件、**每次运行重建世界数据**（残留实体会让协同断言不稳定；`--keep-world` 保留）、新选项透传；`minimal` 迁移到新上报通道并保留 `fetch` 帧断言。
+- **实测**：`quickjs` 46/46 桥用例 + JUnit 全绿；`full` **62/62**（两个插件 + 方块基准，方块基准经 `/config` 启用）。
+
+### 新测试暴露并修复的运行时缺陷
+
+- **事件载荷补 `world`**：`entityExplode` / `blockBreak` / `blockPlace` / `blockFade` / `blockGrow` / `blockSpread` / `blockExplode` 的平铺 x/y/z 与 `playerInteract.block` / `projectileHit.hitBlock` 的嵌套坐标此前都不含 `world`，`yeow-api` 却按 `Location`（`world: string`）暴露 → 运行期 `location.world === undefined`。Paper `EventBridge` 与 Folia `FoliaEventBridge` 两侧同步补齐（e2e 断言 `location.world === 'world'` 守护）。
+- **PDC 键格式语义澄清（未改实现）**：`keys` 返回完整命名空间键（`plugin:key`），`getAll` 仅覆盖**本插件命名空间**且返回**裸键**（可直接回传 `get/has/remove`）——两者差异此前无文档；现由 e2e 用例（`pdc-namespace`）显式断言并说明。
+- **文档**：`advanced/events.md`（cn/en）新增警告——Paper 1.21.4 的 legacy `AsyncPlayerChatEvent` 为只读观测，`setMessage`/`cancelled` 不影响广播（聊天由 Adventure 管线驱动），聊天协同断言据此只验"事件到达 + 广播可达"。
+
+### 测试套件扩展（第二阶段：timer / worker / service + 能力过滤 + 系统信息）
+
+- **`system` 段落新增 Java 信息**：`tests/lib/systeminfo.mjs` 经 `java -XshowSettings:properties -version` 读取
+  版本/厂商/安装目录（Java 缺失时提示该层不可用）。
+- **新增能力套件**：
+  - `timer`：`setTimeout` 延迟下界、`clearTimeout` 取消（防僵尸定时器）、`setInterval` 周期与 `clearInterval` 停止、
+    与微任务的执行顺序。
+  - `worker`：`createWorker`（entry 经 `getAssetsPath`）→ `load` → 双向 `postMessage/onMessage` → `reload` →
+    `unload`（卸载后发送必须 reject）→ `destroy` → 同名重建；另断言 Worker 是独立上下文
+    （`__workerId` = `e2e-worker`、`__plugin.name` = `e2e-tests.e2e-worker`）与重复名抛错。
+    Worker 入口经构建期 `dev.worker` 打包（`src/worker/ping.ts` → `assets/worker/ping.js`）。
+  - `service`：`registerService` → `getService` 请求/响应、`ServiceReply` 自定义头、订阅/发布、
+    `hasService` 与未知服务的错误路径、注销。
+- **能力过滤**：`--suite=<a,b>`（插件侧按注册表过滤，客户端协同脚本自动跳过未选中套件的步骤），
+  便于定位单个能力（实测 `--suite=env,timer,worker,service,command` → 20 项通过）。
+
+### 新测试暴露并修复的运行时缺陷（worker 重载）
+
+- **Worker 重载后消息丢失**：`WorkerThread.messageCbId` 是字段，重载时未清空——`handleWorker 'reload'` 的等待条件
+  （`messageCbId != null && isRunning`）会立即满足并返回，导致紧随其后的 `postMessage` 被投递到**已销毁上下文**的
+  旧回调 id（随机基址保证 id 不复用），消息被静默丢弃。现 `reloadInternal` 与 `run()` 入口均清空该字段
+  （`run()` 清空同时覆盖 `unload → load` 的同类竞态）。
+  （主插件侧无此问题：`hmHandle` 是 `run()` 的局部变量，每次重启重新绑定。）
+
+### 测试输出美化（picocolors 主题 + 分组报告）
+
+- **统一主题** `tests/lib/theme.mjs`（picocolors）：横幅/分隔线、小节标题（带计数徽标）、断言行
+  `✔`/`✘`/`•`（平台降级）、右对齐数字表格、结尾汇总（含耗时与插件数）；`tests/run.mjs` 改为
+  「横幅 + 平台信息 + 步骤（`▸`/`✔`/耗时）+ 层级汇总」结构，tier 汇总与断言汇总分开表述。
+- **配色判定**：非交互输出或 `NO_COLOR` 关闭、`FORCE_COLOR=1` 强制；`--outfile` 落盘**剥离 ANSI**
+  （含服务器控制台自带的 RGB 转义）——日志文件始终纯文本可检索。
+- **quickjs 层**：桥测试组件改为按套件分组输出（新增 `Ansi.java`，判定口径与 `theme.mjs` 一致），
+  `javac -encoding UTF-8` + `-Dstdout.encoding=UTF-8` 修正非 ASCII 符号在 Windows 上变成 `?` 的问题。
+- **system 段落新增 Java 信息**（版本/厂商/安装目录，经 `java -XshowSettings:properties -version`）。
+- `tests` 新增开发依赖 `picocolors@^1.1.1`。
+
+---
+
+## 2026-09-24
+
+### 消息协议统一（破坏性，0.7.0；暂不发布）
+
+- **统一上行帧**：`$_send` / `$send(channel, t, p)` —— channel 命名空间 + 操作/类型（可空）+ 参数对象（可空）；线缆上不再有 `{t,p}` 信封嵌套。各通道 payload 形状归一（task/timer/log/lifecycle/service 等），处理器与 `PermissionGate` 逻辑不变。`yeow-api` 全部直接 `$send` 调用已迁移。
+- **统一下行帧**：Java 经桥层新增的 `callHandleArgs` 以 `(t, p, r)` 三元组投递 `$hm`，取代 `{"t":..,"p":..,"r":..}` JSON 信封。新增 `yeow.channel.DownMessage`，`SyncCallbackHelper.cbMessageObject/cbMessageRaw` 返回该类型；全部下行生产者（事件 / 命令 / 服务 / Worker / 定时器 / 生命周期 / ping）统一改造。
+- **quickjs-wrapper 0.7.0**：新增 `QuickJSContext.callHandleArgs(long, String...)` 与原生 `nativeCallHandleArgs`（多参下行，零参可用），单参 `callHandle` / `callGlobal` 保持不变。
+- **版本全面升至 0.7.0（暂不发布）**：yeow-runtime（core/paper/folia）/ yeow-template / yeow-api / create-yeow / 桥；模板资产 jar 同步改名（`yeow-runtime-0.7.0.jar`、`yeow-runtime-folia-0.7.0.jar`、`yeow-template-0.7.0.jar`）并更新 `build.js` / `dev-server.js` 引用。
+- **通信层热路径优化**：删除 `PluginThread.normalize` 过渡层，处理器直接接收统一帧 `(t, p)`（不再每条消息分配包装 `JsonObject`）；`dispatchChannel` 不再对 payload 做多余二次序列化，并让 `log` 兜底 / `debug.payload` 回显复用解析前的原始 JSON 串。
+- 测试：桥组件新增多参下行用例（42/42）；core 新增 `ProtocolMappingTest`（JUnit 通过）；e2e 新增异步下行基准（`(t,p,r)` 回调）并保留同步基准；full 14/14。
+- 基准（`debug.payload` 往返 p50，ms/op）：同步 `empty` 0.006→0.003、`nested` 0.023→0.018、`array x100` 0.036→0.027；异步 `empty`/`flat8`/`nested` ≈0.012/0.020/0.029（下行回调固定开销 ≈9–11µs）。
+
+### e2e 方块基准（world.setBlock）
+
+- `tests/e2e/plugins/e2e-tests/` 新增可选方块基准：区域 `[-20,-20,-20]..[19,19,19]`（64000 方块）；先批量（每批 200）读回原方块、设为 air 作基准/预热，再按 `sync` / `async` / `batch` 三模式分别计时 stone 与 air 两趟，最后按原方块还原世界；结果回传 `blocks` 表（totalMs / ms/op / blocks/s）与 TPS（前后 1m/5m/15m + 最低 1m + 基准净耗时；平台不支持时降级为 `unavailable`）。
+- harness：默认启用（`--no-block-bench` 关闭；经插件数据目录 `.block-bench` 标记传递），JVM 改为 `-Xmx4G -Xms4G`，运行时配置保持默认（20ms 预算）。
+- 实测（本机）：sync ≈0.055 / async ≈0.067 / batch ≈0.017 ms/op，对应 ≈18000 / ≈15000 / ≈57000 blocks/s（各 64000 方块）；TPS 全程保持 ≈20（before 20.04 / after 20.07 / min 1m 20.04）——调度器预算未被击穿；`block-bench` 全程 ≈21s，full 总计 ≈33s。
+
+### e2e 套件抽象 + Folia 适配
+
+- **套件核心 / 适配器分离**：`tests/e2e/suite.mjs` 平台无关（**不假设 JVM**）；适配器只需 `start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), [kill()] }`——服务器初始化 / 运行时与插件包加载 / 停止由适配器实现。`adapters/minecraft.mjs` 提供 Minecraft JVM 共享实现，`paper` / `folia` 仅解析各自服务器 jar 与运行时 jar（PaperMC **Fill API v3**，v2 已 sunset）。
+- **默认假玩家由套件核心提供**（minecraft-protocol / Java 1.21.4），适配器可用 `connectClients` 覆盖；客户端侧 `systemChat` 校验回到核心，保证一致性。
+- **CLI**：新增 `node tests/run.mjs full-folia`、`--platform=paper|folia`、`--only=<a,b>`；`--paper` 保留为 `--server-jar` 别名。JVM 改 `-Xmx4G -Xms4G`。
+- **轻量冒烟插件** `tests/e2e/plugins/minimal/`：仅 env/version/maxPlayers，用于快速确认基本链路（不跑重量级测试）。
+- **方块基准探针**：完整基准前先对 `(0,100,0)..(5,100,5)`（6×6）设 air → stone → air，后两项 >500ms（或超时）则跳过完整基准并判该测试失败。
+- **Folia 实测**（同一套件，`full-folia`）：`minimal` 3/3、`e2e-tests` 全通过——TPS 不可用自动降级（`server` 检查与基准 TPS 均不因 Folia 无 TPS 而失败）；方块基准 batch ≈15.6k / sync ≈7.0k / async ≈3.6k blocks/s，耗时 ≈75s（区域化调度开销高于 Paper）。
+- 方块基准区域改为两角 `(-150,-5,10) .. (149,4,9)`（逐轴 min/max，共 6000 方块），x 从 -150 到 149 **跨 Folia Region/区块边界**，用于验证跨区域调度。
+- `server` 断言改为 TPS 缺失时降级（`tps1m='n/a'`）。
+
+### 文档：统一消息帧（上行 `$send(channel,t,p)` / 下行 `$hm(t,p,r)`）
+
+- **维护文档**：`AGENTS.md`（版本 0.7.0、统一帧契约、e2e 套件/适配器、`full-folia`、Fill API v3、`.folia/` 忽略）、`CONTRIBUTING.md`（`full-folia`、适配器接入、插件目录规范）、`README.md` / `tests/README.md`（测试层、套件/适配器、选项）。
+- **消息规范**（`yeow-doc-website/docs/{cn,en}`，源与镜像同步）：`specifications/README|runtime|event|task|message/*`、`advanced/channels|events|lifecycle|scheduler|service|architecture` 等——下行 `{"t":"cb","p","r"}` 信封统一改为 `$hm(t="cb", p, r)` 三元组；上行 `$send('task', {type, params})` 等统一改为 `$send(channel, t, p)`（含 fs/http/timer/service/lifecycle/env/debug 示例）。
+
 ## 2026-09-19
 
 ### 测试套件：平台信息 + 假玩家 e2e

@@ -66,7 +66,7 @@ Stream handles are managed per-plugin: unknown/closed handle → `{ "err": "unkn
 
 ## Synchronous / Asynchronous
 
-Consistent with other channels: requests with `cb` field execute asynchronously (`ioExecutor`, result delivered via `{ "t": "cb", "p": "<cbId>", "r": <result> }`); without `cb` execute synchronously (blocks JS thread until complete).
+Consistent with other channels: requests with `cb` field execute asynchronously (`ioExecutor`, result delivered via `$hm(t="cb", p="<cbId>", r=<result>)`); without `cb` execute synchronously (blocks JS thread until complete).
 
 ## Generic Error Format
 

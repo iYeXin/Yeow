@@ -156,7 +156,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 主插件 PluginThread (JS) ──$_send('worker')──► Java 主线程
    │   create: 注册句柄（不启动）
    │   load:   registerPluginEntity（进 plugins map + profiler）→ WorkerThread.start()
-   │   post:   投递 {"t":"cb","p":"__workerMessage","r":msg} 到 Worker 队列
+   │   post:   投递 $hm(t="cb", p="__workerMessage",r=msg) 到 Worker 队列
    │   reload/unload: 生命周期控制
    └── postToMain（Worker 内部通道）──► 主插件 JS 侧该 Worker 的 onMessage 回调
 ```
@@ -205,7 +205,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 开发模式（`npm run dev`，运行时带 `-Dyeow.dev=true`）下，插件错误经过完整链路回显到终端：
 
 ```
-插件 JS 错误 → init.js reportError / 未捕获异常 → $_send('debug', {t:'reportError'})
+插件 JS 错误 → init.js reportError / 未捕获异常 → $_send('debug', 'reportError', ...)
   → PluginThread 解析（message/stack/fileName/line/column）
   → dev WebSocket → dev-server（create-yeow 内置，端口 17368）
   → source-map 库把打包后位置反解回 src/ 原始源码

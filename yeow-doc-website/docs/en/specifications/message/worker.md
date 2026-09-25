@@ -22,7 +22,7 @@ Worker (virtual plugin) channel — the main plugin JS side controls Worker crea
 { "t": "reload", "p": { "name": "<worker name>", "code" | "entry", "cb": "<callback id>" } }
 ```
 
-**Callback**: When `cb` is included, executes asynchronously; completion/failure is delivered via `{"t":"cb","p":"<cbId>","r":"true"|{"err":...}}` (`r` is a JSON string or object).
+**Callback**: When `cb` is included, executes asynchronously; completion/failure is delivered via `$hm(t="cb", p="<cbId>",r="true"|{"err=...})` (`r` is a JSON string or object).
 
 **Worker → Main plugin** (handled internally in the Worker thread, does not go through main plugin channel routing):
 
@@ -30,7 +30,7 @@ Worker (virtual plugin) channel — the main plugin JS side controls Worker crea
 { "t": "postToMain", "p": { "msg": <any JSON> } }
 ```
 
-Runtime delivers to the main plugin JS side that Worker's `onMessage` callback (`{"t":"cb","p":"<msgCb>","r":<msg>}`).
+Runtime delivers to the main plugin JS side that Worker's `onMessage` callback (`$hm(t="cb", p="<msgCb>",r=<msg>)`).
 
 ## Lifecycle
 

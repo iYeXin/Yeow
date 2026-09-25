@@ -89,7 +89,7 @@
 `requestId` 同时作为回调 ID。服务处理完毕后通过该 ID 投递**响应体**：
 
 ```json
-{ "t": "cb", "p": "<requestId>", "r": { "contentType": "<ct>", "headers": {...}, "base64": "<响应字节 base64>" } }
+$hm(t="cb", p="<requestId>", r={ "contentType": "<ct>", "headers": {...}, "base64": "<响应字节 base64>" })
 ```
 
 若 `r` 含 `err` 字段，表示请求失败。JS 侧把回调结果包装为 fetch 风格 `ServiceResponse`（`json()` / `text()` / `bytes()` / `arrayBuffer()` / `base64()`；`headers` 为响应头，`contentType` 为其便捷视图）。
@@ -114,7 +114,7 @@
 仅服务的属主插件可注册，重复调用覆盖旧回调。服务终止时通过 `cb` 通道投递（**只触发一次**）：
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "serviceId": "<id>", "reason": "<reason>", "exitCode": <int?>, "output": "<text?>" } }
+$hm(t="cb", p="<cbId>", r={ "serviceId": "<id>", "reason": "<reason>", "exitCode": <int?>, "output": "<text?>" })
 ```
 
 `reason` 取值：`disconnected`（TCP 断开）/ `exited`（进程退出）/ `unregistered`（卸载）/ `shutdown`（运行时关闭）。多个终止事件同时发生时（如进程退出伴随连接断开）只投递一次。
@@ -152,7 +152,7 @@
 `cb` 以 `persistent: true` 注册。事件发布时通过该回调投递：
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "serviceId": "<id>", "eventPath": "<path>", "body": <obj> } }
+$hm(t="cb", p="<cbId>", r={ "serviceId": "<id>", "eventPath": "<path>", "body": <obj> })
 ```
 
 ### `unsubscribe` — 取消订阅

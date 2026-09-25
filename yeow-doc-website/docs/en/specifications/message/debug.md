@@ -38,6 +38,6 @@ The runtime delivers `DEBUG`-type messages to JS through the message queue. The 
 
 Currently supported:
 
-- `{ "t": "DEBUG", "p": "ping" }` → JS should immediately respond with `$send('debug', { t: 'pong' })`
+- `$hm(t="DEBUG", p="ping")` → JS should immediately respond with `$send('debug', 'pong')`
 
 **Heartbeat detection**: The runtime periodically (by default one window per second) sends a `DEBUG ping` to each plugin's JS thread and records the pong round-trip time. A single round trip exceeding `latency-warn-threshold-ms` (default 200ms) triggers a `heartbeat.timeout` warning; no response at all for `suspend-warn-seconds` (default 30s) escalates to `plugin.hung` (thread hang). The thresholds are configured in the `profile` section of the runtime `config.yml`; see the [Runtime Warning Guide](../../runtime-warning.md) for details.

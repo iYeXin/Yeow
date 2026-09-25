@@ -38,6 +38,6 @@
 
 当前支持：
 
-- `{ "t": "DEBUG", "p": "ping" }` → JS 应立即响应 `$send('debug', { t: 'pong' })`
+- `$hm(t="DEBUG", p="ping")` → JS 应立即响应 `$send('debug', 'pong')`
 
 **心跳检测**：运行时周期性（默认每 1 秒一个窗口）向每个插件 JS 线程发送一次 `DEBUG ping`，并记录 pong 往返时间。单次往返超过 `latency-warn-threshold-ms`（默认 200ms）触发 `heartbeat.timeout` 警告；连续 `suspend-warn-seconds`（默认 30s）无任何响应升级为 `plugin.hung`（线程挂起）。阈值在运行时 `config.yml` 的 `profile` 段配置，详见 [运行时警告指南](../../runtime-warning.md)。

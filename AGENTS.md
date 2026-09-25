@@ -6,7 +6,7 @@
 
 ## 1. 组件与构建依赖链
 
-构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.6.2；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
+构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.7.0；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
 
 ```
 quickjs-wrapper/            node build.mjs jar
@@ -45,6 +45,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - 运行时的 JS 桥是 `yeow-runtime/jvm/core/src/main/resources/js/init.js`（打进 core jar）：定义 `$send`、`$hm`、`console`、定时器、`_registerCallback`；`$_send` 被闭包持有并从全局移除。
 - `PluginThread.inject()` 在 `evaluate(init.js)` **之前**注入 `__plugin`、`$dev`、`$binary`（= `BinaryCodec.ENABLED`，二进制传输默认停用）。`init.js` 读取 `globalThis.$binary` 决定 `$send` 走二进制还是 JSON。
 - `yeow-api` 依赖 init.js 注入的全局（`$send`、`_registerCallback`、`performance`、`$dev`…），声明在 `yeow-api/src/global.d.ts`。改 init.js 的全局契约必须同步 `global.d.ts` 与 API 实现。
+- **统一消息帧**：上行 `$_send(channel, t, p)`（channel 命名空间 + 操作/类型（可空）+ 参数对象 JSON）；处理器直接接收 `(t, p)`，无中间包装对象。下行 `$hm(t, p, r)`（桥层 `QuickJSContext.callHandleArgs` / 原生 `nativeCallHandleArgs` 多参投递，载体 `yeow.channel.DownMessage`）。改帧契约必须同步 init.js、`PluginThread`/`WorkerThread`/`RuntimeCore`、`yeow-api` 与消息规范文档（`yeow-doc-website/docs/{cn,en}/specifications/**`）。
 - 事件键是 **camelCase**（`playerJoin`/`playerQuit`…），由 `EventBridge.EVENTS`、`FoliaEventBridge` 与 `yeow-api` 的 `EventMap` 三处共同定义，必须一致。
 - 事件处理器必须回 `event.complete` 释放（`yeow-api` 的 `eventOn` 会自动释放；手写插件需自己发），否则事件桥阻塞至超时。
 
@@ -62,11 +63,13 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 
 **`.gitignore` 的通用规则会误伤**
 - `plugins/` 规则会命中 `tests/e2e/plugins/`，因此有反选 `!tests/e2e/plugins/`；`*.jar` 规则命中模板资产，因此有 `!create-yeow/templates/default/.yeow/assets/*.jar`。新增同类目录/资产时要检查是否需要反选。
-- 生成物已忽略：`quickjs-wrapper/native/polyfill/js.generated.h`、`tests/quickjs/out/`、`tests/e2e/.work/`、`tests/e2e/.paper/`、`tests/e2e/plugins/*/.yeow/`、`tests/e2e/plugins/*/dist/`。
+- 生成物已忽略：`quickjs-wrapper/native/polyfill/js.generated.h`、`tests/quickjs/out/`、`tests/e2e/.work/`、`tests/e2e/.paper/`、`tests/e2e/.folia/`、`tests/e2e/plugins/*/.yeow/`、`tests/e2e/plugins/*/dist/`。
 
 **测试工具链**
 - `tests/e2e/plugins/*` 是**标准 Yeow 项目**（TS，`yeow-api` 以相对路径 `file:` 依赖）。`tests/e2e/build-plugin.mjs` 会把模板 `.yeow` 工具链复制进项目、把 `yeow-api` 链接到 `node_modules`，再运行 `build.js`——所以模板 `build.js`/`yeow-assets.mjs` 的改动会直接影响 e2e 构建。
-- `full` 的运行时 jar 解析顺序：`--runtime` → `$YEOW_RUNTIME_JAR` → **本地最新构建 `yeow-runtime/jvm/paper/target/yeow-runtime-*.jar`** → 模板资产。因此验证运行时源码改动前必须 `mvn install`，否则会跑到模板里的旧 jar。
+- **套件核心 / 适配器**：`tests/e2e/suite.mjs` 平台无关（不假设 JVM）——只做「构建插件包 → 起本地上报端点 → 调适配器启动 → 驱动假客户端协同 → 收集报告 → 汇总」。**上报走 HTTP 而非日志**：套件把端口写进 `plugins/<插件名>/e2e.json`，插件 `GET /config` 取配置（如是否跑方块基准）、`POST /ready` 声明就绪、`POST /report` 回传结果；服务器日志只用于诊断与 log 通道标记核验（旧的 `[YEOW-E2E]` 哨兵已移除）。假客户端协同脚本在 `tests/e2e/client-script.mjs`（默认 minecraft-protocol）。适配器 `tests/e2e/adapters/{minecraft,paper,folia}.mjs` 实现 `start({ pluginPackages, onLine, onReady, onExit, options })`（服务器初始化 / 运行时与 `.yeow.zip` 加载 / 写端点文件 / 重建世界数据 / 停止）。**接入新平台只需新增适配器，勿改套件核心**；平台不兼容默认假玩家可用 `connectClients` 覆盖。
+- `tests/e2e/plugins/minimal/` 为轻量冒烟插件（`env`/`version`/`maxPlayers` + `fetch` 帧回归，不发起协同时序），重量级场景在 `e2e-tests`（多模块：`src/suites/<capability>.ts`，注册表 `src/suites/index.ts`）。
+- `full`（Paper）运行时 jar 解析顺序：`--runtime` → `$YEOW_RUNTIME_JAR` → **本地最新构建 `yeow-runtime/jvm/paper/target/yeow-runtime-*.jar`** → 模板资产；`full-folia` 对应 `folia/target/yeow-runtime-folia-*.jar`（`$YEOW_RUNTIME_FOLIA_JAR`）。因此验证运行时源码改动前必须 `mvn install`，否则会跑到旧 jar。服务器 jar 由 PaperMC **Fill API v3**（`fill.papermc.io/v3`，v2 已 sunset）解析/缓存到 `tests/e2e/.paper/` / `.folia/`。
 - `tests/` 需要 `npm install`（`minecraft-protocol`/`systeminformation`/`esbuild`/`adm-zip`）。
 
 ---
@@ -113,10 +116,11 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 
 统一入口 `node tests/run.mjs <tier>`（详见 `tests/README.md`）：
 
-- `simple`：QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层。
-- `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件并校验断言（含通信层基准与离线假玩家）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）。
+- `quickjs`：QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层（`simple` 为旧名，2026-09-25 更名）。
+- `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言（含通信层基准、方块基准）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）；世界数据每次运行重建（`--keep-world` 保留）。
+- `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
 
-新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），harness 自动构建并等待其 `[YEOW-E2E]` 哨兵报告。
+新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。新增能力断言：在 `e2e-tests` 的 `src/suites/` 加模块并登记到 `src/suites/index.ts`；需客户端配合时同步扩展 `tests/e2e/client-script.mjs`（同一行为两侧各断言一次）。
 
 ### 迭代同步要求（强制）
 
@@ -125,13 +129,13 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 | 改动位置                                               | 必须同步更新                                                |
 | ------------------------------------------------------ | ----------------------------------------------------------- |
 | `quickjs-wrapper/native/**`、`quickjs-wrapper/java/**` | `tests/quickjs/`（Java 用例与/或 JS 语料）                  |
-| `yeow-runtime/jvm/core/**`                             | `yeow-runtime/jvm/core/src/test/**`（JUnit，simple 层）     |
+| `yeow-runtime/jvm/core/**`                             | `yeow-runtime/jvm/core/src/test/**`（JUnit，quickjs 层）    |
 | `yeow-runtime/jvm/{paper,folia}/**`                    | 对应模块 JUnit；涉及协议/通道行为时补 `tests/e2e/plugins/*` |
 | `yeow-api/src/**`（行为或协议）                        | `tests/e2e/plugins/*` 场景；必要时类型检查                  |
 | `create-yeow/templates/default/**`（协议/构建/模板）   | `tests/e2e/plugins/*`；受影响时验证模板构建                 |
 | 消息通道 / 任务 / 事件 / 命令 / 服务语义               | `tests/e2e/plugins/<scenario>/`                             |
 
-提交/发布前至少跑通 `simple`；涉及协议、运行时行为或 API 语义时再跑 `full`。测试组件与实现同等对待：只改实现不改测试视为未完成。
+提交/发布前至少跑通 `quickjs`；涉及协议、运行时行为或 API 语义时再跑 `full`（Folia 相关跑 `full-folia`）。测试组件与实现同等对待：只改实现不改测试视为未完成。
 
 ---
 

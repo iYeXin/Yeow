@@ -9,7 +9,7 @@
 所有 Java→JS 的回调（事件、补全、异步结果）使用同一消息格式：
 
 ```json
-{"t":"cb", "p":"cb_42", "r":{...}}
+$hm(t="cb", p="cb_42", r={...})
 ```
 
 - `t` — 固定 `"cb"`
@@ -25,19 +25,19 @@ if (t === 'cb' || t === 'CALLBACK') {
 }
 ```
 
-Java 端通过 `SyncCallbackHelper` 注册等待，JS 通过 `$_send('task')` 发回响应：
+Java 端通过 `SyncCallbackHelper` 注册等待，JS 通过 `$send('task', …)` 发回响应：
 
 | 场景      | Java 发送                                   | JS 响应                                                                         |
 | --------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
-| 事件      | `{t:"cb", p:cbId, eventId, r:{event data}}` | `$send('task', {type:'event.complete', params:{eventId, mods}})`                |
-| 补全      | `{t:"cb", p:cbId, r:{sender, args}}`        | `$send('task', {type:'command.tabComplete', params:{callbackId, completions}})` |
-| 异步 post | `{t:"cb", p:cbId, r:result}`                | 自动 — 回调函数处理 `r`                                                         |
+| 事件      | `$hm(t="cb", p=cbId, r={event data})` | `$send('task', 'event.complete', {params:{eventId, mods}})`                |
+| 补全      | `$hm(t="cb", p=cbId, r={sender, args})`        | `$send('task', 'command.tabComplete', {params:{callbackId, completions}})` |
+| 异步 post | `$hm(t="cb", p=cbId, r=result)`                | 自动 — 回调函数处理 `r`                                                         |
 
 响应消息均经过 Scheduler 的 `Tasks.execute()` → `SyncCallbackHelper.complete()`，不新增 JNI 函数。
 
 ### 事件注册
 
-`eventOn()` 在 yeow-api 内部调用 `_registerCallback(fn, {persistent:true})` 注册回调，并将生成的 `cbId` 通过 `$_send('task', {type:'event.subscribe', params:{callbackId, eventType}})` 发送到 Java 端。Java 的 `EventBridge.subs` 维护 `eventType → plugin → cbId` 映射：
+`eventOn()` 在 yeow-api 内部调用 `_registerCallback(fn, {persistent:true})` 注册回调，并将生成的 `cbId` 通过 `$send('task', 'event.subscribe', {params:{callbackId, eventType}})` 发送到 Java 端。Java 的 `EventBridge.subs` 维护 `eventType → plugin → cbId` 映射：
 
 ```
 subs = {
@@ -46,7 +46,7 @@ subs = {
 }
 ```
 
-事件触发时，EventBridge 通过 `subs[eventType][plugin]` 获取对应的 `cbId`，直接发送 `{t:"cb", p:cbId, r:data}`。不需要任何前缀或编码。对于每个插件，回调注册表 `_cbs` 中的条目会被调用，触发用户的事件处理器。
+事件触发时，EventBridge 通过 `subs[eventType][plugin]` 获取对应的 `cbId`，直接发送 `$hm(t="cb", p=cbId, r=data)`。不需要任何前缀或编码。对于每个插件，回调注册表 `_cbs` 中的条目会被调用，触发用户的事件处理器。
 
 ### 补全器注册
 
@@ -93,7 +93,7 @@ dev-server → WebSocket hot-reload → Java 主线程
        │
        ├─ 阶段1 发送 RELOAD → JS 队列 → 等待优雅退出（最长约 5s）
        │    ├─ _hm → onUnload 回调
-       │    ├─ $send('lifecycle', {type:'unloadDone'})
+       │    ├─ $send('lifecycle', 'unloadDone')
        │    └─ running = false → 消息循环退出 → 旧上下文销毁（JS 线程自毁）
        │
        ├─ 阶段2 超时未收到 unloadDone → 优雅退出失败

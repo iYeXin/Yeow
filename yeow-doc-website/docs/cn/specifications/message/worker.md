@@ -22,7 +22,7 @@ Worker（虚拟插件）通道——主插件 JS 侧经 `$send('worker', ...)`�
 { "t": "reload", "p": { "name": "<worker名>", "code" | "entry", "cb": "<回调id>" } }
 ```
 
-**回调**：含 `cb` 时异步执行，完成/失败经 `{"t":"cb","p":"<cbId>","r":"true"|{"err":...}}` 投递（`r` 为 JSON 字符串或对象）。
+**回调**：含 `cb` 时异步执行，完成/失败经 `$hm(t="cb", p="<cbId>",r="true"|{"err=...})` 投递（`r` 为 JSON 字符串或对象）。
 
 **Worker → 主插件**（Worker 线程内部处理，不经过主插件通道路由）：
 
@@ -30,7 +30,7 @@ Worker（虚拟插件）通道——主插件 JS 侧经 `$send('worker', ...)`�
 { "t": "postToMain", "p": { "msg": <任意 JSON> } }
 ```
 
-运行时投递到主插件 JS 侧该 Worker 的 `onMessage` 回调（`{"t":"cb","p":"<msgCb>","r":<msg>}`）。
+运行时投递到主插件 JS 侧该 Worker 的 `onMessage` 回调（`$hm(t="cb", p="<msgCb>",r=<msg>)`）。
 
 ## 生命周期
 

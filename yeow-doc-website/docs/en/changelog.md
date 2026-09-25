@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-09-24
+
+- **Unified message protocol (breaking, 0.7.0; unpublished)**: uplink is now `$send(channel, t, p)`, downlink `$hm(t, p, r)` (bridge gains multi-arg `callHandleArgs`); JSON envelope nesting and the `PluginThread.normalize` shim are removed. Full performance/format/signature changes in the repository root `changelog.md`
+
+- **e2e suite abstraction + Folia**: `tests/e2e/suite.mjs` is platform-agnostic (no JVM assumption); an adapter only implements `start({ pluginPackages, onLine, onReady, onExit, options })`. Adds `full-folia` (same suite), a lightweight smoke plugin `minimal`, and a block-bench probe; server jars now use the PaperMC Fill API v3 (v2 sunset)
+
+- Block-bench region changed to `(-150,-5,10)..(149,4,9)` (6000 blocks, **spans regions**); `server` assertion and bench TPS degrade when TPS is unavailable
+
+- Docs fully synchronized to the unified frame signatures (`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / message specs cn+en)
+
 ## 2026-09-19
 
 - Test suite: added test-platform info output (CPU/memory specs via `systeminformation`) and a fake-player e2e (`minecraft-protocol`, offline 1.21.4 client; `e2e-players` subscribes to `playerJoin` and verifies via `player.get`, with the harness cross-checking the username); added `tests/package.json`

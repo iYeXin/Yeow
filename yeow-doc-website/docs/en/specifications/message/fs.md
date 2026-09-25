@@ -35,7 +35,7 @@ If the payload contains a `cb` field (callback ID), the operation executes **asy
 { "t": "plugin.readFile", "p": { "path": "config.json" }, "cb": "cb_42" }
 // immediately returns null
 // ... executes on the IO thread ...
-// result delivered via cb: { "t": "cb", "p": "cb_42", "r": {"data": "..."} }
+// result delivered via cb: $hm(t="cb", p="cb_42", r={"data": "..."})
 ```
 
 If there is **no** `cb` field, the operation executes **synchronously**, and `$send` blocks until the operation completes and returns the result directly.

@@ -44,7 +44,7 @@ _unregisterCallback(id)                      // Unregisters callback
 
 ### cb Field: The Async Pathway Across All Channels
 
-Any `$send(channel, payload)` call that includes a `cb` field in the `payload` (value being the callback ID) means: **"This operation is asynchronous, results are delivered via callback, `$send` immediately returns `null`"**.
+Any `$send(channel, t, p)` call that includes a `cb` field in the `payload` (value being the callback ID) means: **"This operation is asynchronous, results are delivered via callback, `$send` immediately returns `null`"**.
 
 ```json
 // Async request
@@ -60,7 +60,7 @@ When an asynchronous operation completes (or an event occurs, or a timer expires
 
 ```json
 // Current standard unified format
-{ "t": "cb", "p": "<callbackId>", "r": <result> }
+$hm(t="cb", p="<callbackId>", r=<result>)
 ```
 
 Additionally, the runtime interacts with plugins during load and unload through defined message types, not through the `cb` delivery protocol:
@@ -73,7 +73,7 @@ Additionally, the runtime interacts with plugins during load and unload through 
 JS-side processing flow:
 
 ```
-Runtime delivers { "t": "cb", "p": "cb_42", "r": ... }
+Runtime delivers $hm(t="cb", p="cb_42", r=...)
   → Looks up _cbs["cb_42"]
   → Calls fn(result)
   → If !persistent, deletes _cbs["cb_42"]
@@ -86,7 +86,7 @@ Using `post('player.get', { identifier })` as an example, showing how a call-dep
 ```
 1. JS calls post()
 2. post() internally registers callback → obtains "cb_42"
-3. $send('task', { type:"player.get", params:{identifier}, cb:"cb_42" })
+3. $send('task', "player.get", {params:{identifier}, cb:"cb_42" })
 4. Runtime detects cb exists → submitGameAsync → immediately returns null
 5. $send returns null → post() returns unresolved Promise
 6. JS executes await or continues processing other code
@@ -189,10 +189,10 @@ The following specifies the behavior of each channel's support for the `cb` fiel
 
 The following global variables are injected by the runtime before plugin code execution; all variables are mounted on `globalThis`.
 
-### `$send(channel, payload)`
+### `$send(channel, t, p)`
 
 ```ts
-(channel: string, payload: any) => any | null
+(channel: string, t?: string | null, p?: object | null) => any | null
 ```
 
 The sole communication entry point between JS and the runtime (as specified). **`payload` is a plain JS object** — the underlying transport format (JSON or other) and the `$_send` bridge function are **implementation details** decided by the implementer; examples in this specification use JSON.
@@ -274,7 +274,7 @@ Unregisters a previously registered callback. After invocation, the correspondin
 
 HTTP client, behavior conforms to the WHATWG Fetch standard as closely as possible.
 
-**Internal implementation dependency:** `_registerCallback` + `$send('http', {t:'requestAsync', p:{url,method,headers,body,responseType:'base64',timeout?,cb}})`. When the callback triggers, it resolves to a `Response` object.
+**Internal implementation dependency:** `_registerCallback` + `$send('http', 'requestAsync', {url,method,headers,body,responseType:'base64',timeout?,cb})`. When the callback triggers, it resolves to a `Response` object.
 
 **Response body caches raw bytes as base64** (`responseType: 'base64'`), decoding is triggered on demand:
 
@@ -308,7 +308,7 @@ new TextDecoder('utf-8').decode(input?: ArrayBuffer | ArrayBufferView): string
 - **Internal implementation is not specified.**
 
 > [!WARNING]
-> **`fetch` depends on `http:requestAsync` permission**: The `fetch` implementation is based on the http channel's `requestAsync` (`$send('http', {t:'requestAsync', ...})`). When a plugin does not declare `http:*` (or `http:requestAsync`) permission, the runtime must return `Permission denied: http:requestAsync` (via callback delivery), and `fetch`'s Promise rejects. See [Channel Permissions](#channel-permissions-sensitive-nodes-default-deny).
+> **`fetch` depends on `http:requestAsync` permission**: The `fetch` implementation is based on the http channel's `requestAsync` (`$send('http', 'requestAsync', {...})`). When a plugin does not declare `http:*` (or `http:requestAsync`) permission, the runtime must return `Permission denied: http:requestAsync` (via callback delivery), and `fetch`'s Promise rejects. See [Channel Permissions](#channel-permissions-sensitive-nodes-default-deny).
 
 ### `performance.now()` / `performance.timeOrigin`
 
@@ -335,9 +335,9 @@ Timer functions, behavior conforms to Web standards.
 
 - Returns a unique identifier (string) for use with `clearTimeout`/`clearInterval`
 - `ms` precision is milliseconds; delays less than 1ms are not supported (`setInterval(fn, 0)` is treated as 1ms)
-- **Internal implementation dependency:** `_registerCallback` + `$send('timer', {type:'timeout'|'interval'|'clear', cb, delay})`
-- `setInterval` callbacks are registered with `persistent: true`; `clearTimeout`/`clearInterval` cancel the Java-side timer task via `_unregisterCallback` + `$send('timer', {type:'clear', cb})` (unregistering locally only would cause the interval periodic task to run indefinitely)
-- Timer callback delivery format: `{ "t": "cb", "p": "<id>", "r": true }` (empty result, callback argument is ignored by JS timer wrapper)
+- **Internal implementation dependency:** `_registerCallback` + `$send('timer', 'timeout'|'interval'|'clear', {cb, delay})`
+- `setInterval` callbacks are registered with `persistent: true`; `clearTimeout`/`clearInterval` cancel the Java-side timer task via `_unregisterCallback` + `$send('timer', 'clear', {cb})` (unregistering locally only would cause the interval periodic task to run indefinitely)
+- Timer callback delivery format: `$hm(t="cb", p="<id>", r=true)` (empty result, callback argument is ignored by JS timer wrapper)
 
 ### `console`
 
@@ -483,7 +483,7 @@ Rules:
 
 ### `env` Channel
 
-Synchronously returns runtime environment information (JSON, `$send('env', {})`):
+Synchronously returns runtime environment information (JSON, `$send('env', null, null)`):
 
 ```json
 {

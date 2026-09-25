@@ -21,9 +21,9 @@
 
 ## 协议概览
 
-**JS → 运行时**：规范规定 `$send(channel, payload)`——`payload` 为**纯 JS 对象**（运行时负责序列化传输）。`$_send`、底层通信格式（不限于 JSON）与消息循环均属**内部实现**，实现方可自行决策（见[内部实现边界](#内部实现边界)）。
+**JS → 运行时**：规范规定 `$send(channel, t, p)`——`payload` 为**纯 JS 对象**（运行时负责序列化传输）。`$_send`、底层通信格式（不限于 JSON）与消息循环均属**内部实现**，实现方可自行决策（见[内部实现边界](#内部实现边界)）。
 
-**运行时 → JS**：回调投递格式（如 `{"t":"cb","p":"<callbackId>","r":<data>}`）由实现方定义，由 JS 端引导脚本分发。
+**运行时 → JS**：回调投递格式（如 `$hm(t="cb", p="<callbackId>",r=<data>)`）由实现方定义，由 JS 端引导脚本分发。
 
 **生命周期消息**：`INIT` / `LOAD` / `DISABLE` / `RELOAD`，由引导脚本处理。
 
@@ -35,7 +35,7 @@
 
 Yeow 平台规范只约定**契约层面**的行为，以下内容**不属于规范约束**，实现方可自行决策：
 
-- **`$_send`**：底层 JS→运行时的原始桥接函数，属于内部实现——规范只保证 `$send(channel, payload)`（接收纯 JS 对象）的语义
+- **`$_send`**：底层 JS→运行时的原始桥接函数，属于内部实现——规范只保证 `$send(channel, t, p)`（接收纯 JS 对象）的语义
 - **通信格式**：JS 与运行时之间的传输格式**不限于 JSON**（如可采用二进制、结构化克隆等），实现方自决；规范中的示例均以 JSON 呈现
 - **消息循环**：JS 侧的消息分发/事件循环机制属于内部实现（如阻塞等待、轮询、事件驱动），规范只要求语义正确（消息最终被处理、回调被投递、生命周期被触发）
 
@@ -231,7 +231,7 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 
 | 全局                                                            | 说明                                              |
 | --------------------------------------------------------------- | ------------------------------------------------- |
-| `$send(channel, payload)`                                       | JS→运行时入口，接收**纯 JS 对象**（底层序列化由实现自决） |
+| `$send(channel, t, p)`                                       | JS→运行时入口，接收**纯 JS 对象**（底层序列化由实现自决） |
 | `_registerCallback(fn, opts?)` / `_unregisterCallback(id)`      | 回调注册表（核心异步原语，格式 `cb_N`）           |
 | `console.log/warn/error/info`                                   | 日志，自动添加 `[插件名]` 前缀                    |
 | `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` | 定时器（经 `timer` 通道）                         |
@@ -256,7 +256,7 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 
 三大执行组件的**完整契约**（请求/响应格式、执行规则、同步异步语义、事件完成、命令补全）见各自专篇：
 
-- [任务执行器与 task 通道](task/index.md) — 请求格式、优先级、同步 vs 异步、错误格式、224 个任务类型的逐条约定
+- [任务执行器与 task 通道](task/index.md) — 请求格式、优先级、同步 vs 异步、错误格式、225 个任务类型的逐条约定
 - [事件监听](event/index.md) — 订阅/触发/完成、`eventId` 匹配、可取消事件、41 个事件的数据字段
 - [命令执行器与补全](task/command.md) — 注册/执行/补全、sender 适配（Player / CONSOLE）、超时策略
 
@@ -284,7 +284,7 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 - [ ] **引导脚本**：`$send`、`_registerCallback`/`_unregisterCallback`、`console`、定时器、`fetch`、`$hm`
 - [ ] **消息循环**：拉消息 → `$hm` 分发 → 微任务 → GC 队列刷新
 - [ ] **生命周期**：INIT / LOAD / DISABLE / RELOAD，`unloadDone` 确认
-- [ ] **回调系统**：`cb_N` 注册表、persistent 语义、`{"t":"cb","p","r"}` 投递
+- [ ] **回调系统**：`cb_N` 注册表、persistent 语义、`$hm(t="cb", "p","r")` 投递
 - [ ] **调度器**（推荐）：三级优先级、时间片预算、可选自动降级/空闲自旋
 - [ ] **任务执行器**：`task` type → 宿主平台操作，同步/异步语义
 - [ ] **事件桥**：subscribe/unsubscribe、事件数据提取（仅基本类型）、event.complete 应用

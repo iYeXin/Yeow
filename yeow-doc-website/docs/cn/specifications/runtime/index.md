@@ -44,7 +44,7 @@ _unregisterCallback(id)                      // 取消回调
 
 ### cb 字段：打通所有通道的异步路径
 
-任何 `$send(channel, payload)` 调用，若 `payload` 中包含 `cb` 字段（值为回调 ID），含义为：**"此操作异步执行，结果通过回调投递，`$send` 立即返回 `null`"**。
+任何 `$send(channel, t, p)` 调用，若 `p` 中包含 `cb` 字段（值为回调 ID），含义为：**"此操作异步执行，结果通过回调投递，`$send` 立即返回 `null`"**。
 
 ```json
 // 异步请求
@@ -60,7 +60,7 @@ _unregisterCallback(id)                      // 取消回调
 
 ```json
 // 当前标准统一格式
-{ "t": "cb", "p": "<callbackId>", "r": <result> }
+$hm(t="cb", p="<callbackId>", r=<result>)
 ```
 
 此外，运行时与插件在加载和卸载期间互动是通过定义的消息类型，并非通过 `cb` 投递协议：
@@ -73,7 +73,7 @@ _unregisterCallback(id)                      // 取消回调
 JS 端处理流程：
 
 ```
-运行时投递 { "t": "cb", "p": "cb_42", "r": ... }
+运行时投递 $hm(t="cb", p="cb_42", r=...)
   → 查找 _cbs["cb_42"]
   → 调用 fn(result)
   → 若 !persistent，删除 _cbs["cb_42"]
@@ -86,7 +86,7 @@ JS 端处理流程：
 ```
 1. JS 调用 post()
 2. post() 内部注册回调 → 获得 "cb_42"
-3. $send('task', { type:"player.get", params:{identifier}, cb:"cb_42" })
+3. $send('task', "player.get", {params:{identifier}, cb:"cb_42" })
 4. 运行时发现 cb 存在 → submitGameAsync → 立即返回 null
 5. $send 返回 null → post() 返回未 resolve 的 Promise
 6. JS 执行 await 或继续处理其他代码
@@ -189,21 +189,22 @@ JS 端处理流程：
 
 以下全局变量在插件代码执行前由运行时注入，所有变量挂载在 `globalThis` 下。
 
-### `$send(channel, payload)`
+### `$send(channel, t, p)`
 
 ```ts
-(channel: string, payload: any) => any | null
+(channel: string, t?: string | null, p?: object | null) => any | null
 ```
 
-JS 与运行时的唯一通信入口（规范规定）。**`payload` 为纯 JS 对象**——底层传输格式（JSON 或其他）与 `$_send` 桥接函数均属**内部实现**，实现方自行决策；本规范中的示例以 JSON 呈现。
+JS 与运行时的唯一通信入口（规范规定）。**`p` 为纯 JS 对象**——底层传输格式（JSON 或其他）与 `$_send` 桥接函数均属**内部实现**，实现方自行决策；本规范中的示例以 JSON 呈现。
 
 > **实现边界**：运行时实现中 `$_send` 由 init.js 闭包持有并**从全局对象移除**——插件代码只能访问 `$send`，直接引用 `$_send` 为 `ReferenceError`。
 
 - `channel`：字符串，指定操作分类。可选值见 [消息通道](#消息通道)。
-- `payload`：纯 JS 对象，运行时负责序列化传输。
+- `t`：操作/类型字符串（部分通道为空）。
+- `p`：纯 JS 对象参数（部分通道为空），运行时负责序列化传输。
 
 行为：
-- 对于 `task` 通道的调用：若 `payload` 中包含 `cb`（回调 ID），运行时必须**立即返回 `null`**，不阻塞 JS 执行。任务结果通过回调通道异步返回。
+- 对于 `task` 通道的调用：若 `p` 中包含 `cb`（回调 ID），运行时必须**立即返回 `null`**，不阻塞 JS 执行。任务结果通过回调通道异步返回。
 - 对于 `task` 通道的调用：若 `payload` 中不包含 `cb`，运行时必须**阻塞 JS 执行**，直到任务完成并同步返回结果。
 - 对于 `fs`、`assets` 通道：含 `cb` 时异步执行，不含时同步执行。
 - 对于 `timer` 通道：始终异步。
@@ -274,7 +275,7 @@ boolean
 
 HTTP 客户端，行为尽可能符合 WHATWG Fetch 标准。
 
-**内部实现依赖：** `_registerCallback` + `$send('http', {t:'requestAsync', p:{url,method,headers,body,responseType:'base64',timeout?,cb}})`。回调触发时解析为 `Response` 对象。
+**内部实现依赖：** `_registerCallback` + `$send('http', 'requestAsync', {url,method,headers,body,responseType:'base64',timeout?,cb})`。回调触发时解析为 `Response` 对象。
 
 **响应体以 base64 缓存原始字节**（`responseType: 'base64'`），解码按需触发：
 
@@ -308,7 +309,7 @@ new TextDecoder('utf-8').decode(input?: ArrayBuffer | ArrayBufferView): string
 - **内部实现不作要求**。
 
 > [!WARNING]
-> **`fetch` 依赖 `http:requestAsync` 权限**：`fetch` 的实现基于 http 通道的 `requestAsync`（`$send('http', {t:'requestAsync', ...})`）。插件未声明 `http:*`（或 `http:requestAsync`）权限时，运行时必须返回 `Permission denied: http:requestAsync`（经回调投递），`fetch` 的 Promise reject。见[通道权限](#通道权限敏感节点默认拒绝)。
+> **`fetch` 依赖 `http:requestAsync` 权限**：`fetch` 的实现基于 http 通道的 `requestAsync`（`$send('http', 'requestAsync', {...})`）。插件未声明 `http:*`（或 `http:requestAsync`）权限时，运行时必须返回 `Permission denied: http:requestAsync`（经回调投递），`fetch` 的 Promise reject。见[通道权限](#通道权限敏感节点默认拒绝)。
 
 ### `performance.now()` / `performance.timeOrigin`
 
@@ -335,9 +336,9 @@ clearInterval(id: string): void
 
 - 返回唯一标识符（字符串），可用于 `clearTimeout`/`clearInterval`
 - `ms` 精度为毫秒，不支持小于 1ms 的延迟（`setInterval(fn, 0)` 按 1ms 处理）
-- **内部实现依赖：** `_registerCallback` + `$send('timer', {type:'timeout'|'interval'|'clear', cb, delay})`
-- `setInterval` 的回调以 `persistent: true` 注册；`clearTimeout`/`clearInterval` 通过 `_unregisterCallback` + `$send('timer', {type:'clear', cb})` **取消 Java 侧定时任务**（仅本地注销会导致 interval 周期任务永久空转）
-- 定时器回调投递格式：`{ "t": "cb", "p": "<id>", "r": true }`（空结果，回调实参被 JS 定时器包装忽略）
+- **内部实现依赖：** `_registerCallback` + `$send('timer', 'timeout'|'interval'|'clear', {cb, delay})`
+- `setInterval` 的回调以 `persistent: true` 注册；`clearTimeout`/`clearInterval` 通过 `_unregisterCallback` + `$send('timer', 'clear', {cb})` **取消 Java 侧定时任务**（仅本地注销会导致 interval 周期任务永久空转）
+- 定时器回调投递格式：`$hm(t="cb", p="<id>", r=true)`（空结果，回调实参被 JS 定时器包装忽略）
 
 ### `console`
 
@@ -483,7 +484,7 @@ string[]
 
 ### `env` 通道
 
-同步返回运行时环境信息（JSON，`$send('env', {})`）：
+同步返回运行时环境信息（JSON，`$send('env', null, null)`）：
 
 ```json
 {

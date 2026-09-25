@@ -9,7 +9,7 @@ Paper 系事件触发
   → EventBridge: 检查 JS 订阅
   → eventData() 提取字段（基本类型，无平台对象引用）
   → SyncCallbackHelper.register(cbId)
-  → queue.sendJs({t:"cb", p:cbId, r:{事件数据}}) → JS 线程
+  → queue.sendJs($hm(t="cb", p=cbId, r={事件数据})) → JS 线程
   → 主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
       while (未完成 && 未超时) {
           runtime.getScheduler().drainAll();
@@ -18,8 +18,8 @@ Paper 系事件触发
   → JS $hm → _hm → _cbs[cbId].h(r)
   → yeow-api 回调内:
       自动模式:
-        同步 handler: 执行完 → 收集修改（返回值 mods + 事件参数直接赋值）→ $send('task', {type:'event.complete', params:{eventId, mods}})
-        返回 Promise: → 立即 $send('event.complete')，只有同步段修改生效
+        同步 handler: 执行完 → 收集修改（返回值 mods + 事件参数直接赋值）→ $send('task', 'event.complete', {params:{eventId, mods}})
+        返回 Promise: → 立即 $send('task', 'event.complete', {params:{eventId, mods}})，只有同步段修改生效
       手动模式:
         handler(e, complete) → 用户调用 complete(mods)
   → Scheduler → Tasks.execute('event.complete')
@@ -44,6 +44,13 @@ Paper 系事件触发
 - `player` UUID → `new Player(uuid)` 直接构造（**零往返**；`name` 首次访问时惰性同步获取并缓存）
 - `from`/`to`/`respawnLocation` → `Location` 对象
 - 全部字段经 getter/setter 包装——handler **直接赋值**（`e.deathMessage = ...` 等）即记录为回写 mods（与返回值合并，直接赋值优先）；`cancelled` 仅可取消事件暴露
+
+> [!WARNING]
+> **`playerChat` 的回写在 Paper 1.21.4 上无效**：该事件桥接到 Bukkit 的 legacy `AsyncPlayerChatEvent`，
+> 而聊天广播由 Adventure（`AsyncChatEvent`）管线驱动——事件会正常触发且载荷正确，但
+> **`e.message = …` / `return { message }` / `e.cancelled = true` 都不影响实际广播**。
+> 需要在聊天链路上生效的改写请使用命令/`player.sendMessage` 等替代手段（该限制已固化在 e2e 断言口径中，
+> 见 [tests/README.md](https://github.com/iYeXin/Yeow/blob/main/tests/README.md)）。
 
 ## 事件处理器中的操作
 
@@ -124,6 +131,6 @@ eventOn('playerJoin', async (e) => {
 | ---------------------------------------- | ----------------------- | ----------------------------------------- |
 | 仅需触发逻辑（发消息、改数据、记录日志） | 自动模式 + async        | 不阻塞主线程，代码简洁                    |
 | 需要同步决定结果（取消、修改死亡消息/MOTD 等）     | 自动模式 + 同步 handler | 直接赋值事件字段（或 return mods），`await` 前生效 |
-| 需要异步获取数据后决定结果               | 手动模式 + `complete()` | 由用户控制 `$send('event.complete')` 时机 |
+| 需要异步获取数据后决定结果               | 手动模式 + `complete()` | 由用户控制 `$send('task', 'event.complete', {params:{eventId, mods}})` 时机 |
 
 > **规则**：如果你的事件处理器逻辑不需要阻塞主线程等待结果，大胆使用 async。主线程自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能。

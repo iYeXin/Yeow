@@ -4,7 +4,7 @@
 
 In addition to the `task` channel (which goes through the scheduler), Yeow also provides other non-scheduler channels. They are handled directly by the plugin thread and are not limited by scheduler time slices.
 
-All channels use the same `$send(channel, payload)` entry point, where `payload` is an object containing the operation name and its arguments.
+All channels use the same `$send(channel, t, p)` entry point, where `t` is the operation/type (nullable) and `p` is the params object (nullable).
 
 ---
 

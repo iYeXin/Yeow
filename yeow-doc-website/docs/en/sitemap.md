@@ -1,7 +1,7 @@
 # Sitemap
 
 > For **Vibe Coding / AI reference**: All page titles + summaries + absolute URLs for this site. Site root `https://yexin.wiki/yeow/v1`.
-> Markdown source located in repository `yeow-doc-website/docs/cn/`; Local preview: Under `yeow-doc-website` run `npm run dev`.
+> Markdown source located in repository `yeow-doc-website/docs/en/`; Local preview: Under `yeow-doc-website` run `npm run dev:en`.
 
 ## Guide (Root)
 
@@ -23,6 +23,7 @@
 | Advanced · Lifecycle & Hot Reload | `https://yexin.wiki/yeow/v1/advanced/lifecycle` | onInit/onLoad/onUnload, unified callback system, hot reload (force kill mechanism: native interrupt + entity rebuild), production /yeow reload/unload |
 | Advanced · Environment Capabilities & Channels | `https://yexin.wiki/yeow/v1/advanced/channels` | $send encapsulation (underlying bridge $_send is internal implementation, closure-held not exposed), each message channel explanation (runtime configuration points to /operations) |
 | Advanced · Service Mechanism | `https://yexin.wiki/yeow/v1/advanced/service`    | Plugin Service (inter-plugin communication) and Native Service (native extension) mechanisms (API usage see /api/service) |
+| Advanced · Folia Support | `https://yexin.wiki/yeow/v1/advanced/folia` | Folia deep adaptation: region-resident scheduler, hotspot migration, budget control, non-blocking dispatch, task routing (TargetKey) |
 | About Yeow              | `https://yexin.wiki/yeow/v1/advanced/about`        | About Yeow                                                                                                                                             |
 | Writing Dependency Packages | `https://yexin.wiki/yeow/v1/package-author`      | Encapsulate shared logic and resources as npm dependency packages: assets namespace, dependency identification, build automation (multiple copy coexistence/permission merging/native manifest) |
 | Encapsulating Service Packages | `https://yexin.wiki/yeow/v1/package-service`   | Three types of Service encapsulation in dependency packages: SDK call encapsulation / JS service (global unique + degradation) / native service (child process), and "JS facade + native engine" combination pattern |
@@ -124,9 +125,10 @@
 ## Sidebar Navigation Structure
 
 ```
-Start: Overview · Quick Start · CLI Reference · Build & Distribution · Runtime Warning · Roadmap · Sitemap
-Advanced (default collapsed): About Yeow · Advanced Index (architecture/scheduler/events/lifecycle/channels/service/operations & security)
-Dependency Package Development: Writing Dependency Packages
-API Reference: Index → Player & Server(Player/Server/Env) · World & Blocks(World/Chunk/Location/Block/Material) · Entity(Entity/Potion/Particle) · Interactive Interface(Inventory/BossBar/Scoreboard/Advancement/Recipe) · Events & Commands(Event/Command) · Items(ItemStack) · Services & Network(Service/HTTP/HTTP Server) · Multi-threading(Worker) · Files & Data(FS/Assets/PDC/Util) · Text(Text) · Logging(Log)
-Platform Specification: Specification Overview → Message Channels · Task Types · Events · Runtime · Native Service
+Top navigation: Guide · API · Advanced · Distribution · Package Dev · Specifications · Roadmap · Download runtime (external Hangar link)
+Start: Overview · Quick Start · Environment · AI Agent Guide · CLI Reference · Build & Distribution · Permissions & Native Trust · Operations · Runtime Warning · Changelog · Roadmap · Sitemap
+API Reference: Index → Player & Server(Player/Server/Env/Permission) · World & Blocks(World/Chunk/Location/Block/Material) · Entity(Entity/Potion/Particle) · Interactive Interface(Inventory/BossBar/Scoreboard/Advancement/Recipe) · Events & Commands(Event/Command) · Items(ItemStack) · Services & Network(Service/HTTP/HTTP Server) · Multi-threading(Worker) · Files & Data(FS/Assets/PDC/Util) · Text(Text) · Log
+Advanced (default collapsed): Advanced Index · Architecture & Thread Model · Scheduler & Tasks · Folia Support · Events & Callbacks · Lifecycle & Hot Reload · Environment & Channels · Service Mechanism · About Yeow
+Dependency Package Development: Writing Dependency Packages · Service-wrapping Packages
+Platform Specifications (default collapsed): Specification Overview · Values Appendix → Message Channels(12) · Task Types(13) · Events(6) · Environment(2)
 ```

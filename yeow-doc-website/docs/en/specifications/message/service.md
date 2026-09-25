@@ -89,7 +89,7 @@ After unregistering, the service's subscriptions are cleaned up and pending requ
 `requestId` also serves as the callback ID. After the service processes the request, the **response body** is delivered through this ID:
 
 ```json
-{ "t": "cb", "p": "<requestId>", "r": { "contentType": "<ct>", "headers": {...}, "base64": "<response bytes base64>" } }
+$hm(t="cb", p="<requestId>", r={ "contentType": "<ct>", "headers": {...}, "base64": "<response bytes base64>" })
 ```
 
 If `r` contains an `err` field, the request failed. The JS side wraps the callback result in a fetch-style `ServiceResponse` (`json()` / `text()` / `bytes()` / `arrayBuffer()` / `base64()`; `headers` is the response header map and `contentType` is a convenience view of it).
@@ -114,7 +114,7 @@ If `r` contains an `err` field, the request failed. The JS side wraps the callba
 Only the plugin that owns the service may register this; calling it again overwrites the old callback. When the service terminates, it is delivered through the `cb` channel (**fires only once**):
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "serviceId": "<id>", "reason": "<reason>", "exitCode": <int?>, "output": "<text?>" } }
+$hm(t="cb", p="<cbId>", r={ "serviceId": "<id>", "reason": "<reason>", "exitCode": <int?>, "output": "<text?>" })
 ```
 
 `reason` values: `disconnected` (TCP disconnected) / `exited` (process exited) / `unregistered` (unloaded) / `shutdown` (runtime shutdown). When multiple termination events occur at once (e.g. process exit accompanied by connection disconnect), it is only delivered once.
@@ -152,7 +152,7 @@ Only used for Plugin Services. After the service side receives a request, it rep
 `cb` is registered with `persistent: true`. When an event is published, it is delivered through this callback:
 
 ```json
-{ "t": "cb", "p": "<cbId>", "r": { "serviceId": "<id>", "eventPath": "<path>", "body": <obj> } }
+$hm(t="cb", p="<cbId>", r={ "serviceId": "<id>", "eventPath": "<path>", "body": <obj> })
 ```
 
 ### `unsubscribe` — unsubscribe

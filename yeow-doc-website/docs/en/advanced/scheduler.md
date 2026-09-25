@@ -241,7 +241,7 @@ Without the empty-queue extra wait mechanism, when Yeow scheduler load is low, t
 
 ```
 call('player.getPing', {uuid})
-  → $send('task', '{"type":"player.getPing","p":{"uuid":"..."}}')
+  → $send('task', 'player.getPing', {"uuid":"..."})
   → PluginThread: scheduler.submitGameSync(pld, future, priority, name)
   → future.get(10s) [JS thread blocks; timeout adjustable via config's task-sync-timeout-ms]
   → Main thread tick(): takes from corresponding priority queue → Tasks.execute()
@@ -252,11 +252,11 @@ call('player.getPing', {uuid})
 
 ```
 post('player.sendMessage', {...})
-  → $send('task', '{"type":"...","p":{...},"cb":"cb_1"}')
+  → $send('task', '...', {..., cb:"cb_1"})
   → PluginThread: scheduler.submitGameAsync(pld, cbId, callback, priority, name)
   → Returns immediately [JS thread not blocked]
   → Main thread tick(): executes → callback.accept(result)
-    → queue.sendJs({t:"cb", p:"cb_1", r:result})
+    → queue.sendJs($hm(t="cb", p="cb_1", r=result))
   → Message loop receives → Promise resolve
 ```
 
@@ -265,11 +265,11 @@ post('player.sendMessage', {...})
 These do not go through the main thread; PluginThread handles them directly:
 
 ```
-$send('fs', '{"t":"readFile","p":{"path":"config.json"}}')
+$send('fs', 'readFile', {"path":"config.json"})
   → PluginThread.handleFs() → java.nio.file
   → Returns synchronously
 
-$send('assets', '{"t":"read","p":{"path":"assets/config.a1b2c3d4.yml"}}')
+$send('assets', 'read', {"path":"assets/config.a1b2c3d4.yml"})
   → PluginThread.handleAssets() → ZipFile reads the corresponding entry inside the JAR
   → Returns synchronously
 ```

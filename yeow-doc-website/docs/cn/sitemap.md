@@ -23,6 +23,7 @@
 | 进阶 · 生命周期与热重载 | `https://cn.yexin.wiki/yeow/v1/advanced/lifecycle`    | onInit/onLoad/onUnload、统一回调系统、热重载（强杀机制：原生中断 + 实体重建）、生产 /yeow reload/unload                                             |
 | 进阶 · 环境能力与通道   | `https://cn.yexin.wiki/yeow/v1/advanced/channels`     | $send 封装（底层桥 $_send 为内部实现，闭包持有不外露）、各消息通道说明（运行时配置指向 /operations）                                                |
 | 进阶 · 服务机制         | `https://cn.yexin.wiki/yeow/v1/advanced/service`      | Plugin Service（插件间通信）与 Native Service（原生扩展）的机制（API 用法见 /api/service）                                                          |
+| 进阶 · Folia 支持       | `https://cn.yexin.wiki/yeow/v1/advanced/folia`        | Folia 深度适配：区域驻留调度器、热点迁移、预算控制、非阻塞投递、任务路由（TargetKey）                                                              |
 | 关于 Yeow               | `https://cn.yexin.wiki/yeow/v1/advanced/about`        | 关于 Yeow                                                                                                                                           |
 | 编写依赖包              | `https://cn.yexin.wiki/yeow/v1/package-author`        | 将共享逻辑与资源封装为 npm 依赖包：assets 命名空间、依赖项识别、构建自动处理（多副本共存/权限合并/native 清单）                                     |
 | 封装 Service 的依赖包   | `https://cn.yexin.wiki/yeow/v1/package-service`       | 依赖包中封装 Service 的三种类型：SDK 调用封装 / JS 服务（全局唯一+降级）/ 原生服务（子进程），与"JS 门面 + 原生引擎"组合模式                        |
@@ -124,9 +125,10 @@
 ## 侧边栏导航结构
 
 ```
-开始：概览 · 快速开始 · CLI 参考 · 构建与分发 · 运行时警告 · 路线图 · 站点地图
-进阶（默认折叠）：关于 Yeow · 进阶索引（架构/调度器/事件/生命周期/通道/服务/运维与安全）
-依赖包开发：编写依赖包
-API 参考：索引 → 玩家与服务器(Player/Server/Env) · 世界与方块(World/Chunk/Location/Block/Material) · 实体(Entity/Potion/Particle) · 交互界面(Inventory/BossBar/Scoreboard/Advancement/Recipe) · 事件与命令(Event/Command) · 物品(ItemStack) · 服务与网络(Service/HTTP/HTTP Server) · 多线程(Worker) · 文件与数据(FS/Assets/PDC/Util) · 文本(Text) · 日志(Log)
-平台规范：规范总览 → 消息通道 · 任务类型 · 事件 · 运行时 · 原生服务
+顶部导航：指南 · API · 进阶 · 分发 · 包开发 · 规范 · 路线图 · 下载运行时（外链 Hangar）
+开始：概览 · 快速开始 · 环境能力 · AI 启动指南 · CLI 参考 · 构建与分发 · 权限与原生服务可信性 · 运行时运维 · 运行时警告 · 更新日志 · 路线图 · 站点地图
+API 参考：API 索引 → 玩家与服务器(Player/Server/Env/Permission) · 世界与方块(World/Chunk/Location/Block/Material) · 实体(Entity/Potion/Particle) · 交互界面(Inventory/BossBar/Scoreboard/Advancement/Recipe) · 事件与命令(Event/Command) · 物品(ItemStack) · 服务与网络(Service/HTTP/HTTP Server) · 多线程(Worker) · 文件与数据(FS/Assets/PDC/Util) · 文本(Text) · Log
+进阶（默认折叠）：进阶索引 · 架构与线程模型 · 调度器与任务 · Folia 支持 · 事件与回调 · 生命周期与热重载 · 环境能力与通道 · 服务机制 · 关于 Yeow
+依赖包开发：编写依赖包 · 封装 Service 的依赖包
+平台规范（默认折叠）：规范总览 · 值域附录 → 消息通道(12) · 任务类型(13) · 事件(6) · 环境(2)
 ```

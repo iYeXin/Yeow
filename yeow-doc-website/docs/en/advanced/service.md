@@ -15,7 +15,7 @@ Plugin B                         ServiceManager                 Plugin A
       → registry locates the owning plugin of the service
         → delivers {_svc:"request", path, headers, body} via onRequestCb callback
           → Plugin A's onRequest(path, body) handles it
-          → $send('service', {t:"response", requestId, headers, body})
+          → $send('service', "response", {requestId, headers, body})
       → respond(requestId, consumer)
     → Plugin B's Promise resolves
 ```

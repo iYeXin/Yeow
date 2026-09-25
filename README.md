@@ -56,8 +56,9 @@ git clone --recursive https://github.com/iYeXin/Yeow.git
 ## 测试
 
 ```bash
-node tests/run.mjs simple   # 快速层：QuickJS 桥测试组件 + runtime 单元测试（Maven），不启动服务器
-node tests/run.mjs full     # 全量层：启动真实 Paper，加载测试插件并校验断言
+node tests/run.mjs quickjs      # 快速层：QuickJS 桥测试组件 + runtime 单元测试（Maven），不启动服务器
+node tests/run.mjs full         # 全量层：启动真实 Paper，加载测试插件并校验断言
+node tests/run.mjs full-folia   # 全量层（Folia）：复用同一套件核心，仅切换 Folia 适配器
 ```
 
 分层、前置与选项见 [tests/README.md](tests/README.md)。
@@ -66,7 +67,7 @@ node tests/run.mjs full     # 全量层：启动真实 Paper，加载测试插�
 
 完整文档见 [yeow-doc-website/docs/cn/getting-started.md](yeow-doc-website/docs/cn/getting-started.md)。
 
-1. **安装运行时**：将 `yeow-runtime-0.6.1.jar` 放入服务器 `plugins/`
+1. **安装运行时**：将 `yeow-runtime-0.7.0.jar` 放入服务器 `plugins/`
 2. **创建插件**：`npm create yeow@latest -- -y && cd my-plugin && npm install`
 3. **开发**：`npm run dev`（自动下载 Paper、启动热重载）
 4. **构建**：`npm run build` → `dist/<name>-<version>.jar` + `.yeow.zip`

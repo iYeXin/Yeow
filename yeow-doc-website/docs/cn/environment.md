@@ -12,7 +12,7 @@
 
 | 能力                                                            | 说明                                                                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `$send(channel, payload)`                                       | **唯一** JS→运行时通信入口（自动 JSON 序列化）。底层 `$_send` 属内部实现，**已被 init.js 闭包持有并从全局移除**——直接引用报 `ReferenceError`，只能使用 `$send`。 |
+| `$send(channel, t, p)`                                       | **唯一** JS→运行时通信入口（自动 JSON 序列化）。底层 `$_send` 属内部实现，**已被 init.js 闭包持有并从全局移除**——直接引用报 `ReferenceError`，只能使用 `$send`。 |
 | `fetch(url, init?)`                                             | HTTP 客户端（Promise）。响应为 `Response`，提供 `text()` / `json()` / `base64()` / `arrayBuffer()`。需声明 `http:requestAsync` 权限。                            |
 | `TextEncoder` / `TextDecoder`                                   | **utf-8** 编解码（Web 语义；环境要求存在）。为**同步** API。仅 utf-8，无 gbk 等。                                                                                |
 | `performance.now()` / `performance.timeOrigin`                   | 高精度单调时间（Web Performance API 语义）：`now()` 返回相对上下文起点的毫秒数（Double，亚毫秒精度），`timeOrigin` 为上下文创建时的 epoch 毫秒。                    |

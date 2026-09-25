@@ -159,7 +159,7 @@ A Worker is a **virtual plugin** — a concrete implementation of `PluginEntity`
 Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
    │   create: register handle (not started)
    │   load:   registerPluginEntity (into plugins map + profiler) → WorkerThread.start()
-   │   post:   deliver {"t":"cb","p":"__workerMessage","r":msg} to Worker queue
+   │   post:   deliver $hm(t="cb", p="__workerMessage",r=msg) to Worker queue
    │   reload/unload: lifecycle control
    └── postToMain (Worker internal channel) ──► main plugin JS side's onMessage callback for that Worker
 ```
@@ -208,7 +208,7 @@ Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
 In development mode (`npm run dev`, runtime with `-Dyeow.dev=true`), plugin errors go through a complete echo pipeline back to the terminal:
 
 ```
-Plugin JS error → init.js reportError / uncaught exception → $_send('debug', {t:'reportError'})
+Plugin JS error → init.js reportError / uncaught exception → $_send('debug', 'reportError', ...)
   → PluginThread parses (message/stack/fileName/line/column)
   → dev WebSocket → dev-server (built into create-yeow, port 17368)
   → source-map library decompiles bundled positions back to src/ source code

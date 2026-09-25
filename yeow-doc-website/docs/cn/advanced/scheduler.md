@@ -241,7 +241,7 @@ for(loc of locs){
 
 ```
 call('player.getPing', {uuid})
-  → $send('task', '{"type":"player.getPing","p":{"uuid":"..."}}')
+  → $send('task', 'player.getPing', {"uuid":"..."})
   → PluginThread: scheduler.submitGameSync(pld, future, priority, name)
   → future.get(10s) [JS 线程阻塞；超时可由 config 的 task-sync-timeout-ms 调整]
   → 主线程 tick(): 从对应优先级队列取出 → Tasks.execute()
@@ -252,11 +252,11 @@ call('player.getPing', {uuid})
 
 ```
 post('player.sendMessage', {...})
-  → $send('task', '{"type":"...","p":{...},"cb":"cb_1"}')
+  → $send('task', '...', {..., cb:"cb_1"})
   → PluginThread: scheduler.submitGameAsync(pld, cbId, callback, priority, name)
   → 立即返回 [JS 线程不阻塞]
   → 主线程 tick(): 执行 → callback.accept(result)
-    → queue.sendJs({t:"cb", p:"cb_1", r:result})
+    → queue.sendJs($hm(t="cb", p="cb_1", r=result))
   → 消息循环收到 → Promise resolve
 ```
 
@@ -265,11 +265,11 @@ post('player.sendMessage', {...})
 不走主线程，PluginThread 直接处理：
 
 ```
-$send('fs', '{"t":"readFile","p":{"path":"config.json"}}')
+$send('fs', 'readFile', {"path":"config.json"})
   → PluginThread.handleFs() → java.nio.file
   → 同步返回
 
-$send('assets', '{"t":"read","p":{"path":"assets/config.a1b2c3d4.yml"}}')
+$send('assets', 'read', {"path":"assets/config.a1b2c3d4.yml"})
   → PluginThread.handleAssets() → ZipFile 读取 JAR 内对应 entry
   → 同步返回
 ```

@@ -54,7 +54,7 @@ The event handler completion signal — the plugin informs the runtime that even
 ```
 1. A game event triggers
 2. The runtime finds the plugins subscribed to this event and their callbackIds
-3. Event data is delivered through the cb channel → {t:"cb", p:callbackId, eventId, r:{...event data, _cancellable:bool, _eventId}}
+3. Event data is delivered through the cb channel → $hm(t="cb", p=callbackId, r={...event data, _cancellable:bool, _eventId})
 4. The JS-side event handler executes
 5. The JS side sends event.complete (params contain eventId) → received by the runtime
 6. The runtime matches this dispatch by eventId and applies mods (e.g. cancelled)

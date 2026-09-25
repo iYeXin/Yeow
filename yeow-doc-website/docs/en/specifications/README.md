@@ -21,9 +21,9 @@
 
 ## Protocol Overview
 
-**JS → Runtime**: The specification defines `$send(channel, payload)` — `payload` is a **pure JS object** (the runtime handles serialization and transmission). `$_send`, the underlying communication format (not limited to JSON), and the message loop are all **internal implementation details** that implementors may decide at their own discretion (see [Internal Implementation Boundaries](#internal-implementation-boundaries)).
+**JS → Runtime**: The specification defines `$send(channel, t, p)` — `payload` is a **pure JS object** (the runtime handles serialization and transmission). `$_send`, the underlying communication format (not limited to JSON), and the message loop are all **internal implementation details** that implementors may decide at their own discretion (see [Internal Implementation Boundaries](#internal-implementation-boundaries)).
 
-**Runtime → JS**: The callback delivery format (e.g., `{"t":"cb","p":"<callbackId>","r":<data>}`) is defined by the implementor and dispatched by the JS-side bootstrap script.
+**Runtime → JS**: The callback delivery format (e.g., `$hm(t="cb", p="<callbackId>",r=<data>)`) is defined by the implementor and dispatched by the JS-side bootstrap script.
 
 **Lifecycle Messages**: `INIT` / `LOAD` / `DISABLE` / `RELOAD`, handled by the bootstrap script.
 
@@ -35,7 +35,7 @@ Detailed formats are documented in each subdirectory.
 
 The Yeow Platform Specification only defines behavior at the **contract level**. The following are **not** constrained by the specification and may be decided by the implementor:
 
-- **`$_send`**: The underlying raw JS→runtime bridge function is an internal implementation detail — the specification only guarantees the semantics of `$send(channel, payload)` (accepting pure JS objects)
+- **`$_send`**: The underlying raw JS→runtime bridge function is an internal implementation detail — the specification only guarantees the semantics of `$send(channel, t, p)` (accepting pure JS objects)
 - **Communication Format**: The transport format between JS and the runtime is **not limited to JSON** (e.g., binary, structured clone, etc. may be used at the implementor's discretion); examples in the specification are presented in JSON
 - **Message Loop**: The JS-side message dispatch/event loop mechanism is an internal implementation detail (e.g., blocking wait, polling, event-driven); the specification only requires semantic correctness (messages are eventually processed, callbacks are delivered, lifecycle events are triggered)
 
@@ -231,7 +231,7 @@ The runtime must include a built-in bootstrap script (equivalent to `init.js`), 
 
 | Global                                                          | Description                                         |
 | --------------------------------------------------------------- | --------------------------------------------------- |
-| `$send(channel, payload)`                                       | JS→runtime entry point, accepts **pure JS objects** (underlying serialization at implementor's discretion) |
+| `$send(channel, t, p)`                                       | JS→runtime entry point, accepts **pure JS objects** (underlying serialization at implementor's discretion) |
 | `_registerCallback(fn, opts?)` / `_unregisterCallback(id)`      | Callback registry (core async primitive, format `cb_N`) |
 | `console.log/warn/error/info`                                   | Logging, automatically prefixed with `[plugin name]` |
 | `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` | Timers (via `timer` channel)                        |
@@ -256,7 +256,7 @@ Loop:
 
 The **complete contracts** for the three major execution components (request/response formats, execution rules, sync/async semantics, event completion, command completion) are documented in their respective dedicated articles:
 
-- [Task Executor and task Channel](task/index.md) — Request format, priority, sync vs async, error format, per-item specifications for 224 task types
+- [Task Executor and task Channel](task/index.md) — Request format, priority, sync vs async, error format, per-item specifications for 225 task types
 - [Event Listener](event/index.md) — Subscribe/trigger/complete, `eventId` matching, cancellable events, data fields for 41 events
 - [Command Executor and Completion](task/command.md) — Register/execute/complete, sender adaptation (Player / CONSOLE), timeout strategy
 
@@ -284,7 +284,7 @@ Implementing a Yeow-compatible runtime requires handling:
 - [ ] **Bootstrap script**: `$send`, `_registerCallback`/`_unregisterCallback`, `console`, timers, `fetch`, `$hm`
 - [ ] **Message loop**: Pull message → `$hm` dispatch → Microtask → GC queue drain
 - [ ] **Lifecycle**: INIT / LOAD / DISABLE / RELOAD, `unloadDone` acknowledgment
-- [ ] **Callback system**: `cb_N` registry, persistent semantics, `{"t":"cb","p","r"}` delivery
+- [ ] **Callback system**: `cb_N` registry, persistent semantics, `$hm(t="cb", "p","r")` delivery
 - [ ] **Dispatcher** (recommended): Three-level priority, timeslice budget, optional auto-degrade/idle spin
 - [ ] **Task executor**: `task` type → host platform operation, sync/async semantics
 - [ ] **Event bridge**: subscribe/unsubscribe, event data extraction (basic types only), event.complete application
