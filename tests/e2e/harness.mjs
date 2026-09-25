@@ -29,7 +29,7 @@ const has = (n) => process.argv.includes(`--${n}`) || process.argv.some((x) => x
 const PLATFORM = arg('platform', 'paper').toLowerCase();
 const OUT = arg('outfile', null) ? resolve(arg('outfile')) : null;
 const REPORT = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ?? arg('markdown')) : null;
-const report = createReport({ reportPath: REPORT ? REPORT + '.e2e' : null, mode: 'overwrite' });
+const report = createReport({ jsonPath: REPORT ? REPORT + '.json' : null, role: 'child' });
 // 终端输出保留色彩；落盘内容剥离 ANSI（--outfile 供检索/贴附）
 function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
 

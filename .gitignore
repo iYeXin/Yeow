@@ -81,3 +81,4 @@ tests/e2e/plugins/*/dist/
 report.md
 rep.md
 *.md.e2e
+*.md.json
