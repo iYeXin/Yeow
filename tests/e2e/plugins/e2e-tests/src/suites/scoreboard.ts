@@ -1,20 +1,13 @@
-import { Scoreboard, getEnv } from 'yeow-api';
+import { Scoreboard } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
-/** 平台判定（env 通道；异常时按 paper 处理）。 */
-const isFolia = (): boolean => {
-  try { return getEnv().yeow.platform === 'folia'; } catch { return false; }
-};
 
 /**
  * Scoreboard：创建板/目标/队伍 → 计分 → 附加给玩家 → 读回校验 → 删除。
  * 客户端观测 scoreboard_objective / scoreboard_score / scoreboard_team / scoreboard_display_objective。
  *
- * **平台契约**：Folia 移除了全局记分板的目标创建（`registerNewObjective` 抛
- * `UnsupportedOperationException: Folia does not support creating new objectives`）——
- * 因此本用例在 Folia 上**断言该错误**（严格校验平台契约，而非降级放行）。
  */
 export const scoreboardSuite: Suite = {
   name: 'scoreboard',
@@ -23,22 +16,6 @@ export const scoreboardSuite: Suite = {
     const uuid = state.player?.uuid;
     if (!uuid) return;
 
-    if (isFolia()) {
-      await rec.checkAsync('scoreboard', async () => {
-        const board = await Scoreboard.create('e2e-board');
-        try {
-          await board.createObjective('e2e-obj', 'dummy', 'E2E Objective');
-          throw new Error('Folia accepted objective creation (expected it to be unsupported)');
-        } catch (e) {
-          const msg = String((e as { message?: string })?.message ?? e);
-          if (!/does not support creating new objectives/i.test(msg)) throw e;
-          return `platform contract: ${msg.slice(0, 80)}`;
-        } finally {
-          await board.destroy().catch(() => {});
-        }
-      });
-      return;
-    }
 
     await rec.checkAsync('scoreboard', async () => {
       const board = await Scoreboard.create('e2e-board');

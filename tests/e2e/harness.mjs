@@ -51,10 +51,7 @@ const opts = {
   mcVersion: arg('mc-version', '1.21.4'),
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),
-  // 方块基准在 Folia 上默认关闭：长同步写方块循环 + 世界为**同一插件**派发事件会造成
-  // 双向互等（JS 线程等区域线程执行 setBlockSync；区域线程在 SpinPump 里等 JS 线程处理事件），
-  // 直到 5s 事件超时并触发 watchdog。功能覆盖不受影响，仅跳过该性能基准。
-  blockBench: has('block-bench') ? true : (has('no-block-bench') ? false : PLATFORM !== 'folia'),
+  blockBench: !has('no-block-bench'),
   keepWorld: has('keep-world'),
   outfile: OUT,
   log,

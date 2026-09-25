@@ -1,14 +1,8 @@
-import { eventOn, getEnv, LivingEntity, Location, World } from 'yeow-api';
+import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
-
-/** 平台判定（env 通道）。 */
-const isFolia = (): boolean => {
-  try { return getEnv().yeow.platform === 'folia'; } catch { return false; }
-};
-
 // 生成点：紧邻玩家（处于 entity-ticking 区块，`entity.get` 可查到；y=-59 为地面高度）。
 // 用**被动生物**（猪）——敌对生物会攻击假玩家（死亡会关闭窗口并冻结移动，破坏后续协同断言）。
 const PIG_AT: [number, number, number] = [6.5, -59, 6.5];
@@ -186,13 +180,6 @@ export const eventsSuite: Suite = {
 
     rec.check('player-teleport-event', () => {
       const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;
-      if (isFolia()) {
-        // **平台契约（字节码取证）**：Folia 1.21.4-6 的 CraftEntity#teleportAsync 不构造传送事件
-        // （CraftPlayer 仅以 TeleportCause 形式出现，全类无 PlayerTeleportEvent 引用），控制台 tp 亦走该路径。
-        // 因此这里断言"不派发"：若未来 Folia 开始派发，本断言会失败并提示收紧为严格断言。
-        if (o) throw new Error(`Folia now delivers PlayerTeleportEvent (${JSON.stringify(o.to)}) — 收紧为严格断言`);
-        return 'platform contract: Folia does not fire PlayerTeleportEvent for teleportAsync (PlayerMoveEvent carries the destination)';
-      }
       if (!o) throw new Error('PlayerTeleportEvent not observed (Paper must fire it for a console tp)');
       return `to=(${Number(o.to?.x).toFixed(1)},${Number(o.to?.z).toFixed(1)}) cause=${o.cause}`;
     });

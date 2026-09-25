@@ -24,7 +24,7 @@ export const worldExtraSuite: Suite = {
         const players = await w.getPlayers();
         if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities)`);
         if (!nearby.includes(pigUuid)) throw new Error(`getNearbyEntities missing the pig (${nearby.length} nearby)`);
-        if (!Array.isArray(players)) throw new Error(`getPlayers = ${JSON.stringify(players)}`);
+        if (!players.includes(state.player?.uuid ?? '')) throw new Error(`getPlayers missing the online player: ${JSON.stringify(players)}`);
         // 平台契约：Folia 的 World#getPlayers 是**区域范围**的——本任务按世界标记路由到区块 (0,0) 的 region，
         // 玩家不在该 region 时返回空数组属预期（不是缺陷）；取具体玩家仍走 Player.getSync（interact 覆盖）。
         return `entities=${entities.length} nearby=${nearby.length} players=${players.length}${players.length === 0 ? ' (region-scoped)' : ''}`;

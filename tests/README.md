@@ -153,21 +153,17 @@ node tests/run.mjs full --server-log --timeout=300
      `[EventValidity] Dropped projectileLaunch dispatch …` 告警与一次无效派发。现两个桥都在**监听器入口**
      按注册类型静默丢弃不匹配的事件（`c.isInstance(ev)` / 家族守卫）。
 
-### 平台契约与未决项（Folia）
+### Folia 差异：不做特判，直接以失败呈现
 
-- **平台契约（断言，非降级）**：`scoreboard` 在 Folia 上断言
-  `UnsupportedOperationException: Folia does not support creating new objectives`（Folia 移除了全局记分板目标创建）；
-  `world.getPlayers()` 在 Folia 是**区域范围**的（任务按世界标记路由，玩家不在该 region 时返回空数组属预期，
-  断言仅要求数组形态并把区域范围写进 info）；未知任务错误文案 Folia 为 `Not implemented on folia: …`。
-- **另两项平台契约（断言，非降级）**：
-  1. **Folia 不派发 `PlayerTeleportEvent`**（字节码取证：Folia 的 `CraftEntity#teleportAsync` 只引用
-     `EntityRemoveEvent`，`CraftPlayer` 除 `TeleportCause` 参数外全类无 `PlayerTeleportEvent` 引用；Paper 侧
-     引用了 `isCancelled/getFrom/getTo`）。用例断言"Folia 不派发、Paper 必须派发"——若 Folia 将来开始派发，
-     该断言会失败并提示收紧。
-  2. **`EntityTargetLivingEntityEvent` 的 target 载荷不稳定**：同一动作会派发多次事件（目标变更/清空），
-     部分载荷为 null——Folia 上实测同一脚本两次运行分别得到 null 与真实 uuid。用例因此只断言**事件投递**
-     （两平台确定性一致），目标值仅记录在 info 中；**不对载荷取值断言**（既非稳定平台契约，也非我方缺陷）。
+套件核心与测试插件**不引入平台分支**：Folia 上任何不符合统一断言的差异都保持**失败**，不写成平台契约、
+也不降级放行——这些正是插件在 Folia 上真实会遇到的问题，显示出来比掩盖更有价值。因此 full-folia 可能
+长期带红（Paper 保持全绿），这是**预期状态**，直到运行时修好或确认需要改变产品语义。
 
+当前在 Folia 上**如实失败**的项（未修）：scoreboard 目标创建（Folia 不支持）、player-teleport-event
+（Folia 的 teleportAsync 不派发 PlayerTeleportEvent，字节码可证 Folia 侧不构造该事件）、
+World#getPlayers 的区域范围语义（若该 region 无玩家则返回空数组）。
+
+调试可用 --suite=<a,b> 只跑指定能力、--no-block-bench 跳过方块基准。
 ### 测试插件（多模块）
 
 `tests/e2e/plugins/e2e-tests/` 是标准 Yeow 项目，源码按能力拆分为模块：
