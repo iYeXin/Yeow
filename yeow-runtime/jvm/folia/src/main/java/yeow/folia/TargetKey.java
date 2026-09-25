@@ -39,9 +39,12 @@ final class TargetKey {
 
     /**
      * uuid 目标解析实体（名称 fallback：非 UUID 的 identifier 按玩家名解析）。
-     * 注意：必须在 owned/全局 region 线程调用——实体引用受 Folia AsyncCatcher 约束。
-     * Folia 的 {@code Bukkit.getEntity} 可能不含在线玩家（实体列表与玩家列表分离）——
-     * UUID 解析失败时**回退玩家表**（getPlayer(UUID)），实机验证的必要修复（2026-08-13）。
+     *
+     * <p><b>顺序很重要</b>：先查玩家表（{@code Bukkit.getPlayer} 走并发玩家表，任意线程安全），
+     * 再查 {@code Bukkit.getEntity}——后者访问区块实体表，非属主 region 线程会被 Folia 的
+     * AsyncCatcher 拦下（抛错 + 打印错误栈）。因此本方法可能从非 tick 线程（JS 线程 / 事件
+     * 回调线程）调用，非玩家实体在此上下文中**无法安全解析**（AsyncCatcher 异常被吞掉 → null），
+     * 由调用方降级（全局调度器 / 明确错误）。
      */
     static Entity resolveEntity(String key) {
         if (key == null || !key.startsWith(UUID_PREFIX)) return null;
@@ -49,11 +52,12 @@ final class TargetKey {
         if (idStr.contains("-") && idStr.length() == 36) {
             try {
                 var uuid = UUID.fromString(idStr);
-                var e = Bukkit.getEntity(uuid);
-                if (e != null) return e;
                 var pl = Bukkit.getPlayer(uuid);
                 if (pl != null) return pl;
-            } catch (IllegalArgumentException ignored) {}
+                return Bukkit.getEntity(uuid);
+            } catch (RuntimeException ignored) {
+                return null; // AsyncCatcher（IllegalStateException）等：上下文不允许解析实体引用
+            }
         }
         return Bukkit.getPlayer(idStr);
     }

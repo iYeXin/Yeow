@@ -331,22 +331,23 @@ public class FoliaTasks {
         return false; // 全局类（server/material/command/event.subscribe 等）与未知任务
     }
 
-    /** 实体家族归属：uuid（36 位含连字符）按实体解析（getEntity 不含在线玩家时回退玩家表），名字按玩家解析。 */
+    /** 实体家族归属：uuid（36 位含连字符）按实体解析（**先查玩家表**），名字按玩家解析。 */
     private static boolean entityOwnedHere(JsonObject p) {
         var id = p.has("uuid") ? p.get("uuid").getAsString() : (p.has("identifier") ? p.get("identifier").getAsString() : null);
         if (id == null || id.isEmpty()) return false;
         try {
-            org.bukkit.entity.Entity e = null;
+            // 玩家：并发玩家表，任意线程安全（Folia 的 getEntity 不含在线玩家，且受线程约束）
             if (id.contains("-") && id.length() == 36) {
-                var uuid = UUID.fromString(id);
-                e = Bukkit.getEntity(uuid);
-                if (e == null) e = Bukkit.getPlayer(uuid); // Folia：实体列表不含在线玩家
-            } else {
-                e = Bukkit.getPlayer(id);
+                var pl = Bukkit.getPlayer(UUID.fromString(id));
+                if (pl != null) return Bukkit.isOwnedByCurrentRegion(pl);
+                // 非玩家实体：Bukkit.getEntity 访问区块实体表——非属主 region 线程会被 AsyncCatcher 拦下
+                var e = Bukkit.getEntity(UUID.fromString(id));
+                return e != null && Bukkit.isOwnedByCurrentRegion(e);
             }
-            return e != null && Bukkit.isOwnedByCurrentRegion(e);
+            var pl = Bukkit.getPlayer(id);
+            return pl != null && Bukkit.isOwnedByCurrentRegion(pl);
         } catch (Exception ignored) {
-            return false; // AsyncCatcher 拦截 = 目标属于其他 region
+            return false; // AsyncCatcher 拦截 = 目标属于其他 region（或当前线程本就非 tick 线程）
         }
     }
 
@@ -420,7 +421,9 @@ public class FoliaTasks {
                 yield Map.of("x", l.getX(), "y", l.getY(), "z", l.getZ(), "yaw", (double) l.getYaw(), "pitch", (double) l.getPitch(), "world", l.getWorld().getName());
             }
             case "player.teleport" -> {
-                player(p).teleport(new Location(Bukkit.getWorld(p.get("world").getAsString()),
+                // Folia 禁止同步传送（`Player#teleport` 抛 "Must use teleportAsync while in region threading"）：
+                // 用 teleportAsync 并**不阻塞等待**——本任务已运行在属主 region 线程上，等待其完成会自锁。
+                player(p).teleportAsync(new Location(Bukkit.getWorld(p.get("world").getAsString()),
                     p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
                     (float) p.get("yaw").getAsDouble(), (float) p.get("pitch").getAsDouble()));
                 yield true;
@@ -573,7 +576,8 @@ public class FoliaTasks {
                 yield false;
             }
             case "entity.teleport" -> {
-                entity(p).teleport(new Location(Bukkit.getWorld(p.get("world").getAsString()),
+                // 同 player.teleport：Folia 只支持 teleportAsync，且不阻塞等待（避免 region 线程自锁）
+                entity(p).teleportAsync(new Location(Bukkit.getWorld(p.get("world").getAsString()),
                     p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
                     (float) p.get("yaw").getAsDouble(), (float) p.get("pitch").getAsDouble()));
                 yield true;
@@ -1330,13 +1334,14 @@ public class FoliaTasks {
     }
 
     /**
-     * 实体解析（执行体）：Folia 的 {@code Bukkit.getEntity} 不含在线玩家——
-     * 失败时回退玩家表（与 {@link TargetKey#resolveEntity} 同策略，2026-08-13 审计修复）。
+     * 实体解析（执行体）：**先查玩家表**——`Bukkit.getPlayer` 走并发玩家表，任意线程安全；
+     * `Bukkit.getEntity` 会访问区块实体表（Folia AsyncCatcher：必须在属主 region 线程调用），
+     * 只在其未命中时调用（执行体运行在目标 region/全局线程上，属安全上下文）。
      */
     private static Entity entityOf(UUID uuid) {
-        var e = Bukkit.getEntity(uuid);
-        if (e != null) return e;
-        return Bukkit.getPlayer(uuid);
+        var pl = Bukkit.getPlayer(uuid);
+        if (pl != null) return pl;
+        return Bukkit.getEntity(uuid);
     }
 
     /** 执行体实体解析：找不到抛异常（其余操作语义 = 明确错误）。 */
@@ -1478,20 +1483,32 @@ public class FoliaTasks {
         if (p.has("uuid") && !p.get("uuid").isJsonNull()) {
             try {
                 var uuid = UUID.fromString(p.get("uuid").getAsString());
-                var e = Bukkit.getEntity(uuid);
-                if (e instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
-                // Folia 的 getEntity 不含在线玩家——回退玩家表（2026-08-13 审计修复）
+                // 先查玩家表（并发结构，任意线程安全）；Folia 的实体列表不含在线玩家
                 var pl = Bukkit.getPlayer(uuid);
                 if (pl != null) return pl;
+                var e = Bukkit.getEntity(uuid);
+                if (e instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
                 var off = Bukkit.getOfflinePlayer(uuid);
                 if (off.hasPlayedBefore() && off instanceof org.bukkit.persistence.PersistentDataHolder h2) return h2;
             } catch (IllegalArgumentException ignored) {}
             return null;
         }
         if (p.has("x") && p.has("world")) {
-            var b = Bukkit.getWorld(p.get("world").getAsString()).getBlockAt(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
-            if (b.getState() instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
-            return null;
+            var wname = p.get("world").getAsString();
+            var world = Bukkit.getWorld(wname);
+            if (world == null) throw new IllegalArgumentException("world not found: " + wname);
+            var x = p.get("x").getAsInt();
+            var y = p.get("y").getAsInt();
+            var z = p.get("z").getAsInt();
+            var b = world.getBlockAt(x, y, z);
+            var state = b.getState();
+            // **只有 tile entity（TileState）能承载 PDC**——BlockState 本身不是 PersistentDataHolder。
+            // 注意 World 是 PersistentDataHolder：早期实现在方块分支落空后返回 null（Folia）或在
+            // Paper 上落到 world 分支把方块 PDC 写进世界 PDC；两平台行为不一致且都是错的，此处显式报错。
+            if (state instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+            throw new IllegalArgumentException("block " + wname + " (" + x + "," + y + "," + z + ") is "
+                    + state.getType() + ", which is not a tile entity — block PDC requires a tile entity "
+                    + "(chest / furnace / sign / barrel / …)");
         }
         if (p.has("world")) {
             var w = Bukkit.getWorld(p.get("world").getAsString());

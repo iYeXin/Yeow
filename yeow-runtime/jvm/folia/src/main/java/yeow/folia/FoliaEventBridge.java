@@ -31,7 +31,7 @@ import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
-import org.bukkit.event.player.PlayerChatEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerExpChangeEvent;
@@ -209,7 +209,7 @@ public class FoliaEventBridge implements Listener {
         switch (et) {
             case "playerJoin" -> pm.registerEvent(PlayerJoinEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerJoin", (Event) e), runtime);
             case "playerQuit" -> pm.registerEvent(PlayerQuitEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerQuit", (Event) e), runtime);
-            case "playerChat" -> pm.registerEvent(PlayerChatEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerChat", (Event) e), runtime);
+            case "playerChat" -> pm.registerEvent(AsyncPlayerChatEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerChat", (Event) e), runtime);
             case "playerMove" -> pm.registerEvent(PlayerMoveEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerMove", (Event) e), runtime);
             case "playerCommand" -> pm.registerEvent(PlayerCommandPreprocessEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerCommand", (Event) e), runtime);
             // PlayerDeathEvent 继承 EntityDeathEvent——此 Folia build 的事件分发会向父类型注册的
@@ -289,16 +289,31 @@ public class FoliaEventBridge implements Listener {
         }
         var pluginMap = subs.get(et);
         if (pluginMap == null || pluginMap.isEmpty()) return;
-        // 路由目标：事件主体（玩家 uuid / 方块所在世界+坐标——带坐标使 event.complete
-        // 能精确路由到目标区块 region，而不是 (0,0) 区块）。serverPing/serverCommand
-        // 无主体目标 → null（event.complete 回退 GLOBAL 投递）。
-        String target = switch (ev) {
+        var target = routeTarget(ev);
+        if (target == null && !"serverPing".equals(et) && !"serverCommand".equals(et)) return;
+        // **异步事件**（Netty / 聊天线程）：与 Paper「先跳到主线程再派发」同理——Folia 无主线程，
+        // 改为跳到**目标所在 region** 再派发。否则自旋泵运行在非 tick 线程上：同步 handler 内的
+        // 同步游戏调用无法内联执行（只能投递，而事件回调又在等 handler 完成 → 互等到超时）。
+        if (ev.isAsynchronous() && !TargetKey.ownedHere(target)
+                && scheduleOnTarget(target, () -> dispatchLocal(et, ev, target))) {
+            return;
+        }
+        dispatchLocal(et, ev, target);
+    }
+
+    /**
+     * 事件路由目标：事件主体（玩家 uuid / 方块所在世界+坐标——带坐标使 event.complete
+     * 能精确路由到目标区块 region，而不是 (0,0) 区块）。serverPing/serverCommand
+     * 无主体目标 → null（event.complete 回退 GLOBAL 投递）。
+     */
+    private static String routeTarget(Event ev) {
+        return switch (ev) {
             // 注意：此 Folia build 的继承链影响 case 顺序——子类型必须排在父类型之前
             // （PlayerTeleportEvent extends PlayerMoveEvent；ProjectileLaunchEvent extends
             // EntitySpawnEvent；BlockSpreadEvent extends BlockFormEvent extends BlockGrowEvent）
             case PlayerJoinEvent e -> "uuid:" + e.getPlayer().getUniqueId();
             case PlayerQuitEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerChatEvent e -> "uuid:" + e.getPlayer().getUniqueId();
+            case AsyncPlayerChatEvent e -> "uuid:" + e.getPlayer().getUniqueId();
             case PlayerTeleportEvent e -> "uuid:" + e.getPlayer().getUniqueId();
             case PlayerMoveEvent e -> "uuid:" + e.getPlayer().getUniqueId();
             case PlayerCommandPreprocessEvent e -> "uuid:" + e.getPlayer().getUniqueId();
@@ -339,8 +354,38 @@ public class FoliaEventBridge implements Listener {
             case ServerCommandEvent e -> null;
             default -> null;
         };
-        if (target == null && !"serverPing".equals(et) && !"serverCommand".equals(et)) return;
+    }
 
+    /**
+     * 把整次派发投递到目标所在线程（实体调度器 / 区块 region 调度器 / 全局调度器）。
+     * 返回 {@code false} = 无法投递（目标解析失败或世界卸载）——调用方在本线程继续派发。
+     */
+    private static boolean scheduleOnTarget(String target, Runnable r) {
+        try {
+            if (target != null && target.startsWith(TargetKey.UUID_PREFIX)) {
+                var e = TargetKey.resolveEntity(target);
+                if (e == null) return false;
+                e.getScheduler().run(runtime, t -> r.run(), null);
+                return true;
+            }
+            if (target != null && target.startsWith(TargetKey.WORLD_PREFIX)) {
+                var w = TargetKey.resolveWorld(target);
+                if (w == null) return false;
+                var c = TargetKey.chunkCoords(target);
+                Bukkit.getRegionScheduler().run(runtime, w, c[0], c[1], t -> r.run());
+                return true;
+            }
+            Bukkit.getGlobalRegionScheduler().run(runtime, t -> r.run());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** 在当前线程派发：自旋泵在本线程执行订阅插件的任务（同步 handler 可就地做游戏调用）。 */
+    private static void dispatchLocal(String et, Event ev, String target) {
+        var pluginMap = subs.get(et);
+        if (pluginMap == null || pluginMap.isEmpty()) return;
         Map<String, Object> data;
         try {
             data = eventData(et, ev);
@@ -415,9 +460,9 @@ public class FoliaEventBridge implements Listener {
             e.setJoinMessage(str(m.get("joinMessage")));
         if (m.containsKey("quitMessage") && ev instanceof PlayerQuitEvent e)
             e.setQuitMessage(str(m.get("quitMessage")));
-        if (m.containsKey("message") && ev instanceof PlayerChatEvent e)
+        if (m.containsKey("message") && ev instanceof AsyncPlayerChatEvent e)
             e.setMessage(str(m.get("message")));
-        if (m.containsKey("format") && ev instanceof PlayerChatEvent e)
+        if (m.containsKey("format") && ev instanceof AsyncPlayerChatEvent e)
             e.setFormat(str(m.get("format")));
         if (m.containsKey("message") && ev instanceof PlayerCommandPreprocessEvent e)
             e.setMessage(str(m.get("message")));
@@ -535,7 +580,7 @@ public class FoliaEventBridge implements Listener {
         switch (et) {
             case "playerJoin" -> { var e = (PlayerJoinEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("joinMessage", e.getJoinMessage()); }
             case "playerQuit" -> { var e = (PlayerQuitEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("quitMessage", e.getQuitMessage()); }
-            case "playerChat" -> { var e = (PlayerChatEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("message", e.getMessage()); m.put("format", e.getFormat()); }
+            case "playerChat" -> { var e = (AsyncPlayerChatEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("message", e.getMessage()); m.put("format", e.getFormat()); }
             case "playerMove" -> {
                 var e = (PlayerMoveEvent) ev;
                 m.put("player", e.getPlayer().getUniqueId().toString());

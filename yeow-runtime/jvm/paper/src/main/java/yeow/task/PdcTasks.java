@@ -19,6 +19,10 @@ public class PdcTasks {
             var el = p.get("key");
             if (el == null) return null;
             return pdc.get(makeKey(p, el.getAsString()), PersistentDataType.STRING);
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.get] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             e.printStackTrace();
@@ -39,6 +43,10 @@ public class PdcTasks {
             // 方块持有者（TileState 快照）：不 update() 修改不会写回世界（2026-08-13 审计修复）
             if (holder instanceof org.bukkit.block.TileState ts) { try { ts.update(); } catch (Exception ignored) {} }
             return true;
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.set] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             e.printStackTrace();
@@ -55,6 +63,10 @@ public class PdcTasks {
             var el = p.get("key");
             if (el == null) return false;
             return pdc.has(makeKey(p, el.getAsString()), PersistentDataType.STRING);
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.has] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             e.printStackTrace();
@@ -73,6 +85,10 @@ public class PdcTasks {
             pdc.remove(makeKey(p, el.getAsString()));
             if (holder instanceof org.bukkit.block.TileState ts) { try { ts.update(); } catch (Exception ignored) {} }
             return true;
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.remove] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             e.printStackTrace();
@@ -87,6 +103,10 @@ public class PdcTasks {
             var pdc = holder.getPersistentDataContainer();
             if (pdc == null) return List.of();
             return pdc.getKeys().stream().map(NamespacedKey::toString).toList();
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.keys] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             e.printStackTrace();
@@ -110,6 +130,10 @@ public class PdcTasks {
                 if (v != null) out.put(k.getKey(), v);
             }
             return out;
+        } catch (IllegalArgumentException e) {
+            // 目标不合法（world 缺失 / 方块非 tile entity）：显式失败 → 上层变成 JS 异常，
+            // 绝不静默返回 null/false（那会让插件误以为"键不存在"）。
+            throw e;
         } catch (Exception e) {
             LOG.warning("[PDC.getAll] " + e.getClass().getSimpleName() + ": " + e.getMessage());
             return Map.of();
@@ -153,11 +177,22 @@ public class PdcTasks {
             }
         }
         if (p.has("x")) {
-            var world = Bukkit.getWorld(p.get("world").getAsString());
-            if (world != null) {
-                var block = world.getBlockAt(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
-                if (block.getState() instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
-            }
+            var worldEl = p.get("world");
+            if (worldEl == null || worldEl.isJsonNull()) throw new IllegalArgumentException("block PDC requires 'world'");
+            var wname = worldEl.getAsString();
+            var world = Bukkit.getWorld(wname);
+            if (world == null) throw new IllegalArgumentException("world not found: " + wname);
+            var x = p.get("x").getAsInt();
+            var y = p.get("y").getAsInt();
+            var z = p.get("z").getAsInt();
+            var state = world.getBlockAt(x, y, z).getState();
+            // **只有 tile entity（TileState）能承载 PDC**——BlockState 本身不是 PersistentDataHolder。
+            // 注意 World 是 PersistentDataHolder：早期实现从方块分支落空后会落到 world 分支，
+            // 把方块 PDC 静默写进**世界 PDC**（跨坐标共享、读回假值）。此处显式报错，绝不静默降级。
+            if (state instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+            throw new IllegalArgumentException("block " + wname + " (" + x + "," + y + "," + z + ") is "
+                    + state.getType() + ", which is not a tile entity — block PDC requires a tile entity "
+                    + "(chest / furnace / sign / barrel / …)");
         }
         if (p.has("world")) {
             var world = Bukkit.getWorld(p.get("world").getAsString());
