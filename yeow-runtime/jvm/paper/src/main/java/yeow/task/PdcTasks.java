@@ -106,6 +106,7 @@ public class PdcTasks {
             for (var k : pdc.getKeys()) {
                 if (!k.getNamespace().equals(ns)) continue;
                 var v = pdc.get(k, PersistentDataType.STRING);
+                // 仅本插件命名空间；键为**裸键**（与 get/has/remove 的裸键语义对称，可直接回传）
                 if (v != null) out.put(k.getKey(), v);
             }
             return out;

@@ -198,7 +198,7 @@ public class EventBridge implements Listener {
                 var r = new java.util.HashMap<>(data);
                 r.put("_eventId", eventId);
                 try {
-                    pt.postMessage(eventEnvelope(cb, r, eventId));
+                    pt.postMessage(eventEnvelope(cb, r));
                 } catch (Exception ex) {
                     // 投递失败：完成 latch 并移除 pend，防止注册表泄漏
                     latch.countDown();
@@ -360,13 +360,9 @@ public class EventBridge implements Listener {
      * Java→JS 事件回调消息（含 eventId）：返回原始对象，由 JS 线程编码为二进制
      * （越界/不支持时回退 JSON）。LinkedHashMap 允许 null 值（Map.of 会 NPE）。
      */
-    private static Map<String, Object> eventEnvelope(String cb, Object r, String eventId) {
-        var m = new java.util.LinkedHashMap<String, Object>();
-        m.put("t", "cb");
-        m.put("p", cb);
-        m.put("r", r);
-        m.put("eventId", eventId);
-        return m;
+    /** 事件/补全回调下行帧：统一为 {@link yeow.channel.DownMessage}（{@code (t,p,r)}）。 */
+    private static yeow.channel.DownMessage eventEnvelope(String cb, Object r) {
+        return yeow.channel.DownMessage.cb(cb, r);
     }
 
     private void dispatchSerial(Event ev, String et, Map<String, Set<String>> pluginMap, Map<String,Object> data) {
@@ -379,7 +375,7 @@ public class EventBridge implements Listener {
                     long t0 = System.nanoTime();
                     eventId = newEventId(et);
                     var pend = SyncCallbackHelper.register(eventId);
-                    pt.postMessage(eventEnvelope(cb, withEventId(data, eventId), eventId));
+                    pt.postMessage(eventEnvelope(cb, withEventId(data, eventId)));
                     long timeout = timeoutMs;
                     var deadline = System.nanoTime() + timeout * 1_000_000;
                     boolean primary = Bukkit.isPrimaryThread();
@@ -425,7 +421,7 @@ public class EventBridge implements Listener {
                 startNs.put(eventId, System.nanoTime());
                 SyncCallbackHelper.register(eventId, latch::countDown);
                 try {
-                    pt.postMessage(eventEnvelope(cb, withEventId(data, eventId), eventId));
+                    pt.postMessage(eventEnvelope(cb, withEventId(data, eventId)));
                 } catch (Exception ex) {
                     // 投递失败：完成 latch 并移除 pend，防止注册表泄漏
                     latch.countDown();
@@ -621,7 +617,7 @@ public class EventBridge implements Listener {
             case "playerMove":{ var e=(PlayerMoveEvent)ev; putP(m,e.getPlayer()); m.put("from",pos(e.getFrom())); m.put("to",pos(e.getTo())); break; }
             case "playerInteract":{ var e=(PlayerInteractEvent)ev; putP(m,e.getPlayer()); m.put("action",e.getAction().name());
                 m.put("material",e.getMaterial()!=null?e.getMaterial().getKey().toString():null);
-                if(e.getClickedBlock()!=null){var b=e.getClickedBlock();m.put("block",Map.of("x",b.getX(),"y",b.getY(),"z",b.getZ(),"type",b.getType().getKey().toString()));} break; }
+                if(e.getClickedBlock()!=null){var b=e.getClickedBlock();m.put("block",Map.of("x",b.getX(),"y",b.getY(),"z",b.getZ(),"type",b.getType().getKey().toString(),"world",b.getWorld().getName()));} break; }
             case "playerCommand":{ var e=(PlayerCommandPreprocessEvent)ev; putP(m,e.getPlayer()); m.put("message",e.getMessage()); break; }
             case "playerDeath":{ var e=(PlayerDeathEvent)ev; putP(m,e.getPlayer());
                 // 死亡消息：Message 对象--key/args 可翻译组件（如有）+ text 纯文本兜底，两者同时传递
@@ -659,10 +655,10 @@ public class EventBridge implements Listener {
                 m.put("projectileType",e.getEntityType().getKey().toString());
                 if(e.getEntity().getShooter() instanceof org.bukkit.entity.LivingEntity ls) m.put("shooter",ls.getUniqueId().toString()); break; }
             case "blockBreak":{ var e=(BlockBreakEvent)ev; putP(m,e.getPlayer()); var b=e.getBlock(); m.put("block",b.getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "blockPlace":{ var e=(BlockPlaceEvent)ev; putP(m,e.getPlayer()); var b=e.getBlock();
                 m.put("block",b.getType().getKey().toString()); m.put("blockAgainst",e.getBlockAgainst().getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "inventoryOpen":{ var e=(InventoryOpenEvent)ev; putP(m,(org.bukkit.entity.Player)e.getPlayer());
                 m.put("inventoryType",e.getInventory().getType().name()); m.put("title",e.getView().getTitle()); break; }
             case "inventoryClose":{ var e=(InventoryCloseEvent)ev; putP(m,(org.bukkit.entity.Player)e.getPlayer());
@@ -677,6 +673,7 @@ public class EventBridge implements Listener {
                 m.put("itemType",e.getItem().getType().getKey().toString()); break; }
             case "entityExplode":{ var e=(EntityExplodeEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString());
                 m.put("entityType",e.getEntityType().getKey().toString()); m.put("x",e.getLocation().getX()); m.put("y",e.getLocation().getY()); m.put("z",e.getLocation().getZ());
+                m.put("world",e.getLocation().getWorld()!=null?e.getLocation().getWorld().getName():null);
                 m.put("blockCount",e.blockList().size()); break; }
             case "entityRegainHealth":{ var e=(EntityRegainHealthEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString());
                 m.put("amount",e.getAmount()); m.put("reason",e.getRegainReason().name()); break; }
@@ -685,15 +682,15 @@ public class EventBridge implements Listener {
             case "projectileHit":{ var e=(ProjectileHitEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString());
                 m.put("projectileType",e.getEntityType().getKey().toString());
                 m.put("hitEntity",e.getHitEntity()!=null?e.getHitEntity().getUniqueId().toString():null);
-                if(e.getHitBlock()!=null){var b=e.getHitBlock();m.put("hitBlock",Map.of("x",b.getX(),"y",b.getY(),"z",b.getZ(),"type",b.getType().getKey().toString()));} break; }
+                if(e.getHitBlock()!=null){var b=e.getHitBlock();m.put("hitBlock",Map.of("x",b.getX(),"y",b.getY(),"z",b.getZ(),"type",b.getType().getKey().toString(),"world",b.getWorld().getName()));} break; }
             case "blockFade":{ var e=(BlockFadeEvent)ev; var b=e.getBlock(); m.put("block",b.getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "blockGrow":{ var e=(BlockGrowEvent)ev; var b=e.getBlock(); m.put("block",b.getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "blockSpread":{ var e=(BlockSpreadEvent)ev; var b=e.getBlock(); m.put("block",b.getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "blockExplode":{ var e=(BlockExplodeEvent)ev; var b=e.getBlock(); m.put("block",b.getType().getKey().toString());
-                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ()); break; }
+                m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "serverCommand":{ var e=(ServerCommandEvent)ev; m.put("command",e.getCommand()); m.put("sender",e.getSender().getName()); break; }
             case "inventoryClick":{
                 var e=(InventoryClickEvent)ev;

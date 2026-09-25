@@ -101,17 +101,9 @@ public class FoliaEventBridge implements Listener {
     /** 一次 dispatch 的派发单元：eventId 按（插件, 回调）逐个生成，latch 计数与实际投递数一致。 */
     private record Dispatch(String plugin, String cb, String eventId) {}
 
-    /**
-     * Java→JS 事件回调消息（含 eventId）：返回原始对象，由 JS 线程编码为二进制
-     * （越界/不支持时回退 JSON）。LinkedHashMap 允许 null 值（Map.of 会 NPE）。
-     */
-    private static Map<String, Object> eventEnvelope(String cb, Object r, String eventId) {
-        var m = new java.util.LinkedHashMap<String, Object>();
-        m.put("t", "cb");
-        m.put("p", cb);
-        m.put("r", r);
-        m.put("eventId", eventId);
-        return m;
+    /** Java→JS 事件回调下行帧：统一为 {@link yeow.channel.DownMessage}（{@code (t,p,r)}）。 */
+    private static yeow.channel.DownMessage eventEnvelope(String cb, Object r) {
+        return yeow.channel.DownMessage.cb(cb, r);
     }
 
     public static void init(FoliaRuntime rt, FoliaScheduler sched) {
@@ -187,7 +179,7 @@ public class FoliaEventBridge implements Listener {
                 // 事件数据携带 _eventId（_eventId 契约）：JS 侧 event.complete 原样回传精确匹配
                 var r = new java.util.HashMap<>(data);
                 r.put("_eventId", eventId);
-                pt.postMessage(eventEnvelope(cb, r, eventId));
+                pt.postMessage(eventEnvelope(cb, r));
             }
         }
         // 与事件派发同机制：进入事件模式自旋，只取订阅插件的任务（handler 的
@@ -389,7 +381,7 @@ public class FoliaEventBridge implements Listener {
             r.put("_eventId", d.eventId());
             try {
                 // 事件数据内携带 _eventId：JS 侧 event.ts 从 `data._eventId` 取事件 id 回传
-                pt.postMessage(eventEnvelope(d.cb(), r, d.eventId()));
+                pt.postMessage(eventEnvelope(d.cb(), r));
             } catch (Exception e) {
                 latch.countDown(); // 投递失败：不悬挂自旋
             }
@@ -617,7 +609,7 @@ public class FoliaEventBridge implements Listener {
                 m.put("material", e.getMaterial() != null ? e.getMaterial().getKey().toString() : null);
                 if (e.getClickedBlock() != null) {
                     var b = e.getClickedBlock();
-                    m.put("block", Map.of("x", b.getX(), "y", b.getY(), "z", b.getZ(), "type", b.getType().getKey().toString()));
+                    m.put("block", Map.of("x", b.getX(), "y", b.getY(), "z", b.getZ(), "type", b.getType().getKey().toString(), "world", b.getWorld().getName()));
                 }
             }
             case "playerTeleport" -> {
@@ -630,7 +622,7 @@ public class FoliaEventBridge implements Listener {
                 m.put("to", Map.of("x", to.getX(), "y", to.getY(), "z", to.getZ(), "yaw", (double) to.getYaw(), "pitch", (double) to.getPitch(), "world", to.getWorld().getName()));
             }
             case "entityDeath" -> { var e = (EntityDeathEvent) ev; m.put("entity", e.getEntity().getUniqueId().toString()); m.put("entityType", e.getEntityType().getKey().toString()); m.put("entityName", e.getEntity().getName()); }
-            case "blockBreak" -> { var e = (BlockBreakEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("block", e.getBlock().getType().getKey().toString()); m.put("x", e.getBlock().getX()); m.put("y", e.getBlock().getY()); m.put("z", e.getBlock().getZ()); }
+            case "blockBreak" -> { var e = (BlockBreakEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("block", e.getBlock().getType().getKey().toString()); m.put("x", e.getBlock().getX()); m.put("y", e.getBlock().getY()); m.put("z", e.getBlock().getZ()); m.put("world", e.getBlock().getWorld().getName()); }
             case "inventoryOpen" -> {
                 var e = (InventoryOpenEvent) ev;
                 m.put("player", e.getPlayer().getUniqueId().toString());
@@ -681,6 +673,7 @@ public class FoliaEventBridge implements Listener {
                 m.put("entityType", e.getEntityType().getKey().toString());
                 var l = e.getLocation();
                 m.put("x", l.getX()); m.put("y", l.getY()); m.put("z", l.getZ());
+                m.put("world", l.getWorld() != null ? l.getWorld().getName() : null);
                 m.put("blockCount", e.blockList().size());
             }
             case "entityRegainHealth" -> {
@@ -707,7 +700,7 @@ public class FoliaEventBridge implements Listener {
                 m.put("hitEntity", e.getHitEntity() != null ? e.getHitEntity().getUniqueId().toString() : null);
                 if (e.getHitBlock() != null) {
                     var b = e.getHitBlock();
-                    m.put("hitBlock", Map.of("x", b.getX(), "y", b.getY(), "z", b.getZ(), "type", b.getType().getKey().toString()));
+                    m.put("hitBlock", Map.of("x", b.getX(), "y", b.getY(), "z", b.getZ(), "type", b.getType().getKey().toString(), "world", b.getWorld().getName()));
                 }
             }
             case "blockPlace" -> {
@@ -716,12 +709,12 @@ public class FoliaEventBridge implements Listener {
                 var b = e.getBlock();
                 m.put("block", b.getType().getKey().toString());
                 m.put("blockAgainst", e.getBlockAgainst().getType().getKey().toString());
-                m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ());
+                m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); m.put("world", b.getWorld().getName());
             }
-            case "blockFade" -> { var e = (BlockFadeEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); }
-            case "blockGrow" -> { var e = (BlockGrowEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); }
-            case "blockSpread" -> { var e = (BlockSpreadEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); }
-            case "blockExplode" -> { var e = (BlockExplodeEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); }
+            case "blockFade" -> { var e = (BlockFadeEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); m.put("world", b.getWorld().getName()); }
+            case "blockGrow" -> { var e = (BlockGrowEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); m.put("world", b.getWorld().getName()); }
+            case "blockSpread" -> { var e = (BlockSpreadEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); m.put("world", b.getWorld().getName()); }
+            case "blockExplode" -> { var e = (BlockExplodeEvent) ev; var b = e.getBlock(); m.put("block", b.getType().getKey().toString()); m.put("x", b.getX()); m.put("y", b.getY()); m.put("z", b.getZ()); m.put("world", b.getWorld().getName()); }
             case "serverPing" -> {
                 var e = (ServerListPingEvent) ev;
                 m.put("address", e.getAddress() != null ? e.getAddress().toString() : "");

@@ -764,9 +764,12 @@ public class FoliaScheduler implements TaskScheduler {
         freqTracker.removePlugin(pluginName);
     }
 
-    private boolean purge(PendingTask t, String pluginName) {
+    /** 池清理（包内可见静态，供单测直接驱动）：语义见 {@link #purgePluginTasks}。 */
+    static boolean purge(PendingTask t, String pluginName) {
         if (!pluginName.equals(t.pluginName())) return false;
-        if (!t.isAsync()) t.future().complete(Map.of("err", "plugin unloaded"));
+        // Deliver the error to both submit shapes: dropping an async task silently
+        // leaves the plugin's `post()` Promise pending forever (no client timeout).
+        completeTask(t, Map.of("err", "plugin unloaded"));
         return true;
     }
 }

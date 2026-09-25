@@ -331,12 +331,16 @@ public class PaperScheduler implements TaskScheduler {
         });
     }
 
-    private void purgePool(ConcurrentLinkedQueue<PendingTask> pool, String pluginName) {
+    /** 池清理（包内可见静态，供单测直接驱动）：语义见 {@link #purgePluginTasks}。 */
+    static void purgePool(ConcurrentLinkedQueue<PendingTask> pool, String pluginName) {
         pool.removeIf(t -> {
             if (!pluginName.equals(t.pluginName())) return false;
             // Release sync callers (JS threads blocked in future.get) immediately
-            // instead of leaving them to wait out the timeout.
-            if (!t.isAsync()) t.future().complete(Map.of("err", "plugin unloaded"));
+            // instead of leaving them to wait out the timeout. Async submitters
+            // need the same treatment: dropping them silently leaves the plugin's
+            // `post()` Promise pending forever (the API has no client timeout).
+            if (t.isAsync()) t.callback().accept(Map.of("err", "plugin unloaded"));
+            else t.future().complete(Map.of("err", "plugin unloaded"));
             return true;
         });
     }
