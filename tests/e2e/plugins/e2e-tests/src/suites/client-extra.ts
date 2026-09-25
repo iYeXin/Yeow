@@ -1,4 +1,3 @@
-import { World } from 'yeow-api';
 import { eventOn } from 'yeow-api';
 import type { PlayerToggleSneakEvent, BlockBreakEvent, InventoryCloseEvent, PlayerCommandEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
@@ -59,14 +58,8 @@ export const clientExtraSuite: Suite = {
     // 交互用物品：先给木棍（右键空挥 → PlayerInteractEvent）；吃食物由客户端 `/e2ecmd eat` 切换手持物
     await state.player?.setItemInMainHand({ type: 'minecraft:stick' });
 
-    // 掉落物放在玩家脚下 → 服务端自动拾取（触发 playerPickupItem，无需客户端发包）
-    const p = state.player;
-    const w = World.getSync('world');
-    const loc = p?.location;
-    if (w && loc) {
-      await w.dropItem(loc.x, loc.y, loc.z, 'minecraft:emerald', 1);
-      state.observed.pickupDrop = { x: loc.x, y: loc.y, z: loc.z, type: 'minecraft:emerald' };
-    }
+    // 拾取由客户端阶段驱动（`/e2ecmd dropgem`，见 client-script）：早期掉落时玩家仍在下落，
+    // 物品落点会与玩家错开 → 不确定。这里不再提前掉落。
   },
 
   async finalize({ rec }) {

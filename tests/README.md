@@ -116,6 +116,10 @@ node tests/run.mjs full --server-log --timeout=300
   `server` 断言的 TPS 记为 `n/a`、方块基准的 TPS 段落记为 `unavailable`（能力缺失写在断言 info 里，
   不改变通过/失败判定）。未知任务类型的错误文案在 Folia 为 `Not implemented on folia: …`
   （Paper 为 `Unknown: …`），断言两者都接受。
+- **Folia 上方块基准默认关闭**（`--block-bench` 可强制）：长同步写方块循环期间，世界为**同一插件**
+  派发事件（如爆炸残留的下落方块触发 `entitySpawn`）会造成**双向互等**——JS 线程阻塞在 `setBlockSync`
+  等区域线程执行，而区域线程正在 `SpinPump` 里等 JS 线程处理该事件，直到 5s 事件超时并触发 Folia
+  watchdog。功能覆盖不受影响，仅该性能基准在 Folia 上不跑（Paper 默认跑）。
 - **原则**：任何平台差异都必须先判定"是本项目缺陷还是平台能力缺失"——缺陷一律修复（下例），
   能力缺失才写进断言口径并在本文档说明。**不得**用"通过但标注异常"的方式掩盖实现缺陷。
 

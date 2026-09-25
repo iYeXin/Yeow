@@ -1,4 +1,4 @@
-import { registerCommand, dispatchCommandSync, Player } from 'yeow-api';import { state } from '../lib/state.js';
+import { registerCommand, dispatchCommandSync, Player, World } from 'yeow-api';import { state } from '../lib/state.js';
 import { waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
@@ -35,6 +35,14 @@ export const commandSuite: Suite = {
             //（客户端↔插件的确定性握手——避免用 sleep 猜时序）
             if (payload.args?.[0] === 'eat') {
               void (payload.sender as Player).setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
+            }
+            // `/e2ecmd dropgem`：在玩家**当前**位置掉落绿宝石 → 服务端自动拾取（确定性；
+            // 固定在玩家静止的客户端阶段触发，避免早期掉落时玩家仍在移动导致落点错开）
+            if (payload.args?.[0] === 'dropgem') {
+              const pl = payload.sender as Player;
+              const loc = pl.location;
+              const w = World.getSync('world');
+              if (w && loc) void w.dropItem(loc.x, loc.y, loc.z, 'minecraft:emerald', 1).catch(() => {});
             }
             // `/e2ecmd tpme`：由控制台执行 `tp` —— 确定性触发 PlayerTeleportEvent（两平台一致，
             // 且不依赖 player.teleport → teleportAsync 路径的事件语义）
