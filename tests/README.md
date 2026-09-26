@@ -47,11 +47,11 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | --- | --- | --- |
 | 1.18.2 | ✅ **119 / 0**（命令建议树修复后全绿） | — |
 | 1.19.4 | ❌ 3 / 116（`client-block-break`、`client-drop`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
-| 1.20.4 | ❌ 2 / 117（`client-block-break`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
+| 1.20.4 | ❌ 3 / 116（`client-block-break`、`client-drop`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
 | **1.21.1** | ✅ **119 / 0** | n/a（上游无构建） |
 | 1.21.4 | ✅ **119 / 0**（连续两次实测） | ❌ 2 / 117（仅平台差异） |
-| 1.21.8 | ❌（客户端驱动族为主，本轮未复测） | ❌（旧数据，含已修的实体族） |
-| 26.1.2 | ❌ 10 / 109（`world-gamerule-roundtrip` 已修；`world-query` = 新版区域化 `getPlayers` 语义差异；其余 9 项为客户端驱动族） | —（上游无 Folia 构建） |
+| 1.21.8 | ❌ **1 / 118**（仅 `client-sneak-event`；协议级物品栈修复后由 9/110 提升） | ❌（旧数据，含已修的实体族） |
+| 26.1.2 | ❌ **1 / 118**（仅 `client-sneak-event`；需 JDK 25；协议级物品栈修复后由 11/108 提升） | —（上游无 Folia 构建） |
 
 > 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**。
 
