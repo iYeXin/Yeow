@@ -183,16 +183,6 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
-  // 1.21.2+ 的 serverbound \`tick_end\`：真客户端每 tick 发送。minecraft-protocol 不发；
-  // 实测 1.21.8 服务端在缺失时会**忽略该玩家的移动/交互**（1.21.4 尚能容忍）。
-  // 按 50ms 周期补发（仅在协议数据中存在该包时）。
-  if (supportsPacket(version, 'tick_end')) {
-    const tickTimer = setInterval(() => {
-      try { client.write('tick_end', {}); state.tickEnds = (state.tickEnds || 0) + 1; } catch { /* 连接已关 */ }
-    }, 50);
-    if (tickTimer.unref) tickTimer.unref();
-    client.on('end', () => clearInterval(tickTimer));
-    client.on('error', () => clearInterval(tickTimer));
   }
 
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）
