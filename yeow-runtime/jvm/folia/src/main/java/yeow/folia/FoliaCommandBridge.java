@@ -119,14 +119,34 @@ public class FoliaCommandBridge {
         return true;
     }
 
-    /** 同步命令到所有客户端（热重载后调用，刷新客户端 Tab 补全列表；与 Paper 同机制）。 */
+    /**
+     * 把命令同步进服务端的 Brigadier 建议树（客户端的 Tab 补全列表读它）。
+     *
+     * <p>版本容错（旧版 Folia/Paper 的修复）：较新版本命令表对象自带 {@code syncCommands}，
+     * 而旧版只有 **CraftServer** 暴露（且类名位于带版本号的包 {@code org.bukkit.craftbukkit.v1_XX_RX}）。
+     * 因此按"服务端实例 → 命令表对象"顺序反射尝试；都失败时**不再静默**，而是告警。
+     */
     public static void syncCommands() {
+        var serverErr = tryInvoke(Bukkit.getServer(), "syncCommands");
+        if (serverErr == null) return;
+        var mapErr = tryInvoke(Bukkit.getCommandMap(), "syncCommands");
+        if (mapErr == null) return;
         try {
-            var map = Bukkit.getCommandMap();
-            if (map != null) {
-                var m = map.getClass().getMethod("syncCommands");
-                m.invoke(map);
-            }
-        } catch (Exception ignored) {}
+            Bukkit.getLogger().warning("[Yeow] 命令建议树同步失败，客户端 Tab 补全可能看不到插件命令: server="
+                + serverErr + ", commandMap=" + mapErr);
+        } catch (Throwable ignored) {}
+    }
+
+    /** 反射调用无参方法：成功返回 null，失败返回异常（供调用方决定是否告警）。 */
+    private static Throwable tryInvoke(Object target, String method) {
+        if (target == null) return new IllegalStateException("target is null");
+        try {
+            var m = target.getClass().getMethod(method);
+            m.setAccessible(true);
+            m.invoke(target);
+            return null;
+        } catch (Throwable e) {
+            return e;
+        }
     }
 }

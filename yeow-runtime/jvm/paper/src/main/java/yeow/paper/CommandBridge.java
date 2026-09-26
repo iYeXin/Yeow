@@ -134,10 +134,38 @@ public class CommandBridge {
         return true;
     }
 
-    /** Sync commands to all clients (call after hot-reload to refresh client tab-completion list). */
+    /**
+     * 把命令同步进服务端的 Brigadier 建议树（客户端的 Tab 补全列表读它）。
+     *
+     * <p>版本容错（Paper ≤1.20.4 的修复）：1.21.x 的命令表对象自带 {@code syncCommands}，
+     * 而旧版只有 **CraftServer** 暴露该方法（且类名在旧版位于带版本号的包
+     * {@code org.bukkit.craftbukkit.v1_XX_RX.CraftServer}）。因此按"服务端实例 → 命令表对象"
+     * 顺序反射尝试；两者都失败时**不再静默**，而是告警（否则插件命令不会出现在客户端补全里）。
+     */
     public void syncCommands() {
-        try { var map = getBukkitCommandMap(); if (map != null) { var m = map.getClass().getMethod("syncCommands"); m.invoke(map); } } catch (Exception ignored) {}
+        var serverErr = tryInvoke(Bukkit.getServer(), "syncCommands");
+        if (serverErr == null) return;
+        var mapErr = tryInvoke(getBukkitCommandMap(), "syncCommands");
+        if (mapErr == null) return;
+        try {
+            Bukkit.getLogger().warning("[Yeow] 命令建议树同步失败，客户端 Tab 补全可能看不到插件命令: server="
+                + serverErr + ", commandMap=" + mapErr);
+        } catch (Throwable ignored) {}
     }
+
+    /** 反射调用无参方法：成功返回 null，失败返回异常（供调用方决定是否告警）。 */
+    private static Throwable tryInvoke(Object target, String method) {
+        if (target == null) return new IllegalStateException("target is null");
+        try {
+            var m = target.getClass().getMethod(method);
+            m.setAccessible(true);
+            m.invoke(target);
+            return null;
+        } catch (Throwable e) {
+            return e;
+        }
+    }
+
 
     public static CommandMap getBukkitCommandMap() {
         try { var f = Bukkit.getServer().getClass().getDeclaredField("commandMap"); f.setAccessible(true); return (CommandMap)f.get(Bukkit.getServer()); }
