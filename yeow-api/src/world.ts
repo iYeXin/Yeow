@@ -142,12 +142,40 @@ export class World {
   loadChunk(x: number, z: number, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('world.loadChunk', { world: this.name, x, z }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   loadChunkSync(x: number, z: number, options?: TaskOptions): boolean {
     return call<boolean>('world.loadChunk', { world: this.name, x, z }, options);
   }
   unloadChunk(x: number, z: number, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('world.unloadChunk', { world: this.name, x, z }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   unloadChunkSync(x: number, z: number, options?: TaskOptions): boolean {
     return call<boolean>('world.unloadChunk', { world: this.name, x, z }, options);
   }
@@ -172,6 +200,20 @@ export class World {
   setGameRule(rule: string, value: string, options?: TaskOptions): Promise<boolean> {
     return post('world.setGameRule', { world: this.name, rule, value }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setGameRuleSync(rule: string, value: string, options?: TaskOptions): boolean {
     return call<boolean>('world.setGameRule', { world: this.name, rule, value }, options);
   }
@@ -199,6 +241,20 @@ export class World {
     }
     return post('world.setBlock', p, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setBlockSync(x: number, y: number, z: number, block: Block | string, options?: TaskOptions): void {
     const p: Record<string, unknown> = { world: this.name, x, y, z };
     if (typeof block === 'string') {
@@ -233,6 +289,20 @@ export class World {
     if (typeof item === 'string' && amount !== undefined) it.amount = amount;
     return post('world.dropItem', { world: this.name, x, y, z, item: it }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   dropItemSync(x: number, y: number, z: number, item: ItemStack | string, amount?: number, options?: TaskOptions): void {
     const it: Record<string, unknown> = typeof item === 'string' ? { type: item } : { ...item };
     if (typeof item === 'string' && amount !== undefined) it.amount = amount;
@@ -241,24 +311,80 @@ export class World {
   strikeLightning(x: number, y: number, z: number, options?: TaskOptions): Promise<void> {
     return post('world.strikeLightning', { world: this.name, x, y, z }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   strikeLightningSync(x: number, y: number, z: number, options?: TaskOptions): void {
     call('world.strikeLightning', { world: this.name, x, y, z }, options);
   }
   strikeLightningEffect(x: number, y: number, z: number, options?: TaskOptions): Promise<void> {
     return post('world.strikeLightningEffect', { world: this.name, x, y, z }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   strikeLightningEffectSync(x: number, y: number, z: number, options?: TaskOptions): void {
     call('world.strikeLightningEffect', { world: this.name, x, y, z }, options);
   }
   createExplosion(x: number, y: number, z: number, power?: number, fire?: boolean, breaks?: boolean, options?: TaskOptions): Promise<void> {
     return post('world.createExplosion', { world: this.name, x, y, z, power, setFire: fire, breakBlocks: breaks }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   createExplosionSync(x: number, y: number, z: number, power?: number, fire?: boolean, breaks?: boolean, options?: TaskOptions): void {
     call('world.createExplosion', { world: this.name, x, y, z, power, setFire: fire, breakBlocks: breaks }, options);
   }
   spawnEntity(type: string, x: number, y: number, z: number, options?: TaskOptions): Promise<string | null> {
     return post<string | null>('world.spawnEntity', { world: this.name, type, x, y, z }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   spawnEntitySync(type: string, x: number, y: number, z: number, options?: TaskOptions): string | null {
     return call<string | null>('world.spawnEntity', { world: this.name, type, x, y, z }, options);
   }

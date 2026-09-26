@@ -68,6 +68,20 @@ export class Scoreboard {
     return new Scoreboard(id);
   }
 
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   static createSync(id: string, options?: TaskOptions): Scoreboard {
     call('scoreboard.createBoard', { id }, options);
     return new Scoreboard(id);
@@ -97,6 +111,20 @@ export class Scoreboard {
     return post<{ name: string; criteria: string }>('scoreboard.createObjective', { name, criteria, displayName, ...wireBoard(this.id) }, options)
       .then((o) => new Objective(this.id, o.name, o.criteria, null));
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   createObjectiveSync(name: string, criteria: string, displayName: string, options?: TaskOptions): Objective {
     const o = call<{ name: string; criteria: string }>('scoreboard.createObjective', { name, criteria, displayName, ...wireBoard(this.id) }, options);
     return new Objective(this.id, o.name, o.criteria, null);
@@ -121,6 +149,20 @@ export class Scoreboard {
         return t;
       });
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   createTeamSync(name: string, options?: TaskOptions): Team {
     call('scoreboard.createTeam', { name, ...wireBoard(this.id) }, options);
     const t = this.getTeamSync(name);
@@ -160,6 +202,20 @@ export class Objective {
   setDisplay(slot: string | null, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('scoreboard.setObjectiveDisplay', { name: this.name, slot, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setDisplaySync(slot: string | null, options?: TaskOptions): boolean {
     return call<boolean>('scoreboard.setObjectiveDisplay', { name: this.name, slot, ...wireBoard(this.boardId) }, options);
   }
@@ -168,6 +224,20 @@ export class Objective {
   setScore(target: PlayerTarget, value: number, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setScore', { objective: this.name, entry: resolveEntry(target), value, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setScoreSync(target: PlayerTarget, value: number, options?: TaskOptions): void {
     call('scoreboard.setScore', { objective: this.name, entry: resolveEntry(target), value, ...wireBoard(this.boardId) }, options);
   }
@@ -184,6 +254,20 @@ export class Objective {
   resetScore(target: PlayerTarget, options?: TaskOptions): Promise<void> {
     return post('scoreboard.resetScore', { objective: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   resetScoreSync(target: PlayerTarget, options?: TaskOptions): void {
     call('scoreboard.resetScore', { objective: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }
@@ -221,9 +305,37 @@ export class Team {
     this.options = info.options;
   }
 
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setDisplayName(v: string, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamDisplayName', { name: this.name, displayName: v, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setDisplayNameSync(v: string, options?: TaskOptions): void {
     call('scoreboard.setTeamDisplayName', { name: this.name, displayName: v, ...wireBoard(this.boardId) }, options);
   }
@@ -231,6 +343,20 @@ export class Team {
   setPrefix(v: string, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamPrefix', { name: this.name, prefix: v, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setPrefixSync(v: string, options?: TaskOptions): void {
     call('scoreboard.setTeamPrefix', { name: this.name, prefix: v, ...wireBoard(this.boardId) }, options);
   }
@@ -238,6 +364,20 @@ export class Team {
   setSuffix(v: string, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamSuffix', { name: this.name, suffix: v, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setSuffixSync(v: string, options?: TaskOptions): void {
     call('scoreboard.setTeamSuffix', { name: this.name, suffix: v, ...wireBoard(this.boardId) }, options);
   }
@@ -245,6 +385,20 @@ export class Team {
   setColor(v: string, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamColor', { name: this.name, color: v, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setColorSync(v: string, options?: TaskOptions): void {
     call('scoreboard.setTeamColor', { name: this.name, color: v, ...wireBoard(this.boardId) }, options);
   }
@@ -252,6 +406,20 @@ export class Team {
   setFriendlyFire(allow: boolean, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamFriendlyFire', { name: this.name, allow, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setFriendlyFireSync(allow: boolean, options?: TaskOptions): void {
     call('scoreboard.setTeamFriendlyFire', { name: this.name, allow, ...wireBoard(this.boardId) }, options);
   }
@@ -259,6 +427,20 @@ export class Team {
   setSeeInvisible(canSee: boolean, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamSeeInvisible', { name: this.name, canSee, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setSeeInvisibleSync(canSee: boolean, options?: TaskOptions): void {
     call('scoreboard.setTeamSeeInvisible', { name: this.name, canSee, ...wireBoard(this.boardId) }, options);
   }
@@ -266,6 +448,20 @@ export class Team {
   setOption(option: string, value: string, options?: TaskOptions): Promise<void> {
     return post('scoreboard.setTeamOption', { name: this.name, option, value, ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setOptionSync(option: string, value: string, options?: TaskOptions): void {
     call('scoreboard.setTeamOption', { name: this.name, option, value, ...wireBoard(this.boardId) }, options);
   }
@@ -274,6 +470,20 @@ export class Team {
   add(target: PlayerTarget, options?: TaskOptions): Promise<void> {
     return post('scoreboard.teamAddEntry', { name: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   addSync(target: PlayerTarget, options?: TaskOptions): void {
     call('scoreboard.teamAddEntry', { name: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }
@@ -282,6 +492,20 @@ export class Team {
   remove(target: PlayerTarget, options?: TaskOptions): Promise<void> {
     return post('scoreboard.teamRemoveEntry', { name: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   removeSync(target: PlayerTarget, options?: TaskOptions): void {
     call('scoreboard.teamRemoveEntry', { name: this.name, entry: resolveEntry(target), ...wireBoard(this.boardId) }, options);
   }

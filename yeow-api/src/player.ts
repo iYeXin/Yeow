@@ -59,26 +59,96 @@ export class Player extends LivingEntity {
   get gamemode(): string { return call<string>('player.getGamemode', { uuid: this.uuid }); }
   set gamemode(v: string) { call('player.setGamemode', { uuid: this.uuid, value: v }); }
   getGamemode(options?: TaskOptions): Promise<string> { return post<string>('player.getGamemode', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setGamemode(v: string, options?: TaskOptions): Promise<void> { return post('player.setGamemode', { uuid: this.uuid, value: v }, options); }
 
   get health(): number { return call<number>('player.getHealth', { uuid: this.uuid }); }
   set health(v: number) { call('player.setHealth', { uuid: this.uuid, value: v }); }
   getHealth(options?: TaskOptions): Promise<number> { return post<number>('player.getHealth', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setHealth(v: number, options?: TaskOptions): Promise<void> { return post('player.setHealth', { uuid: this.uuid, value: v }, options); }
 
   get food(): number { return call<number>('player.getFood', { uuid: this.uuid }); }
   set food(v: number) { call('player.setFood', { uuid: this.uuid, value: v }); }
   getFood(options?: TaskOptions): Promise<number> { return post<number>('player.getFood', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setFood(v: number, options?: TaskOptions): Promise<void> { return post('player.setFood', { uuid: this.uuid, value: v }, options); }
 
   get exp(): number { return call<number>('player.getExp', { uuid: this.uuid }); }
   set exp(v: number) { call('player.setExp', { uuid: this.uuid, value: v }); }
   getExp(options?: TaskOptions): Promise<number> { return post<number>('player.getExp', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setExp(v: number, options?: TaskOptions): Promise<void> { return post('player.setExp', { uuid: this.uuid, value: v }, options); }
 
   get level(): number { return call<number>('player.getLevel', { uuid: this.uuid }); }
   set level(v: number) { call('player.setLevel', { uuid: this.uuid, value: v }); }
   getLevel(options?: TaskOptions): Promise<number> { return post<number>('player.getLevel', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setLevel(v: number, options?: TaskOptions): Promise<void> { return post('player.setLevel', { uuid: this.uuid, value: v }, options); }
 
   get isOp(): boolean { return call<boolean>('player.isOp', { uuid: this.uuid }); }
@@ -90,6 +160,20 @@ export class Player extends LivingEntity {
   get isFlying(): boolean { return call<boolean>('player.isFlying', { uuid: this.uuid }); }
   set isFlying(v: boolean) { call('player.setFlying', { uuid: this.uuid, value: v }); }
   isFlyingAsync(options?: TaskOptions): Promise<boolean> { return post<boolean>('player.isFlying', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setFlying(v: boolean, options?: TaskOptions): Promise<void> { return post('player.setFlying', { uuid: this.uuid, value: v }, options); }
 
   get isSneaking(): boolean { return call<boolean>('player.isSneaking', { uuid: this.uuid }); }
@@ -108,16 +192,58 @@ export class Player extends LivingEntity {
   get allowFlight(): boolean { return call<boolean>('player.getAllowFlight', { uuid: this.uuid }); }
   set allowFlight(v: boolean) { call('player.setAllowFlight', { uuid: this.uuid, value: v }); }
   getAllowFlight(options?: TaskOptions): Promise<boolean> { return post<boolean>('player.getAllowFlight', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setAllowFlight(v: boolean, options?: TaskOptions): Promise<void> { return post('player.setAllowFlight', { uuid: this.uuid, value: v }, options); }
 
   get walkSpeed(): number { return call<number>('player.getWalkSpeed', { uuid: this.uuid }); }
   set walkSpeed(v: number) { call('player.setWalkSpeed', { uuid: this.uuid, value: v }); }
   getWalkSpeed(options?: TaskOptions): Promise<number> { return post<number>('player.getWalkSpeed', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setWalkSpeed(v: number, options?: TaskOptions): Promise<void> { return post('player.setWalkSpeed', { uuid: this.uuid, value: v }, options); }
 
   get flySpeed(): number { return call<number>('player.getFlySpeed', { uuid: this.uuid }); }
   set flySpeed(v: number) { call('player.setFlySpeed', { uuid: this.uuid, value: v }); }
   getFlySpeed(options?: TaskOptions): Promise<number> { return post<number>('player.getFlySpeed', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setFlySpeed(v: number, options?: TaskOptions): Promise<void> { return post('player.setFlySpeed', { uuid: this.uuid, value: v }, options); }
 
   get world(): string { return call<string>('player.getWorld', { uuid: this.uuid }); }
@@ -134,6 +260,20 @@ export class Player extends LivingEntity {
   get displayName(): string { return call<string>('player.getDisplayName', { uuid: this.uuid }); }
   set displayName(v: string | null) { call('player.setDisplayName', { uuid: this.uuid, value: v }); }
   getDisplayName(options?: TaskOptions): Promise<string> { return post<string>('player.getDisplayName', { uuid: this.uuid }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setDisplayName(v: string | null, options?: TaskOptions): Promise<void> { return post('player.setDisplayName', { uuid: this.uuid, value: v }, options); }
 
   get saturation(): number { return call<number>('player.getSaturation', { uuid: this.uuid }); }
@@ -145,6 +285,20 @@ export class Player extends LivingEntity {
   sendMessage(msg: string | Message, options?: TaskOptions): Promise<void> { return post('player.sendMessage', { uuid: this.uuid, message: msg }, options); }
   sendMessageSync(msg: string | Message, options?: TaskOptions): void { call('player.sendMessage', { uuid: this.uuid, message: msg }, options); }
   kick(reason?: string, options?: TaskOptions): Promise<void> { return post('player.kick', { uuid: this.uuid, reason }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   kickSync(reason?: string, options?: TaskOptions): void { call('player.kick', { uuid: this.uuid, reason }, options); }
   sendTitle(title?: string, subtitle?: string, fadeIn?: number, stay?: number, fadeOut?: number, options?: TaskOptions): Promise<void> {
     return post('player.sendTitle', { uuid: this.uuid, title, subtitle, fadeIn, stay, fadeOut }, options);
@@ -173,6 +327,20 @@ export class Player extends LivingEntity {
     call('player.stopAllSounds', { uuid: this.uuid }, options);
   }
   giveExp(amount: number, options?: TaskOptions): Promise<void> { return post('player.giveExp', { uuid: this.uuid, amount }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   giveExpSync(amount: number, options?: TaskOptions): void { call('player.giveExp', { uuid: this.uuid, amount }, options); }
   /** 检查权限（经 Yeow 权限检查：`permissionCheck` 事件优先，无处理时回退 Bukkit）。node 可为权限节点对象。 */
   hasPermission(node: string | Permission, options?: TaskOptions): Promise<boolean> {
@@ -185,6 +353,20 @@ export class Player extends LivingEntity {
   performCommand(cmd: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('player.performCommand', { uuid: this.uuid, command: cmd.replace(/^\//, '') }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   performCommandSync(cmd: string, options?: TaskOptions): boolean {
     return call<boolean>('player.performCommand', { uuid: this.uuid, command: cmd.replace(/^\//, '') }, options);
   }
@@ -192,6 +374,20 @@ export class Player extends LivingEntity {
   grantAdvancement(key: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('advancement.grant', { uuid: this.uuid, key }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   grantAdvancementSync(key: string, options?: TaskOptions): boolean {
     return call<boolean>('advancement.grant', { uuid: this.uuid, key }, options);
   }
@@ -199,6 +395,20 @@ export class Player extends LivingEntity {
   revokeAdvancement(key: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('advancement.revoke', { uuid: this.uuid, key }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   revokeAdvancementSync(key: string, options?: TaskOptions): boolean {
     return call<boolean>('advancement.revoke', { uuid: this.uuid, key }, options);
   }
@@ -213,6 +423,20 @@ export class Player extends LivingEntity {
   awardCriteria(key: string, criteria: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('advancement.awardCriteria', { uuid: this.uuid, key, criteria }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   awardCriteriaSync(key: string, criteria: string, options?: TaskOptions): boolean {
     return call<boolean>('advancement.awardCriteria', { uuid: this.uuid, key, criteria }, options);
   }
@@ -220,10 +444,38 @@ export class Player extends LivingEntity {
   revokeCriteria(key: string, criteria: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('advancement.revokeCriteria', { uuid: this.uuid, key, criteria }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   revokeCriteriaSync(key: string, criteria: string, options?: TaskOptions): boolean {
     return call<boolean>('advancement.revokeCriteria', { uuid: this.uuid, key, criteria }, options);
   }
   teleport(loc: Location, options?: TaskOptions): Promise<void> { return post('player.teleport', { uuid: this.uuid, ...loc.toObject() }, options); }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   teleportSync(loc: Location, options?: TaskOptions): void { call('player.teleport', { uuid: this.uuid, ...loc.toObject() }, options); }
   /** 向玩家发送假方块变化（仅客户端视觉，不改变真实世界）。block 为 Block 对象或字符串（同 world.setBlock，字符串无状态）。 */
   sendBlockChange(location: Location, block: Block | string, options?: TaskOptions): Promise<void> {
@@ -236,6 +488,20 @@ export class Player extends LivingEntity {
     }
     return post('player.sendBlockChange', p, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   sendBlockChangeSync(location: Location, block: Block | string, options?: TaskOptions): void {
     const p: Record<string, unknown> = { uuid: this.uuid, ...location.toObject() };
     if (typeof block === 'string') {
@@ -263,6 +529,20 @@ export class Player extends LivingEntity {
   setItemInMainHand(item: ItemStack | null, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('player.setItemInMainHand', { uuid: this.uuid, item }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setItemInMainHandSync(item: ItemStack | null, options?: TaskOptions): boolean {
     return call<boolean>('player.setItemInMainHand', { uuid: this.uuid, item }, options);
   }
@@ -270,6 +550,20 @@ export class Player extends LivingEntity {
   setItemInOffHand(item: ItemStack | null, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('player.setItemInOffHand', { uuid: this.uuid, item }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setItemInOffHandSync(item: ItemStack | null, options?: TaskOptions): boolean {
     return call<boolean>('player.setItemInOffHand', { uuid: this.uuid, item }, options);
   }
@@ -286,6 +580,20 @@ export class Player extends LivingEntity {
   setPlayerListName(name: string | null, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('player.setPlayerListName', { uuid: this.uuid, name }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setPlayerListNameSync(name: string | null, options?: TaskOptions): boolean {
     return call<boolean>('player.setPlayerListName', { uuid: this.uuid, name }, options);
   }

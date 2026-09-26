@@ -87,6 +87,20 @@ export class Inventory {
   setContents(items: (ItemStack | null)[], options?: TaskOptions): Promise<boolean> {
     return post<boolean>('inventory.setContents', { ...this.address(), items }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setContentsSync(items: (ItemStack | null)[], options?: TaskOptions): boolean {
     return call<boolean>('inventory.setContents', { ...this.address(), items }, options);
   }
@@ -103,6 +117,20 @@ export class Inventory {
   setItem(slot: number, item: ItemStack | null, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('inventory.setItem', { ...this.address(), slot, item }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   setItemSync(slot: number, item: ItemStack | null, options?: TaskOptions): boolean {
     return call<boolean>('inventory.setItem', { ...this.address(), slot, item }, options);
   }
@@ -121,6 +149,20 @@ export class Inventory {
   addItem(item: ItemStack, options?: TaskOptions): Promise<number> {
     return post<number>('inventory.addItem', { ...this.address(), item }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   addItemSync(item: ItemStack, options?: TaskOptions): number {
     return call<number>('inventory.addItem', { ...this.address(), item }, options);
   }
@@ -129,6 +171,20 @@ export class Inventory {
   removeItem(item: ItemStack, options?: TaskOptions): Promise<number> {
     return post<number>('inventory.removeItem', { ...this.address(), item }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   removeItemSync(item: ItemStack, options?: TaskOptions): number {
     return call<number>('inventory.removeItem', { ...this.address(), item }, options);
   }
@@ -137,6 +193,20 @@ export class Inventory {
   clear(slot?: number, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('inventory.clear', { ...this.address(), slot }, options);
   }
+  /**
+   * @yeow-sync-warning
+   *
+   * ⚠️ **同步 API：会阻塞插件唯一的 JS 线程，可能导致自锁（5s 超时）。**
+   *
+   * 该操作会在服务端触发事件（例如 `teleportSync()` 触发 `PlayerTeleportEvent`）。若本插件订阅了该事件，
+   * 运行时必须把事件派发给**这条 JS 线程**并等它归还——而这条线程此刻正阻塞在本调用上，于是事件永远无法
+   * 完成，直到 5s 超时（Folia 上还会出现 watchdog 报告）。
+   *
+   * **与调用位置无关**：事件 handler、命令回调、定时器、`await` 续体、worker 消息回调，甚至 `onLoad`/
+   * `onEnable` 期间的初始化代码，只要该操作触发的事件已被本插件订阅，就会自锁。**Paper 与 Folia 同样适用。**
+   *
+   * 请改用异步 API（`await xxx()` / 回调 / 批量接口），并在完成后归还事件。
+   */
   clearSync(slot?: number, options?: TaskOptions): boolean {
     return call<boolean>('inventory.clear', { ...this.address(), slot }, options);
   }
