@@ -163,6 +163,7 @@ if (mcVersionsSpec) {
         mc,
         platform,
         code === 0 ? '全绿' : code === 1 ? '跑完，部分断言未通过' : `运行失败 (exit ${code})`,
+          info.knownUnsupported ?? '',
         childReport ? childReport.replace(ROOT + '\\', '') : '-',
       ]);
       bump(code);
