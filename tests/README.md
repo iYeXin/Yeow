@@ -212,6 +212,20 @@ node tests/run.mjs full --server-log --timeout=300
      `[EventValidity] Dropped projectileLaunch dispatch …` 告警与一次无效派发。现两个桥都在**监听器入口**
      按注册类型静默丢弃不匹配的事件（`c.isInstance(ev)` / 家族守卫）。
 
+### 1.19–1.20.4：客户端命令需要已签名聊天会话（假客户端无法执行）
+
+这三个版本的 serverbound `chat_command` 带 `timestamp / salt / argumentSignatures / messageCount / acknowledged`，服务端在 `performChatCommand` 里用 `CommandSigningContext` **校验签名**；假客户端没有真实 profile key ⇒ 只会以 `multiplayer.disconnect.chat_validation_failed` 被断开。
+（1.21.4+/26.1.2 的 `chat_command` 只有 `{command}`、没有签名字段，所以那边正常；1.18.x 走 `chat` 包并带 `/` 前缀。）
+
+实测证据（Paper 1.19.4）：
+- 服务端日志：`E2EPlayer lost connection: Chat message validation failure`；
+- 字节码（`javap -c -p net.minecraft.server.network.PlayerConnection`）：`a(ServerboundChatCommandPacket)` 里 `c(String)` 为真的分支是 **`multiplayer.disconnect.illegal_characters`（踢人）**，并不是"免签名执行"；真正的执行路径必经 `performChatCommand` + `CommandSigningContext`；`Optional<LastSeenMessages> a(String, Instant, LastSeenMessages$b)` 返回空时**静默 return**（无日志、无回包）；
+- 试过并排除：`acknowledged: true`、`timestamp/salt/messageCount = 0`（结果与 base **完全相同**）；把 `acknowledged` 改成协议里的真实形态（3 字节 `LastSeenMessages.b` buffer）会让服务端**从"静默丢弃"变为"校验后踢人"**，套件因此提前中止（1.19.4 的检查数 114 → 100），故**已回退**；`enforce-secure-profile=false` 亦无效（已回退）。
+
+影响与后续（不要放宽断言去掩盖）：
+- `client-player-command` 在 1.19–1.20.4 上**不可用假客户端测试**，应如实记为已知限制；
+- `client-block-break-event` / `client-drop-event` / `client-item-consume-event` / `client-food-level-event` 失败的**直接原因**是测试前置依赖客户端执行插件命令（`/e2ecmd tpme` 把玩家送到挖掘点、`/e2ecmd eat` 装备食物）⇒ 建议把前置改为**服务端侧准备**（插件直接传送玩家、插件直接装备食物），断言仍然检验"客户端动作能否到达服务端"，而不再依赖客户端命令。
+
 ### Folia 差异：不做特判，直接以失败呈现
 
 套件核心与测试插件**不引入平台分支**：Folia 上任何不符合统一断言的差异都保持**失败**，不写成平台契约、
