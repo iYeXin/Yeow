@@ -132,6 +132,11 @@ export function packetsFor(mcVersion) {
  * 覆盖：`position`（onGround vs flags）、`chat_command`（1.19–1.20.4 需签名相关字段；<1.19 为 message）、
  * `use_item`/`block_dig`（sequence/rotation 是否存在）、以及物品栈的 count/itemCount 双写。
  */
+// 1.19+ 的 chat_command 带防重放校验：messageCount 必须单调递增、timestamp/salt 用真实值，
+// 否则 Paper 可能把命令当作重放/陈旧消息丢弃（1.19.4 实测现象：命令不生效）。
+let CHAT_MESSAGE_COUNT = 0;
+const nextChatSalt = () => Math.floor(Math.random() * 0x7fffffff);
+
 export function payloadsFor(mcVersion) {
   const pk = packetsFor(mcVersion);
   const posF = packetFields(mcVersion, pk.position);
@@ -160,7 +165,7 @@ export function payloadsFor(mcVersion) {
       ? (command) => ({ message: command.startsWith('/') ? command : '/' + command })
       : cmdF.includes('timestamp')
         // 1.19–1.20.4：未签名命令仍需这些字段（全零/空签名）
-        ? (command) => ({ command, timestamp: 0, salt: 0, argumentSignatures: [], messageCount: 0, acknowledged: false })
+        ? (command) => ({ command, timestamp: Date.now(), salt: nextChatSalt(), argumentSignatures: [], messageCount: ++CHAT_MESSAGE_COUNT, acknowledged: false })
         : (command) => ({ command }),
   };
   return table;
