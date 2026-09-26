@@ -17,6 +17,8 @@
 - **`GameRule` 类型化修复**：26.1.2 起 `GameRule` 由 `final class` 变为 `abstract class`（并实现 `Keyed`），类型化 setter 严格强转 ⇒ 传入字符串（如还原时写 `String(prev)`）会抛 `ClassCastException: String cannot be cast to Boolean`（旧版实现宽容，故长期未暴露）。运行时的 gamerule 读写改为**按规则的声明类型（`getType()`）强转**，无法转换时给可读错误；paper/folia 两侧同步。实测 26.1.2 上 `world-gamerule-roundtrip` 转绿（1.21.4 119/0、folia 117+2 无回归）。
 
 ### 测试与基座
+- **假客户端版本映射**：矩阵条目新增 `clientVersion`（服务端补丁号可能不在 minecraft-protocol 的 supportedVersions 里，例如 26.1.2 → 客户端用 26.1）；`harness → suite → connectFake` 已打通，26.1.2 的假客户端可正常加入。
+
 
 - **多版本矩阵**：`--mc-versions=<a,b>|matrix` 逐版本独立子进程与报告；新增 `tests/e2e/matrix-report.mjs` 汇总"版本 × 平台 × 结果"与"失败项 × 版本"；服务器目录**按版本隔离**（`server-<mc>`），修掉新版配置污染旧版服务器（`NumberFormatException: "default"` 启动即崩）与并发运行 EPERM。
 - **假客户端按版本映射**：包名/字段收敛为枚举与载荷构造器 + 行为封装（1.18.x 命令走 `chat`、1.19+ `chat_command`、1.21.2+ 补发 `player_loaded`）；`E2E_CLIENT_TRACE=1` 可转储关键包载荷与断开原因。

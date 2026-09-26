@@ -53,6 +53,8 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | 1.21.8 | ❌（客户端驱动族为主，本轮未复测） | ❌（旧数据，含已修的实体族） |
 | 26.1.2 | ❌ 10 / 109（`world-gamerule-roundtrip` 已修；`world-query` = 新版区域化 `getPlayers` 语义差异；其余 9 项为客户端驱动族） | —（上游无 Folia 构建） |
 
+> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**。
+
 > **26.1.2**：服务端**要求 JDK 25+**（实测 JDK 21 直接拒绝启动：`Minecraft 26.1 and newer requires running the server with Java 25 or above`）；客户端库 `minecraft-protocol` 的 supportedVersions 只认 `26.1`，故矩阵用"服务端 26.1.2 / 假客户端 26.1"（协议同为 775）。**26.2+ 暂不纳入**。
 > **26.1.2 的 `world-query` 探针仍待定案**：失败信息里已加入"按 uuid 的全局实体查询"对照（`lookupByUuid=…`），但最近一次 26.1.2 运行**假客户端未建立会话**（`player.join` 失败、`interactive-ready` 超时），探针未取到证据，需在客户端能连上的运行中复测；若届时 `players=[]` 而 `lookupByUuid=found(...)`，即可定案为新版 `World#getPlayers` 的区域化语义。
 
