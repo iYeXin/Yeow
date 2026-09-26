@@ -5,6 +5,7 @@
 //   插件 onJoin → 发定向消息 + 打开自定义 Inventory → POST /ready
 //   客户端：chat（触发插件改聊天消息 + 改生命值）→ Tab 补全 → 点击槽位 → 移动 → 由套件断开（触发 playerQuit）
 import { color } from '../lib/theme.mjs';
+import { IN } from '../lib/mc.mjs'; // 包名枚举（跨版本集中定义）
 
 export async function runClientScript({ client, cfg, log }) {
   const results = [];
@@ -31,7 +32,7 @@ export async function runClientScript({ client, cfg, log }) {
 
   // 1. 插件 onJoin 发的定向消息（缓冲回溯，绝不因时序丢失）
   await only('interact', 'systemChat', () => check('systemChat', async () => {
-    const p = need(await client.waitFor('systemChat', (x) => JSON.stringify(x).includes('E2E-MSG:'), 8000), 'no E2E-MSG chat received');
+    const p = need(await client.waitFor(IN.systemChat, (x) => JSON.stringify(x).includes('E2E-MSG:'), 8000), 'no E2E-MSG chat received');
     lg('received plugin message');
     return `E2E-MSG (${p.positionId ?? '?'})`;
   }));
@@ -41,22 +42,22 @@ export async function runClientScript({ client, cfg, log }) {
   //（Adventure 聊天管线），故这里只断言广播可达，不断言改写/取消生效。
   await only('interact', 'chat-broadcast', () => check('chat-broadcast', async () => {
     client.chat('E2E-CHAT-PROBE');
-    const p = need(await client.waitFor('systemChat', (x) => JSON.stringify(x).includes('E2E-CHAT-PROBE'), 8000)
-      || await client.waitFor('playerChat', (x) => JSON.stringify(x).includes('E2E-CHAT-PROBE'), 1000),
+    const p = need(await client.waitFor(IN.systemChat, (x) => JSON.stringify(x).includes('E2E-CHAT-PROBE'), 8000)
+      || await client.waitFor(IN.playerChat, (x) => JSON.stringify(x).includes('E2E-CHAT-PROBE'), 1000),
       'chat message was not broadcast back to the client');
     return `broadcast observed (${p.positionId ?? 'playerChat'})`;
   }));
 
   // 3. 生命值：插件在收到聊天后把生命值设为 5，客户端应从 update_health 观测到
   await only('interact', 'health-packet', () => check('health-packet', async () => {
-    const p = need(await client.waitFor('update_health', (x) => Math.abs(Number(x.health) - 5) < 0.01, 8000), 'no update_health with health=5');
+    const p = need(await client.waitFor(IN.health, (x) => Math.abs(Number(x.health) - 5) < 0.01, 8000), 'no update_health with health=5');
     return `health=${p.health} food=${p.food}`;
   }));
 
   // 4. Tab 补全：客户端请求 → 插件 completer 返回 → 客户端观测 matches
   await only('command', 'tab-complete', () => check('tab-complete', async () => {
     client.tabComplete('e2ecmd ');
-    const p = need(await client.waitFor('tab_complete', (x) => Array.isArray(x.matches) && x.matches.length > 0, 8000), 'no tab_complete response');
+    const p = need(await client.waitFor(IN.tabComplete, (x) => Array.isArray(x.matches) && x.matches.length > 0, 8000), 'no tab_complete response');
     const matches = p.matches.map((m) => String(m.match ?? m));
     if (!matches.includes('alpha')) throw new Error(`matches missing alpha: [${matches.join(', ')}]`);
     return matches.join(',');
@@ -64,7 +65,7 @@ export async function runClientScript({ client, cfg, log }) {
 
   // 5. 自定义 Inventory：插件 onJoin 打开，客户端应观测 open_window + window_items
   await only('interact', 'inventory-open', () => check('inventory-open', async () => {
-    const p = need(await client.waitFor('open_window', undefined, 15000), 'no open_window received');
+    const p = need(await client.waitFor(IN.openWindow, undefined, 15000), 'no open_window received');
     return `windowId=${p.windowId}`;
   }));
 
@@ -74,7 +75,7 @@ export async function runClientScript({ client, cfg, log }) {
   await only('interact', 'inventory-click-sent', () => check('inventory-click-sent', async () => {
     let attempts = 0;
     for (let i = 0; i < 3; i++) {
-      need(await client.waitFor('window_items', undefined, 5000), 'no window_items (stateId unknown)');
+      need(await client.waitFor(IN.windowItems, undefined, 5000), 'no window_items (stateId unknown)');
       client.clickSlot(0);
       attempts++;
       await sleep(400);
@@ -97,9 +98,9 @@ export async function runClientScript({ client, cfg, log }) {
   //    潜行切换 → 丢弃手持物 → 挖掘脚下方块（创造模式）→ 关闭窗口 → 发送 `/` 命令
   await only('client-extra', 'sneak-sent', () => check('sneak-sent', async () => {
     const id = need(client.state.entityId, 'no entityId from login (cannot send entity_action)');
-    client.client.write('entity_action', { entityId: id, actionId: 0, jumpBoost: 0 }); // start sneaking
+    client.sneak(true); // 封装：开始潜行
     await sleep(400);
-    client.client.write('entity_action', { entityId: id, actionId: 1, jumpBoost: 0 }); // stop sneaking
+    client.sneak(false); // 封装：停止潜行
     await sleep(400);
     return 'sneak start/stop sent';
   }));

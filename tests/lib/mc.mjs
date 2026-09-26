@@ -9,6 +9,38 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const mc = require('minecraft-protocol');
 
+/**
+ * 包名枚举 —— **跨版本适配集中在此**：协议升级若包名变化，只改这两张表；
+ * 其余代码（含客户端脚本）只用语义化方法与枚举，不出现包名字面量。
+ */
+export const PACKETS = Object.freeze({
+  position: 'position',            // 移动（flags 只带位移）
+  positionLook: 'position_look',   // 移动 + 朝向（备用）
+  teleportConfirm: 'teleport_confirm',
+  tabComplete: 'tab_complete',
+  windowClick: 'window_click',     // 点击 / 丢弃（mode 4）
+  closeWindow: 'close_window',
+  blockDig: 'block_dig',           // 挖掘（1.21.4 起取代 player_action）
+  useItem: 'use_item',
+  chatCommand: 'chat_command',     // 命令（/ 前缀由封装剥离）
+  clientCommand: 'client_command',
+  entityAction: 'entity_action',
+});
+
+/** 服务端→客户端包名（观测 / 等待用）。 */
+export const IN = Object.freeze({
+  systemChat: 'systemChat', playerChat: 'playerChat', health: 'update_health', tabComplete: 'tab_complete',
+  windowItems: 'window_items', openWindow: 'open_window', closeWindow: 'close_window', position: 'position',
+  login: 'login', disconnect: 'disconnect', kick: 'kick_disconnect', setSlot: 'set_slot',
+  bossBar: 'boss_bar', scoreboardObjective: 'scoreboard_objective', scoreboardScore: 'scoreboard_score',
+  scoreboardTeam: 'scoreboard_team', scoreboardDisplay: 'scoreboard_display_objective',
+  titleText: 'set_title_text', titleSubtitle: 'set_title_subtitle', actionBar: 'set_action_bar_text',
+  experience: 'set_experience', playerInfo: 'player_info_update', entityMetadata: 'entity_metadata',
+  passengers: 'set_passengers', spawnEntity: 'spawn_entity', soundEffect: 'sound_effect',
+  particles: 'world_particles', entityEffect: 'entity_effect', removeEntityEffect: 'remove_entity_effect',
+  gameStateChange: 'game_state_change', tabList: 'tab_list',
+});
+
 export function protocolSupports(version) {
   return mc.supportedVersions.includes(version);
 }
@@ -77,7 +109,7 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('position', (p) => {
     if (p && typeof p.x === 'number') state.server = { x: p.x, y: p.y, z: p.z };
     try {
-      if (p && p.teleportId !== undefined) { client.write('teleport_confirm', { teleportId: p.teleportId }); state.teleports++; }
+      if (p && p.teleportId !== undefined) { client.write(PACKETS.teleportConfirm, { teleportId: p.teleportId }); state.teleports++; }
     } catch { /* 版本不支持该包时忽略 */ }
   });
 
@@ -115,20 +147,20 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     /** 发送聊天（离线模式不需要签名）。 */
     chat: (text) => { state.chats++; client.chat(text); },
     /** 服务端位置包（flags bit0 = onGround）。 */
-    moveTo: (x, y, z) => { state.moves++; client.write('position', { x, y, z, flags: 1 }); },
+    moveTo: (x, y, z) => { state.moves++; client.write(PACKETS.position, { x, y, z, flags: 1 }); },
     /** 相对**服务端当前位置**做小步移动（避免被"移动过快"检查忽略）。 */
     moveBy: (dx, dy, dz) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       state.moves++;
-      client.write('position', { x: p.x + dx, y: p.y + dy, z: p.z + dz, flags: 1 });
+      client.write(PACKETS.position, { x: p.x + dx, y: p.y + dy, z: p.z + dz, flags: 1 });
     },
     /** 请求 Tab 补全。 */
-    tabComplete: (text) => { state.tabs++; client.write('tab_complete', { transactionId: state.tabs, text }); },
+    tabComplete: (text) => { state.tabs++; client.write(PACKETS.tabComplete, { transactionId: state.tabs, text }); },
     /** 在当前打开的窗口里点击槽位（普通左键点击）。 */
     clickSlot: (slot = 0) => {
       const w = state.window || { windowId: 0, stateId: 0 };
       state.clicks++;
-      client.write('window_click', {
+      client.write(PACKETS.windowClick, {
         windowId: w.windowId,
         stateId: w.stateId,
         slot,
@@ -139,26 +171,26 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
       });
     },
     /** 关闭当前窗口（触发 InventoryCloseEvent）。 */
-    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write('close_window', { windowId }); },
+    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write(PACKETS.closeWindow, { windowId }); },
     /** 挖掘**脚下的**方块（1.21.4 的挖掘包是 `block_dig`；创造模式 status 0 即时破坏）。 */
     digBelow: (dy = 1) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       const loc = { x: Math.floor(p.x), y: Math.floor(p.y) - dy, z: Math.floor(p.z) };
       const seq = () => { state.actions = (state.actions || 0) + 1; return state.actions; };
-      client.write('block_dig', { status: 0, location: loc, face: 1, sequence: seq() });
-      client.write('block_dig', { status: 2, location: loc, face: 1, sequence: seq() });
+      client.write(PACKETS.blockDig, { status: 0, location: loc, face: 1, sequence: seq() });
+      client.write(PACKETS.blockDig, { status: 2, location: loc, face: 1, sequence: seq() });
       return loc;
     },
     /** 使用手持物品（右键）：`use_item`（1.21.4 无 player_action）。 */
     useItem: (hand = 0) => {
       state.actions = (state.actions || 0) + 1;
-      client.write('use_item', { hand, sequence: state.actions, rotation: { x: 0, y: 0 } });
+      client.write(PACKETS.useItem, { hand, sequence: state.actions, rotation: { x: 0, y: 0 } });
     },
     /** 丢弃手持物品堆：`window_click` 的 DROP 模式（mode 4，button 1 = 整堆），目标是玩家背包窗口。
      *  1.21.4 已无 player_action（丢弃走 window_click）。 */
     dropHeld: (hotbarSlot = 0) => {
       const stateId = state.windowState?.[0] ?? 0;
-      client.write('window_click', {
+      client.write(PACKETS.windowClick, {
         windowId: 0,
         stateId,
         slot: 36 + hotbarSlot, // 玩家背包窗口的快捷栏槽位
@@ -169,8 +201,10 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
       });
     },
     /** 发送命令（1.21.4 走 `chat_command`，不是以 `/` 开头的聊天消息）。 */
-    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write('chat_command', { command: cmd.replace(/^\//, '') }); },
+    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(PACKETS.chatCommand, { command: cmd.replace(/^\//, '') }); },
     /** 死亡后请求重生（client_command actionId 0）。 */
-    respawn: () => { client.write('client_command', { actionId: 0 }); },
+    /** 行为封装：潜行开关（避免脚本里出现包名字面量）。 */
+    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(PACKETS.entityAction, { entityId: state.entityId, actionId: on ? 0 : 1, jumpBoost: 0 }); },
+    respawn: () => { client.write(PACKETS.clientCommand, { actionId: 0 }); },
   };
 }
