@@ -467,14 +467,7 @@ public class FoliaScheduler implements TaskScheduler {
      *   <li>两条路径执行前都**尝试抢占驻留标记**（标记为空才抢占——让出后等待被抢占的语义）</li>
      * </ol>
      */
-    private TaskOutcome processTask(PendingTask t) { return processTask(t, false); }
-
-    /**
-     * @param spinMode 事件/补全自旋路径：in-flight 满时**只就地执行**——需要投递则返回 {@code null}，
-     *                 由调用方原池回队。就地执行不占 in-flight 名额，必须允许：自旋期间通用 cycle 已暂停，
-     *                 JS 线程可能正阻塞等待该同步任务，把它一起挡掉会让事件与同步调用互等到双超时。
-     */
-    private TaskOutcome processTask(PendingTask t, boolean spinMode) {
+    private TaskOutcome processTask(PendingTask t) {
         var taskType = t.taskType();
         var params = t.params();
         var dt = FoliaTasks.getScheduler(taskType, params);
@@ -484,16 +477,14 @@ public class FoliaScheduler implements TaskScheduler {
         // 预算尽重启会退化为全局瞬态（全投递）直到出现空闲间隙。
         // 就地执行条件：目标在当前线程（ownedHere）或 GLOBAL 任务在全局线程
         // （全局瞬态下 cycle 跑在全局线程，GLOBAL 任务免二次投递的双跳）
-        final boolean inline = FoliaTasks.ownedHere(taskType, params)
-                || (TargetKey.isGlobal(dt.marker()) && Bukkit.isGlobalTickThread());
-        // 自旋路径 + 需要投递 + 名额已满：**不执行、也不抢占驻留**，原样交回调用方回队
-        //（此前先 claimResidency 再判断，会让一个并未执行的任务改变驻留记账）
-        if (!inline && spinMode && inflight.get() >= maxInflight) return null;
         // A/B 路径执行前都尝试抢占（标记为空才抢占——让出后等待被抢占的语义）。
         // B 路径抢占尤为重要：纯外来流量下让出后若无抢占，cycle 无法恢复驻留，
         // 预算尽重启会退化为全局瞬态（全投递）直到出现空闲间隙。
         claimResidency(dt.marker());
-        if (inline) {
+        // 就地执行条件：目标在当前线程（ownedHere）或 GLOBAL 任务在全局线程
+        // （全局瞬态下 cycle 跑在全局线程，GLOBAL 任务免二次投递的双跳）
+        if (FoliaTasks.ownedHere(taskType, params)
+                || (TargetKey.isGlobal(dt.marker()) && Bukkit.isGlobalTickThread())) {
             var execStart = System.nanoTime();
             var result = executeOrErr(taskType, params);
             if (DBG) {
@@ -707,24 +698,20 @@ public class FoliaScheduler implements TaskScheduler {
     public void drainForPlugins(java.util.Set<String> pluginNames) {
         int budget = SPIN_DRAIN_BUDGET;
         while (budget-- > 0) {
-            // in-flight 上限只约束**需要投递**的任务：就在本线程可执行的任务不占名额，必须照常执行
-            //（此前在取件前 break，把就地可执行的任务也一起挡住——自旋期间通用 cycle 已暂停，
-            //  于是 JS 线程等待的同步任务无人执行，事件与同步调用互等到双超时，Folia watchdog 报警）。
-            // 需要投递且名额已满时：原池回队，等名额释放或事件结束（仅延迟、不丢任务）。
-            var pick = pollForSpin(pluginNames);
-            if (pick == null) break;
-            if (processTask(pick.task(), true) == null) {
-                pick.pool().add(pick.task());
-                break;
-            }
+            // in-flight 上限对事件/补全模式同样生效（此前事件路径绕过 maxInflight——
+            // 事件风暴下跨 region 投递峰值失控）；满时停止取件，任务留给通用 cycle
+            // （事件结束 exitEventMode → wake 恢复），仅延迟、不丢任务。
+            // 注意：真正解决"JS 卡在已投递任务上"的是事件触发时的 in-flight 回收（reclaimForPlugins），
+            // 而不是放宽这里——被回收的任务会就地执行并归还 in-flight 名额。
+            if (inflight.get() >= maxInflight) break;
+            var t = pollForSpin(pluginNames);
+            if (t == null) break;
+            processTask(t);
         }
     }
 
-    /** 自旋取件结果：任务 + 其来源池（in-flight 满时按原池回队，保持优先级语义）。 */
-    private record SpinPick(PendingTask task, java.util.concurrent.ConcurrentLinkedQueue<PendingTask> pool) {}
-
     /** 事件自旋取任务（纯 L：只取事件插件任务，任意目标；与通用 pollAny 互斥：queueLock）。 */
-    private SpinPick pollForSpin(java.util.Set<String> pluginNames) {
+    private PendingTask pollForSpin(java.util.Set<String> pluginNames) {
         synchronized (queueLock) {
             // LOW 饿死保护（与 pollAny 同口径）：LOW 池非空且距上次取 LOW ≥ 1s 时，
             // 先尝试取事件插件在 LOW 池中的任务；无匹配再走常规 HIGH → NORMAL → LOW。
@@ -732,14 +719,14 @@ public class FoliaScheduler implements TaskScheduler {
                 var low = pollMatching(lowPool, pluginNames);
                 if (low != null) {
                     lastLowPickNs = System.nanoTime();
-                    return new SpinPick(low, lowPool);
+                    return low;
                 }
             }
             for (var pool : java.util.List.of(highPool, normalPool, lowPool)) {
                 var t = pollMatching(pool, pluginNames);
                 if (t != null) {
                     if (pool == lowPool) lastLowPickNs = System.nanoTime();
-                    return new SpinPick(t, (java.util.concurrent.ConcurrentLinkedQueue<PendingTask>) pool);
+                    return t;
                 }
             }
             return null;
