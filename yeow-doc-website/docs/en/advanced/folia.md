@@ -182,40 +182,39 @@ Development mode: `npm run dev` is the same as Paper — just point `paperJar` i
 
 Folia's region scheduler is not controllable: once a task has been dispatched (`getScheduler().run`), its
 execution time depends on the target region's tick and Yeow can neither cancel it reliably nor observe its
-progress. That closes a loop:
+progress. That closes a loop: a synchronous call from the plugin's JS thread dispatches and then blocks; the
+dispatched copy must run on the target region's tick; if a world event fires on that same region (Folia merges
+regions, so with a single player it is effectively one thread) the event thread spins in `SpinPump` waiting for
+the JS thread, while that region's tick is occupied by the event - the copy cannot run, the JS thread stays
+blocked, and only the two 5s timeouts plus Folia's watchdog can break it.
 
-1. a synchronous call from the plugin's JS thread uses the **dispatch path** when `ownedHere == false`, and the
-   JS thread then blocks waiting for the result;
-2. that dispatch raises the `inflight` counter, and the dispatched copy must run on the **target region**'s tick;
-3. if a world event fires on that same region (Folia merges regions; with a single player the world is
-   effectively one region) the event thread enters `SpinPump` and spins waiting for the JS thread to release
-   the event;
-4. that region's tick is occupied by the event, so the dispatched copy cannot run, `inflight` never drops and
-   the JS thread never unblocks - the event waits for JS and JS waits for the task, i.e. a closed loop that only
-   the two 5s timeouts (plus Folia's watchdog) can break.
+### Mechanism (atomic guard)
 
-### Mechanism
+- **Task ids**: every task gets a globally unique, monotonically increasing int64 id at submission, carried
+  from enqueue to dispatch, reclamation and completion, and logged for correlation.
+- **Dispatch guard**: the dispatched Runnable is wrapped so that, **immediately before executing the body**, an
+  atomic state decides who runs it:
 
-- **Task ids**: every task receives a globally unique, monotonically increasing int64 id at submission, carried
-  from enqueue to dispatch, reclamation and completion, and logged with reclaim events
-  (`[sched] reclaim id=… task=… marker=…`).
-- **In-flight table**: dispatching registers an `InflightEntry` (the task itself, target marker, plugin name, a
-  shared `done` switch and a `FREE/RECLAIMED` state).
-- **Reclaim on event start**: as soon as `SpinPump` enters event mode it calls `reclaimForPlugins(plugins)`,
-  marking the **event plugin's** dispatched tasks that **this thread may legally execute** as `RECLAIMED`,
-  cancelling the Folia copy and executing the task here through the ordinary completion path (returning the
-  in-flight slot, waking the scheduler, delivering the result).
-- **The safety invariant**: reclamation requires `ownedHere(taskType, params)`, so the target can only be
-  executed by this very thread - which is busy dispatching the event - hence the Folia copy cannot have started;
-  "cancel + execute locally" therefore cannot double-run a task. Entries that do not satisfy the invariant are
-  left untouched: their target thread is idle and will run them, so they cannot form a loop.
-- **Timeout cooperation**: the 5s sweeper skips `RECLAIMED` entries (responsibility has moved to the reclaimer)
-  so a task about to run is never reported as timed out.
-- **Ordering**: reclamation walks entries in id order, preserving the order of the dispatched subsequence.
+  ```
+  PENDING --(Folia copy tryStart)--> RUNNING     the copy runs normally
+  PENDING --(event thread tryReclaim)--> RECLAIMED   the copy returns at once; its result is dropped
+  ```
+
+  Only the winner of the CAS may execute the body, so double execution is impossible by construction. This
+  removes any dependency on `ScheduledTask.cancel()` and any need to argue about thread ownership.
+- **Reclamation**: as soon as `SpinPump` enters event mode it calls `reclaimForPlugins(plugins)`, filtering
+  **by plugin name only** (a cheap string comparison, no `ownedHere` call). Entries still in `PENDING` are
+  reclaimed: the in-flight slot is returned and the entry leaves the table, then the task goes through the
+  **normal execution path** (`processTask`): executed in place when the current thread owns the target, or
+  dispatched again (tracked by a fresh entry) when it does not.
+- **Accounting**: release (table removal plus `inflight--`) is an idempotent atomic switch; result delivery is
+  guaranteed once by the shared `done` flag.
+- **Timeout cooperation**: the 5s sweeper skips reclaimed entries (responsibility has moved).
+- **Ordering**: reclamation walks entries in id order, preserving the dispatched subsequence's order.
 
 ### Effect
 
 The scenario that used to reproduce the deadlock (Folia + block bench: long synchronous block writes while a
 world event fires on the same region) previously produced `event timeout: entitySpawn … pending=1`,
-`task dispatch timed out` and a Folia watchdog report; it now completes normally (`block-bench 6 rows`, no
-watchdog, no timeouts).
+`task dispatch timed out` and a watchdog report; it now completes normally (`block-bench 6 rows`, no watchdog,
+no timeouts) with the full Folia suite unchanged.

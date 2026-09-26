@@ -207,13 +207,23 @@ public class FoliaTasks {
      * 实体目标投递：全局 region 解析引用（AsyncCatcher 约束）→ 实体调度器执行；退役/找不到 → err。
      * 返回取消动作：取消当前生效的调度任务（超时回收防幽灵执行；已完成/退役后为 no-op）。
      */
+    /**
+     * 投递执行包装：**真正执行任务体之前**先过投递守卫。
+     * 已被回收（事件线程抢回）→ 直接返回，绝不执行第二次；否则抢到执行权（PENDING→RUNNING）再执行。
+     * 这样"重复执行"在构造上不可能，且**不依赖 ScheduledTask.cancel 的可靠性**。
+     */
+    private static void runGuarded(java.util.function.Consumer<Object> finish, String taskType, JsonObject params) {
+        if (finish instanceof FoliaScheduler.GuardedFinish g && !g.tryStart()) return;
+        finish.accept(execOrErr(taskType, params));
+    }
+
     private static Runnable dispatchEntity(String id, String taskType, JsonObject params, java.util.function.Consumer<Object> finish) {
         var holder = new java.util.concurrent.atomic.AtomicReference<ScheduledTask>();
         Bukkit.getGlobalRegionScheduler().run(rt(), t -> {
             try {
                 var entity = TargetKey.resolveEntity("uuid:" + id);
                 if (entity != null) {
-                    holder.set(entity.getScheduler().run(rt(), t2 -> finish.accept(execOrErr(taskType, params)),
+                    holder.set(entity.getScheduler().run(rt(), t2 -> runGuarded(finish, taskType, params),
                         () -> finish.accept(Map.of("err", "entity retired"))));
                 } else {
                     // 缺失语义与 Paper 对齐：查询类任务（entity.get/player.get/player.isOnline）
@@ -239,7 +249,7 @@ public class FoliaTasks {
             return () -> {};
         }
         var holder = new java.util.concurrent.atomic.AtomicReference<ScheduledTask>();
-        holder.set(Bukkit.getRegionScheduler().run(rt(), w, chunkX, chunkZ, t -> finish.accept(execOrErr(taskType, params))));
+        holder.set(Bukkit.getRegionScheduler().run(rt(), w, chunkX, chunkZ, t -> runGuarded(finish, taskType, params)));
         return () -> { var st = holder.get(); if (st != null) { try { st.cancel(); } catch (Exception ignored) {} } };
     }
 
@@ -260,7 +270,7 @@ public class FoliaTasks {
     private static DispatchTarget global(String taskType, JsonObject params) {
         var holder = new java.util.concurrent.atomic.AtomicReference<ScheduledTask>();
         return new DispatchTarget(TargetKey.GLOBAL, finish -> {
-            holder.set(Bukkit.getGlobalRegionScheduler().run(rt(), t -> finish.accept(execOrErr(taskType, params))));
+            holder.set(Bukkit.getGlobalRegionScheduler().run(rt(), t -> runGuarded(finish, taskType, params)));
             return () -> { var st = holder.get(); if (st != null) { try { st.cancel(); } catch (Exception ignored) {} } };
         });
     }

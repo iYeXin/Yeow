@@ -137,25 +137,57 @@ public class FoliaScheduler implements TaskScheduler {
      * 超时回收/插件卸载时先取消目标任务（防幽灵执行：调用方已收到超时错误/插件已卸载，
      * 任务不得再执行），再补 err + 回收 in-flight。
      */
-    static final class InflightEntry {
-        /** FREE：仍在 Folia 手里；RECLAIMED：已被事件线程抢回（责任转移，超时扫描必须跳过）。 */
-        static final int FREE = 0;
-        static final int RECLAIMED = 1;
+    /**
+     * 投递守卫：用**原子状态**裁决"谁执行"，因此不再需要 cancel、也不需要论证线程归属。
+     *
+     * <pre>
+     *   PENDING --(Folia 副本 tryStart)--> RUNNING     副本正常执行
+     *   PENDING --(事件线程 tryReclaim)--> RECLAIMED   副本醒来直接返回，结果也被丢弃
+     * </pre>
+     * 只有 CAS 成功的一方能执行任务体 ⇒ **重复执行在构造上不可能**。
+     */
+    static final class GuardedFinish implements java.util.function.Consumer<Object> {
+        static final int PENDING = 0;
+        static final int RUNNING = 1;
+        static final int RECLAIMED = 2;
 
+        final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(PENDING);
+        final java.util.function.Consumer<Object> delegate;
+
+        GuardedFinish(java.util.function.Consumer<Object> delegate) { this.delegate = delegate; }
+
+        /** Folia 副本执行任务体之前调用：抢到执行权才执行。 */
+        boolean tryStart() { return state.compareAndSet(PENDING, RUNNING); }
+
+        /** 回收方调用：仅当仍处 PENDING（尚未开始执行）才允许抢回。 */
+        public boolean tryReclaim() { return state.compareAndSet(PENDING, RECLAIMED); }
+
+        public boolean isReclaimed() { return state.get() == RECLAIMED; }
+
+        /** 副本交付结果：已被回收则作废（结果由回收方通过正常路径交付）。 */
+        @Override public void accept(Object result) { if (isReclaimed()) return; delegate.accept(result); }
+    }
+
+    /** in-flight 条目：任务本体 + 投递守卫 + 幂等的完成/释放开关。 */
+    static final class InflightEntry {
         final long seq;
         final PendingTask task;
         final long dispatchedAtNs;
         final String taskType;
         final String marker;
         final String pluginName;
-        /** 与投递闭包**共享**的完成开关：正常完成、超时兜底、回收执行三者只生效一次。 */
+        /** 与投递副本共享的守卫（执行权裁决 + 结果作废）。 */
+        final GuardedFinish guard;
+        /** 完成开关：正常完成 / 超时兜底 / 回收执行，结果只交付一次。 */
         final java.util.concurrent.atomic.AtomicBoolean done;
-        final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(FREE);
+        /** 释放开关：移表 + 归还 in-flight 名额**只做一次**（回收与完成路径可能并发）。由构造器注入。 */
+        final java.util.concurrent.atomic.AtomicBoolean releasedRef;
         final java.util.function.Consumer<Object> finish;
         volatile Runnable cancel;
 
         InflightEntry(long seq, PendingTask task, String marker, java.util.concurrent.atomic.AtomicBoolean done,
-                      java.util.function.Consumer<Object> finish) {
+                      java.util.function.Consumer<Object> finish, GuardedFinish guard,
+                      java.util.concurrent.atomic.AtomicBoolean releasedRef) {
             this.seq = seq;
             this.task = task;
             this.dispatchedAtNs = System.nanoTime();
@@ -164,6 +196,8 @@ public class FoliaScheduler implements TaskScheduler {
             this.pluginName = task.pluginName();
             this.done = done;
             this.finish = finish;
+            this.guard = guard;
+            this.releasedRef = releasedRef;
         }
     }
 
@@ -531,18 +565,20 @@ public class FoliaScheduler implements TaskScheduler {
         inflight.incrementAndGet();
         var done = new java.util.concurrent.atomic.AtomicBoolean(false);
         var seq = inflightSeq.incrementAndGet();
+        var release = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.function.Consumer<Object> finish = result -> {
             if (!done.compareAndSet(false, true)) return; // 兜底与正常完成互斥，只生效一次
-            inflights.remove(seq);
-            inflight.decrementAndGet();
+            releaseEntry(seq, release);                   // 释放（回收路径可能已释放 → 幂等）
             try { onTaskResult(t, startNs, result); } catch (Exception ignored) {}
             wake(dt.marker());
         };
-        var entry = new InflightEntry(seq, t, dt.marker(), done, finish);
+        var guarded = new GuardedFinish(finish);          // 交给投递副本：执行权由它裁决
+        var entry = new InflightEntry(seq, t, dt.marker(), done, finish, guarded, release);
         inflights.put(seq, entry);
         // 闭包返回取消动作（各投递函数捕获其 ScheduledTask）；先入注册表再投递，
         // 避免任务同步完成时 finish 先于 put 执行导致 in-flight 计数泄漏。
-        entry.cancel = dt.run().apply(finish);
+        // 注意：cancel 仅用于超时/卸载的"尽力而为"防护，**回收不再依赖它**。
+        entry.cancel = dt.run().apply(guarded);
     }
 
     /** in-flight 是否已饱和（SpinPump 据此决定是否再次回收）。 */
@@ -559,6 +595,13 @@ public class FoliaScheduler implements TaskScheduler {
      *
      * <p>按 id 升序回收，保持已投递子序列内部的先后次序。
      */
+    /** 释放条目：移出表 + 归还 in-flight 名额，**只生效一次**（回收与完成路径可能并发）。 */
+    private void releaseEntry(long seq, java.util.concurrent.atomic.AtomicBoolean releaseFlag) {
+        if (!releaseFlag.compareAndSet(false, true)) return;
+        inflights.remove(seq);
+        inflight.decrementAndGet();
+    }
+
     public int reclaimForPlugins(java.util.Set<String> pluginNames) {
         if (inflights.isEmpty()) return 0;
         var entries = new java.util.ArrayList<InflightEntry>(inflights.values());
@@ -567,15 +610,15 @@ public class FoliaScheduler implements TaskScheduler {
         int n = 0;
         for (var e : entries) {
             if (budget <= 0) break;
+            // 只按插件过滤（纯字符串比较，**不调用 ownedHere**——归属交由正常执行路径判定一次）
             if (!pluginNames.contains(e.pluginName)) continue;
-            if (!FoliaTasks.ownedHere(e.taskType, e.task.params())) continue;
-            if (!e.state.compareAndSet(InflightEntry.FREE, InflightEntry.RECLAIMED)) continue;
+            // 原子裁决执行权：已在执行或已回收 → 跳过
+            if (!e.guard.tryReclaim()) continue;
             budget--;
             n++;
-            var c = e.cancel;
-            if (c != null) { try { c.run(); } catch (Exception ignored) {} }   // 取消 Folia 副本（同线程前提 ⇒ 尚未开始）
+            releaseEntry(e.seq, e.releasedRef);   // 归还名额并移出表（不再等 Folia，也不依赖 cancel）
             if (DBG) LOG.info("[sched] reclaim id=" + e.task.id() + " task=" + e.taskType + " marker=" + e.marker);
-            e.finish.accept(executeOrErr(e.taskType, e.task.params()));        // 自行执行 + 走统一完成路径
+            processTask(e.task);                  // ★ 走正常执行路径：本区域就地执行，非本区域再次投递
         }
         return n;
     }
@@ -584,7 +627,7 @@ public class FoliaScheduler implements TaskScheduler {
     private void sweepInflights() {
         long now = System.nanoTime();
         for (var e : inflights.entrySet()) {
-                if (e.getValue().state.get() == InflightEntry.RECLAIMED) continue; // 已抢回：责任在本线程，勿误判超时
+                if (e.getValue().guard.isReclaimed()) continue; // 已抢回：责任已转移，勿误判超时
             if (now - e.getValue().dispatchedAtNs >= DISPATCH_TIMEOUT_NS) {
                 if (inflights.remove(e.getKey(), e.getValue())) {
                     var v = e.getValue();

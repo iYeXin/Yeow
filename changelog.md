@@ -48,12 +48,13 @@
 - **根因**：Folia 区域调度器不可控——任务一旦投递，执行取决于目标 region 的 tick，无法撤回/查询进度。
   若该 region 的线程正忙于派发事件（自旋等 JS），投递出去的副本就跑不了，`inflight` 不下降 → JS 一直阻塞
   → 事件等 JS，形成闭环，只能等双 5s 超时 + watchdog。
-- **机制**：任务提交时分配全局单调递增 int64 id；投递登记 in-flight 表（任务本体 + 共享 `done` + `FREE/RECLAIMED`）；
-  `SpinPump` 进入事件模式即 `reclaimForPlugins(plugins)`——把**该插件**"已投递且**本线程可合法执行**"的任务
-  标记 `RECLAIMED`、取消 Folia 副本并**就地执行**，走统一完成路径；自旋期间 `inflight` 饱和时再次回收。
-- **安全不变量**：回收前提是 `ownedHere(...)` 为真 ⇒ 目标只可能由本线程执行 ⇒ 本线程正忙于事件 ⇒ 副本不可能已开始
-  ⇒ "取消 + 自行执行"不会重复执行；不满足前提的条目一律不动（其目标线程空闲，会照常执行）。
-- **协同**：5s 超时扫描跳过 `RECLAIMED`（责任已转移）；回收按 id 升序，保持已投递子序列次序。
+- **机制（原子守卫版）**：任务提交时分配全局递增 int64 id；投递的 Runnable 在**真正执行前**先过原子状态裁决
+  （`PENDING→RUNNING`：Folia 副本执行；`PENDING→RECLAIMED`：事件线程抢回，副本醒来直接返回且结果作废），
+  因此重复执行在构造上不可能，**不依赖 `ScheduledTask.cancel()`**、也无需论证线程归属；
+- **回收**：`SpinPump` 进入事件模式即 `reclaimForPlugins(plugins)`——**只按插件过滤**（不调用 `ownedHere`），
+  对仍处 `PENDING` 的条目抢回：归还名额并移出表，然后**走正常执行路径**（本区域就地执行，非本区域再次投递）；
+  释放记账幂等、结果交付由共享 `done` 保证一次；超时扫描跳过已回收；按 id 升序回收。
+
 - **验证**：原先稳定复现的压测（Folia + 方块基准，长同步写块 + 同区域事件）修复前为
   `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后正常完成
   （`block-bench 6 rows`，无 watchdog/超时）；`full-folia` 全套不回归。
