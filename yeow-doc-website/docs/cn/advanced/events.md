@@ -86,7 +86,20 @@ eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
 
 ## 事件重入死锁
 
-事件派发期间，**事件线程自旋等待 JS handler 完成**，同时**排空调度器队列**——这会执行事件插件的**同步任务**（`call` 提交的）。若某个同步任务在事件线程上执行时**触发了新的事件**，且插件监听了它，就会发生**事件重入**：
+本质是**自锁**：插件只有**一条 JS 线程**，而同步调用会让这条线程**阻塞等待操作完成**；同时很多游戏操作在执行时会
+**触发服务端事件**（`player.teleportSync(...)` → `playerTeleport`、`player.performCommandSync(...)` → `playerCommand`、
+`dispatchCommandSync(...)` → `serverCommand`）。如果**本插件订阅了那个事件**，运行时必须把事件派发给**这条正在阻塞的
+JS 线程**并等待它归还 ⇒ **事件永远无法被处理** ⇒ 互等到**事件超时（默认 5s）**。
+
+**与调用位置无关**：事件 handler、命令回调、定时器、`await` 之后的续体、worker 消息回调，甚至 `onLoad`/`onEnable`
+初始化代码——只要那次同步调用触发了本插件已订阅的事件，就会自锁。
+
+**平台无关**：Paper 与 Folia 都成立。Paper 主线程的 pump 只能救"就地可执行的任务"，救不了"事件必须由那条正被自己阻塞的
+JS 线程处理"这一结构。超时兜底保证服务器不真正卡死，代价是：游戏线程被阻塞 5s（Paper 主线程 / Folia 事件所在 region）、
+Folia 上触发 watchdog 告警、事件 handler 的实际结果被延迟。
+
+**事件派发期间的一种典型形态（"事件重入"）**：事件派发期间事件线程自旋等待 JS handler 完成，同时**排空调度器队列**——
+这会执行事件插件的同步任务；若该同步任务执行时**又触发了一个本插件订阅的事件**，那个事件同样只能等这条已被阻塞的 JS 线程：
 
 ```
 blockBreak 事件 → 事件线程自旋
@@ -94,20 +107,17 @@ blockBreak 事件 → 事件线程自旋
   → 玩家执行命令 → 触发 playerCommand 事件
   → 等待 JS 处理 playerCommand 回调
   → 但 JS 线程正阻塞在 performCommandSync 的同步调用（future.get）
-  → 死锁直到事件超时（默认 5s）
+  → 自锁直到事件超时（默认 5s）
 ```
 
-**这在 Paper 与 Folia 上都会出现**（Paper 的主线程自旋排空 `drainDuringWait` 同样会执行触发事件的同步任务）。超时兜底保证服务器不真正卡死，但代价是：游戏线程被阻塞 5s（Paper 主线程 / Folia 事件所在 region）、Folia 上触发 watchdog 告警、事件 handler 的实际结果延迟。
-
-**哪些同步操作会触发新事件？** 同步执行命令（`player.performCommandSync(...)` → `playerCommand`、`dispatchCommandSync(...)` → `serverCommand`）、同步传送（`player.teleportSync(...)` → `playerTeleport`）等修改型操作。**异步 API不会造成重入死锁**——危险的是同步变体（`xxxSync`）与同步属性写入。
-
 > [!WARNING]
-> **除非逻辑非常简单（纯读取、不触发事件），否则不要在事件处理器中使用同步操作**——包括：
+> **不要使用同步操作**——不是"只在事件处理器里避免"，而是**任何位置都不要**：
 > - `call(...)` / `xxxSync()` 同步调用
-> - **属性读写**（`e.player.ping`、`player.health = x`、`world.time` 等——它们是同步调用糖。改用 `await player.setHealth()` 等异步方法）
-> - 同步阻塞式调用（历史 `requestSync` 一类同步 API）
+> - **同步属性读写**（`e.player.ping`、`player.health = x`、`world.time` 等——它们是同步调用糖；改用 `await player.setHealth()` 等异步方法）
+> - 历史 `requestSync` 一类同步阻塞 API
 >
-> 事件内请使用**异步 API**（`await xxx()`）。异步操作不阻塞 JS 线程，事件可正常完成。
+> 事件内请使用**异步 API**（`await xxx()`）：异步操作不阻塞 JS 线程，事件可正常完成。完整机制见
+> [Folia 指南 · 同步调用警告](folia.md#sync-api-warning)。
 
 ## 事件处理模式选择
 

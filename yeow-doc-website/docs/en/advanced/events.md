@@ -86,28 +86,45 @@ eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
 
 ## Event Reentrant Deadlock
 
-During event dispatch, the **event thread spin-waits for the JS handler to complete** while simultaneously **draining the scheduler queue** — this executes **synchronous tasks** (submitted via `call`) of the event plugin. If a synchronous task executing on the event thread **triggers a new event** that the plugin is listening to, an **event re-entry** occurs:
+The root cause is a **self-deadlock**: a plugin owns exactly **one JS thread**, and a synchronous call makes that thread
+**block until the operation completes** - while many game operations **fire a server event** as they complete
+(`player.teleportSync(...)` -> `playerTeleport`, `player.performCommandSync(...)` -> `playerCommand`,
+`dispatchCommandSync(...)` -> `serverCommand`). If **this plugin subscribes to that event**, the runtime must deliver it to
+**the very JS thread that is blocked** and wait for it to complete => **the event can never be handled** => mutual wait
+until the **event timeout (default 5s)**.
+
+**Independent of the call site**: an event handler, a command callback, a timer, a continuation after `await`, a worker
+message callback, even `onLoad`/`onEnable` initialisation - if that synchronous call triggers an event this plugin
+subscribes to, it self-deadlocks.
+
+**Platform-independent**: it holds on Paper and Folia alike. Paper's main-thread pump can only rescue **tasks that are
+executable in place**; it cannot rescue the structure where **the event must be handled by the JS thread that is blocking
+itself**. The timeout fallback keeps the server from truly freezing; the cost is a game thread blocked for 5s (Paper main
+thread / Folia's event region), watchdog warnings on Folia, and a delayed result for the event handler.
+
+**A typical shape during event dispatch ("event re-entry")**: while an event is being dispatched the event thread
+spin-waits for the JS handler and **drains the scheduler queue**, which executes the event plugin's synchronous tasks; if
+such a task **triggers another event this plugin subscribes to**, that event can only wait for the already-blocked JS thread:
 
 ```
-blockBreak event → event thread spin-waits
-  → drains queue, picks up performCommandSync synchronous task → executes it on the spot
-  → player executes command → triggers playerCommand event
-  → waits for JS to handle playerCommand callback
-  → but JS thread is blocked on performCommandSync's synchronous call (future.get)
-  → deadlock until event timeout (default 5s)
+blockBreak event -> event thread spin-waits
+  -> drains queue, picks up performCommandSync -> executes it in place
+  -> the player runs a command -> fires the playerCommand event
+  -> waits for JS to handle the playerCommand callback
+  -> but the JS thread is blocked inside performCommandSync (future.get)
+  -> self-deadlock until the event timeout (default 5s)
 ```
-
-**This occurs on both Paper and Folia** (Paper's main thread spin-draining `drainDuringWait` also executes synchronous tasks that trigger events). The timeout fallback ensures the server does not truly freeze, but the cost is: the game thread is blocked for 5s (Paper main thread / Folia's event region), Folia triggers watchdog warnings, and the event handler's actual result is delayed.
-
-**Which synchronous operations trigger new events?** Synchronous command execution (`player.performCommandSync(...)` → `playerCommand`, `dispatchCommandSync(...)` → `serverCommand`), synchronous teleportation (`player.teleportSync(...)` → `playerTeleport`), and other mutation operations. **Asynchronous APIs do not cause reentrant deadlocks** — the danger lies in synchronous variants (`xxxSync`) and synchronous property writes.
 
 > [!WARNING]
-> **Unless the logic is very simple (pure reads, no event triggering), do not use synchronous operations in event handlers** — including:
+> **Do not use synchronous operations** - not merely "avoid them inside event handlers" but **nowhere at all**:
 > - `call(...)` / `xxxSync()` synchronous calls
-> - **Property reads/writes** (`e.player.ping`, `player.health = x`, `world.time`, etc. — they are synchronous call sugar. Use async methods like `await player.setHealth()` instead)
-> - Synchronous blocking calls (legacy `requestSync` and similar synchronous APIs)
+> - **synchronous property reads/writes** (`e.player.ping`, `player.health = x`, `world.time`, ... - they are synchronous
+>   call sugar; use async methods such as `await player.setHealth()` instead)
+> - legacy blocking APIs such as `requestSync`
 >
-> Use **asynchronous APIs** within events (`await xxx()`). Asynchronous operations do not block the JS thread, and events can complete normally.
+> Inside events use the **asynchronous API** (`await xxx()`): async operations do not block the JS thread and the event can
+> complete normally. For the full mechanism see the
+> [Folia guide - Synchronous-API warning](folia.md#sync-api-warning).
 
 ## Event Handler Mode Selection
 

@@ -30,10 +30,9 @@ Folia is a Paper fork whose core difference is **regionised multithreading**: th
 world is split into regions that tick in parallel on separate threads. This breaks Yeow's synchronous bridge
 model, which was built around a single main thread, so Folia support is an **independent runtime implementation**
 rather than an adaptation of the Paper runtime.
-> **⚠️ Always use the asynchronous API inside event/command callbacks.** The synchronous API (`xxxSync()`, synchronous
-> setters) blocks the plugin's only JS thread while the event thread is waiting for that very thread to complete the
-> event, so it deadlocks until the 5s timeout. See "Synchronous-API warning: using sync APIs in an event handler always
-> deadlocks" below.
+> **⚠️ Never use the synchronous API (anywhere).** A sync call blocks the plugin's only JS thread, while the events it
+> **itself triggers** must be handled by that same thread - a self-deadlock until the 5s timeout. See the
+> [Synchronous-API warning](#sync-api-warning) below.
 
 Coverage:
 
@@ -229,107 +228,92 @@ the event (already dispatched, waiting for the target region's tick) belong to t
 the event thread, so "JS is busy with the event" and "the dispatched task has nobody to run it" can no longer block
 each other.
 
-### ⚠️ Synchronous-API warning: using sync APIs in an event handler always deadlocks
+### ⚠️ Synchronous-API warning: never use sync APIs (they self-deadlock with the events they trigger)
 
-> **Conclusion (quotable): using the synchronous API inside an event handler blocks the plugin's only JS thread, and the
-> event thread is waiting for exactly that thread ⇒ a guaranteed deadlock until the 5s timeout. Always use the
-> asynchronous API.**
+<a id="sync-api-warning"></a>
+
+> **Rule (quotable as-is): no serious project should use the synchronous API in a Yeow plugin** (`xxxSync()`, synchronous
+> setters, synchronous property writes).
 >
-> This is not an occasional performance problem: no serious project should use the synchronous API to wait inside an
-> event/command callback. It is a **structural conflict between the plugin's single JS thread and the server's event
-> model**, independent of server load, version or configuration.
+> The reason is not "slowness" but a **self-deadlock**: a plugin owns exactly **one JS thread**, a synchronous call makes
+> that thread **block until the call completes**, and many game operations **fire a server event** while completing
+> (`player.teleportSync()` fires `PlayerTeleportEvent`). If **this plugin subscribes to that event**, the runtime must
+> deliver it to **the very JS thread that is blocked** and wait for it to complete the event => **the event can never be
+> handled => self-deadlock** until the **5s timeout** (plus a watchdog report on Folia). **This is independent of the call
+> site and of the platform (Paper behaves the same way).**
 
-#### Premise: one plugin, one JS thread
+#### The mechanism: one JS thread + a blocking call + the event it triggers
 
-A plugin owns exactly **one** JS thread, and **all** handlers, timer callbacks, worker messages and command callbacks are
-queued on it. A single synchronous call therefore **blocks everything that plugin does** - including the very event it is
-handling - until the call returns or **times out (5s by default)**. That is why "just wait for it synchronously" inside a
-handler is not "a bit slower" in Yeow: it stops the whole plugin.
+1. A plugin owns exactly **one JS thread**: every handler, command callback, timer, continuation after `await`, worker
+   message callback - even `onLoad`/`onEnable` initialisation code - is **queued** on that thread.
+2. **A synchronous call blocks that thread** (`xxxSync()`, a synchronous setter, synchronous property access), waiting for
+   the game thread to finish the operation and return the result.
+3. **Many game operations fire a server event while completing** - `player.teleportSync(loc)` fires
+   `PlayerTeleportEvent`, `performCommandSync(...)` fires `PlayerCommandPreprocessEvent`. **This is the key link.**
+4. If **this plugin subscribes to that event**, the runtime must deliver it to **that JS thread** and wait for it to
+   complete the event (`event.complete`).
+5. But that thread is **blocked inside step 2**, waiting for the call to return => **the event can never run** => mutual
+   wait until the **5s timeout**.
 
-#### A synchronous call is a blocking wait
+```
+JS thread: blocked inside teleportSync(), waiting for the operation
+   ^ the event fired by that operation must be handled by this thread (the plugin subscribes to playerTeleport)
+   ^ and the event thread is waiting for this thread to complete the event
+=> self-deadlock (5s timeout; watchdog report on Folia)
+```
 
-| Form | Behaviour | Effect on the plugin |
-| --- | --- | --- |
-| `xxxSync()`, synchronous setters, `getSync`-style calls | **Blocks** the JS thread until the game thread finishes and returns the result | Every message of that plugin queues up and the event cannot be completed, until it finishes or the 5s timeout hits |
-| The asynchronous form (returns a Promise; `await` it) | **Does not block**: `await` yields the JS thread, which keeps processing other messages | The event thread still waits for the event, but the plugin is not stuck |
+**The criterion is therefore not "which callback am I in" but "is the event triggered by this sync call subscribed by this
+plugin"**. If the answer is yes, it self-deadlocks no matter where the call happens: **inside an event handler, a command
+callback, a timer, a continuation after `await`, a worker message callback, or `onLoad`/`onEnable` initialisation**.
 
-The decisive difference is only this: whether the wait occupies the plugin's single JS thread. The synchronous API
-occupies it; the asynchronous API does not.
+#### Platform-independent
 
-#### The deadlock chain (`playerTeleport` + `player.teleportSync()`)
+The same holds on Paper. Paper's main-thread pump can only rescue **tasks that are executable in place** (for example
+reading `e.player.location` inside a handler); it cannot rescue the structure where **the event must be handled by the JS
+thread that is blocking itself** - the event still has to be queued on that thread.
 
-1. the plugin registers the `playerTeleport` event;
-2. the server dispatches it on some region (a tick thread) → that thread enters **event mode** and spins waiting for JS to
-   release `event.complete`;
-3. the JS thread calls `player.teleportSync(loc)` inside the handler → the call **blocks**, waiting for completion;
-4. completing a teleport needs a **tick of the destination's region (or the global thread)** - and because Folia merges
-   regions, with a single player that is usually **the very thread that is spinning**;
-5. so the three parties wait for each other:
+#### In-flight reclamation cannot rescue this case (capability boundary)
 
-   ```
-   the JS thread waits for its synchronous call  <->  the event thread waits for JS to complete the event
-                                                <->  the destination tick waits for that region (held by the event)
-   ```
+Reclamation (see [event mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation)) can only rescue one kind
+of task: one that is **already dispatched and legally executable by the current thread**. In the self-deadlock case there is
+**no object to reclaim**: the event is waiting for **the blocked JS thread**, not for a queued task.
 
-   Nothing can progress until the **5s timeout** expires, and Folia's watchdog reports it.
+- reclamation exists for **ordinary game calls the JS thread still needs to make during an event**;
+- it is **not** a safety net for synchronous calls - **do not expect reclamation to make sync APIs safe**.
 
-**Registering `playerTeleport` and calling `player.teleportSync()` inside its handler therefore deadlocks and times out
-after 5s** - with one player, an idle server and the newest version alike. It is a property of the model, not a tuning
-problem.
-
-#### Why the dispatch-guard reclamation cannot save this case (capability boundary)
-
-Reclamation (see [Event/completion mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation)) can only save
-tasks that are **already dispatched and legally executable by the current thread** (the target belongs to this thread).
-Completing a teleport depends on the **destination region's / global scheduling**, and that thread is precisely the one
-held by the event ⇒ reclamation **cannot pull it back**.
-
-- reclamation exists for "ordinary game calls the JS side still has to make during an event" (for example reading
-  `e.player.location` in a handler, whose target is this very thread);
-- it is **not** designed for "cross-region or inherently asynchronous semantics" - do not expect it to rescue synchronous
-  calls.
-
-#### Anti-patterns (each blocks that single JS thread)
+#### Anti-patterns (all of them self-deadlock or stall the plugin)
 
 | Anti-pattern | Consequence |
 | --- | --- |
-| Calling `teleportSync()` / waiting synchronously for a teleport result in a `playerTeleport` handler | **Guaranteed** 5s deadlock + watchdog |
-| Cross-region synchronous reads/writes in an event handler (target not owned by the current region) | Blocks until the timeout; reclamation cannot help either, the target is not this thread |
-| `await`ing a game operation performed by **another plugin or service** | Mutual wait (they need their own event loop too), capped by the timeout |
-| Long synchronous batch work in an event handler (e.g. thousands of synchronous block writes) | Blocks every message of the plugin → event/heartbeat timeouts, watchdog reports |
-| Waiting synchronously for a slow operation in a command callback | Same: command callbacks share the plugin's single JS thread |
-| Using "manual mode" (`manualRelease`) to hold an event open while synchronously waiting for another plugin/worker service | The one combination that must be avoided explicitly; capped by the same 5s timeout |
+| Calling `teleportSync()` anywhere (when the plugin subscribes to `playerTeleport`) | **guaranteed** 5s self-deadlock; watchdog on Folia |
+| Executing a command synchronously anywhere (when subscribed to `playerCommand` / `serverCommand`) | same |
+| Synchronous property writes that fire events (`player.health = x`, `world.time = x`, ...) | same |
+| Long synchronous batch work inside a callback (thousands of synchronous block writes) | blocks every message of the plugin -> event and heartbeat timeouts |
+| `await` on an operation completed by **another plugin/service** | two-way wait (it has its own event loop), bounded by the timeout |
+| Holding an event with `manualRelease` and then synchronously waiting for other services | compound anti-pattern, bounded by the 5s timeout |
 
-#### The right way
+#### What to do instead
 
 ```ts
-// ❌ anti-pattern: waiting synchronously inside an event handler
-eventOn('playerTeleport', (e) => {
-  const player = e.player;
-  player.teleportSync(e.to);      // blocks the only JS thread → the event thread waits for it → 5s deadlock
-});
+// BAD: the sync call fires an event this plugin subscribes to,
+//      while the only thread able to handle it is blocked on this very line
+player.teleportSync(loc);                    // -> PlayerTeleportEvent -> 5s self-deadlock
 
-// ✅ correct: start the asynchronous work only, and return promptly
+// GOOD: use the async API; await yields the JS thread so the event can be handled
+await player.teleport(loc);                  // async: does not block the thread
+
+// GOOD: inside a handler do only the necessary, quick async work and complete the event
 eventOn('playerTeleport', async (e) => {
-  const player = e.player;
-  const to = e.to;                // take what you need first (the target is this thread, safe to read)
-  await player.teleport(to);      // async form: `await` yields the JS thread instead of blocking the plugin
-  // follow-up work goes here, in the async continuation - never long synchronous work in the handler
+  const to = e.to;                           // take what you need first (owned by this thread)
+  await player.teleport(to);                 // async: yields the thread, event can be handled
 });
 ```
 
-- **start asynchronously in the handler**: `await` an async API or `post(...)` and return promptly; put "what to do when
-  it finishes" in the async continuation;
-- **for several game operations use batch/async APIs** instead of looping over synchronous calls in a handler;
-- **never wait synchronously for cross-region or inherently asynchronous operations such as teleports**;
-- **note**: an async `await` still leaves the event *incomplete* (the event thread keeps spinning), so keep only the
-  necessary, fast async work in a handler; genuinely slow processing belongs outside the event window (or release the
-  event first, following the API's completion pattern);
-- **when the synchronous API is acceptable**: only in the narrow case where you are **not inside any event/command
-  callback** and the **target is the current thread** - and even then assume it blocks the whole plugin. Method names
-  follow the API reference; the rule is to avoid the `Sync`-suffixed forms and synchronous setters.
-
-## Task and event channels
+- **always use the asynchronous API**: `await xxx()`, callbacks, batch APIs;
+- **the synchronous API is only safe in an extremely narrow case**: outside **every** callback/continuation, **and** the
+  operation triggers no event this plugin subscribes to, **and** the target is the current thread - practically impossible
+  to guarantee, so **do not use it by default**;
+- if you do use a sync API, assume it **blocks the whole plugin** (including the event you are handling).
 
 ### Unified message frame (since 0.7.0)
 

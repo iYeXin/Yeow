@@ -1,6 +1,6 @@
 # Block API
 
-> ⚠️ **Do not call `*Sync` methods inside event/command callbacks**: they block the plugin's single JS thread, so the event cannot be completed and it times out - see [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock). The synchronous API is only for the narrow case where you are outside any callback and the target is the current thread.
+> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
 
 `Block` is a **unified block concept**: Data descriptor (type + block state) + optional **world position (`location`)**. Whether it has position only affects whether world operations can be executed (e.g., `breakNaturally`).
 

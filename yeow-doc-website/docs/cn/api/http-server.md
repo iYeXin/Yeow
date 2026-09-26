@@ -1,6 +1,6 @@
 # HTTP 服务器 API
 
-> ⚠️ **不要在事件/命令回调里调用 `*Sync` 方法**：它会阻塞插件唯一的 JS 线程，使事件无法归还而超时——见 [事件重入死锁](../advanced/events.md#事件重入死锁)。同步 API 只适合"不在任何回调内、且目标就是当前线程"的窄场合。
+> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
 
 [yeow-server](https://www.npmjs.com/package/yeow-server)（npm）提供高层 `createServer`，`yeow-api` 提供底层 `listen`/`respond`/`close`。
 
