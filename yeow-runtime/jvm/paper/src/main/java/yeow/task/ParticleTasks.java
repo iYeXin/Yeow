@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.Particle;
@@ -20,7 +21,7 @@ public class ParticleTasks {
     static Particle particle(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.PARTICLE_TYPE.get(key);
+            var t = (Particle) RegistryCompat.lookup(key, "PARTICLE_TYPE");
             if (t != null) return t;
         }
         return Particle.valueOf(s.toUpperCase());

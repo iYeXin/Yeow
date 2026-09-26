@@ -613,6 +613,23 @@ public class EventBridge implements Listener {
         }
     }
 
+    /**
+     * 版本兼容：取 InventoryView 标题。
+     *
+     * <p>{@code org.bukkit.inventory.InventoryView} 在 1.20.4+ 是接口、更早是类；直接写
+     * {@code e.getView().getTitle()} 会编译出 {@code invokeinterface}，旧版抛
+     * {@code IncompatibleClassChangeError: Found class org.bukkit.inventory.InventoryView, but interface was expected}
+     * （实测 1.18.2 / 1.19.4 / 1.20.4）。这里改为反射调用，避免对 InventoryView 的编译期方法分派。
+     */
+    private static Object viewTitle(Object view) {
+        if (view == null) return null;
+        try {
+            return view.getClass().getMethod("getTitle").invoke(view);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
     Map<String,Object> eventData(Event ev, String type) {
         var m = new HashMap<String,Object>();
         m.put("_cancellable", ev instanceof Cancellable);
@@ -666,7 +683,7 @@ public class EventBridge implements Listener {
                 m.put("block",b.getType().getKey().toString()); m.put("blockAgainst",e.getBlockAgainst().getType().getKey().toString());
                 m.put("x",b.getX());m.put("y",b.getY());m.put("z",b.getZ());m.put("world",b.getWorld().getName()); break; }
             case "inventoryOpen":{ var e=(InventoryOpenEvent)ev; putP(m,(org.bukkit.entity.Player)e.getPlayer());
-                m.put("inventoryType",e.getInventory().getType().name()); m.put("title",e.getView().getTitle()); break; }
+                m.put("inventoryType",e.getInventory().getType().name()); m.put("title",viewTitle(e.getView())); break; }
             case "inventoryClose":{ var e=(InventoryCloseEvent)ev; putP(m,(org.bukkit.entity.Player)e.getPlayer());
                 m.put("inventoryType",e.getInventory().getType().name());
                 var gid = yeow.task.InventoryTasks.byInv.get(e.getInventory());

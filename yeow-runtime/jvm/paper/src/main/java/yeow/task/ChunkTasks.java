@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -20,6 +21,21 @@ import java.util.Map;
  * （{@link #BLOCK_KEYS}），保证顺序与内容严格一致。索引仅当前运行时有效。
  */
 public class ChunkTasks {
+    /**
+     * 全量 Material（顺序 = 注册表迭代顺序）。
+     *
+     * <p>必须经 {@link yeow.compat.RegistryCompat#iterable} 的 Iterable 视图获取：{@code org.bukkit.Registry}
+     * 在 1.18/1.19 是**类**、在 1.20.4+ 是**接口**；直接 {@code for (var m : Registry.MATERIAL)} 会按接口形态
+     * 编译出 {@code invokeinterface}，在旧版上抛 {@code IncompatibleClassChangeError}。
+     */
+    private static java.util.List<org.bukkit.Material> allMaterials() {
+        var out = new java.util.ArrayList<org.bukkit.Material>();
+        for (var o : yeow.compat.RegistryCompat.iterable(yeow.compat.RegistryCompat.registry("MATERIAL"))) {
+            if (o instanceof org.bukkit.Material m) out.add(m);
+        }
+        return out;
+    }
+
     private static volatile List<String> BLOCK_KEYS;
     private static volatile Map<String, Short> KEY_TO_INDEX;
     private static volatile short AIR_INDEX;
@@ -33,7 +49,7 @@ public class ChunkTasks {
                 var list = new ArrayList<String>();
                 var map = new HashMap<String, Short>();
                 short idx = 0;
-                for (var mat : Registry.MATERIAL) {
+                for (var mat : allMaterials()) {
                     if (mat.isBlock()) {
                         var key = mat.getKey().toString();
                         list.add(key);

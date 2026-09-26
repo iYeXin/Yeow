@@ -83,6 +83,22 @@
 - **文档**：`docs/{cn,en}/overview.md`、`{cn,en}/README.md`、`tests/README.md` 的"Java 21+ 必需"更正为
   **"Java 17+（运行时与桥以 Java 17 目标编译；旧版 Paper 亦可加载；服务端自身版本要求不变）"**。
 
+### 旧版 Paper 兼容：`Registry` 访问 shim 与 class/interface 分派修复
+
+- **问题（实测）**：运行时直接引用 `Registry.<常量>`，且在某些值上调用方法。1.19.4 抛
+  `NoSuchFieldError: Registry PARTICLE_TYPE`、1.18.2 抛 `Registry EFFECT`（该版本无此字段）；
+  `e.getView().getTitle()`（`InventoryView`）与 `world.getBiome(...).getKey()`（`Biome`）抛
+  `IncompatibleClassChangeError: Found class …, but interface was expected` —— 这些 Bukkit 类型在
+  1.18/1.19 是**类**、在 1.20.4+/1.21 是**接口**，按新 API 编译出的 `invokeinterface` 在旧版必然失败。
+- **修法**：新增 core 模块 `yeow.compat.RegistryCompat`（**零 Bukkit 依赖**，纯反射）：按候选名取注册表
+  （`EFFECT` → 旧名 `POTION_EFFECT_TYPE`；`PARTICLE_TYPE` 仅 1.20.4+ 存在，缺失时走既有枚举回退）、
+  按键查询走反射、迭代只经 `java.lang.Iterable`（不对 `Registry` 产生编译期分派）。
+  16 处 `Registry.<字段>` 引用与 7 处 `MATERIAL` 迭代全部改走 shim（字段清单用 `javap` 对 1.18.2/1.19.4/
+  1.20.4/1.21.4/1.21.8 的 `paper-api` jar 逐个核实，不猜）。另将两个事件桥的 `getView().getTitle()` 与
+  Folia 的 `world.getBiome` 改为「`Object` + `Keyed`/反射」。
+- **效果**：1.18.2/1.19.4/1.20.4（paper）与 1.19.4/1.20.4（folia）**全部开始完整上报**（此前为"插件从未上报"
+  或仅 `minimal` 上报），`IncompatibleClassChangeError` / `NoSuchFieldError` 归零。
+- **未回归**：Paper `full` 119✅/0❌；Folia `full-folia` 117✅/2❌（仅 `scoreboard`、`player-teleport-event` 两项已知平台差异）。
 ### 测试基座：服务器目录按版本隔离
 
 - 服务器工作目录由固定的 `.work/server{,-folia}` 改为 **`server-<mc-version>` / `server-folia-<mc-version>`**，

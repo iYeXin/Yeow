@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
@@ -23,7 +24,7 @@ public class PotionTasks {
     static PotionEffectType potionType(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.EFFECT.get(key);
+            var t = (PotionEffectType) RegistryCompat.lookup(key, "EFFECT", "POTION_EFFECT_TYPE");
             if (t != null) return t;
         }
         return PotionEffectType.getByName(s.toUpperCase());

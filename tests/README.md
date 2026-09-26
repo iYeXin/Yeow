@@ -23,12 +23,13 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | Minecraft | 结论 | 说明 |
 | --- | --- | --- |
 | **1.21.1 / 1.21.4** | ✅ 支持（全绿） | 运行时与插件均正常 |
-| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ 部分可用（矩阵如实报红） | 基础功能正常（`minimal` 全绿），但 `Scoreboard`/`Entity`/`Potion` 等任务类**无法被该版 Paper 的重映射器处理**（旧版 ASM 读不了 Java 21 class 文件 major 65），另有 API 形态差异（`InventoryView`、`Registry.EFFECT`） |
+| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ **可加载并上报**，仍有失败项 | 运行时已能正常加载并完整上报（实测 paper：1.18.2 110✅/10❌、1.19.4 106/14、1.20.4 111/8）。残留失败为两类：**假客户端动作未被应用**家族（client-break/drop/command/consume/food/tab-complete，与 1.21.8 同族）与**旧版事件/药水/实体行为差异**（potion-effects、entity-target、projectile-launch、block-explode、regain-health 等，待逐项三分类） |
 | 1.21.8 | ⚠️ 部分（服务端加载正常，假客户端动作未被接受） | 包名/字段与 1.21.4 一致，疑似 1.21.6+ 输入/加载时序差异；未特判 |
 | 26.1 / 26.2 | n/a | PaperMC 尚未发布该版本 / minecraft-data 尚无其协议数据 |
 
-**根因**：运行时以 **Java 21** 目标编译（`class file major version 65`）。低于该能力的服务端既无法重映射也无法加载，
-因此 Yeow 0.7.0 的实际要求是"**服务器能处理 Java 21 class 文件**"（实测 1.21.1+ 满足）。
+**根因（已修）**：运行时曾以 **Java 21** 目标编译（class file 65），旧版重映射器读不了；现已改为 **Java 17** 目标（class file 61），并新增
+`yeow.compat.RegistryCompat`（反射 + `Iterable` 视图）解决 `Registry` 常量字段跨版本存在性/命名差异，
+以及消除 `InventoryView`/`Biome` 的 class/interface 分派差异（旧版这些类型是类、新版是接口）。
 若要支持更旧的 Paper，需把运行时改为 `--release 17` 编译（涉及把 `switch` 模式匹配改写为 `instanceof` 分支）。
 
 ### 输出约定

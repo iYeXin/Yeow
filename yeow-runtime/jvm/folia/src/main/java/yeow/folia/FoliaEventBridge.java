@@ -584,6 +584,23 @@ public class FoliaEventBridge implements Listener {
         }
     }
 
+    /**
+     * 版本兼容：取 InventoryView 标题。
+     *
+     * <p>{@code org.bukkit.inventory.InventoryView} 在 1.20.4+ 是接口、更早是类；直接写
+     * {@code e.getView().getTitle()} 会编译出 {@code invokeinterface}，旧版抛
+     * {@code IncompatibleClassChangeError: Found class org.bukkit.inventory.InventoryView, but interface was expected}
+     * （实测 1.18.2 / 1.19.4 / 1.20.4）。这里改为反射调用，避免对 InventoryView 的编译期方法分派。
+     */
+    private static Object viewTitle(Object view) {
+        if (view == null) return null;
+        try {
+            return view.getClass().getMethod("getTitle").invoke(view);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
     private static Map<String, Object> eventData(String et, Event ev) {
         var m = new java.util.HashMap<String, Object>();
         switch (et) {
@@ -681,7 +698,7 @@ public class FoliaEventBridge implements Listener {
                 var e = (InventoryOpenEvent) ev;
                 m.put("player", e.getPlayer().getUniqueId().toString());
                 m.put("inventoryType", e.getInventory().getType().name());
-                m.put("title", e.getView().getTitle());
+                m.put("title", viewTitle(e.getView()));
             }
             case "inventoryClick" -> {
                 var e = (InventoryClickEvent) ev;

@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import yeow.InstanceRegistry;
 import yeow.paper.TextUtil;
 
@@ -240,7 +241,7 @@ public class InventoryTasks {
     static org.bukkit.attribute.Attribute attribute(String s) {
         var key = org.bukkit.NamespacedKey.fromString(s);
         if (key != null) {
-            var t = org.bukkit.Registry.ATTRIBUTE.get(key);
+            var t = (org.bukkit.attribute.Attribute) RegistryCompat.lookup(key, "ATTRIBUTE");
             if (t != null) return t;
         }
         try { return org.bukkit.attribute.Attribute.valueOf(s.toUpperCase()); } catch (Exception e) { return null; }
@@ -267,7 +268,7 @@ public class InventoryTasks {
             if (m.has("enchantments")) {
                 var enchs = m.getAsJsonObject("enchantments");
                 for (var k : enchs.keySet()) {
-                    var ench = org.bukkit.Registry.ENCHANTMENT.get(org.bukkit.NamespacedKey.fromString(k));
+                    var ench = (org.bukkit.enchantments.Enchantment) RegistryCompat.lookup(org.bukkit.NamespacedKey.fromString(k), "ENCHANTMENT");
                     if (ench != null) meta.addEnchant(ench, enchs.get(k).getAsInt(), true);
                 }
             }

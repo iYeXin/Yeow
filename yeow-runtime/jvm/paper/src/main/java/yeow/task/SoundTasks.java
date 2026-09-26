@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
@@ -33,7 +34,7 @@ public class SoundTasks {
         if (pl == null) return true;
         var s = p.get("sound").getAsString();
         var key = org.bukkit.NamespacedKey.fromString(s);
-        var sound = key != null ? org.bukkit.Registry.SOUNDS.get(key) : null;
+        var sound = key != null ? (org.bukkit.Sound) RegistryCompat.lookup(key, "SOUNDS") : null;
         // 未知音效明确报错（原实现 catch 后静默 stopAllSounds——副作用过大，2026-08-13 审计修复）
         if (sound == null) return Map.of("err", "Unknown sound: " + s);
         pl.stopSound(sound);

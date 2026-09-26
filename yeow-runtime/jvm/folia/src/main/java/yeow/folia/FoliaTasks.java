@@ -1,5 +1,6 @@
 package yeow.folia;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -51,6 +52,21 @@ import java.util.UUID;
  * </ul>
  */
 public class FoliaTasks {
+    /**
+     * 全量 Material（顺序 = 注册表迭代顺序）。
+     *
+     * <p>必须经 {@link yeow.compat.RegistryCompat#iterable} 的 Iterable 视图获取：{@code org.bukkit.Registry}
+     * 在 1.18/1.19 是**类**、在 1.20.4+ 是**接口**；直接 {@code for (var m : Registry.MATERIAL)} 会按接口形态
+     * 编译出 {@code invokeinterface}，在旧版上抛 {@code IncompatibleClassChangeError}。
+     */
+    private static java.util.List<org.bukkit.Material> allMaterials() {
+        var out = new java.util.ArrayList<org.bukkit.Material>();
+        for (var o : yeow.compat.RegistryCompat.iterable(yeow.compat.RegistryCompat.registry("MATERIAL"))) {
+            if (o instanceof org.bukkit.Material m) out.add(m);
+        }
+        return out;
+    }
+
     private static FoliaScheduler scheduler;
     /** JS 句柄实例注册表（id → 释放器；FoliaRuntime 装配——BossBar/自定义 Inventory GC 回收）。 */
     private static volatile yeow.InstanceRegistry instances;
@@ -515,7 +531,7 @@ public class FoliaTasks {
                 var pl = player(p);
                 var s = p.get("sound").getAsString();
                 var key = org.bukkit.NamespacedKey.fromString(s);
-                var sound = key != null ? org.bukkit.Registry.SOUNDS.get(key) : null;
+                var sound = key != null ? (org.bukkit.Sound) RegistryCompat.lookup(key, "SOUNDS") : null;
                 if (sound == null) yield Map.of("err", "Unknown sound: " + s);
                 pl.stopSound(sound);
                 yield true;
@@ -1032,7 +1048,7 @@ public class FoliaTasks {
                 if (mat == null) throw new IllegalArgumentException("Unknown material: " + p.get("type").getAsString());
                 yield mat.getMaxDurability();
             }
-            case "server.getMaterials" -> Registry.MATERIAL.stream()
+            case "server.getMaterials" -> allMaterials().stream()
                 .map(m -> {
                     var o = new LinkedHashMap<String, Object>();
                     o.put("key", m.getKey().toString());
@@ -1040,9 +1056,9 @@ public class FoliaTasks {
                     o.put("isItem", m.isItem());
                     return o;
                 }).toList();
-            case "server.getBlocks" -> Registry.MATERIAL.stream()
+            case "server.getBlocks" -> allMaterials().stream()
                 .filter(Material::isBlock).map(m -> m.getKey().toString()).toList();
-            case "server.getItems" -> Registry.MATERIAL.stream()
+            case "server.getItems" -> allMaterials().stream()
                 .filter(Material::isItem).map(m -> m.getKey().toString()).toList();
             // ── World ───────────────────────────────────────────────
             case "world.get" -> {
@@ -1079,7 +1095,7 @@ public class FoliaTasks {
                 }
                 yield true;
             }
-            case "world.getBiome" -> { var b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b != null) yield b.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } } // 无条件模式（Biome 已实现 Keyed）⇒ 判空等价（Java 17 兼容）
+            case "world.getBiome" -> { Object b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b instanceof org.bukkit.Keyed k) yield k.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } }
             case "world.getHighestBlockY" -> world(p).getHighestBlockYAt(p.get("x").getAsInt(), p.get("z").getAsInt());
             case "world.getSeed" -> world(p).getSeed();
             case "world.getEnvironment" -> world(p).getEnvironment().name();
@@ -1395,7 +1411,7 @@ public class FoliaTasks {
     private static EntityType entityTypeOf(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.ENTITY_TYPE.get(key);
+            var t = (org.bukkit.entity.EntityType) RegistryCompat.lookup(key, "ENTITY_TYPE");
             if (t != null) return t;
         }
         return EntityType.valueOf(s.toUpperCase());
@@ -1408,7 +1424,7 @@ public class FoliaTasks {
     private static PotionEffectType potionType(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.EFFECT.get(key);
+            var t = (PotionEffectType) RegistryCompat.lookup(key, "EFFECT", "POTION_EFFECT_TYPE");
             if (t != null) return t;
         }
         return PotionEffectType.getByName(s.toUpperCase());
@@ -1421,7 +1437,7 @@ public class FoliaTasks {
     private static org.bukkit.Particle particleOf(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.PARTICLE_TYPE.get(key);
+            var t = (org.bukkit.Particle) RegistryCompat.lookup(key, "PARTICLE_TYPE");
             if (t != null) return t;
         }
         return org.bukkit.Particle.valueOf(s.toUpperCase());
@@ -1434,7 +1450,7 @@ public class FoliaTasks {
     private static org.bukkit.attribute.Attribute attributeOf(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.ATTRIBUTE.get(key);
+            var t = (org.bukkit.attribute.Attribute) RegistryCompat.lookup(key, "ATTRIBUTE");
             if (t != null) return t;
         }
         try { return org.bukkit.attribute.Attribute.valueOf(s.toUpperCase()); } catch (Exception e) { return null; }
@@ -1596,7 +1612,7 @@ public class FoliaTasks {
                 meta.setHideTooltip(true);
             if (m.has("enchantments") && m.get("enchantments").isJsonObject()) {
                 for (var k : m.getAsJsonObject("enchantments").keySet()) {
-                    var ench = Registry.ENCHANTMENT.get(NamespacedKey.fromString(k));
+                    var ench = (org.bukkit.enchantments.Enchantment) RegistryCompat.lookup(NamespacedKey.fromString(k), "ENCHANTMENT");
                     if (ench != null) meta.addEnchant(ench, m.getAsJsonObject("enchantments").get(k).getAsInt(), true);
                 }
             }
@@ -1807,7 +1823,7 @@ public class FoliaTasks {
                 var list = new java.util.ArrayList<String>();
                 var map = new HashMap<String, Short>();
                 short idx = 0;
-                for (var mat : Registry.MATERIAL) {
+                for (var mat : allMaterials()) {
                     if (mat.isBlock()) {
                         var key = mat.getKey().toString();
                         list.add(key);

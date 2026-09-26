@@ -1,5 +1,6 @@
 package yeow.task;
 
+import yeow.compat.RegistryCompat;
 import com.google.gson.JsonObject;
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -212,7 +213,7 @@ public class WorldTasks {
     private static org.bukkit.entity.EntityType entityType(String s) {
         var key = NamespacedKey.fromString(s);
         if (key != null) {
-            var t = Registry.ENTITY_TYPE.get(key);
+            var t = (org.bukkit.entity.EntityType) RegistryCompat.lookup(key, "ENTITY_TYPE");
             if (t != null) return t;
         }
         return org.bukkit.entity.EntityType.valueOf(s.toUpperCase());
