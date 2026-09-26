@@ -33,6 +33,8 @@ const report = createReport({ jsonPath: REPORT ? REPORT + '.json' : null, role: 
 // 终端输出保留色彩；落盘内容剥离 ANSI（--outfile 供检索/贴附）
 function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
 
+const MC_VERSION = arg('mc-version', '1.21.4');
+
 const opts = {
   root: ROOT,
   here: HERE,
@@ -40,7 +42,10 @@ const opts = {
   report,
   only: (arg('only', null) ? arg('only').split(',').map((s) => s.trim()).filter(Boolean) : null),
   suites: (arg('suite', null) ? arg('suite').split(',').map((s) => s.trim()).filter(Boolean) : null),
-  serverDir: resolve(arg('server', join(HERE, '.work', PLATFORM === 'folia' ? 'server-folia' : 'server'))),
+  // 服务器目录**按版本隔离**：不同版本的服务器各自写入 config/versions/libraries，复用同一目录会把
+  // 新版本的配置带进旧版（实测 1.19.4 因 server 目录里 paper-world-defaults.yml 的 `default` 占位值
+  // 在启动阶段抛 NumberFormatException 直接退出）；同时也避免并发运行争抢同一目录（EPERM）。
+  serverDir: resolve(arg('server', join(HERE, '.work', `${PLATFORM === 'folia' ? 'server-folia' : 'server'}-${MC_VERSION}`))),
   serverArg: arg('server-jar', arg('paper', null)), // --paper 为历史别名
   runtimeArg: arg('runtime', null),
   port: PORT,
@@ -48,7 +53,7 @@ const opts = {
   buildOnly: has('build-only'),
   keep: has('keep'),
   serverLog: has('server-log'),
-  mcVersion: arg('mc-version', '1.21.4'),
+  mcVersion: MC_VERSION,
   javaHome: arg('java-home', null), // 服务器进程使用的 JDK（矩阵按版本指定）
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),

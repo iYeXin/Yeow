@@ -331,3 +331,10 @@ npx -p typescript tsc --noEmit -p tests/e2e/plugins/e2e-tests
 ```
 
 提交前至少运行 `node tests/run.mjs quickjs`；涉及协议、运行时行为或 API 语义时再运行 `full`。
+
+**服务器目录按版本隔离**：测试服务器的工作目录是 `tests/e2e/.work/server-<mc-version>`（Folia 为
+`server-folia-<mc-version>`，可用 `--server <dir>` 覆盖）。这是必需的：不同版本的服务端会各自写入
+`config/`、`versions/`、`libraries/`，复用同一目录会把新版本的配置（如 `paper-world-defaults.yml` 里的
+`default` 占位值）带进旧版服务端，实测 Paper 1.19.4 会因此在启动阶段抛 `NumberFormatException` 直接退出；
+隔离后同时消除了并发运行争抢同一目录（`yeow-runtime.jar` EPERM）的问题。
+注意：**某个版本首次运行时**该目录为空，世界会重新生成，整体耗时更长，实体时序类断言偶有抖动；复跑即稳定。

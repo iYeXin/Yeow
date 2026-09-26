@@ -83,6 +83,17 @@
 - **文档**：`docs/{cn,en}/overview.md`、`{cn,en}/README.md`、`tests/README.md` 的"Java 21+ 必需"更正为
   **"Java 17+（运行时与桥以 Java 17 目标编译；旧版 Paper 亦可加载；服务端自身版本要求不变）"**。
 
+### 测试基座：服务器目录按版本隔离
+
+- 服务器工作目录由固定的 `.work/server{,-folia}` 改为 **`server-<mc-version>` / `server-folia-<mc-version>`**，
+  默认版本与 `--keep-world` 语义不变、`--server` 仍可覆盖。
+- 原因：不同版本服务端各自写入 `config/`、`versions/`、`libraries/`；复用同一目录会把新版本的配置带进旧版——
+  实测 Paper 1.19.4 因 `paper-world-defaults.yml` 的 `default` 占位值在启动阶段抛
+  `NumberFormatException: For input string: "default"` 并直接退出（插件根本没加载）；隔离后顺带消除并发运行的
+  `yeow-runtime.jar` EPERM 争抢。
+- 验证：1.18.2 / 1.19.4 / 1.20.4 均正常启动并上报（minimal 4 ok / 0 fail）；Paper 1.21.4 `full`
+  = 119 passed / 0 failed（新目录首次运行会因世界重生成变慢，实体时序断言偶抖，复跑稳定）。
+
 ### 环境要求澄清（重要）
 
 - **运行时要求 Java 21+**：0.7.0 运行时以 Java 21 目标编译（class file 65）。在 Java 17 的服务器上插件会以
