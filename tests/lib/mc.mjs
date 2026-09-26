@@ -178,8 +178,17 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   const trace = !!process.env.E2E_CLIENT_TRACE;
   const tlog = (m) => { if (trace) console.error('[client ' + version + '] ' + m); };
   const origWrite = client.write.bind(client);
-  client.write = (name, ...rest) => { tlog('-> ' + name); return origWrite(name, ...rest); };
-  client.on('packet', (data, meta) => { if (meta && meta.name && meta.state) tlog('<- [' + meta.state + '] ' + meta.name); });
+  // 关键包的**载荷**也转储（排查"包名/数量相同但服务端不接受"的内容差异）
+  const DUMP_OUT = new Set(['position', 'window_click', 'block_dig', 'use_item', 'entity_action', 'chat_command', 'teleport_confirm', 'player_loaded']);
+  const DUMP_IN = new Set(['position', 'sync_entity_position', 'update_view_position', 'player_info_update']);
+  client.write = (name, ...rest) => {
+    tlog('-> ' + name + (DUMP_OUT.has(name) ? ' ' + JSON.stringify(rest[0] ?? {}) : ''));
+    return origWrite(name, ...rest);
+  };
+  client.on('packet', (data, meta) => {
+    if (!meta || !meta.name || !meta.state) return;
+    tlog('<- [' + meta.state + '] ' + meta.name + (DUMP_IN.has(meta.name) ? ' ' + JSON.stringify(data ?? {}) : ''));
+  });
   client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
@@ -226,7 +235,11 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
       resolve(true);
     });
   });
-  client.on('error', (e) => { state.error = e; });
+  client.on('error', (e) => { state.error = e; if (process.env.E2E_CLIENT_TRACE) tlog('!! error: ' + (e && e.message)); });
+  // 断开原因（服务端 kick / disconnect）：1.21.8 疑似在 login 阶段被拒，必须看清 payload
+  for (const ev of ['disconnect', 'kick_disconnect', 'end']) {
+    client.on(ev, (p) => { state.disconnect = { ev, payload: p }; tlog('!! ' + ev + ' ' + JSON.stringify(p ?? {}).slice(0, 300)); });
+  }
   client.on('end', () => { state.ended = true; });
 
   /** 等一个入站包：先查已缓冲的历史，再等未来的；超时返回 undefined。 */
