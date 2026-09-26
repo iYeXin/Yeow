@@ -482,11 +482,18 @@ public class FoliaScheduler implements TaskScheduler {
         // A/B 路径执行前都尝试抢占（标记为空才抢占——让出后等待被抢占的语义）。
         // B 路径抢占尤为重要：纯外来流量下让出后若无抢占，cycle 无法恢复驻留，
         // 预算尽重启会退化为全局瞬态（全投递）直到出现空闲间隙。
-        claimResidency(dt.marker());
         // 就地执行条件：目标在当前线程（ownedHere）或 GLOBAL 任务在全局线程
         // （全局瞬态下 cycle 跑在全局线程，GLOBAL 任务免二次投递的双跳）
-        if (FoliaTasks.ownedHere(taskType, params)
-                || (TargetKey.isGlobal(dt.marker()) && Bukkit.isGlobalTickThread())) {
+        final boolean inline = FoliaTasks.ownedHere(taskType, params)
+                || (TargetKey.isGlobal(dt.marker()) && Bukkit.isGlobalTickThread());
+        // 自旋路径 + 需要投递 + 名额已满：**不执行、也不抢占驻留**，原样交回调用方回队
+        //（此前先 claimResidency 再判断，会让一个并未执行的任务改变驻留记账）
+        if (!inline && spinMode && inflight.get() >= maxInflight) return null;
+        // A/B 路径执行前都尝试抢占（标记为空才抢占——让出后等待被抢占的语义）。
+        // B 路径抢占尤为重要：纯外来流量下让出后若无抢占，cycle 无法恢复驻留，
+        // 预算尽重启会退化为全局瞬态（全投递）直到出现空闲间隙。
+        claimResidency(dt.marker());
+        if (inline) {
             var execStart = System.nanoTime();
             var result = executeOrErr(taskType, params);
             if (DBG) {
@@ -496,7 +503,6 @@ public class FoliaScheduler implements TaskScheduler {
             onTaskResult(t, startNs, result);
             return new TaskOutcome(true, dt.marker());
         }
-        if (spinMode && inflight.get() >= maxInflight) return null; // 回队：等名额或事件结束
         dispatch(t, dt, startNs); // B 路径
         return new TaskOutcome(false, dt.marker());
     }

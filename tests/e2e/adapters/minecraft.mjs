@@ -72,7 +72,9 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
       // 启动
       const jvm = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-jar', basename(serverDest), '--nogui'];
       // JDK 可按版本切换（矩阵声明/java 17 与 21 并存）：options.javaHome 由 --java-home 传入
-      const javaHome = options.javaHome ?? process.env.JAVA_HOME ?? null;
+      // 只用显式传入的 --java-home；不再隐式回落到 JAVA_HOME（否则用户环境里指向 JBR 等
+      // 非标准 JDK 时会被静默采用，服务器 JVM 直接崩溃 0xC0000409）
+      const javaHome = options.javaHome ?? null;
       const javaBin = javaHome ? join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
       onLine(`[e2e] starting: ${javaBin} ${jvm.join(' ')}${javaHome ? `  (JAVA_HOME=${javaHome})` : ''}`);
       const proc = spawn(javaBin, jvm, {
