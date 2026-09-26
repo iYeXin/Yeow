@@ -183,8 +183,6 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
-  }
-
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）
   client.on('login', (p) => {
     if (p && p.entityId !== undefined) state.entityId = p.entityId;
