@@ -1,0 +1,76 @@
+// 多版本测试矩阵声明 —— **单一事实来源**。
+//
+// 每条声明：
+//   mc         Minecraft 版本（同时作为适配器的 --mc-version）
+//   java       该版本服务器所需的 JDK 主版本（Paper 1.18–1.20 需 17；1.21+ 需 21）
+//   platforms  该版本要跑的适配器（Folia 仅覆盖存在构建的版本；无构建时如实标注，不静默跳过）
+//   note       已知差异备注（仅文档/诊断用途，**不参与判定**）
+//
+// 约定：版本差异不在这里做特判来"放过"失败；这里只声明"跑什么、用什么 JDK"，
+// 真实兼容性问题由测试如实暴露（见 AGENTS.md 的迭代同步要求）。
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
+export const MATRIX = [
+  { mc: '1.18.2', java: 17, platforms: ['paper'], note: '客户端命令走 chat（该版本无 chat_command）' },
+  { mc: '1.19.4', java: 17, platforms: ['paper', 'folia'] },
+  { mc: '1.20.4', java: 17, platforms: ['paper', 'folia'] },
+  { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
+  { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
+  { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
+  { mc: '26.1', java: 21, platforms: ['paper'], note: '新版版本号命名（协议 775）' },
+  { mc: '26.2', java: 21, platforms: ['paper'], note: '新版版本号命名；客户端协议数据可能尚未发布' },
+];
+
+/** 默认版本（未显式指定 --mc-version / --mc-versions 时）。 */
+export const DEFAULT_MC = '1.21.4';
+
+/** 取某版本声明（未知版本返回 null）。 */
+export function versionInfo(mc) {
+  return MATRIX.find((v) => v.mc === mc) ?? null;
+}
+
+/** 该版本服务器所需的 JDK 主版本（未知版本回落到 21）。 */
+export function javaFor(mc) {
+  return versionInfo(mc)?.java ?? 21;
+}
+
+/** 假客户端协议数据是否可用（由 minecraft-data 决定；不可用即**如实报告**，不伪造通过）。 */
+export function clientDataAvailable(mc) {
+  try {
+    return !!require('minecraft-data')(mc);
+  } catch {
+    return false;
+  }
+}
+
+/** 协议号（客户端数据可用时）。 */
+export function protocolOf(mc) {
+  try {
+    return require('minecraft-data')(mc)?.version?.version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 解析版本选择：
+ *   undefined            → [DEFAULT_MC]
+ *   'a,b,c'              → 按参数顺序（去重）
+ *   'matrix' / 'all'     → 矩阵全部版本
+ */
+export function selectVersions(spec) {
+  if (!spec) return [DEFAULT_MC];
+  if (spec === 'matrix' || spec === 'all') return MATRIX.map((v) => v.mc);
+  return [...new Set(spec.split(',').map((s) => s.trim()).filter(Boolean))];
+}
+
+/** 矩阵自检（供 --matrix 预检与文档生成）：每格的 JDK、客户端数据、平台是否可用。 */
+export function describeMatrix() {
+  return MATRIX.map((v) => ({
+    ...v,
+    protocol: protocolOf(v.mc),
+    clientData: clientDataAvailable(v.mc),
+  }));
+}

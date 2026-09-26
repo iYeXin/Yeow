@@ -61,6 +61,60 @@ export const IN = Object.freeze({
   gameStateChange: 'game_state_change', tabList: 'tab_list',
 });
 
+// ── 版本映射层：按协议版本解析包名与载荷 ──────────────────────────────
+//
+// PACKETS / payloads 是**默认版本（1.21.4）**的表；跨版本差异只在 DIFFS 里声明。
+// 解析结果会用 minecraft-data 校验（包名必须存在于该版本的协议数据中）：协议数据漂移时
+// 立即抛错，而不是静默发出错误包。客户端脚本始终只调用行为封装，不感知版本。
+const DIFFS = [
+  {
+    // <1.19：没有 chat_command，命令走 chat，且消息需带 '/' 前缀
+    test: (mc) => cmpVersion(mc, '1.19') < 0,
+    packets: { chatCommand: 'chat' },
+    payloads: { chatCommand: (command) => ({ message: command.startsWith('/') ? command : '/' + command }) },
+  },
+];
+
+/** 版本比较：26.1 > 1.21.4（新版命名按数值比较）。 */
+export function cmpVersion(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** 该版本的出站包名表（默认表 + 命中的差异覆盖）。 */
+export function packetsFor(mcVersion) {
+  let table = { ...PACKETS };
+  for (const d of DIFFS) if (d.test(mcVersion)) table = { ...table, ...d.packets };
+  return Object.freeze(table);
+}
+
+/** 该版本的载荷构造器表（默认表 + 命中的差异覆盖）。 */
+export function payloadsFor(mcVersion) {
+  let table = { ...payloads };
+  for (const d of DIFFS) if (d.test(mcVersion)) table = { ...table, ...(d.payloads ?? {}) };
+  return table;
+}
+
+/** 用 minecraft-data 校验：包名必须存在于该版本的协议数据（不可用或缺失即抛错）。 */
+export function assertPacketsSupported(mcVersion, table = packetsFor(mcVersion)) {
+  const data = protocolDataFor(mcVersion);
+  if (!data) throw new Error(`minecraft-data 无 ${mcVersion} 的协议数据（假客户端无法使用该版本）`);
+  const json = JSON.stringify(data.play?.toServer ?? {});
+  const missing = Object.entries(table).filter(([, name]) => !json.includes('"' + name + '"')).map(([k, v]) => `${k}=${v}`);
+  if (missing.length) throw new Error(`${mcVersion} 协议数据缺少包名：${missing.join(', ')}`);
+  return table;
+}
+
+/** 读取某版本的协议数据（不可用返回 null）。 */
+export function protocolDataFor(mcVersion) {
+  try { return require('minecraft-data')(mcVersion)?.protocol ?? null; } catch { return null; }
+}
+
 export function protocolSupports(version) {
   return mc.supportedVersions.includes(version);
 }
@@ -82,6 +136,9 @@ const OBSERVED = [
  * @returns {object} client 句柄：{ client, username, joined, state, disconnect, waitFor, seenOf, chat, moveTo, tabComplete, clickSlot }
  */
 export function connectFake({ host = '127.0.0.1', port, username, version = '1.21.4' }) {
+  // 按协议版本解析包名/载荷（差异见 DIFFS）；协议数据缺失即抛错，如实失败而非静默发错包
+  const P = assertPacketsSupported(version);
+  const PL = payloadsFor(version);
   if (!protocolSupports(version)) {
     throw new Error(`minecraft-protocol ${mc.version ?? ''} does not support ${version}`);
   }
@@ -129,7 +186,7 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('position', (p) => {
     if (p && typeof p.x === 'number') state.server = { x: p.x, y: p.y, z: p.z };
     try {
-      if (p && p.teleportId !== undefined) { client.write(PACKETS.teleportConfirm, payloads.teleportConfirm(p.teleportId)); state.teleports++; }
+      if (p && p.teleportId !== undefined) { client.write(P.teleportConfirm, PL.teleportConfirm(p.teleportId)); state.teleports++; }
     } catch { /* 版本不支持该包时忽略 */ }
   });
 
@@ -167,48 +224,48 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     /** 发送聊天（离线模式不需要签名）。 */
     chat: (text) => { state.chats++; client.chat(text); },
     /** 服务端位置包（flags bit0 = onGround）。 */
-    moveTo: (x, y, z) => { state.moves++; client.write(PACKETS.position, payloads.position(x, y, z)); },
+    moveTo: (x, y, z) => { state.moves++; client.write(P.position, PL.position(x, y, z)); },
     /** 相对**服务端当前位置**做小步移动（避免被"移动过快"检查忽略）。 */
     moveBy: (dx, dy, dz) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       state.moves++;
-      client.write(PACKETS.position, payloads.position(p.x + dx, p.y + dy, p.z + dz));
+      client.write(P.position, PL.position(p.x + dx, p.y + dy, p.z + dz));
     },
     /** 请求 Tab 补全。 */
-    tabComplete: (text) => { state.tabs++; client.write(PACKETS.tabComplete, payloads.tabComplete(state.tabs, text)); },
+    tabComplete: (text) => { state.tabs++; client.write(P.tabComplete, PL.tabComplete(state.tabs, text)); },
     /** 在当前打开的窗口里点击槽位（普通左键点击）。 */
     clickSlot: (slot = 0) => {
       const w = state.window || { windowId: 0, stateId: 0 };
       state.clicks++;
-      client.write(PACKETS.windowClick, payloads.windowClick(w.windowId, w.stateId, slot, 0, 0));
+      client.write(P.windowClick, PL.windowClick(w.windowId, w.stateId, slot, 0, 0));
     },
     /** 关闭当前窗口（触发 InventoryCloseEvent）。 */
-    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write(PACKETS.closeWindow, payloads.closeWindow(windowId)); },
+    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write(P.closeWindow, PL.closeWindow(windowId)); },
     /** 挖掘**脚下的**方块（1.21.4 的挖掘包是 `block_dig`；创造模式 status 0 即时破坏）。 */
     digBelow: (dy = 1) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       const loc = { x: Math.floor(p.x), y: Math.floor(p.y) - dy, z: Math.floor(p.z) };
       const seq = () => { state.actions = (state.actions || 0) + 1; return state.actions; };
-      client.write(PACKETS.blockDig, payloads.blockDig(0, loc, 1, seq()));
-      client.write(PACKETS.blockDig, payloads.blockDig(2, loc, 1, seq()));
+      client.write(P.blockDig, PL.blockDig(0, loc, 1, seq()));
+      client.write(P.blockDig, PL.blockDig(2, loc, 1, seq()));
       return loc;
     },
     /** 使用手持物品（右键）：`use_item`（1.21.4 无 player_action）。 */
     useItem: (hand = 0) => {
       state.actions = (state.actions || 0) + 1;
-      client.write(PACKETS.useItem, payloads.useItem(hand, state.actions));
+      client.write(P.useItem, PL.useItem(hand, state.actions));
     },
     /** 丢弃手持物品堆：`window_click` 的 DROP 模式（mode 4，button 1 = 整堆），目标是玩家背包窗口。
      *  1.21.4 已无 player_action（丢弃走 window_click）。 */
     dropHeld: (hotbarSlot = 0) => {
       const stateId = state.windowState?.[0] ?? 0;
-      client.write(PACKETS.windowClick, payloads.windowClick(0, stateId, 36 + hotbarSlot, 4, 1)); // 36+ = 快捷栏槽位
+      client.write(P.windowClick, PL.windowClick(0, stateId, 36 + hotbarSlot, 4, 1)); // 36+ = 快捷栏槽位
     },
     /** 发送命令（1.21.4 走 `chat_command`，不是以 `/` 开头的聊天消息）。 */
-    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(PACKETS.chatCommand, payloads.chatCommand(cmd.replace(/^\//, ''))); },
+    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(P.chatCommand, PL.chatCommand(cmd.replace(/^\//, ''))); },
     /** 死亡后请求重生（client_command actionId 0）。 */
     /** 行为封装：潜行开关（避免脚本里出现包名字面量）。 */
-    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(PACKETS.entityAction, payloads.entityAction(state.entityId, on ? 0 : 1)); },
-    respawn: () => { client.write(PACKETS.clientCommand, payloads.clientCommand(0)); },
+    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(P.entityAction, PL.entityAction(state.entityId, on ? 0 : 1)); },
+    respawn: () => { client.write(P.clientCommand, PL.clientCommand(0)); },
   };
 }
