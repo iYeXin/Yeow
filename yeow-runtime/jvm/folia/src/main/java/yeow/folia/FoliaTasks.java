@@ -1079,7 +1079,7 @@ public class FoliaTasks {
                 }
                 yield true;
             }
-            case "world.getBiome" -> { var b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b instanceof org.bukkit.Keyed k) yield k.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } }
+            case "world.getBiome" -> { var b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b != null) yield b.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } } // 无条件模式（Biome 已实现 Keyed）⇒ 判空等价（Java 17 兼容）
             case "world.getHighestBlockY" -> world(p).getHighestBlockYAt(p.get("x").getAsInt(), p.get("z").getAsInt());
             case "world.getSeed" -> world(p).getSeed();
             case "world.getEnvironment" -> world(p).getEnvironment().name();
@@ -1497,9 +1497,9 @@ public class FoliaTasks {
                 var pl = Bukkit.getPlayer(uuid);
                 if (pl != null) return pl;
                 var e = Bukkit.getEntity(uuid);
-                if (e instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+                if (e != null) return e; // 无条件模式（Entity 已实现 PersistentDataHolder）⇒ 判空等价（Java 17 兼容）
                 var off = Bukkit.getOfflinePlayer(uuid);
-                if (off.hasPlayedBefore() && off instanceof org.bukkit.persistence.PersistentDataHolder h2) return h2;
+                if (off.hasPlayedBefore() && off instanceof org.bukkit.persistence.PersistentDataHolder) return (org.bukkit.persistence.PersistentDataHolder) off; // 非模式 instanceof + 转型（Java 17 兼容）
             } catch (IllegalArgumentException ignored) {}
             return null;
         }
@@ -1522,7 +1522,7 @@ public class FoliaTasks {
         }
         if (p.has("world")) {
             var w = Bukkit.getWorld(p.get("world").getAsString());
-            if (w instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+            if (w != null) return w; // 无条件模式（World 已实现 PersistentDataHolder）⇒ 判空等价（Java 17 兼容）
         }
         return null;
     }
@@ -1771,7 +1771,8 @@ public class FoliaTasks {
                     metaMap.put("skullOwner", profile.getName());
                 }
             }
-            if (meta instanceof org.bukkit.inventory.meta.ItemMeta im) {
+            if (meta != null) { // 无条件模式（meta 静态类型已满足 org.bukkit.inventory.meta.ItemMeta）⇒ 判空等价（Java 17 兼容）
+                var im = meta; // 模式变量显式声明（Java 17 兼容）
                 // getAttributeModifiers() 在无属性修饰时可返回 null——须判空（否则 NPE）
                 var attrMods = im.getAttributeModifiers();
                 if (attrMods != null && !attrMods.isEmpty()) {

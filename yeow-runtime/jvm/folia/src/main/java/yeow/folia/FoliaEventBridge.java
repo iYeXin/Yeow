@@ -318,53 +318,51 @@ public class FoliaEventBridge implements Listener {
      * 无主体目标 → null（event.complete 回退 GLOBAL 投递）。
      */
     private static String routeTarget(Event ev) {
-        return switch (ev) {
             // 注意：此 Folia build 的继承链影响 case 顺序——子类型必须排在父类型之前
             // （PlayerTeleportEvent extends PlayerMoveEvent；ProjectileLaunchEvent extends
             // EntitySpawnEvent；BlockSpreadEvent extends BlockFormEvent extends BlockGrowEvent）
-            case PlayerJoinEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerQuitEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case AsyncPlayerChatEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerTeleportEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerMoveEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerCommandPreprocessEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerDeathEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case PlayerInteractEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerRespawnEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerItemConsumeEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerDropItemEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerPickupItemEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerBucketFillEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerBucketEmptyEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerExpChangeEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerLevelChangeEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerGameModeChangeEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerAdvancementDoneEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerToggleSneakEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerToggleFlightEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case PlayerResourcePackStatusEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case FoodLevelChangeEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case EntityDeathEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case EntityDamageEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case EntityRegainHealthEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case EntityTargetLivingEntityEvent e -> "uuid:" + e.getEntity().getUniqueId();
-            case ProjectileLaunchEvent e -> worldTarget(e.getEntity().getLocation());
-            case EntitySpawnEvent e -> worldTarget(e.getLocation());
-            case ProjectileHitEvent e -> worldTarget(e.getEntity().getLocation());
-            case EntityExplodeEvent e -> worldTarget(e.getLocation());
-            case BlockBreakEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case BlockPlaceEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case BlockFadeEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case BlockSpreadEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case BlockGrowEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case BlockExplodeEvent e -> "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
-            case InventoryOpenEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case InventoryCloseEvent e -> "uuid:" + e.getPlayer().getUniqueId();
-            case InventoryClickEvent e -> "uuid:" + e.getWhoClicked().getUniqueId();
-            case ServerListPingEvent e -> null;
-            case ServerCommandEvent e -> null;
-            default -> null;
-        };
+            if (ev instanceof PlayerJoinEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerQuitEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof AsyncPlayerChatEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerTeleportEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerMoveEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerCommandPreprocessEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerDeathEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof PlayerInteractEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerRespawnEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerItemConsumeEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerDropItemEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerPickupItemEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerBucketFillEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerBucketEmptyEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerExpChangeEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerLevelChangeEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerGameModeChangeEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerAdvancementDoneEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerToggleSneakEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerToggleFlightEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof PlayerResourcePackStatusEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof FoodLevelChangeEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof EntityDeathEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof EntityDamageEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof EntityRegainHealthEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof EntityTargetLivingEntityEvent e) return "uuid:" + e.getEntity().getUniqueId();
+            else if (ev instanceof ProjectileLaunchEvent e) return worldTarget(e.getEntity().getLocation());
+            else if (ev instanceof EntitySpawnEvent e) return worldTarget(e.getLocation());
+            else if (ev instanceof ProjectileHitEvent e) return worldTarget(e.getEntity().getLocation());
+            else if (ev instanceof EntityExplodeEvent e) return worldTarget(e.getLocation());
+            else if (ev instanceof BlockBreakEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof BlockPlaceEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof BlockFadeEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof BlockSpreadEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof BlockGrowEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof BlockExplodeEvent e) return "world:" + e.getBlock().getWorld().getName() + ":" + e.getBlock().getX() + ":" + e.getBlock().getZ();
+            else if (ev instanceof InventoryOpenEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof InventoryCloseEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof InventoryClickEvent e) return "uuid:" + e.getWhoClicked().getUniqueId();
+            else if (ev instanceof ServerListPingEvent e) return null;
+            else if (ev instanceof ServerCommandEvent e) return null;
+            else return null;
     }
 
     /**

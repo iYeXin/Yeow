@@ -169,7 +169,7 @@ public class PdcTasks {
                     var pl = Bukkit.getPlayer(uuid);
                     if (pl != null) return pl;
                     var ent = Bukkit.getEntity(uuid);
-                    if (ent instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+                    if (ent != null) return ent; // 无条件模式（Entity 已实现 PersistentDataHolder）⇒ 判空等价（Java 17 兼容）
                     // 离线回退：离线玩家 PDC（Paper 1.20.4+ 支持读写；旧版本写入抛错由调用方 catch）
                     var off = Bukkit.getOfflinePlayer(uuid);
                     if (off.hasPlayedBefore() && off instanceof org.bukkit.persistence.PersistentDataHolder h2) return h2;
@@ -196,7 +196,7 @@ public class PdcTasks {
         }
         if (p.has("world")) {
             var world = Bukkit.getWorld(p.get("world").getAsString());
-            if (world instanceof org.bukkit.persistence.PersistentDataHolder h) return h;
+            if (world != null) return world; // 无条件模式（World 已实现 PersistentDataHolder）⇒ 判空等价（Java 17 兼容）
         }
         return null;
     }

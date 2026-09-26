@@ -60,6 +60,29 @@
   （`block-bench 6 rows`，无 watchdog/超时）；`full-folia` 全套不回归。
 - 同时**撤回**了此前用于绕过该问题、现已多余的"in-flight 上限不拦就地任务"改动（自旋取件语义恢复原样）。
 
+### 编译目标下调到 Java 17（支持 Paper 1.18–1.20）
+
+- **动机**：旧版 Paper（1.18–1.20）的插件重映射器（旧版 ASM）**读不了 Java 21 的 class file（major 65）**，
+  Yeow 此前在这些服务器上无法加载（矩阵中表现为"插件从未上报"）。
+- **改动**：`yeow-runtime/jvm/pom.xml` 与 `yeow-template/pom.xml` 的 `source/target/release` 21 → 17；
+  桥 `quickjs-wrapper` 的 javac 增加 `--release 17`（此前无目标参数，继承运行 JDK ⇒ class 65）；
+  并改写 Java 21 专属语法：
+  - **无条件模式**（Java 21 特性：`expr instanceof T v` 中 `expr` 静态类型已满足 `T`）：paper 3 处
+    （`InventoryTasks`、`PdcTasks` ×2）与 folia 4 处（`FoliaTasks`：`world.getBiome` 的 `yield` 上下文、
+    `Entity`/`World` 的 PDC 目标解析、`ItemMeta` 分支）改为等价的判空/显式转型；
+  - **switch 模式匹配**：`FoliaEventBridge.routeTarget` 的 **41 个类型 case** 整体改写为**保序**的
+    `if / else if (ev instanceof Type e) return …;` 链（注释与分支顺序原样保留）；
+  - 桥内 `Thread.threadId()`（Java 19+）→ `Thread.getId()`（等价）。
+- **产物验证**：`yeow-runtime-0.7.0.jar` 与 `yeow-runtime-folia-0.7.0.jar` 中 `YeowRuntime` 与
+  `QuickJSContext` 的 **major version = 61**；`mvn -q -f yeow-runtime/jvm clean install`（含单测）通过。
+- **回归验证**：`full`（Paper 1.21.4）= **119 passed / 0 failed**；`full-folia`（1.21.4）=
+  **117 passed / 2 failed**（仅已知平台差异 scoreboard、player-teleport-event）。
+- **矩阵旧版本（本次目标）**：`1.18.2 / 1.19.4 / 1.20.4`（paper，+ 1.19.4/1.20.4 folia）从"插件无法加载"
+  变为 **"跑完，部分断言未通过"** —— 运行时已能加载并上报，剩余失败为 API 形态差异（如 `InventoryView`、
+  `Registry.EFFECT` 等，逐项修复中）；明细见 `tests/e2e/.work/j17.*.md`。
+- **文档**：`docs/{cn,en}/overview.md`、`{cn,en}/README.md`、`tests/README.md` 的"Java 21+ 必需"更正为
+  **"Java 17+（运行时与桥以 Java 17 目标编译；旧版 Paper 亦可加载；服务端自身版本要求不变）"**。
+
 ### 环境要求澄清（重要）
 
 - **运行时要求 Java 21+**：0.7.0 运行时以 Java 21 目标编译（class file 65）。在 Java 17 的服务器上插件会以

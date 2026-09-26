@@ -414,7 +414,9 @@ public class InventoryTasks {
                     metaMap.put("skullOwner", profile.getName());
                 }
             }
-            if (meta instanceof org.bukkit.inventory.meta.ItemMeta im) {
+            // 无条件模式（Java 21）：meta 的静态类型已是 ItemMeta ⇒ instanceof 等价于判空（Java 17 兼容）
+            if (meta != null) {
+                var im = meta;
                 // getAttributeModifiers() 在无属性修饰时可返回 null——须判空（否则 NPE）
                 var attrMods = im.getAttributeModifiers();
                 if (attrMods != null && !attrMods.isEmpty()) {

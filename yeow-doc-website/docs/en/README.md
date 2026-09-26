@@ -73,6 +73,6 @@ npm run build                    # Output standard Paper JAR + platform-independ
 | [Advanced Knowledge](advanced.md)      | Architecture, thread model, scheduler          |
 | [Platform Specification](specifications/README.md) | Protocol layer (for other runtime implementers) |
 
-**Toolchain**: `create-yeow` scaffolding, dev-server, build — see [CLI Reference](cli.md). Requirements: Node.js 18+ · Java 21+ (required: the runtime is compiled for Java 21, and servers below Java 21 refuse to load it with UnsupportedClassVersionError).
+**Toolchain**: `create-yeow` scaffolding, dev-server, build — see [CLI Reference](cli.md). Requirements: Node.js 18+ · Java 17+ (required: the runtime targets Java 17, class file 61, so Paper 1.18-1.20 can load it too; each server version keeps its own requirements).
 
 **Runtime Download**: [Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · **Project Source**: [GitHub](https://github.com/iyexin/yeow)

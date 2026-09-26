@@ -12,14 +12,9 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 ## 前置
 
-- **JDK 21（必需，非可选）**：`JAVA_HOME` 或 PATH 中的 `javac`/`java`。
-  运行时 jar 以 **Java 21** 目标编译（class file 65）：服务器低于 Java 21 会以 `UnsupportedClassVersionError`
-  拒绝加载插件——**旧版 Paper（1.18–1.20）同样必须跑在 JDK 21 上**。多版本矩阵即按此声明
-  （`tests/e2e/versions.mjs` 的 `java`），可用 `--java-home=<dir>` 指定具体 JDK。
-- **Maven 3.9+**：`quickjs` 的 runtime 单测。
-- **Node.js 18+**。
-- **Zig 0.16**：仅 `quickjs --build` 或 `full` 需要重建 wrapper 时使用。
-- **tests 依赖**：`cd tests && npm install` —— `systeminformation`（平台信息）、`minecraft-protocol`（假客户端协同）、`esbuild`/`adm-zip`（用 build.js 构建测试插件）、`picocolors`（输出配色）。缺依赖时平台信息回退 `node:os`，假客户端与插件构建不可用。
+- **JDK 17+（必需）**：`JAVA_HOME` 或 PATH 中的 `javac`/`java`。
+  运行时与桥均以 **Java 17** 目标编译（class file 61），因此旧版 Paper（1.18–1.20）的插件重映射器也能加载；
+  服务端自身版本要求不变（例如 1.21+ 通常需要 Java 21 运行服务端本体）。矩阵按版本声明 `java`，可用 `--java-home=<dir>` 指定具体 JDK。
 
 测试开始时统一打印测试平台（CPU 型号/物理核、内存总量与规格、OS、Node、**Java** —— 版本/厂商/安装目录；Java 缺失时提示该层不可用）。
 

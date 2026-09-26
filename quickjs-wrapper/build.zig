@@ -131,7 +131,7 @@ pub fn build(b: *std.Build) void {
     // tool only honours one -C).
     const staging = b.getInstallPath(.{ .custom = "staging" }, "");
 
-    const javac = b.addSystemCommand(&.{ "javac", "-encoding", "UTF-8", "-d", staging });
+    const javac = b.addSystemCommand(&.{ "javac", "--release", "17", "-encoding", "UTF-8", "-d", staging });
     javac.has_side_effects = true;
     for (java_sources) |src| javac.addFileArg(b.path(src));
 

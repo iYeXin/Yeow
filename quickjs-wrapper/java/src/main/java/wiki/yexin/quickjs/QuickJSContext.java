@@ -30,7 +30,7 @@ public final class QuickJSContext implements Closeable {
     public static final int BUFFER_SIZE = 16 * 1024;
 
     private volatile long handle;
-    private final long ownerThreadId = Thread.currentThread().threadId();
+    private final long ownerThreadId = Thread.currentThread().getId();
     /**
      * Serializes the handle swap in {@link #destroy()} against
      * {@link #interrupt()}. Without it a foreign-thread interrupt could read
@@ -171,7 +171,7 @@ public final class QuickJSContext implements Closeable {
     }
 
     private void checkThread() {
-        if (Thread.currentThread().threadId() != ownerThreadId) {
+        if (Thread.currentThread().getId() != ownerThreadId) {
             throw new QuickJSException(
                     "QuickJS context must be used from its creating thread (owner=" + ownerThreadId + ")");
         }

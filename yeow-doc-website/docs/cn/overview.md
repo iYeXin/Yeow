@@ -42,6 +42,6 @@ API 参考      api/README.md           按模块分组的完整索引（Player 
 - **权限声明**：`fs` / `http` / 原生服务 / 资源解压等敏感操作需在 `yeow.config.json` 中声明，未声明调用返回错误
 - **插件包**：`.yeow.zip` 平台无关，放入 `plugins/Yeow/` 自动加载，或 `/yeow install <url>` 一键安装
 
-> 要求：Node.js 22+（开发）· Java 21+（**必需**：运行时以 Java 21 编译，低于 Java 21 的服务器会以 UnsupportedClassVersionError 拒绝加载）。
+> 要求：Node.js 22+（开发）· Java 17+（**必需**：运行时以 Java 17 目标编译，class file 61 —— 旧版 Paper（1.18–1.20）亦可加载；服务端自身版本要求不变）。
 
 > **版本范围**：Yeow 插件的目标运行环境是 **Minecraft 1.18+**（更低版本理论上可运行，但可能出现功能异常）。开发服务器默认使用 Paper **1.21.4**——这不是硬性要求，可在 `yeow.config.json` 的 `paperVersion` / `paperJar` 中配置为任意支持的 Paper 版本。
