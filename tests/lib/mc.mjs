@@ -27,6 +27,26 @@ export const PACKETS = Object.freeze({
   entityAction: 'entity_action',
 });
 
+/**
+ * 载荷构造器 —— **包内字段名集中在此**：字段改名/增删只动这一处，
+ * 行为封装与客户端脚本都不再出现字段字面量。
+ */
+export const payloads = {
+  position: (x, y, z, flags = 1) => ({ x, y, z, flags }),
+  teleportConfirm: (teleportId) => ({ teleportId }),
+  tabComplete: (transactionId, text) => ({ transactionId, text }),
+  /** mode 0 = 普通点击；mode 4 = 丢弃（mouseButton 1 = 整堆）。 */
+  windowClick: (windowId, stateId, slot, mode, mouseButton = 0) => ({
+    windowId, stateId, slot, mouseButton, mode, changedSlots: [], cursorItem: { itemCount: 0 },
+  }),
+  closeWindow: (windowId) => ({ windowId }),
+  blockDig: (status, location, face, sequence) => ({ status, location, face, sequence }),
+  useItem: (hand, sequence) => ({ hand, sequence, rotation: { x: 0, y: 0 } }),
+  chatCommand: (command) => ({ command }),
+  clientCommand: (actionId) => ({ actionId }),
+  entityAction: (entityId, actionId, jumpBoost = 0) => ({ entityId, actionId, jumpBoost }),
+};
+
 /** 服务端→客户端包名（观测 / 等待用）。 */
 export const IN = Object.freeze({
   systemChat: 'systemChat', playerChat: 'playerChat', health: 'update_health', tabComplete: 'tab_complete',
@@ -109,7 +129,7 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('position', (p) => {
     if (p && typeof p.x === 'number') state.server = { x: p.x, y: p.y, z: p.z };
     try {
-      if (p && p.teleportId !== undefined) { client.write(PACKETS.teleportConfirm, { teleportId: p.teleportId }); state.teleports++; }
+      if (p && p.teleportId !== undefined) { client.write(PACKETS.teleportConfirm, payloads.teleportConfirm(p.teleportId)); state.teleports++; }
     } catch { /* 版本不支持该包时忽略 */ }
   });
 
@@ -147,64 +167,48 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     /** 发送聊天（离线模式不需要签名）。 */
     chat: (text) => { state.chats++; client.chat(text); },
     /** 服务端位置包（flags bit0 = onGround）。 */
-    moveTo: (x, y, z) => { state.moves++; client.write(PACKETS.position, { x, y, z, flags: 1 }); },
+    moveTo: (x, y, z) => { state.moves++; client.write(PACKETS.position, payloads.position(x, y, z)); },
     /** 相对**服务端当前位置**做小步移动（避免被"移动过快"检查忽略）。 */
     moveBy: (dx, dy, dz) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       state.moves++;
-      client.write(PACKETS.position, { x: p.x + dx, y: p.y + dy, z: p.z + dz, flags: 1 });
+      client.write(PACKETS.position, payloads.position(p.x + dx, p.y + dy, p.z + dz));
     },
     /** 请求 Tab 补全。 */
-    tabComplete: (text) => { state.tabs++; client.write(PACKETS.tabComplete, { transactionId: state.tabs, text }); },
+    tabComplete: (text) => { state.tabs++; client.write(PACKETS.tabComplete, payloads.tabComplete(state.tabs, text)); },
     /** 在当前打开的窗口里点击槽位（普通左键点击）。 */
     clickSlot: (slot = 0) => {
       const w = state.window || { windowId: 0, stateId: 0 };
       state.clicks++;
-      client.write(PACKETS.windowClick, {
-        windowId: w.windowId,
-        stateId: w.stateId,
-        slot,
-        mouseButton: 0,
-        mode: 0,
-        changedSlots: [],
-        cursorItem: { itemCount: 0 },
-      });
+      client.write(PACKETS.windowClick, payloads.windowClick(w.windowId, w.stateId, slot, 0, 0));
     },
     /** 关闭当前窗口（触发 InventoryCloseEvent）。 */
-    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write(PACKETS.closeWindow, { windowId }); },
+    closeWindow: (windowId = state.window?.windowId ?? 1) => { client.write(PACKETS.closeWindow, payloads.closeWindow(windowId)); },
     /** 挖掘**脚下的**方块（1.21.4 的挖掘包是 `block_dig`；创造模式 status 0 即时破坏）。 */
     digBelow: (dy = 1) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       const loc = { x: Math.floor(p.x), y: Math.floor(p.y) - dy, z: Math.floor(p.z) };
       const seq = () => { state.actions = (state.actions || 0) + 1; return state.actions; };
-      client.write(PACKETS.blockDig, { status: 0, location: loc, face: 1, sequence: seq() });
-      client.write(PACKETS.blockDig, { status: 2, location: loc, face: 1, sequence: seq() });
+      client.write(PACKETS.blockDig, payloads.blockDig(0, loc, 1, seq()));
+      client.write(PACKETS.blockDig, payloads.blockDig(2, loc, 1, seq()));
       return loc;
     },
     /** 使用手持物品（右键）：`use_item`（1.21.4 无 player_action）。 */
     useItem: (hand = 0) => {
       state.actions = (state.actions || 0) + 1;
-      client.write(PACKETS.useItem, { hand, sequence: state.actions, rotation: { x: 0, y: 0 } });
+      client.write(PACKETS.useItem, payloads.useItem(hand, state.actions));
     },
     /** 丢弃手持物品堆：`window_click` 的 DROP 模式（mode 4，button 1 = 整堆），目标是玩家背包窗口。
      *  1.21.4 已无 player_action（丢弃走 window_click）。 */
     dropHeld: (hotbarSlot = 0) => {
       const stateId = state.windowState?.[0] ?? 0;
-      client.write(PACKETS.windowClick, {
-        windowId: 0,
-        stateId,
-        slot: 36 + hotbarSlot, // 玩家背包窗口的快捷栏槽位
-        mouseButton: 1,
-        mode: 4,
-        changedSlots: [],
-        cursorItem: { itemCount: 0 },
-      });
+      client.write(PACKETS.windowClick, payloads.windowClick(0, stateId, 36 + hotbarSlot, 4, 1)); // 36+ = 快捷栏槽位
     },
     /** 发送命令（1.21.4 走 `chat_command`，不是以 `/` 开头的聊天消息）。 */
-    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(PACKETS.chatCommand, { command: cmd.replace(/^\//, '') }); },
+    command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(PACKETS.chatCommand, payloads.chatCommand(cmd.replace(/^\//, ''))); },
     /** 死亡后请求重生（client_command actionId 0）。 */
     /** 行为封装：潜行开关（避免脚本里出现包名字面量）。 */
-    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(PACKETS.entityAction, { entityId: state.entityId, actionId: on ? 0 : 1, jumpBoost: 0 }); },
-    respawn: () => { client.write(PACKETS.clientCommand, { actionId: 0 }); },
+    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(PACKETS.entityAction, payloads.entityAction(state.entityId, on ? 0 : 1)); },
+    respawn: () => { client.write(PACKETS.clientCommand, payloads.clientCommand(0)); },
   };
 }
