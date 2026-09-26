@@ -1,220 +1,295 @@
-# Folia Support (Experimental)
+# Folia support (experimental)
 
-> **Status: Experimental.** Core pathways (scheduler/tasks/events/commands/timers/PDC/text/permissions) have been verified on Folia 1.21. **Tasks and events are fully aligned with Paper** (tasks are strictly consistent with all 224 Paper test cases; events include 41 Bukkit events + permissionCheck ecosystem hooks, 2026-08-13). The official Paper-family (Paper/Purpur/Leaf, etc.) implementation remains `yeow-runtime`.
+> **Status: experimental.** The core paths (scheduler / tasks / events / commands / timers / PDC / text /
+> permissions) are verified on real Folia. Tasks and events are aligned with Paper, but Folia's regionised
+> multithreading makes a few behaviours impossible to align - those differences **fail as-is**, they are never
+> special-cased. See [Known differences](#known-differences).
 
-## Experimental Notice
+**Supported range (measured with the multi-version matrix, 2026-09-26):**
 
-Folia is a fork of Paper, with the core difference being **regionized multithreading**: there is no global main thread — the world is divided into regions by chunk, and each region is ticked in parallel by its own thread. This directly impacts Yeow's synchronous bridge model, which was originally built on a "single main thread" assumption. Therefore, Folia support is an **independent runtime implementation**, not an adaptation of the Paper runtime.
+| Minecraft | Result |
+| --- | --- |
+| **1.21.1 / 1.21.4** | ✅ all green (Paper and Folia verified) |
+| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ partially usable: basic features work, but task classes such as `Scoreboard`/`Entity`/`Potion` cannot be processed by those servers' plugin remapper (older ASM cannot read Java 21 class files), plus API shape differences |
+| 1.21.8 | ⚠️ the server loads, but the fake client's actions are not accepted (suspected 1.21.6+ input/loading sequence change); reported red |
+| 26.1 / 26.2 | n/a (not published upstream / client protocol data missing) |
 
-Current support scope (fully aligned with Paper tasks/events, 2026-08-13):
+> **Java 21+ is a hard requirement**: the runtime is compiled for Java 21 (class file 65). A server below Java 21
+> refuses to load it with `UnsupportedClassVersionError`; older servers must run on JDK 21 as well.
 
-| Category          | Coverage                                                                                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| World             | Block read/write (including BlockData states), time/weather/difficulty/rules (global state writes auto-routed to global thread), spawn point, biome, lighting, entity query/spawn, drop/lightning/explosion/sounds/particles/chunk snapshots |
-| Player            | Attributes/position/teleport/messages (MiniMessage)/Title/ActionBar/sounds/items/resource packs/permissions (including permissionCheck ecosystem hooks) — 40+ operations |
-| Entity            | Attributes/custom name/health/glow/invulnerable/silent/gravity/bounds/passengers/vehicle/potion effects                                                           |
-| Data              | PDC (entity/block/world), Material registry query and static checks                                                                                               |
-| Events            | 41 Bukkit events fully aligned (player/entity/block/inventory/server classes) + `permissionCheck` ecosystem hooks                                                 |
-| Commands          | Register/unregister/execute/Tab completion (permission node registration with PermissionDefault)                                                                   |
-| Inventory/Misc    | Unified Inventory (player inventory / container blocks / custom chest UIs), BossBar, Scoreboard (creation restricted, see below), Recipe, Advancement              |
-| Runtime           | Hot reload (dev WS), timers, fs/http/assets/service channels (core built-in)                                                                                      |
+## Experimental notes
 
-See [Architecture Implications](#architecture-implications) at the end for known differences.
+Folia is a Paper fork whose core difference is **regionised multithreading**: there is no global main thread; the
+world is split into regions that tick in parallel on separate threads. This breaks Yeow's synchronous bridge
+model, which was built around a single main thread, so Folia support is an **independent runtime implementation**
+rather than an adaptation of the Paper runtime.
 
-## Yeow Architecture under Folia
+Coverage:
 
-### Layering
+| Area | Coverage |
+| --- | --- |
+| World | block read/write (including BlockData states), time/weather/difficulty/gamerules (global-state writes are routed to the global thread automatically), spawn point, biome, light, entity query/spawn, drops/lightning/explosion/sound/particles/chunk snapshots |
+| Player | attributes/position/teleport/messages (MiniMessage)/Title/ActionBar/sound/item/resource pack/permissions (including the `permissionCheck` hook) - 40+ operations |
+| Entity | attributes/custom name/health/glowing/invulnerable/silent/gravity/bounding box/passengers/vehicle/potion effects |
+| Data | PDC (entity/block/world), Material registry queries and static checks |
+| Events | Bukkit events aligned (player/entity/block/inventory/server) + the `permissionCheck` hook |
+| Commands | register/unregister/execute/tab completion (permission nodes with PermissionDefault) |
+| Inventory/misc | unified Inventory (player inventory / container blocks / custom chest GUIs), BossBar, Scoreboard (creation is restricted, see below), Recipe, Advancement |
+| Runtime | hot reload (dev WS), timers, fs/http/assets/service channels (in core) |
+
+## How Yeow is built on Folia
+
+### Layers
 
 ```
 yeow-runtime/jvm/
-├── core/    Platform-agnostic engine (QuickJS, message bridge, plugin lifecycle, TaskScheduler contract) — shared by Paper/Folia
-├── paper/   Paper platform implementation (PaperScheduler: main thread consumes three-tier pool every tick — pre-split model, no dedicated scheduler thread)
-└── folia/   Folia platform implementation (FoliaScheduler + FoliaTasks + event/command bridge, independently written, not shared with Paper)
+├── core/    platform-agnostic engine (QuickJS, message bridge, plugin lifecycle, TaskScheduler contract) - shared
+├── paper/   Paper implementation (PaperScheduler: the main thread consumes the three pools each tick)
+└── folia/   Folia implementation (FoliaScheduler + FoliaTasks + event/command bridges, written separately)
 ```
 
-The engine (plugin loading, JS thread, message channels, Service, Profile, permission model) lives in core — zero difference between platforms; all platform differences are confined to the **scheduler** and **task executors**.
+The engine is identical on both platforms; every platform difference is confined to the **scheduler** and the
+**task executor**.
 
-### Folia Constraints (Why the Architecture Looks This Way)
+### Folia's constraints (why the architecture looks like this)
 
-Folia's regionized multithreading is a remarkable achievement, but due to its internal implementation complexity, the concurrency primitives Folia can stably expose to upper layers are quite limited — understanding the four constraints below is key to understanding why Yeow's scheduler uses "its own queue + its own budget + its own timeouts, with Folia only as a transport layer", and to understanding Yeow's dispatch cycle:
+Folia's regionised multithreading is a huge achievement, but precisely because of its internal complexity the
+concurrency primitives it exposes to upper layers are scarce. Understanding these four constraints explains why
+Yeow's scheduler is "its own queues, its own budget, its own timeouts, with Folia as a transport layer":
 
-1. **Region threads are unstable**: The binding between a region and a thread is not a contract — regions can be dynamically loaded/unloaded, the thread pool can be reshuffled, and the same region may be ticked by different threads at different times. **You cannot assume "region X = thread Y" holds persistently**. Therefore, Yeow's residency marker must be re-parsed every time a cycle starts (`runCycleOn` parses the marker → re-dispatches; world targets can be resolved directly, uuid targets are constrained by AsyncCatcher and must go through the global thread). Thread references cannot be cached
-2. **Threads are not identifiable**: The API does not provide "get the thread a task will run on" (`ScheduledTask` has no thread getter, and there is no identity query beyond `isOwnedByCurrentRegion`). **Identity can only be determined via ownership queries**, not by comparing thread names/ids
-3. **Scheduling queues are non-intrusive**: Each region scheduler's internal pending-execution queue is a black box — you cannot peek into it, count items, determine "whether a task is enqueued / when it will execute", or intercept task enqueueing within a region thread. **Yeow must maintain all its own task pools** (high/normal/low tiers); Folia's scheduler only serves as a dispatch channel. After dispatch, only **handle-level control** remains (cancel / status query, see constraint 4)
-4. **`Scheduler.run` control after dispatch is limited**: Once a task is dispatched, you cannot **intercept enqueueing** (Folia queues are FIFO, no priority hooks), and you cannot **observe execution completion** — region schedulers have **no** retired/completion callback (only entity schedulers do), nor can you set priority. After dispatch, only handle-level control remains: `ScheduledTask.cancel()` (cancel unexecuted tasks — Yeow uses this for "ghost execution" prevention in timeout fallback) and `getExecutionState()` (status query). Dispatched tasks may also **silently never execute** (world unload / region shutdown) — so Yeow attaches a **5s timeout fallback** to every dispatch (add error + reclaim in-flight), and all waits are capped with timeouts — making deadlocks structurally impossible
+1. **Region threads are not stable**: the region-to-thread binding is not a contract - regions load/unload and
+   the thread pool can be reshuffled. Never assume "region X = thread Y" holds. The residency marker is therefore
+   re-resolved on every cycle start (`runCycleOn`); thread references are never cached.
+2. **Threads cannot be identified**: the API does not expose "the thread a task will run on". Identity can only be
+   established by ownership queries (`isOwnedByCurrentRegion`), never by thread name/id.
+3. **Scheduling queues cannot be introspected**: each region scheduler's internal queue is a black box - it
+   cannot be inspected, counted, or asked whether a task has been enqueued or will run. **Yeow must own its task
+   pools entirely** (three priority levels).
+4. **Post-dispatch control is limited**: no enqueue interception, no completion observation (the region scheduler
+   has **no** retired/completion callback), no priorities; after dispatch only handle-level control remains
+   (`cancel()` / `getExecutionState()`), and a task may silently never run (world unload, region stall).
 
-Folia exposes region scheduling as a black box. Yeow understands and respects this choice, but it brings substantial complexity.
+**How Yeow compensates** (this is where the Folia implementation's complexity lives):
 
-**Available primitives** (two core + three extended usages, constituting Yeow's entire dependency on Folia's public API):
+- **Own queues + three priorities + budget + migration**: Folia is only a transport layer;
+- **Task ids + an in-flight table**: every dispatch registers an entry (the task, its target marker, the plugin, a
+  shared completion switch, a dispatch guard), which makes already-dispatched work **observable, arbitrable and
+  reclaimable** again;
+- **A 5s timeout fallback**: every wait is bounded, so there is no deadlock by construction;
+- **In-flight reclamation**: when an event fires, the plugin's dispatched-but-not-yet-started tasks are taken back
+  and executed by the event thread - see [event mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation).
 
-| Primitive                                                                                                                   | Usage                                                                                                    |
-| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `Bukkit.isOwnedByCurrentRegion(target)`                                                                                     | Ownership query (core) — basis of `ownedHere`: determines "whether the target region is on the current thread" |
-| Target region's Scheduler (`entity.getScheduler()` / `Bukkit.getRegionScheduler()` / `Bukkit.getGlobalRegionScheduler()`) | Dispatch channel (core) — basis of `getScheduler` closure: "hand off the task to the target region thread" |
-| `Bukkit.isGlobalTickThread()`                                                                                               | Ownership query extension — GLOBAL tasks execute in-place during the global transient (eliminates double-hop from a second dispatch) |
-| `ScheduledTask.cancel()`                                                                                                    | Handle control extension — cancels unexecuted tasks during timeout fallback (prevents "caller already got an error, but the task still executes later" ghost execution) |
-| `getGlobalRegionScheduler().runAtFixedRate`                                                                                 | Periodic task extension — triple duty for per-tick scheduled tasks: budget-exhaustion restart / watchdog (1s liveness) / coarse-grained scan of in-flight dispatch timeouts |
+### Available primitives
 
-Yeow's scheduler relies only on these primitives, supplying its own queues, priorities, budget, **migration**, and timeouts. The migration mechanism allows Yeow's scheduler, outside of Folia's black box, to maximize local execution of task logic in hotspot regions. The migration mechanism works by using the above primitives with heuristic rules, so the scheduler automatically gets dispatched by Folia to reside in hotspot regions via `Scheduler.run()`.
+| Primitive | Purpose |
+| --- | --- |
+| `Bukkit.isOwnedByCurrentRegion(target)` | ownership query (core) - the basis of `ownedHere` |
+| the target's scheduler (`entity.getScheduler()` / `getRegionScheduler()` / `getGlobalRegionScheduler()`) | dispatch channel (core) - the basis of the `getScheduler` closure |
+| `Bukkit.isGlobalTickThread()` | ownership extension - GLOBAL tasks run in place during a global transient |
+| `ScheduledTask.cancel()` | handle-level extension - used **only** for best-effort ghost-execution protection on timeout/unload; **reclamation does not rely on it** |
+| `getGlobalRegionScheduler().runAtFixedRate` | periodic extension - per-tick maintenance: budget restart / watchdog (1s liveness) / coarse in-flight timeout sweep |
 
-### Scheduling Model: Non-blocking Scheduler + Region Residency
+## Scheduling model: a non-blocking scheduler plus region residency
 
-Folia has no "main thread" to spin on, so Yeow's synchronous bridge (JS synchronous calls that wait for game thread results) must be redesigned. The Folia scheduler follows these principles:
+Folia has no main thread to spin on, so Yeow's synchronous bridge (a JS synchronous call waiting for a game-thread
+result) had to be redesigned:
 
-- **The scheduler is not a separate thread**: It "resides" (borrows) on a region thread, running as a **dispatch cycle** — the cycle itself is posted as a task to the residence region's thread, consuming the task queue in the gaps between region ticks
-- **Non-blocking dispatch**: After picking up a task, the dispatch cycle **immediately dispatches** it (target in residence region → execute in-place; in another region → async dispatch via Folia scheduler), and **never waits for the task result** — when the task completes, the target thread calls back (completes the future, wakes the scheduler). Therefore multiple tasks can execute **in parallel** across multiple regions (concurrency capped by in-flight limit)
-- **JS synchronous semantics preserved**: The plugin's JS thread still waits on `future.get` — the wait happens on the **JS thread**, not consuming the scheduler
+- **The scheduler is not a thread**: it "resides" on some region's thread and runs as a **dispatch cycle** -
+  the cycle itself is dispatched onto the residency region's thread and consumes the task pools in that thread's gaps;
+- **Non-blocking dispatch**: the cycle takes a task and dispatches it immediately (in place when the target is the
+  residency region, otherwise asynchronously to the target region) and **never waits for a result** - the target
+  thread notifies on completion (completing the future, waking the scheduler). Tasks therefore run in parallel
+  across regions (bounded by the in-flight limit);
+- **JS synchronous semantics are preserved**: the plugin's JS thread still blocks on `future.get` - the wait
+  happens on the **JS thread**, not on the scheduler.
 
-#### Task Type Three-Function Contract
+### The three-function task contract
 
-The scheduler has **zero awareness of task types** — each task type (sharing implementation within a family) provides exactly three things (cohesive in `FoliaTasks`):
+The scheduler knows **nothing about task types**; each type (shared per family) provides exactly three things
+(inside `FoliaTasks`): `ownedHere(params)` (ownership, decided directly from raw parameters), `getScheduler(params)`
+(a `DispatchTarget{ marker, run }` with a pure-string residency marker and a lazy dispatch closure), and
+`execute(params)` (the task body). Dispatch closures run through the **dispatch guard** first: a reclaimed task
+returns immediately instead of executing a second time.
 
-| Function               | Role               | Description                                                                                                                                                            |
-| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ownedHere(params)`    | Current thread ownership check | **Determined directly from raw parameters** (no reverse lookup via key); the scheduler uses this to decide between in-place execution or dispatch          |
-| `getScheduler(params)` | Target scheduling handle | `DispatchTarget{ marker, run }`: marker is a plain string residency marker (calculable by any thread); run is a **lazy scheduling closure** (zero Bukkit calls at construction, only resolves the entity on the global thread and dispatches to the target at dispatch time) |
-| `execute(params)`      | Task body          | Corresponds to the Paper-side task implementation                                                                                                                      |
-
-The scheduler only consumes these three things; entity/world/chunk coordinate resolution within task families is fully encapsulated in the respective implementations. When adding new task types, the three functions are implemented in parallel for the corresponding branch.
-
-#### Dispatch Cycle
+### Dispatch cycle
 
 ```
-Dispatch cycle running on the thread of residence region X:
-  Queue non-empty → continue processing:
-    ├─ Event/completion mode active → exit (event thread takes over)
-    ├─ in-flight task count ≥ limit (default 100) → exit (task completion callback wakes)
-    ├─ Budget exhausted (wall time) → exit (maintain placeholder; per-tick scheduled task restarts at next tick boundary, wait ≈ remaining window ~30ms)
-    ├─ Pick task → ownedHere(params) is true (or GLOBAL task and already on global thread) → execute in-place (microseconds, does not count toward in-flight)
-    │             Otherwise → Path B: getScheduler().run dispatch (in-flight++; GLOBAL dispatches to global, not counted toward migration statistics)
-    └─ Two consecutive non-local tasks → yield the residency marker (await preemption, see migration mechanism)
-  Queue empty → block waiting for `folia.scheduler-idle-wait-us` (default 2000us) for new tasks; only exit if still empty (submit wakes early)
+On the thread of residency region X:
+  queue non-empty -> keep processing:
+    ├─ event/completion mode active -> exit (the event thread takes over, after in-flight reclamation)
+    ├─ in-flight count >= limit (default 100) -> exit (woken by completion callbacks)
+    ├─ budget exhausted (wall clock) -> exit (per-tick maintenance restarts at the next tick boundary)
+    ├─ take a task -> ownedHere(params) (or a GLOBAL task on the global thread) -> run in place (microseconds)
+    │                otherwise -> path B: getScheduler().run dispatch (registers an in-flight entry)
+    └─ `migration-threshold` consecutive non-local tasks -> yield the residency marker
+  queue empty -> park for `folia.scheduler-idle-wait-us` (default 2000us), exit if still empty
 ```
 
-> **Idle wait is parking, not busy-spinning**: When the queue is empty, the dispatch cycle **blocks** on `cycleLock` (`Object.wait`);
-> new tasks / task completion / event mode end wake it early via `wake()` `notifyAll`. This wait covers
-> the **net overhead** — the round-trip gap of the JS thread (complete → JS wake → loop body → submit), typically measured
-> **usually < 50µs**; when region threads are fully saturated, OS wake latency may rise to 100µs~ms level, an occasional peak.
-> Busy-spin is not used because: the microsecond response advantage of busy-spin only exists at low load; under saturation the gap
-> with parking vanishes, but it continuously occupies an entire core; parking releases the CPU, and the region tick pause semantics are consistent with spinning
-> (the cycle task occupies the region thread, so the tick is already paused). Actual blocking duration may slightly exceed the configured value
-> due to OS timer granularity (Windows ~1-15.6ms) — exits if still empty, only once at cycle tail.
-> (The parameter name `scheduler-idle-wait-us` replaces the earlier `scheduler-spin-us`: semantics changed from spinning to blocking wait.)
-> **Note: This wait only covers "iteration gaps during cycle lifetime"; the JS thread's own OS wake latency is not controlled by this parameter.**
+> Idle waiting parks (`Object.wait` on `cycleLock`) rather than spinning; new tasks, completions and the end of
+> event mode wake it via `notifyAll`. It covers only the cycle's own iteration gaps (typically < 50µs), not the JS
+> thread's OS wake-up latency. Spinning was rejected: its microsecond advantage exists only at low load, while it
+> permanently occupies a core.
 
-- **for await pattern optimization**: In plugin loops with consecutive synchronous calls (`for (..) await e.player.xxx`), the targets are all in the player's region — once the scheduler resides in that region, tasks **execute in-place** (skipping region scheduler queuing), reducing loop iterations from "one tick per task (~50ms)" to microseconds. Measured locally (**total plugin-perceived latency including ticks**): 30 setBlock loop iterations 2-6ms (0.1-0.2ms each); 400 gapless continuous iterations 83-89ms (0.2ms each). The net overhead (JS round-trip gap) is a small fraction — total latency is mainly composed of wake + scheduling + execution
-- **Budget (wall time)**: Within each 50ms window, when the scheduler's active wall time exceeds the budget (`folia.tick-budget-ms`, default 20ms), dispatch stops, tasks remain queued, and dispatch resumes after the window rolls over. **Budget measures wall-clock passage, not the sum of individual task durations** — summing would artificially inflate budget during multi-region parallel execution; wall time is friendlier to parallelism. The budget also limits the cycle's residence duration, ensuring the residence region gets at least 30ms/50ms of tick time. When budget is exhausted, the cycle maintains its placeholder and is **restarted by the per-tick scheduled task at the next tick boundary** — the wait is ≈ remaining window time (typically ~30ms); under sustained load, synchronous calls may experience a single ≤30ms jitter, inherent to the budget model. **A single task can exceed the budget** (budget is only checked between tasks, preserving task atomicity) — long tasks are borne by the executing thread; the scheduler does not interrupt. Restart is only triggered by the scheduled task after the cycle fully exits, and **never overlaps with running tasks**
-- **in-flight cap**: The number of dispatched incomplete tasks never exceeds the configured limit (`folia.max-inflight`, default 100), preventing unbounded dispatch from overwhelming a region
-- **Dispatch timeout fallback**: Path B dispatches are recorded in the in-flight registry, scanned coarsely by the per-tick periodic task (every 1s) — if not completed within 5s, **first `cancel()` the target task** (prevent ghost execution: the caller already received a timeout error; the task must not execute later; cancel on an already-completed/running task is a no-op), then add the error and reclaim in-flight. Region schedulers have **no** retired callback (only entity schedulers do); when a world unloads or a region shuts down, tasks may never execute; without the fallback, in-flight would leak permanently → once the limit is reached, the scheduler stalls. **Periodic tasks also serve as a watchdog**: if the cycle should be running but shows no activity for 1s (e.g., startup dispatch silently dropped) → force restart (long task false triggers are harmless — the resumed dispatch and the running cycle are serial on the same thread)
-- **Priority**: The only dequeue rule = **always prioritize higher priority** (HIGH → NORMAL → LOW, FIFO within each pool); LOW starvation is prevented by **automatic demotion at submission time** (same sliding window algorithm as Paper: when a plugin's NORMAL call frequency for a task type exceeds `demote-threshold` (default 200/sec), it is automatically demoted to LOW; when frequency drops, it naturally recovers)
+- **Budget**: within each 50ms window the scheduler may be active for at most `folia.tick-budget-ms` (default 20ms)
+  of wall-clock time; it measures elapsed time, not the sum of task durations (which would over-count when regions
+  run in parallel). Single tasks may overrun the budget (it is checked between tasks). Restarts at tick boundaries
+  can add a one-off pause of up to ~30ms under sustained load - inherent to the budget model.
+- **In-flight limit**: `folia.max-inflight` (default 100) caps concurrent dispatches.
+- **Timeout fallback**: dispatched tasks are registered; a per-tick coarse sweep (every 1s) cancels and errors any
+  task outstanding for 5s (already-running/reclaimed entries are no-ops) - without it a task that never runs would
+  leak its in-flight slot forever. Reclaimed entries are excluded from timeout accounting (responsibility moved).
+- **Watchdog**: if the cycle should be running but has been inactive for over 1s it is force-restarted.
+- **Priority**: higher priority always wins (HIGH -> NORMAL -> LOW, FIFO within a pool); LOW starvation is avoided
+  by submission-time demotion (a task type called more than `demote-threshold` times per second, default 200,
+  drops to LOW and recovers later).
 
-> **Configuration ownership**: `folia.scheduler-idle-wait-us`, `folia.tick-budget-ms`, `folia.max-inflight`,
-> `folia.migration-threshold` are Folia-specific / semantically different parameters, unified under the `folia:` section in `config.yml`,
-> not mixed with Paper parameters at the top level.
+### Migration
 
-#### Migration Mechanism
+Residency follows the hot spot through **yield + claim**: after `folia.migration-threshold` (default 2) consecutive
+non-local tasks the residency marker becomes ownerless (the cycle does not give up its thread), and the next task
+that runs claims it; when the cycle restarts it anchors to the new marker (`runCycleOn`), dropping stale markers
+for unloaded worlds/entities.
 
-The scheduler's residence region is determined by **hotspots**; migration is based on **yield + preemption**:
+### Event/completion mode: temporary scheduler + in-flight reclamation
 
-1. **Yield**: When the dispatch cycle encounters `folia.migration-threshold` (default 2) consecutive **non-local tasks** in the residence region (GLOBAL does not count) → sets the residency marker to "unowned", but **does not actively yield** — the current cycle continues processing in the original region (local tasks still execute in-place)
-2. **Preemption**: In the unowned state, the next task (tried on both Path A/B) **preempts the residency marker** before execution — the hotspot follows the most recent task's target; after preemption, the cycle re-anchors to the new marker via `runCycleOn` when it restarts after budget exhaustion or idle exit (parsing failure clears stale markers: auto-released after entity disconnect / world unload)
+- **The general scheduler pauses**: the dispatch cycle exits while any event is active and resumes at count zero.
+- **The region thread that fires the event becomes a temporary scheduler**: it spins consuming the pools,
+  taking **only tasks of the event's plugin** (filtered by plugin name, no ownership resolution), and does not migrate.
+- **★ In-flight reclamation**: as soon as event mode is entered, the plugin's dispatched-but-not-yet-started tasks
+  are **taken back and executed by the event thread**.
+- **Events are not mutually exclusive**: several can run on different regions at once.
+- **Per-round cap** (64) keeps the event thread responsive, and each task still goes through the executor
+  (in place when the current thread owns the target, otherwise dispatched).
 
-> **Migration threshold tuning**: The threshold is configurable (`folia.migration-threshold`). **Increasing it** provides more stability in complex environments (multi-player/multi-plugin, hotspots frequently oscillating between regions) — prevents repeated yield-preemption from one or two foreign tasks; but **increases hotspot migration delay** (more consecutive foreign tasks needed before yielding, during which foreign tasks continue via dispatch). Within a reasonable range, this parameter has minimal impact on observable performance. Default is 2; not recommended to set too high.
+#### Why reclamation is needed (the closed loop)
 
-The migration mechanism ensures the scheduler always stays close to task hotspots: tasks in hotspot regions execute in-place, tasks in cold regions execute via dispatch (async parallel). Residence benchmark (local, total plugin-perceived latency including ticks): setBlock loop switching between three coordinate sets (A → B, 1000 blocks apart → back to A), 30 times per set, 2-6ms (0.1-0.2ms each) — coordinate switching does not interrupt in-place execution during residence.
+Folia's region scheduler is uncontrollable: once dispatched, execution depends on the **target region's tick**.
+When an event fires on that very region - Folia merges regions, so with a single player the world is effectively
+one region - the three parties wait for each other:
 
-#### Event/Completion Mode: Temporary Scheduler
+```
+the JS thread waits for its dispatched task  <->  the event thread waits for JS to complete the event
+                                             <->  the dispatched copy waits for that region's tick (held by the event)
+```
 
-When an event fires (or command completion request arrives):
+Nothing can progress until the two 5s timeouts expire, which also trips Folia's watchdog. Reclamation takes control back.
 
-- **General scheduler pauses**: The dispatch cycle exits during event activity, resumes after the count drops to zero
-- **Each event-triggering region thread becomes a temporary scheduler**: Spins to consume the task queue, **only picking tasks for the plugin that dispatched the event** (pure L approach: plugin name filtering, no ownership resolution). Design rationale: events map one-to-one to (region, plugin set); concurrent events naturally fan out by plugin, with no contention, and speeds up event processing; **no migration**
-- **Events and completions are not mutually exclusive**: Multiple events can be processed in different regions simultaneously
-- **Per-round execution cap** (64 tasks): The event thread is not slowed by backlog from the event itself (latch check exits promptly between each drain round)
-- Each task is still handed to the executor: target in current thread → execute in-place; otherwise dispatch to the target region (same non-blocking logic as the general scheduler's executor)
+#### Mechanism: task ids + an in-flight table + an atomic dispatch guard
 
-> **Trade-offs of pure L**: During an event, tasks from other plugins are not picked up (cycle paused) — their synchronous calls
-> wait for the event to end (latency bounded: ≤ event timeout 5s), which is an acceptable compromise. The only deadlock scenario:
-> an event listener enables manual mode (manualRelease) and waits on a service involving game operations
-> provided by another plugin/Worker — this is an anti-pattern, covered by the 5s timeout fallback; the fan-out design is not compromised for this.
-> (Aligning with Paper's drainDuringWait full drain would be a K approach; after weighing trade-offs, it was not adopted.)
-
-### Plugin JS Single Thread is the Fulcrum
-
-Each plugin corresponds to a single JS thread (processing messages serially). During event processing, that plugin's JS thread is occupied by the event. Therefore, the event thread picking tasks by **plugin** from the queue is naturally correct: the event handler's synchronous calls (`e.player.location`, `event.complete`, etc.) are always consumed in-place by the event thread, with no need for buffering or cross-plugin coordination. At the same time, events within the same plugin are naturally serial (JS thread processes one message at a time), while events across different plugins can run concurrently.
-
-This fulcrum is exactly why the pure L approach works — during an event, the plugin's tasks can only come from the handler; picking the plugin's tasks covers all of the handler's synchronous calls; tasks from other plugins are left for the cycle after the event ends.
-
-## Architecture Implications
-
-1. **Event processing only blocks its own region**: While the event thread spins, that region's tick stalls (capped at the event timeout, default 5s); other regions continue running in parallel
-2. **Cross-plugin events run in parallel**: Different plugins' JS threads do not interfere; events can run concurrently; same-plugin events are serial (JS single thread)
-3. **Synchronous calls within an event should only access the event target**: Calls like `e.player.xxx` are executed in-place by the event thread and return immediately; **cross-region synchronous calls** (accessing other entities/worlds) are dispatched by the executor to the target region — if the target region is idle, execution is immediate; if it happens to be busy with an event, it waits until timeout. **For cross-target operations in event handlers, use async APIs (`post`)**
-4. **Synchronous API cross-region calls have latency**: During event processing, synchronous API access to cross-region resources is dispatched to the target region thread (next tick cycle, 0~50ms). Although Folia's region design provides data locality and cross-region operations in events are relatively rare, async APIs are still recommended during event processing
-5. **Synchronous calls in non-event scenarios also benefit from residency**: When the scheduler is near a hotspot region, synchronous calls execute in-place (microseconds) — loop patterns are no longer dragged down by the 50ms tick cycle
-6. **Global tasks (`server.*` etc.) are unaffected during events**: Dispatched to the global region via Folia (global region does not participate in event spinning or scheduler residency)
-7. **Async task cross-region order is not guaranteed**: On Paper, async tasks run serially on the main thread in FIFO order (`post(a); post(b)` guarantees order); on Paper-family, cross-region async tasks execute in parallel with indeterminate completion order — **for dependent consecutive operations, use `await` to serialize**
-8. **Budget-exhaustion restart has ≤30ms jitter**: Under sustained load, synchronous calls may encounter a single ≤30ms pause (waiting for the next tick boundary = remaining window time), inherent to the budget model semantics, not an anomaly
-9. **Event reentrant deadlock**: When the event thread drains the queue executing synchronous tasks and that task triggers a new event (e.g., `performCommandSync` → `playerCommand`), the nested spin waits for JS while JS is blocked by the synchronous call → deadlock until event timeout (default 5s, bounded fallback, present in both Paper/Folia). **In event handlers, unless the logic is very simple, do not use synchronous operations (including property reads/writes)** — see [Events & Callbacks - Event Reentrant Deadlock](events.md#event-reentrant-deadlock)
-
-> **Known differences**:
-> - `server.getTps` returns `null` for all three values (Folia has no global TPS concept; plugins must handle unavailability themselves)
-> - **Scoreboard creation restricted**: `board.createObjective(...)` / `board.createTeam(...)` return explicit errors (Folia only supports reading/modifying existing objectives/teams; all overloads of `registerNewObjective`/`registerNewTeam` throw `UnsupportedOperationException`) — see [Scoreboard API](../api/scoreboard.md)
-> - **Global state writes auto-routed**: `world.setTime` / `setStorm` / `setThundering` / `setDifficulty` / `setSpawnLocation` / `setGameRule` can only be modified on the **global region thread** on Folia (AsyncCatcher intercepts) — Yeow runtime automatically routes these tasks to the global thread; plugins see no difference
-
-## Platform Transparency
-
-- **Upper API is identical**: `yeow-api`'s Player/World/Event/Command/Worker/fs/http… have zero usage differences between Paper and Folia; event fields, command protocols, and MiniMessage text semantics are all the same
-- **Plugin packages are platform-agnostic**: `.yeow.zip` contains no platform bindings; the same plugin can be migrated directly between Paper and Folia
-- **Differences are only in runtime implementation**: Scheduling model, threading model, and task executors are internal platform details; plugin authors need not be aware; the `platform` field in `getEnv()` can be used to distinguish (`"paper"` / `"folia"`)
-
-## Deployment
-
-**Identical to Paper**:
-
-1. Place the Folia runtime jar (`yeow-runtime-folia-0.7.0.jar`) into the server's `plugins/`
-2. Place plugin packages (`.yeow.zip` or template JAR) into `plugins/Yeow/` (auto-scanned) or load dynamically via `/yeow load <path>`
-3. Plugin data, `/yeow` admin commands, hot reload, etc. behave the same as Paper
-
-Development mode: `npm run dev` is the same as Paper — just point `paperJar` in `yeow.config.json` to the Folia build, and replace the runtime in `.yeow/assets/` with the Folia runtime jar.
-
-## In-flight task reclamation (the root fix for an uncontrollable region scheduler)
-
-Folia's region scheduler is not controllable: once a task has been dispatched (`getScheduler().run`), its
-execution time depends on the target region's tick and Yeow can neither cancel it reliably nor observe its
-progress. That closes a loop: a synchronous call from the plugin's JS thread dispatches and then blocks; the
-dispatched copy must run on the target region's tick; if a world event fires on that same region (Folia merges
-regions, so with a single player it is effectively one thread) the event thread spins in `SpinPump` waiting for
-the JS thread, while that region's tick is occupied by the event - the copy cannot run, the JS thread stays
-blocked, and only the two 5s timeouts plus Folia's watchdog can break it.
-
-### Mechanism (atomic guard)
-
-- **Task ids**: every task gets a globally unique, monotonically increasing int64 id at submission, carried
-  from enqueue to dispatch, reclamation and completion, and logged for correlation.
+- **Task ids**: every task gets a globally unique, monotonically increasing int64 id at submission, carried through
+  enqueue -> dispatch -> reclamation -> completion (used for table lookup, ordering and log/profile correlation,
+  e.g. `[sched] reclaim id=… task=… marker=…`).
+- **In-flight table**: each dispatch registers the task, its marker, the plugin, a shared completion switch (`done`),
+  an idempotent release switch and the dispatch guard.
 - **Dispatch guard**: the dispatched Runnable is wrapped so that, **immediately before executing the body**, an
   atomic state decides who runs it:
 
   ```
   PENDING --(Folia copy tryStart)--> RUNNING     the copy runs normally
-  PENDING --(event thread tryReclaim)--> RECLAIMED   the copy returns at once; its result is dropped
+  PENDING --(event thread tryReclaim)--> RECLAIMED   the copy returns at once and its result is dropped
   ```
 
-  Only the winner of the CAS may execute the body, so double execution is impossible by construction. This
-  removes any dependency on `ScheduledTask.cancel()` and any need to argue about thread ownership.
-- **Reclamation**: as soon as `SpinPump` enters event mode it calls `reclaimForPlugins(plugins)`, filtering
-  **by plugin name only** (a cheap string comparison, no `ownedHere` call). Entries still in `PENDING` are
-  reclaimed: the in-flight slot is returned and the entry leaves the table, then the task goes through the
-  **normal execution path** (`processTask`): executed in place when the current thread owns the target, or
-  dispatched again (tracked by a fresh entry) when it does not.
-- **Accounting**: release (table removal plus `inflight--`) is an idempotent atomic switch; result delivery is
-  guaranteed once by the shared `done` flag.
-- **Timeout cooperation**: the 5s sweeper skips reclaimed entries (responsibility has moved).
-- **Ordering**: reclamation walks entries in id order, preserving the dispatched subsequence's order.
+  Only the CAS winner may execute the body, so double execution is impossible by construction; this removes any
+  dependency on `ScheduledTask.cancel()` and any need to reason about thread ownership.
+- **Reclamation**: `reclaimForPlugins(plugins)` filters **by plugin name only** (a cheap string comparison, **no
+  `ownedHere` call**), and for entries still `PENDING` that win `tryReclaim()` it returns the in-flight slot,
+  removes the entry, and runs the task through the **normal execution path**: in place when the current thread owns
+  the target, otherwise dispatched again (tracked by a fresh entry, and re-checked while in-flight stays saturated).
+- **Accounting**: release (table removal + `inflight--`) is an idempotent atomic switch, safe against concurrent
+  reclamation/completion; result delivery happens exactly once thanks to the shared `done`.
+- **Ordering**: reclamation walks entries in id order.
 
-### Effect
+> **Residual trade-off**: during an event, other plugins' queued tasks are not consumed (the cycle is paused);
+> their synchronous calls wait for the event to end (bounded by the 5s event timeout). The one anti-pattern to
+> avoid is an event listener that enables manual mode (`manualRelease`) and waits for another plugin/worker service
+> that touches the game - bounded by the same timeout.
 
-The scenario that used to reproduce the deadlock (Folia + block bench: long synchronous block writes while a
-world event fires on the same region) previously produced `event timeout: entitySpawn … pending=1`,
-`task dispatch timed out` and a watchdog report; it now completes normally (`block-bench 6 rows`, no watchdog,
-no timeouts) with the full Folia suite unchanged.
+### The plugin's JS thread is the pivot
+
+Each plugin has exactly one JS thread (messages are serialised), and an event occupies it. That is why taking tasks
+**by plugin** during an event is correct: the handler's synchronous calls (`e.player.location`, `event.complete`, ...)
+can always be consumed in place by the event thread - no staging, no cross-plugin coordination - while different
+plugins' events run concurrently. **Reclamation completes this pivot**: synchronous calls the handler issued before
+the event (already dispatched, waiting for the target region's tick) belong to the same plugin and are taken back by
+the event thread, so "JS is busy with the event" and "the dispatched task has nobody to run it" can no longer block
+each other.
+
+## Consequences
+
+1. **An event blocks only its own region, and reclamation shortens that block**: the region's tick stalls while the
+   event thread spins, with the event timeout (5s) as the residual bound; with reclamation the scenario that used to
+   hit both timeouts completes in milliseconds.
+2. **Cross-plugin events run in parallel**; events of one plugin are serial (single JS thread).
+3. **Synchronous calls inside an event should touch the event's target**: those run in place and return immediately;
+   cross-region calls are dispatched and wait for the target (bounded). Prefer asynchronous APIs (`post`) for
+   cross-target work inside handlers.
+4. **Cross-region synchronous calls have latency**: they run on the target region's thread (next tick, 0-50ms).
+5. **Outside events, synchronous calls benefit from residency**: in-place execution in microseconds.
+6. **Global tasks (`server.*`) are unaffected by events**: they are dispatched to the global region.
+7. **Cross-region asynchronous ordering is not guaranteed**: use `await` when order matters.
+8. **Budget restarts can add up to ~30ms**: inherent, not an anomaly.
+9. **Event re-entrancy can deadlock until the event timeout**: a synchronous task that triggers a nested event while
+   JS is blocked waiting for it (Paper and Folia alike). Avoid synchronous game operations inside handlers - see
+   [Events and callbacks](events.md#event-re-entrancy-deadlock).
+
+## Known differences
+
+> These are **not special-cased and not waived**: on Folia the affected assertions **fail**, and the multi-version
+> matrix surfaces them.
+
+- **Scoreboard creation is restricted**: `board.createObjective(...)` / `board.createTeam(...)` return explicit
+  errors (Folia only supports reading/modifying existing objectives/teams; every `registerNewObjective`/
+  `registerNewTeam` overload throws `UnsupportedOperationException`).
+- **`PlayerTeleportEvent` is not fired**: Folia's `CraftEntity#teleportAsync` (and the console `tp` built on it)
+  never constructs the event - provable from bytecode (`CraftPlayer` on Folia mentions only the `TeleportCause`
+  parameter type, while Paper references `isCancelled/getFrom/getTo`). The destination remains observable through
+  `PlayerMoveEvent`.
+- **`World#getPlayers` is region-scoped**: it returns an empty array when the task's region has no players.
+- **`EntityTargetLivingEntityEvent` payloads are unstable**: one action fires several events (target change/clear)
+  and some carry a `null` target - do not assert on the payload value.
+- **`server.getTps` returns `null`** (Folia has no global TPS; plugins must detect unavailability).
+- **Global state writes are routed**: `world.setTime` / `setStorm` / `setThundering` / `setDifficulty` /
+  `setSpawnLocation` / `setGameRule` may only be changed on the **global region thread** (AsyncCatcher); the
+  runtime routes them automatically.
+- **Synchronous teleport is unavailable**: `Player#teleport` on a region thread throws `Must use teleportAsync`;
+  the runtime always uses `teleportAsync`.
+- **Block PDC requires a tile entity**: `BlockState` is not a `PersistentDataHolder` (only `TileState` is), so
+  writing block PDC on a non-tile-entity reports an explicit error instead of failing silently.
+
+## Testing and verification
+
+- **Multi-version matrix**: `node tests/run.mjs full --mc-versions=matrix` (a separate process per version, one
+  report each, plus a summary table); the declarations and required JDKs live in `tests/e2e/versions.mjs`, and
+  `--java-home=<dir>` selects a JDK.
+- **Full Folia suite**: `node tests/run.mjs full-folia` (the block bench is off by default; `--block-bench` forces it).
+- **Reproducing the former deadlock**: `node tests/run.mjs full-folia --block-bench --only=e2e-tests` - long
+  synchronous block writes while an event fires on the same region. Before the fix: `event timeout: entitySpawn …
+  pending=1`, `task dispatch timed out` and a Folia watchdog report; after: `block-bench 6 rows` with no watchdog
+  and no timeouts.
+- **Reading watchdog reports**: `Tick region … has not responded` means a region thread was occupied for too long -
+  in Yeow terms usually an event spin or a long task; pair it with `[sched] reclaim` logs
+  (`-Dyeow.debug.sched=true`) to locate it.
+- **Concurrency caution**: two concurrent test runs share `tests/e2e/.work/server` and will fight over the runtime
+  jar (EPERM); the matrix runs versions sequentially.
+
+## Platform transparency
+
+- **Identical upper API**: `yeow-api` (Player/World/Event/Command/Worker/fs/http/...) behaves the same on Paper and
+  Folia; event fields, command protocol and MiniMessage semantics are identical.
+- **Platform-independent plugin packages**: a `.yeow.zip` carries no platform binding and can move between Paper and
+  Folia unchanged.
+- **Differences live in the runtime**: the scheduling model, thread model and task executor are internal details;
+  `getEnv().platform` reports `"paper"` or `"folia"`.
+
+## Deployment
+
+**Identical to Paper**:
+
+1. Put the Folia runtime jar (`yeow-runtime-folia-0.7.0.jar`) into the server's `plugins/`;
+2. Put plugin packages (`.yeow.zip` or template JARs) into `plugins/Yeow/` (auto-scanned) or load them with
+   `/yeow load <path>`;
+3. Plugin data, `/yeow` admin commands and hot reload behave exactly as on Paper;
+4. **The server must run JDK 21+** (the runtime is compiled for Java 21).
+
+For development, `npm run dev` works as on Paper: point `yeow.config.json`'s `paperJar` at a Folia build and replace
+the runtime jar under `.yeow/assets/` with the Folia one.
