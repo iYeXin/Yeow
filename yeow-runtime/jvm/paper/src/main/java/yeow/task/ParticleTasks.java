@@ -24,7 +24,9 @@ public class ParticleTasks {
             var t = (Particle) RegistryCompat.lookup(key, "PARTICLE_TYPE");
             if (t != null) return t;
         }
-        return Particle.valueOf(s.toUpperCase());
+        var v = (Particle) yeow.compat.RegistryCompat.constant(Particle.class, s);
+        if (v != null) return v;
+        throw new IllegalArgumentException("unsupported particle on this server version: " + s);
     }
 
     public static Object spawnParticle(JsonObject p) {

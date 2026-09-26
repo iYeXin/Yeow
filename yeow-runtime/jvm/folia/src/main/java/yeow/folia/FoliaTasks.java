@@ -1414,7 +1414,9 @@ public class FoliaTasks {
             var t = (org.bukkit.entity.EntityType) RegistryCompat.lookup(key, "ENTITY_TYPE");
             if (t != null) return t;
         }
-        return EntityType.valueOf(s.toUpperCase());
+        var v = (EntityType) yeow.compat.RegistryCompat.constant(EntityType.class, s);
+            if (v != null) return v;
+            throw new IllegalArgumentException("unsupported entity type on this server version: " + s);
     }
 
     /**
@@ -1427,7 +1429,9 @@ public class FoliaTasks {
             var t = (PotionEffectType) RegistryCompat.lookup(key, "EFFECT", "POTION_EFFECT_TYPE");
             if (t != null) return t;
         }
-        return PotionEffectType.getByName(s.toUpperCase());
+        var v = (PotionEffectType) yeow.compat.RegistryCompat.constant(PotionEffectType.class, s);
+            if (v != null) return v;
+            return null;
     }
 
     /**
@@ -1440,7 +1444,9 @@ public class FoliaTasks {
             var t = (org.bukkit.Particle) RegistryCompat.lookup(key, "PARTICLE_TYPE");
             if (t != null) return t;
         }
-        return org.bukkit.Particle.valueOf(s.toUpperCase());
+        var v = (org.bukkit.Particle) yeow.compat.RegistryCompat.constant(org.bukkit.Particle.class, s);
+            if (v != null) return v;
+            throw new IllegalArgumentException("unsupported particle on this server version: " + s);
     }
 
     /**

@@ -27,7 +27,9 @@ public class PotionTasks {
             var t = (PotionEffectType) RegistryCompat.lookup(key, "EFFECT", "POTION_EFFECT_TYPE");
             if (t != null) return t;
         }
-        return PotionEffectType.getByName(s.toUpperCase());
+        var v = (PotionEffectType) yeow.compat.RegistryCompat.constant(PotionEffectType.class, s);
+        if (v != null) return v;
+        return null;
     }
 
     public static Object addPotionEffect(JsonObject p) {

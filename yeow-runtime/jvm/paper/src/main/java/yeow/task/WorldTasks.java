@@ -216,6 +216,8 @@ public class WorldTasks {
             var t = (org.bukkit.entity.EntityType) RegistryCompat.lookup(key, "ENTITY_TYPE");
             if (t != null) return t;
         }
-        return org.bukkit.entity.EntityType.valueOf(s.toUpperCase());
+        var v = (org.bukkit.entity.EntityType) yeow.compat.RegistryCompat.constant(org.bukkit.entity.EntityType.class, s);
+        if (v != null) return v;
+        throw new IllegalArgumentException("unsupported entity type on this server version: " + s);
     }
 }

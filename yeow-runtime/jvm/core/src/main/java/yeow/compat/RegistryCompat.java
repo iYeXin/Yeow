@@ -115,6 +115,66 @@ public final class RegistryCompat {
         return Collections.emptyList();
     }
 
+    /**
+     * 命名空间键 → 旧版常量名：剥掉 {@code namespace:} 前缀、{@code -} → {@code _}、转大写。
+     * 例：{@code minecraft:flame} → {@code FLAME}、{@code minecraft:jump-boost} → {@code JUMP_BOOST}。
+     */
+    public static String legacyName(String key) {
+        if (key == null) return null;
+        String s = key;
+        int i = s.indexOf(':');
+        if (i >= 0) s = s.substring(i + 1);
+        return s.replace('-', '_').toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * 现代键名 → 旧版常量名（历史改名）。新版仍用现代名，因此查找顺序固定为"现代名优先、别名兜底"。
+
+     * <p>本表只收录**已用 javap 核实过**的旧名（例如 1.18.2/1.19.4/1.20.4 上
+     * {@code PotionEffectType} 有 {@code FAST_DIGGING} 而无 {@code HASTE}）。
+     */
+    private static final Map<String, String> LEGACY_ALIASES = Map.ofEntries(
+        Map.entry("HASTE", "FAST_DIGGING"),
+        Map.entry("STRENGTH", "INCREASE_DAMAGE"),
+        Map.entry("INSTANT_HEALTH", "HEAL"),
+        Map.entry("INSTANT_DAMAGE", "HARM"),
+        Map.entry("JUMP_BOOST", "JUMP"),
+        Map.entry("NAUSEA", "CONFUSION"),
+        Map.entry("RESISTANCE", "DAMAGE_RESISTANCE"),
+        Map.entry("SLOWNESS", "SLOW"),
+        Map.entry("MINING_FATIGUE", "SLOW_DIGGING"));
+
+    /**
+     * 旧版回退：把命名空间键解析为某个类型的常量（枚举常量 → 静态字段 → 别名表）。
+     *
+     * <p>旧版（1.18–1.20.4）的 {@code Particle}/{@code Material}/{@code EntityType} 是**枚举**、
+     * {@code PotionEffectType} 是带静态字段的**类**；新版是注册表。这里两种形态都覆盖，
+     * 取不到返回 {@code null}（不抛异常），由调用方给出可读错误。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static Object constant(Class<?> type, String key) {
+        String name = legacyName(key);
+        if (type == null || name == null) return null;
+        String alias = LEGACY_ALIASES.get(name);
+        String[] candidates = alias != null && !alias.equals(name) ? new String[] {name, alias} : new String[] {name};
+        for (String candidate : candidates) {
+            if (type.isEnum()) {
+                try {
+                    return Enum.valueOf((Class) type, candidate);
+                } catch (IllegalArgumentException ignored) {
+                    // 该版本身份名不同（或不是枚举常量）-> 试别名/静态字段
+                }
+            }
+            try {
+                Field f = type.getField(candidate);
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) return f.get(null);
+            } catch (ReflectiveOperationException | SecurityException ignored) {
+                // 无此常量 -> 试下一个候选
+            }
+        }
+        return null;
+    }
+
     private static Method findGet(Class<?> registryClass, Object key) {
         for (Method m : registryClass.getMethods()) {
             if (!"get".equals(m.getName()) || m.getParameterCount() != 1) continue;
