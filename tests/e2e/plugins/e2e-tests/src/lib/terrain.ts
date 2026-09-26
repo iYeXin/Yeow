@@ -38,7 +38,14 @@ const LIQUID = /(^|:)(water|lava)$/;
 const AIRLIKE = /(^|:)(air|cave_air|void_air|grass|tall_grass|short_grass|fern|large_fern|dead_bush|snow|seagrass|kelp|vine|torch|dandelion|poppy|flowering_azalea|azalea|sugar_cane|lily_pad|moss_carpet|carpet)$/;
 const NOT_SUPPORT = /(^|:)(leaves|oak_leaves|spruce_leaves|birch_leaves|jungle_leaves|acacia_leaves|dark_oak_leaves|mangrove_leaves|cherry_leaves|azalea_leaves|flowering_azalea_leaves|water|lava|air|cave_air|void_air|vine|kelp|seagrass|lily_pad|scaffolding|bamboo)$/;
 
-/** 生成点候选（先近后远，按环展开，保证确定性）。 */
+/**
+ * 生成点候选（先近后远，按环展开，保证确定性）。
+ *
+ * **不要扩大半径**：实体必须落在**玩家附近被 tick 的区块**里，否则会出现
+ * "spawn 成功但实体永不进入世界列表 / 永不推进"（实测把候选扩到 ±16 后，
+ * `getEntities` 就绪等待直接超时、`Entity not found` 遍地）。宁可"找不到干燥落脚点"时
+ * 走 fallback 并在失败信息里写明（见下），也不要为了躲开水域把实体扔到远处。
+ */
 const CANDIDATES: Array<[number, number]> = [
   [0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [3, 3], [-3, 3], [3, -3], [-3, -3],
   [4, 0], [-4, 0], [0, 4], [0, -4], [6, 2], [-6, 2], [6, -2], [-6, -2], [8, 0], [-8, 0], [0, 8], [0, -8],

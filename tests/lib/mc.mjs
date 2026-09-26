@@ -246,7 +246,7 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   const tlog = (m) => { if (trace) console.error('[client ' + version + ' t=+' + (Date.now() - t0) + 'ms] ' + m); };
   const origWrite = client.write.bind(client);
   // 关键包的**载荷**也转储（排查"包名/数量相同但服务端不接受"的内容差异）
-  const DUMP_OUT = new Set(['position', 'window_click', 'block_dig', 'use_item', 'entity_action', 'chat_command', 'teleport_confirm', 'player_loaded']);
+  const DUMP_OUT = new Set(['position', 'window_click', 'block_dig', 'use_item', 'entity_action', 'chat_command', 'teleport_confirm', 'player_loaded', 'tab_complete']);
   const DUMP_IN = new Set(['position', 'sync_entity_position', 'update_view_position', 'player_info_update', 'tab_complete', 'declare_commands']);
   client.write = (name, ...rest) => {
     tlog('-> ' + name + (DUMP_OUT.has(name) ? ' ' + JSON.stringify(rest[0] ?? {}) : ''));
@@ -254,7 +254,14 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   };
   client.on('packet', (data, meta) => {
     if (!meta || !meta.name || !meta.state) return;
-    tlog('<- [' + meta.state + '] ' + meta.name + (DUMP_IN.has(meta.name) ? ' ' + JSON.stringify(data ?? {}) : ''));
+    // declare_commands 体积很大（10KB+），全量转储会经管道反压把客户端脚本拖死（曾致 240s 超时）：
+    // 只摘要输出节点数与"是否包含我们的测试命令"。
+    const extra = DUMP_IN.has(meta.name)
+      ? (meta.name === 'declare_commands'
+          ? ' nodes=' + ((data && Array.isArray(data.nodes)) ? data.nodes.length : '?') + ' hasE2ecmd=' + JSON.stringify(data ?? {}).includes('e2ecmd')
+          : ' ' + JSON.stringify(data ?? {}))
+      : '';
+    tlog('<- [' + meta.state + '] ' + meta.name + extra);
   });
   client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));

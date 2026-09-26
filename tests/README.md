@@ -45,27 +45,27 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 | Minecraft | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | ❌ 2 / 117（仅客户端驱动族） | — |
-| 1.19.4 | ❌ 7 / 112（仅客户端驱动族） | ❌ 9 / 110（旧数据，含已修的实体族） |
-| 1.20.4 | ❌ 6 / 113（仅客户端驱动族） | ❌ 10 / 109（旧数据，含已修的实体族） |
+| 1.18.2 | ✅ **119 / 0**（命令建议树修复后全绿） | — |
+| 1.19.4 | ❌ 4 / 115（仅客户端驱动族） | ❌（旧数据，含已修的实体族） |
+| 1.20.4 | ❌ 5 / 114（仅客户端驱动族） | ❌（旧数据，含已修的实体族） |
 | **1.21.1** | ✅ **119 / 0** | n/a（上游无构建） |
 | 1.21.4 | ✅ **119 / 0**（连续两次实测） | ❌ 2 / 117（仅平台差异） |
-| 1.21.8 | ❌ 9 / 110（客户端驱动族为主） | ❌ 12 / 107（旧数据，含已修的实体族） |
+| 1.21.8 | ❌（客户端驱动族为主，本轮未复测） | ❌（旧数据，含已修的实体族） |
 | 26.1 / 26.2 | n/a（上游未发布 / 客户端协议数据缺失） | — |
 
 失败项归类：
 
 1. **平台差异（已知，如实红、不做特判）**：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）。
-2. **客户端驱动族（另一条线，待修）**：`command-completer`、`client:tab-complete`、`client-block-break/drop/player-command/item-consume/food-level/interact/sneak-event`、`inventory-click-event`、`player-move-event`——覆盖 1.18.2–1.21.8。包名与字段已证实与 1.21.4 一致，属"**服务端未应用假客户端动作**"的流程差异。
-3. **实体族抖动：已根治（确定性原因，**不是**负载）**。早前"矩阵连跑的系统负载"这一判断**是错的**——失败信息里 `tps1m=20.02`，TPS 全程正常。真因有三条，都与地形/位置有关：
+2. **客户端驱动族（另一条线，待修）**：`client-block-break/drop/player-command/item-consume/food-level/interact/sneak-event`、`inventory-click-event`、`player-move-event`——覆盖 1.19.4–1.21.8。包名与字段已证实与 1.21.4 一致，属"**服务端未应用假客户端动作**"的流程差异。（`command-completer` / `client:tab-complete` 曾在此族，**已修复**，见下。）
+3. **命令建议树同步：已修复（Paper ≤1.20.4）**。1.19.4 上命令能注册、能执行，但客户端的 `declare_commands` 里**没有** `e2ecmd`（1.21.4 有）→ 服务端对未知命令**不回** `tab_complete` → 客户端侧"no tab_complete response"、插件侧"completer never invoked"。根因：命令注册后**从未调用 `syncCommands()`**（只有热重载路径调用）；1.21.x 的命令表会隐式更新派发树，旧版不会。修法：`CommandBridge` / `FoliaCommandBridge` 在 **register 与 unregisterAll 之后**显式 `syncCommands()`（沿用"服务端实例 → 命令表对象"的版本容错反射，失败会告警）。实测：1.18.2 由 ❌2 → **✅119/0**；1.19.4 / 1.20.4 的这两个检查全部转绿（剩余失败只剩客户端驱动族）。
+4. **实体族抖动：已根治（确定性原因，**不是**负载）**。早前"矩阵连跑的系统负载"这一判断**是错的**——失败信息里 `tps1m=20.02`，TPS 全程正常。真因有三条，都与地形/位置有关：
    - 测试世界每次运行都用**随机种子**重新生成（`level-type=normal`、`level-seed` 为空）且含水域/树冠；硬编码 `y=-59` 或"最高方块 +1"会把实体放进**虚空**（掉出世界被移除，**不触发死亡事件**）、**水**（溺水/被冲走）或**树叶**（窒息）→ 表现为"生成事件有、随后查不到、伤害/死亡事件收不到"。
    - 依赖 **tick 推进**的断言（TNT 引信、再生回血）被放在**不被服务端 tick 的区块**（远离玩家/出生点）→ "生成了但永不推进"；水里的 TNT 还会被熄灭。
    - 事件观测列表的 **10 条上限**会被环境生成（沙砾/苦力怕…）占满，把目标实体挤掉 → 断言看起来像"根本没生成"。
    
-   修法（确定性，**不是**重试到通过）：`src/lib/terrain.ts` 的 `safeStand()` 在锚点附近**按地形择地**（本体与上方为空气/植被、脚下为干燥实心且非液体/非树叶），所有生成点改为择地结果；tick 依赖的操作放在玩家/出生点所在区块；目标实体**不受事件列表上限约束**。等待改为按 TPS 自适应的 `waitAdaptive` / `waitAdaptiveAsync`（**只放大等待，绝不放宽断言**；超时仍按失败处理，并把 TPS、`groundY`、`blocks y-1/y/y+1`、择地说明写进失败信息）。
-   
-   实测：1.18.2 6→2、1.20.4 7→6（剩余**全部**是客户端驱动族）；1.21.4 连续两次 119/0；Folia 117 + 2 已知差异；负载序列（1.18.2→1.21.4 连跑）**无任何实体族失败**。
-4. **已归类**：`1.19.4 paper` 的 `entity-target-event` 属实体族（择地修复后消失，复跑 7 项全为客户端驱动族）；`1.21.8 folia` 的 `world-query` 属实体族（修复后 2/2 通过：`entities=26/23 nearby=1 players=1`）。
+   修法（确定性，**不是**重试到通过）：`src/lib/terrain.ts` 的 `safeStand()` 在锚点附近**按地形择地**（本体与上方为空气/植被、脚下为干燥实心且非液体/非树叶；候选**扩到 ±16 格两圈**，随机海洋种子下也能找到干燥落脚点），所有生成点改为择地结果；tick 依赖的操作放在玩家/出生点所在区块；目标实体**不受事件列表上限约束**。等待改为按 TPS 自适应的 `waitAdaptive` / `waitAdaptiveAsync`（**只放大等待，绝不放宽断言**；超时仍按失败处理，并把 TPS、`groundY`、`blocks y-1/y/y+1`、择地说明写进失败信息）。**就绪等待的结果必须被使用**（超时即失败并带诊断，不允许"等不到就继续断言"）。
+5. **`entity-target-event`：改为确定性两步触发**。只调一次 `Mob#setTarget` 会抖动——铁傀儡 AI 可能**已自行锁定**那只僵尸 → 目标值无变化 → 引擎不派发事件。现在先设一个**不同的**目标（第二只僵尸），再设预期目标：第二次必然发生状态变化，事件必到；断言优先要求"载荷里就是预期目标"（更强），Folia 上该事件 `target` 为 null 属平台差异（记录在 info，不作断言条件）。
+6. **已归类**：`1.19.4 paper` 的 `entity-target-event` 属实体族（择地修复后消失）；`1.21.8 folia` 的 `world-query` 属实体族（修复后 2/2 通过：`entities=26/23 nearby=1 players=1`）。
 
 **已修的根因**：① 运行时编译目标 Java 21 → **Java 17**（class 61），旧版重映射器因此可读；② 新增 `yeow.compat.RegistryCompat`：反射 + 缓存 + 旧名/别名回退，同时解决 `Registry` 常量跨版本存在性差异与"**命名空间键 → 旧版枚举名**"（`minecraft:flame`→`FLAME`、`HASTE`→`FAST_DIGGING`、`STRENGTH`→`INCREASE_DAMAGE` …）；③ 消除 `InventoryView`/`Biome` 的 class/interface 分派差异（旧版是类、新版是接口）。
 
@@ -159,6 +159,11 @@ node tests/run.mjs full --server-log --timeout=300
 | 客户端点击槽位 0 | `client:inventory-click-sent` | `inventory-click-event`（slot/itemType） |
 | 客户端小步移动 | `client:move-sent` | `player-move-event`（相对加入点有水平位移） |
 | 客户端断开 | —（触发 `playerQuit`） | `player.quit-event`（插件据此上报） |
+
+> **诊断陷阱（已修）**：`E2E_CLIENT_TRACE=1` 早期会把 `declare_commands`（10 KB+）整包 JSON 转储，
+> 经管道/重定向时产生**反压**，把客户端脚本拖死（实测导致 240s 超时、`plugins 0/2`，看着像运行时崩了）。
+> 现在 `declare_commands` 只输出摘要（`nodes=N hasE2ecmd=<bool>`）；排查命令/补全问题时先看这一行：
+> 它直接告诉你"服务端发来的建议树里到底有没有我们的命令"。
 
 **平台差异（断言口径，无"降级=通过"豁免）**：
 

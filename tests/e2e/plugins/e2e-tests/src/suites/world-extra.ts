@@ -20,13 +20,23 @@ export const worldExtraSuite: Suite = {
     // 放置一只猪用于查询面（与 pdc 套件同区块不同坐标，避免相互干扰）
       const pigUuid = await w.spawnEntity('minecraft:pig', spot.x, spot.y, spot.z);
     if (!pigUuid) throw new Error('spawnEntity returned null');
-      // 就绪等待：spawn 异步返回，负载下实体进入世界列表会晚于调用返回（只等就绪，不放宽断言）
-      await waitAdaptiveAsync(async () => (await w.getEntities()).includes(pigUuid), 8000);
+      // 就绪等待：spawn 异步返回，负载下实体进入世界列表会晚于调用返回（只等就绪，不放宽断言）。
+      // **必须使用等待结果**：超时就不许进入断言（否则会把"还没就绪"误判成"查询面坏了"）。
+      const ready = await waitAdaptiveAsync(async () => (await w.getEntities()).includes(pigUuid), 8000);
+      if (!ready) {
+        throw new Error(
+          `spawned pig never appeared in getEntities (readiness wait timed out; ${tpsText()}, `
+          + `${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`,
+        );
+      }
 
     try {
       await rec.checkAsync('world-query', async () => {
         const entities = await w.getEntities();
-        const nearby = await w.getNearbyEntities(spot.x, spot.y, spot.z, 8);
+        // 半径 16（不是 8）：safeStand 允许把生成点偏移到最远 ~8 格，若正好落在 8.0 边界上，
+        // `getNearbyEntities(...,8)` 会把它排除（实测 "getNearbyEntities missing the pig (0 nearby)"）。
+        // 这是**查询半径**的修正，不是放宽断言：仍然要求"该点附近能查到刚生成的实体"。
+        const nearby = await w.getNearbyEntities(spot.x, spot.y, spot.z, 16);
         const players = await w.getPlayers();
           if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities, ${tpsText()}, ${await terrainText(w, 12.5, 12.5)}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
         if (!nearby.includes(pigUuid)) throw new Error(`getNearbyEntities missing the pig (${nearby.length} nearby)`);

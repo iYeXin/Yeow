@@ -2,7 +2,7 @@ import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, tickScaledMs, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
-import { groundY, safeStand } from '../lib/terrain.js';
+import { groundY, safeStand, spawnBlockText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 // 生成点：紧邻玩家（处于 entity-ticking 区块，`entity.get` 可查到；y=-59 为地面高度）。
 // 用**被动生物**（猪）——敌对生物会攻击假玩家（死亡会关闭窗口并冻结移动，破坏后续协同断言）。
@@ -128,7 +128,19 @@ export const eventsSuite: Suite = {
     void (async () => {
       try {
         const w = World.getSync('world');
-        const tntSpot = await safeStand(w!, TNT_X, TNT_Z);
+        // TNT 引信需要 **tick 推进**：锚点优先取**玩家附近**（必定在被 tick 的区块里），
+        // 固定坐标 (10.5,10.5) 在随机种子下可能是海洋/河流 → safeStand 只能 fallback 到水面，
+        // 引信不推进或炸药被冲走（实测表现为"9s 内没有 EntityExplodeEvent"，而 TPS 正常）。
+        const ploc = state.player?.location;
+        let tntSpot = ploc
+          ? await safeStand(w!, ploc.x + 4.5, ploc.z + 4.5)
+          : await safeStand(w!, TNT_X, TNT_Z);
+        if (/fallback/.test(tntSpot.note) && ploc) {
+          // 玩家另一侧再试一次；仍不行就用它并如实记录（失败信息里能看到 note）
+          tntSpot = await safeStand(w!, ploc.x - 4.5, ploc.z - 4.5);
+        }
+        // 记录择地结果：失败信息里必须能区分"引信没走完"与"地形不对"。
+        state.observed.tntSpot = `${tntSpot.note}; ${await spawnBlockText(w!, tntSpot.x, tntSpot.y, tntSpot.z)}`;
         const uuid = await w!.spawnEntity('minecraft:tnt', tntSpot.x, tntSpot.y, tntSpot.z);
         if (!uuid) throw new Error('spawnEntity(tnt) returned null');
       } catch (e) {
@@ -165,7 +177,7 @@ export const eventsSuite: Suite = {
     const exploded = await waitAdaptive(() => !!state.observed.entityExplode, 9000);
     rec.check('entity-explode-event', () => {
       const o = state.observed.entityExplode as { blockCount: number; world: string | null } | undefined;
-        if (!exploded || !o) throw new Error(`EntityExplodeEvent not observed within ${tickScaledMs(9000)}ms (TNT fuse, ${tpsText()})`);
+        if (!exploded || !o) throw new Error(`EntityExplodeEvent not observed within ${tickScaledMs(9000)}ms (TNT fuse, ${tpsText()}, tnt=${String(state.observed.tntSpot ?? 'n/a')})`);
       if (o.world !== 'world') throw new Error(`location.world = ${JSON.stringify(o.world)} (expected "world")`);
       return `blockCount=${o.blockCount} world=${o.world}`;
     });

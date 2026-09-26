@@ -58,16 +58,19 @@ export const extraEventsSuite: Suite = {
       const exp = state.observed.targetExpect as { entity: string; target: string } | undefined;
       if (!exp) throw new Error('targetExpect not set (mob spawn failed)');
       const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
-      // 断言**事件投递**（确定性）：Mob#setTarget 必须为这只铁傀儡派发事件。
-      // 载荷里的目标值两平台不同：Paper 携带新目标；Folia 该事件 target 为 null（平台差异，记录在 info 中，
-      // 不再作为断言条件——避免把平台行为混进易碎断言）。
-      const hit = seen.find((s) => s.entity === exp.entity && s.target) ?? seen.find((s) => s.entity === exp.entity);
+      // 断言**事件投递**（确定性）：两步 setTarget 必然产生状态变化，故必须派发事件。
+      // 优先要求"载荷里就是预期目标"（更强）；载荷里的目标值两平台不同：Paper 携带新目标，
+      // Folia 该事件 target 为 null（平台差异，记录在 info 中，不作为断言条件）。
+      const exact = seen.find((s) => s.entity === exp.entity && s.target === exp.target);
+      const hit = exact ?? seen.find((s) => s.entity === exp.entity);
       if (!hit) {
           const missing = state.observed.targetMissing as string | undefined;
           const called = state.observed.targetSet === true;
           throw new Error(`no EntityTargetLivingEntityEvent for setTarget(${exp.entity}); saw ${JSON.stringify(seen.slice(0, 3))}; setTargetCalled=${called}${missing ? '; ' + missing : ''}; ${tpsText()}`);
         }
-      return `setTarget delivered (entity=${hit.entity}, target=${hit.target ?? 'null'})`;
+      return exact
+        ? `setTarget delivered (entity=${hit.entity}, target=${hit.target})`
+        : `setTarget delivered (entity=${hit.entity}, target=${hit.target ?? 'null'} — platform carries no target)`;
     });
 
     rec.check('projectile-launch-event', () => {
@@ -119,17 +122,23 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     const pl = state.player;
     const loc = pl?.location;
     if (loc) {
-      // 目标事件：**确定性触发**——Mob#setTarget 会同步派发 EntityTargetLivingEntityEvent
+      // 目标事件：**确定性触发**（两步 setTarget）。
+      // 只调用一次 setTarget 会抖动：铁傀儡 AI 可能已自行锁定那只僵尸 → 目标值没变化 → 引擎不派发事件。
+      // 因此先设一个**不同的**目标（zombieA），再设预期目标（zombieB）：第二次必然发生状态变化，
+      // 引擎必须派发 EntityTargetLivingEntityEvent（与 AI 的自主行为无关）。
       const zx = loc.x + 6.5, zz = loc.z + 6.5;
+      const zombieAUuid = await w.spawnEntity('minecraft:zombie', zx, loc.y, zz - 3.5);
       const zombieUuid = await w.spawnEntity('minecraft:zombie', zx, loc.y, zz);
       const golemUuid = await w.spawnEntity('minecraft:iron_golem', zx + 2.5, loc.y, zz);
-      if (zombieUuid && golemUuid) {
+      if (zombieUuid && zombieAUuid && golemUuid) {
         state.observed.targetExpect = { entity: golemUuid, target: zombieUuid };
           const golem = await waitAdaptiveAsync(async () => LivingEntity.getSync(golemUuid), 10000);
           if (!golem) {
             // 显式记录"根本没调用 setTarget"，否则失败信息无法区分"事件没到"与"触发没发生"
             state.observed.targetMissing = `golem ${golemUuid} not resolvable after wait (zombie=${zombieUuid})`;
           } else {
+            await golem.setTarget({ targetUuid: zombieAUuid });
+            await sleep(250);
             await golem.setTarget({ targetUuid: zombieUuid });
             state.observed.targetSet = true;
           }
