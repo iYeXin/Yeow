@@ -5,6 +5,13 @@
 > [!TIP]
 > **AI-Assisted Programming**: This page is for human reading. If you're using an AI programming assistant (Codex, OpenCode, DSH and other Harness products), it's recommended to first have the AI read the [AI-Assisted Startup Guide](/ai-agent) — in any Harness product, **copy this link or page content to the AI**, and describe your needs (e.g., "create a plugin with a /back command"), the AI will guide you through project creation, development, and debugging. Complete documentation can also be downloaded as a package ([docs.zip](/docs.zip)) to feed to the AI.
 
+> [!WARNING]
+> **Never use the synchronous API inside an event/command callback.** A plugin owns exactly **one JS thread**, so a single
+> synchronous call (`xxxSync()`, a synchronous setter) blocks **everything** that plugin does - including the event it is
+> handling - until the 5s timeout, while the event thread is waiting for your JS thread to complete that event: a mutual
+> wait. **Always use the asynchronous API** (`await` / callbacks / batch APIs) and complete the event when done. The rule is
+> platform-independent (Paper included); see "Synchronous-API warning" in the Folia guide for the full mechanism.
+
 ## Create Project
 
 ```bash
@@ -138,7 +145,11 @@ Property access (`player.ping`, `world.time`) is always synchronous.
 > For large numbers of repetitive operations, use async API (`await` loops) to avoid blocking the JS thread. See [Advanced Knowledge](advanced.md).
 
 > [!WARNING]
-> **Use synchronous operations cautiously in event handlers**: Synchronous calls (including property reads/writes) during event processing may trigger **event reentrant deadlock** (exists in both Paper/Folia, blocks game thread until timeout) — see [Events & Callbacks - Event Reentrant Deadlock](advanced/events.md#event-reentrant-deadlock).
+> **Never use synchronous operations in event/command callbacks** (`*Sync` methods, synchronous property reads/writes): a
+> plugin owns a single JS thread, so a synchronous call blocks everything that plugin does - including the event it is
+> handling - while the event thread waits for that very thread to complete it ⇒ it **always** blocks until the 5s timeout,
+> never merely "may". See [Events & Callbacks - Event Reentrant Deadlock](advanced/events.md#event-reentrant-deadlock) and
+> "Synchronous-API warning" in the Folia guide.
 
 ## Common API Overview
 

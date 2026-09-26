@@ -1,5 +1,7 @@
 # HTTP Server API
 
+> ⚠️ **Do not call `*Sync` methods inside event/command callbacks**: they block the plugin's single JS thread, so the event cannot be completed and it times out - see [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock). The synchronous API is only for the narrow case where you are outside any callback and the target is the current thread.
+
 [yeow-server](https://www.npmjs.com/package/yeow-server) (npm) provides the high-level `createServer`, while `yeow-api` provides the low-level `listen`/`respond`/`close`.
 
 ```js

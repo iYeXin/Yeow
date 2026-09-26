@@ -1,5 +1,7 @@
 # Inventory API
 
+> ⚠️ **Do not call `*Sync` methods inside event/command callbacks**: they block the plugin's single JS thread, so the event cannot be completed and it times out - see [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock). The synchronous API is only for the narrow case where you are outside any callback and the target is the current thread.
+
 A unified container abstraction — all three holder types use **the same set of methods**:
 
 | Holder | How to get it | Description |

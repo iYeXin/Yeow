@@ -1,5 +1,7 @@
 # Assets API
 
+> ⚠️ **不要在事件/命令回调里调用 `*Sync` 方法**：它会阻塞插件唯一的 JS 线程，使事件无法归还而超时——见 [事件重入死锁](../advanced/events.md#事件重入死锁)。同步 API 只适合"不在任何回调内、且目标就是当前线程"的窄场合。
+
 ```js
 import { getAssetsPath } from 'yeow-dev';   // 构建期虚拟模块
 import { assets } from 'yeow-api';

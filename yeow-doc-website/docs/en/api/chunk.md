@@ -1,5 +1,7 @@
 # Chunk API
 
+> ⚠️ **Do not call `*Sync` methods inside event/command callbacks**: they block the plugin's single JS thread, so the event cannot be completed and it times out - see [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock). The synchronous API is only for the narrow case where you are outside any callback and the target is the current thread.
+
 **Advanced performance tool** — for use when you need to batch-read chunk block data. For day-to-day development, the [World API](world.md) is sufficient.
 
 ```js
