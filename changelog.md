@@ -43,6 +43,22 @@
 - 并发现：并发运行同一套件会因共用 `tests/e2e/.work/server` 目录而争抢 `yeow-runtime.jar`（EPERM + libuv abort），
   矩阵是串行执行的，单独并发跑两个 tier 时会踩到。
 
+### Folia：任务 id 与 in-flight 回收（区域调度不可控的治本手段）
+
+- **根因**：Folia 区域调度器不可控——任务一旦投递，执行取决于目标 region 的 tick，无法撤回/查询进度。
+  若该 region 的线程正忙于派发事件（自旋等 JS），投递出去的副本就跑不了，`inflight` 不下降 → JS 一直阻塞
+  → 事件等 JS，形成闭环，只能等双 5s 超时 + watchdog。
+- **机制**：任务提交时分配全局单调递增 int64 id；投递登记 in-flight 表（任务本体 + 共享 `done` + `FREE/RECLAIMED`）；
+  `SpinPump` 进入事件模式即 `reclaimForPlugins(plugins)`——把**该插件**"已投递且**本线程可合法执行**"的任务
+  标记 `RECLAIMED`、取消 Folia 副本并**就地执行**，走统一完成路径；自旋期间 `inflight` 饱和时再次回收。
+- **安全不变量**：回收前提是 `ownedHere(...)` 为真 ⇒ 目标只可能由本线程执行 ⇒ 本线程正忙于事件 ⇒ 副本不可能已开始
+  ⇒ "取消 + 自行执行"不会重复执行；不满足前提的条目一律不动（其目标线程空闲，会照常执行）。
+- **协同**：5s 超时扫描跳过 `RECLAIMED`（责任已转移）；回收按 id 升序，保持已投递子序列次序。
+- **验证**：原先稳定复现的压测（Folia + 方块基准，长同步写块 + 同区域事件）修复前为
+  `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后正常完成
+  （`block-bench 6 rows`，无 watchdog/超时）；`full-folia` 全套不回归。
+- 同时**撤回**了此前用于绕过该问题、现已多余的"in-flight 上限不拦就地任务"改动（自旋取件语义恢复原样）。
+
 ### 环境要求澄清（重要）
 
 - **运行时要求 Java 21+**：0.7.0 运行时以 Java 21 目标编译（class file 65）。在 Java 17 的服务器上插件会以
