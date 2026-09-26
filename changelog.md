@@ -14,6 +14,8 @@
 - **命令建议树同步修复（Paper ≤1.20.4）**：命令可注册、可执行，但客户端 Tab 补全拿不到——1.19.4 上客户端的 `declare_commands` 里**没有**插件命令（1.21.4 有），服务端对未知命令**不回** `tab_complete`。根因：命令注册后**从未调用 `syncCommands()`**（只有热重载路径调用；1.21.x 的命令表会隐式更新派发树，旧版不会），此前的反射顺序修复只是让"调用能成功"，但调用本身没发生。现于 `CommandBridge`/`FoliaCommandBridge` 的 **register 与 unregisterAll 之后**显式同步（沿用"服务端实例 → 命令表对象"的版本容错反射，失败告警）。实测：1.18.2 由 ❌2 → **✅119/0 全绿**，1.19.4/1.20.4 的 `command-completer`/`client:tab-complete` 全部转绿。
 - **`Registry` 兼容 shim**：反射 + 缓存 + 旧名回退（注册表对象按 `Object` 处理，不假设 class/interface 形态），修掉 1.18.2/1.19.4 上 `NoSuchFieldError: Registry.PARTICLE_TYPE / EFFECT` 导致测试插件永不 `POST /report` 的问题。
 
+- **`GameRule` 类型化修复**：26.1.2 起 `GameRule` 由 `final class` 变为 `abstract class`（并实现 `Keyed`），类型化 setter 严格强转 ⇒ 传入字符串（如还原时写 `String(prev)`）会抛 `ClassCastException: String cannot be cast to Boolean`（旧版实现宽容，故长期未暴露）。运行时的 gamerule 读写改为**按规则的声明类型（`getType()`）强转**，无法转换时给可读错误；paper/folia 两侧同步。实测 26.1.2 上 `world-gamerule-roundtrip` 转绿（1.21.4 119/0、folia 117+2 无回归）。
+
 ### 测试与基座
 
 - **多版本矩阵**：`--mc-versions=<a,b>|matrix` 逐版本独立子进程与报告；新增 `tests/e2e/matrix-report.mjs` 汇总"版本 × 平台 × 结果"与"失败项 × 版本"；服务器目录**按版本隔离**（`server-<mc>`），修掉新版配置污染旧版服务器（`NumberFormatException: "default"` 启动即崩）与并发运行 EPERM。

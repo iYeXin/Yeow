@@ -1081,18 +1081,11 @@ public class FoliaTasks {
             case "world.setSpawnLocation" -> { world(p).setSpawnLocation(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); yield true; }
             case "world.getGameRule" -> {
                 var r = gameRule(p.get("rule").getAsString());
-                yield r != null ? world(p).getGameRuleValue(r) : null;
+                yield r != null ? gameRuleRead(world(p), r) : null;
             }
             case "world.setGameRule" -> {
                 var r = gameRule(p.get("rule").getAsString());
-                if (r != null) {
-                    var v = p.get("value");
-                    // JsonElement 原样传入 setGameRule 会对布尔/整数规则抛 ClassCastException——
-                    // 按值的 JSON 类型显式转换（2026-08-13 审计修复）
-                    if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isBoolean()) world(p).setGameRule(r, v.getAsBoolean());
-                    else if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) world(p).setGameRule(r, v.getAsInt());
-                    else world(p).setGameRule(r, v.getAsString());
-                }
+                if (r != null) gameRuleWrite(world(p), r, p.get("value"));
                 yield true;
             }
             case "world.getBiome" -> { Object b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b instanceof org.bukkit.Keyed k) yield k.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } }
@@ -1460,6 +1453,51 @@ public class FoliaTasks {
             if (t != null) return t;
         }
         try { return org.bukkit.attribute.Attribute.valueOf(s.toUpperCase()); } catch (Exception e) { return null; }
+    }
+
+    /** 读：按规则**声明类型**归一化（个别版本的类型化 getter 返回 String，需还原为 JSON 原生类型）。 */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object gameRuleRead(org.bukkit.World w, org.bukkit.GameRule rule) {
+        var t = rule.getType();
+        Object raw = w.getGameRuleValue(rule);
+        if (raw instanceof String s) {
+            if (t == Boolean.class) return Boolean.parseBoolean(s);
+            if (t == Integer.class) { try { return Integer.parseInt(s.trim()); } catch (NumberFormatException ignored) { } }
+            if (t == Double.class) { try { return Double.parseDouble(s.trim()); } catch (NumberFormatException ignored) { } }
+        }
+        return raw;
+    }
+
+    /**
+     * 写：按规则的**声明类型**强转 JSON 值，无法转换时抛可读错误。
+     *
+     * 26.1.2 起 `GameRule` 由 final class 变为 abstract class（并实现 Keyed），类型化 setter 严格强转；
+     * 传入字符串（例如调用方写 `setGameRule('doDaylightCycle', String(prev))`）会抛
+     * `ClassCastException: class java.lang.String cannot be cast to class java.lang.Boolean`。
+     * 旧版本由实现宽容处理，故长期未被发现（2026-09-26 在 Paper 26.1.2 上实测到）。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void gameRuleWrite(org.bukkit.World w, org.bukkit.GameRule rule, com.google.gson.JsonElement v) {
+        var t = rule.getType();
+        Object value;
+        if (t == Boolean.class) {
+            if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isBoolean()) value = v.getAsBoolean();
+            else {
+                var s = v.getAsString().trim();
+                if (s.equalsIgnoreCase("true")) value = Boolean.TRUE;
+                else if (s.equalsIgnoreCase("false")) value = Boolean.FALSE;
+                else throw new IllegalArgumentException("gamerule " + rule.getName() + " 需要布尔值，收到: " + s);
+            }
+        } else if (t == Integer.class) {
+            if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) value = v.getAsInt();
+            else { try { value = Integer.parseInt(v.getAsString().trim()); } catch (NumberFormatException e) { throw new IllegalArgumentException("gamerule " + rule.getName() + " 需要整数，收到: " + v); } }
+        } else if (t == Double.class) {
+            if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) value = v.getAsDouble();
+            else { try { value = Double.parseDouble(v.getAsString().trim()); } catch (NumberFormatException e) { throw new IllegalArgumentException("gamerule " + rule.getName() + " 需要小数，收到: " + v); } }
+        } else {
+            value = v.getAsString();
+        }
+        w.setGameRule(rule, value);
     }
 
     // ── GameRule（注册表，类加载时构建一次，避免逐调用反射） ─────────────
