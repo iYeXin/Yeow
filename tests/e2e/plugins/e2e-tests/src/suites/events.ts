@@ -1,12 +1,17 @@
 import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
-import { sleep, waitFor } from '../lib/wait.js';
+import { sleep, tickScaledMs, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
+import { groundY, safeStand } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 // 生成点：紧邻玩家（处于 entity-ticking 区块，`entity.get` 可查到；y=-59 为地面高度）。
 // 用**被动生物**（猪）——敌对生物会攻击假玩家（死亡会关闭窗口并冻结移动，破坏后续协同断言）。
-const PIG_AT: [number, number, number] = [6.5, -59, 6.5];
-const TNT_AT: [number, number, number] = [30.5, 100, 30.5];
+// 生成点：紧邻玩家（处于 entity-ticking 区块）。**高度从世界推导**——测试世界每次运行都用随机种子
+// 重新生成（level-type=normal），硬编码 y 在某些种子上是虚空，实体会掉出世界且不触发死亡事件。
+const PIG_X = 6.5, PIG_Z = 6.5;
+// TNT 也要落在**被服务端 tick 的区块**里：引信/爆炸靠 tick 推进，远离玩家/出生点的区块不 tick，
+// 会表现为"TNT 生成了但永不爆炸"。这里与已通过的猪同区块（世界出生点附近）。
+const TNT_X = 10.5, TNT_Z = 10.5;
 
 interface MoveObs { x: number; y: number; z: number; world: string }
 
@@ -70,7 +75,10 @@ export const eventsSuite: Suite = {
 
     eventOn('entitySpawn', async (e) => {
       const list = (state.observed.entitySpawns as Array<Record<string, unknown>> | undefined) ?? [];
-      if (list.length < 10) {
+      // 我们生成的那只猪**必须记录**（否则世界里的环境生成——沙砾/苦力怕等——会把 10 条上限占满，
+      // 让断言看起来像"根本没生成"）；其它实体只留少量用于诊断。
+      const isTarget = String(e.entityType).includes('pig');
+      if (isTarget || list.length < 10) {
         list.push({ entity: e.entity, entityType: e.entityType, world: (e.location as unknown as { world?: string })?.world ?? '' });
         state.observed.entitySpawns = list;
       }
@@ -98,15 +106,16 @@ export const eventsSuite: Suite = {
       try {
         const w = World.getSync('world');
         if (!w) throw new Error('world not found');
-        const uuid = await w.spawnEntity('minecraft:pig', PIG_AT[0], PIG_AT[1], PIG_AT[2]);
+        const pigSpot = await safeStand(w, PIG_X, PIG_Z);
+        const uuid = await w.spawnEntity('minecraft:pig', pigSpot.x, pigSpot.y, pigSpot.z);
         if (!uuid) throw new Error('spawnEntity returned null');
         state.observed.spawnedUuid = uuid;
-        await sleep(500);
+
         // 实体查询 API：Entity.getSync 返回基类（无 damage）；伤害走 LivingEntity
-        const ent = LivingEntity.getSync(uuid);
+        const ent = await waitAdaptiveAsync(async () => LivingEntity.getSync(uuid), 10000);
         if (!ent) {
           const all = await w.getEntities().catch(() => [] as string[]);
-          throw new Error(`LivingEntity.getSync(${uuid}) returned null; world entities=${all.length} contains=${all.includes(uuid)}`);
+          throw new Error(`LivingEntity.getSync(${uuid}) returned null after wait; world entities=${all.length} contains=${all.includes(uuid)}; ${tpsText()}`);
         }
         rec.pass('entity-get', `uuid=${uuid}`);
         await ent.damage(1000);
@@ -119,7 +128,8 @@ export const eventsSuite: Suite = {
     void (async () => {
       try {
         const w = World.getSync('world');
-        const uuid = await w!.spawnEntity('minecraft:tnt', TNT_AT[0], TNT_AT[1], TNT_AT[2]);
+        const tntSpot = await safeStand(w!, TNT_X, TNT_Z);
+        const uuid = await w!.spawnEntity('minecraft:tnt', tntSpot.x, tntSpot.y, tntSpot.z);
         if (!uuid) throw new Error('spawnEntity(tnt) returned null');
       } catch (e) {
         rec.fail('entity-explode-trigger', e);
@@ -137,25 +147,25 @@ export const eventsSuite: Suite = {
     });
 
     // 僵尸被击杀 → 摔落/伤害（entityDamage）+ 死亡（entityDeath）；有界等待
-    await waitFor(() => !!state.observed.entityDeath, 12000);
+    await waitAdaptive(() => !!state.observed.entityDeath, 12000);
     rec.check('entity-damage-event', () => {
       const o = state.observed.entityDamage as { damage: number; cause: string } | undefined;
-      if (!o) throw new Error('EntityDamageEvent not observed for the spawned entity');
+        if (!o) throw new Error(`EntityDamageEvent not observed for the spawned entity (${tpsText()})`);
       if (o.damage <= 0) throw new Error(`damage = ${o.damage}`);
       return `damage=${o.damage} cause=${o.cause}`;
     });
 
     rec.check('entity-death-event', () => {
       const o = state.observed.entityDeath as { entityType: string } | undefined;
-      if (!o) throw new Error('EntityDeathEvent not observed for the spawned entity');
+        if (!o) throw new Error(`EntityDeathEvent not observed for the spawned entity (${tpsText()})`);
       return `entityType=${o.entityType}`;
     });
 
     // TNT 引信 4s（80 tick）——有界等待爆炸事件
-    const exploded = await waitFor(() => !!state.observed.entityExplode, 9000);
+    const exploded = await waitAdaptive(() => !!state.observed.entityExplode, 9000);
     rec.check('entity-explode-event', () => {
       const o = state.observed.entityExplode as { blockCount: number; world: string | null } | undefined;
-      if (!exploded || !o) throw new Error('EntityExplodeEvent not observed within 9s (TNT fuse)');
+        if (!exploded || !o) throw new Error(`EntityExplodeEvent not observed within ${tickScaledMs(9000)}ms (TNT fuse, ${tpsText()})`);
       if (o.world !== 'world') throw new Error(`location.world = ${JSON.stringify(o.world)} (expected "world")`);
       return `blockCount=${o.blockCount} world=${o.world}`;
     });

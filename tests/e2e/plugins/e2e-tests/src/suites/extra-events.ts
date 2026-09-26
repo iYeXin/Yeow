@@ -1,7 +1,8 @@
 import { eventOn, LivingEntity, World } from 'yeow-api';
 import type { PlayerCommandEvent, EntityRegainHealthEvent, EntityTargetEvent, ProjectileLaunchEvent, ProjectileHitEvent, BlockExplodeEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
-import { sleep, waitFor } from '../lib/wait.js';
+import { sleep, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
+import { groundY, safeStand } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -49,7 +50,7 @@ export const extraEventsSuite: Suite = {
 
     rec.check('entity-regain-health-event', () => {
       const o = state.observed.regain as { amount?: number; reason?: string } | undefined;
-      if (!o) throw new Error('EntityRegainHealthEvent not observed (regeneration did not heal the damaged pig)');
+        if (!o) throw new Error(`EntityRegainHealthEvent not observed (regeneration did not heal the damaged pig; ${tpsText()})`);
       return `amount=${o.amount} reason=${o.reason}`;
     });
 
@@ -61,7 +62,11 @@ export const extraEventsSuite: Suite = {
       // 载荷里的目标值两平台不同：Paper 携带新目标；Folia 该事件 target 为 null（平台差异，记录在 info 中，
       // 不再作为断言条件——避免把平台行为混进易碎断言）。
       const hit = seen.find((s) => s.entity === exp.entity && s.target) ?? seen.find((s) => s.entity === exp.entity);
-      if (!hit) throw new Error(`no EntityTargetLivingEntityEvent for setTarget(${exp.entity}); saw ${JSON.stringify(seen.slice(0, 3))}`);
+      if (!hit) {
+          const missing = state.observed.targetMissing as string | undefined;
+          const called = state.observed.targetSet === true;
+          throw new Error(`no EntityTargetLivingEntityEvent for setTarget(${exp.entity}); saw ${JSON.stringify(seen.slice(0, 3))}; setTargetCalled=${called}${missing ? '; ' + missing : ''}; ${tpsText()}`);
+        }
       return `setTarget delivered (entity=${hit.entity}, target=${hit.target ?? 'null'})`;
     });
 
@@ -73,7 +78,7 @@ export const extraEventsSuite: Suite = {
 
     rec.check('block-explode-event', () => {
       const o = state.observed.blockExplode as { block?: string; world?: string } | undefined;
-      if (!o) throw new Error('BlockExplodeEvent not observed (createExplosion on the ground did not fire it)');
+        if (!o) throw new Error(`BlockExplodeEvent not observed (createExplosion on the ground did not fire it; ${tpsText()})`);
       if (!o.block) throw new Error(`block = ${JSON.stringify(o.block)}`);
       if (o.world !== 'world') throw new Error(`location.world = ${JSON.stringify(o.world)}`);
       return `block=${o.block} world=${o.world}`;
@@ -95,10 +100,14 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     await p.performCommand('e2ecmd perform-check');
 
     // entityRegainHealth：先受伤再给再生效果
-    const pigUuid = await w.spawnEntity('minecraft:pig', 20.5, -59, 20.5);
+        // 再生/回血依赖 tick 推进 → 必须放在**玩家所在（被 tick 的）区块**附近
+        const ploc = p.location;
+        if (!ploc) throw new Error('player location unavailable (needed for the regeneration pig in a ticking chunk)');
+        const pigSpot = await safeStand(w, ploc.x - 4.5, ploc.z - 4.5);
+        const pigUuid = await w.spawnEntity('minecraft:pig', pigSpot.x, pigSpot.y, pigSpot.z);
     if (pigUuid) {
       state.observed.healPig = pigUuid;
-      const pig = LivingEntity.getSync(pigUuid);
+        const pig = await waitAdaptiveAsync(async () => LivingEntity.getSync(pigUuid), 10000);
       if (pig) {
         await pig.setHealth(5);
         await pig.addPotionEffect({ type: 'minecraft:regeneration', duration: 200, amplifier: 2 });
@@ -116,8 +125,14 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
       const golemUuid = await w.spawnEntity('minecraft:iron_golem', zx + 2.5, loc.y, zz);
       if (zombieUuid && golemUuid) {
         state.observed.targetExpect = { entity: golemUuid, target: zombieUuid };
-        const golem = LivingEntity.getSync(golemUuid);
-        if (golem) await golem.setTarget({ targetUuid: zombieUuid });
+          const golem = await waitAdaptiveAsync(async () => LivingEntity.getSync(golemUuid), 10000);
+          if (!golem) {
+            // 显式记录"根本没调用 setTarget"，否则失败信息无法区分"事件没到"与"触发没发生"
+            state.observed.targetMissing = `golem ${golemUuid} not resolvable after wait (zombie=${zombieUuid})`;
+          } else {
+            await golem.setTarget({ targetUuid: zombieUuid });
+            state.observed.targetSet = true;
+          }
       }
       // 箭矢仅用于 ProjectileLaunchEvent（命中结算依赖物理时序，不作为断言）
       const arrowUuid = await w.spawnEntity('minecraft:arrow', loc.x + 1.5, loc.y + 3, loc.z + 1.5);
@@ -125,10 +140,11 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     }
 
     // blockExplode：地面爆炸（远离其它套件使用的坐标）
-    await w.createExplosion(30.5, -59, 30.5, 3, false, true);
+      const boomSpot = await safeStand(w, 30.5, 30.5);
+await w.createExplosion(boomSpot.x, boomSpot.y, boomSpot.z, 3, false, true);
 
     // 等待事件到达（有界）
-    await waitFor(() => !!(state.observed.regain && state.observed.targets && state.observed.blockExplode), 12000);
+await waitAdaptive(() => !!(state.observed.regain && state.observed.targets && state.observed.blockExplode), 12000);
 
   } catch (e) {
     rec.fail('extra-events-trigger', e);

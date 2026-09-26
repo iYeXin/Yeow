@@ -9,7 +9,7 @@ import { state } from './lib/state.js';
 import { discoverEndpoint, fetchConfig, postReady, postReport } from './lib/report.js';
 import type { SuiteCtx } from './lib/suite.js';
 import { SUITES } from './suites/index.js';
-import { waitFor } from './lib/wait.js';
+import { tickScaledMs, tpsText, waitAdaptive, waitFor } from './lib/wait.js';
 
 const NAME = 'e2e-tests';
 /** 等客户端协同结束（它最后会断开 → playerQuit）的上限。 */
@@ -72,8 +72,8 @@ onLoad(async () => {
   // 2) 协同阶段：等交互套件就绪（客户端脚本依赖已注册的命令/事件与已打开的窗口）
   //    → 声明就绪（带自建 http server 端口）→ 等客户端完成并断开
   if (cfg.clients > 0) {
-    if (!(await waitFor(() => state.onJoinDone, 20000))) {
-      rec.fail('interactive-ready', 'onJoin suites did not finish within 20s (fake client never joined?)');
+      if (!(await waitAdaptive(() => state.onJoinDone, 20000))) {
+        rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(20000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
     }
     try {
       await postReady(ep, NAME, state.httpPort || undefined);

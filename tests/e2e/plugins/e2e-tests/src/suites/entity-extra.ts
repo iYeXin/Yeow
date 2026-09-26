@@ -1,5 +1,6 @@
 import { LivingEntity, World } from 'yeow-api';
-import { sleep } from '../lib/wait.js';
+import { sleep, tpsText, waitAdaptiveAsync } from '../lib/wait.js';
+import { groundY, safeStand, spawnBlockText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -11,10 +12,11 @@ export const entityExtraSuite: Suite = {
   async run({ rec }) {
     const w = World.getSync('world');
     if (!w) throw new Error('world not found');
-    const uuid = await w.spawnEntity('minecraft:pig', 9.5, -59, 9.5);
+      const spot = await safeStand(w, 9.5, 9.5);
+      const uuid = await w.spawnEntity('minecraft:pig', spot.x, spot.y, spot.z);
     if (!uuid) throw new Error('spawnEntity returned null');
-    const pig = LivingEntity.getSync(uuid);
-    if (!pig) throw new Error(`LivingEntity.getSync(${uuid}) returned null`);
+      const pig = await waitAdaptiveAsync(async () => LivingEntity.getSync(uuid), 10000);
+      if (!pig) throw new Error(`LivingEntity.getSync(${uuid}) returned null after wait (${tpsText()}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
 
     try {
       await rec.checkAsync('entity-name-flags', async () => {

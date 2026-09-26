@@ -1,5 +1,6 @@
 import { LivingEntity, World, playSound, spawnParticle } from 'yeow-api';
-import { sleep } from '../lib/wait.js';
+import { sleep, tpsText, waitAdaptiveAsync } from '../lib/wait.js';
+import { groundY, safeStand, spawnBlockText, terrainText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -12,17 +13,22 @@ export const worldExtraSuite: Suite = {
   async run({ rec }) {
     const w = World.getSync('world');
     if (!w) throw new Error('world not found');
+      // 地面高度从世界推导（世界每次运行都用随机种子重新生成，硬编码 y 可能是虚空）
+      const spot = await safeStand(w, 12.5, 12.5);
+      const gy = spot.y;
 
     // 放置一只猪用于查询面（与 pdc 套件同区块不同坐标，避免相互干扰）
-    const pigUuid = await w.spawnEntity('minecraft:pig', 12.5, -59, 12.5);
+      const pigUuid = await w.spawnEntity('minecraft:pig', spot.x, spot.y, spot.z);
     if (!pigUuid) throw new Error('spawnEntity returned null');
+      // 就绪等待：spawn 异步返回，负载下实体进入世界列表会晚于调用返回（只等就绪，不放宽断言）
+      await waitAdaptiveAsync(async () => (await w.getEntities()).includes(pigUuid), 8000);
 
     try {
       await rec.checkAsync('world-query', async () => {
         const entities = await w.getEntities();
-        const nearby = await w.getNearbyEntities(12.5, -59, 12.5, 8);
+        const nearby = await w.getNearbyEntities(spot.x, spot.y, spot.z, 8);
         const players = await w.getPlayers();
-        if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities)`);
+          if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities, ${tpsText()}, ${await terrainText(w, 12.5, 12.5)}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
         if (!nearby.includes(pigUuid)) throw new Error(`getNearbyEntities missing the pig (${nearby.length} nearby)`);
         if (players.length < 1) throw new Error(`getPlayers returned no player (region-scoped on Folia): ${JSON.stringify(players)}`);
         // 平台契约：Folia 的 World#getPlayers 是**区域范围**的——本任务按世界标记路由到区块 (0,0) 的 region，
@@ -34,7 +40,7 @@ export const worldExtraSuite: Suite = {
         const seed = await w.getSeed();
         const env = await w.getEnvironment();
         const type = await w.getWorldType();
-        const biome = await w.getBiome(12, -59, 12);
+        const biome = await w.getBiome(Math.floor(spot.x), spot.y, Math.floor(spot.z));
         const top = await w.getHighestBlockY(12, 12);
         const border = await w.getBorder();
         if (typeof seed !== 'number') throw new Error(`getSeed = ${JSON.stringify(seed)}`);
@@ -81,10 +87,10 @@ export const worldExtraSuite: Suite = {
       });
 
       await rec.checkAsync('world-dropitem-sound-particle', async () => {
-        await w.dropItem(14.5, -59, 14.5, 'minecraft:diamond', 2);
-        await playSound('world', 'minecraft:entity.experience_orb.pickup', 14.5, -59, 14.5, 1.0, 1.0);
-        await spawnParticle({ particle: 'minecraft:flame', world: 'world', x: 14.5, y: -58, z: 14.5, count: 8, offsetX: 0.5, offsetY: 0.5, offsetZ: 0.5 });
-        await sleep(900); // 客户端观测窗口（spawn_entity / sound_effect / world_particles）
+          await w.dropItem(spot.x, spot.y, spot.z, 'minecraft:diamond', 2);
+          await playSound('world', 'minecraft:entity.experience_orb.pickup', spot.x, spot.y, spot.z, 1.0, 1.0);
+          await spawnParticle({ particle: 'minecraft:flame', world: 'world', x: spot.x, y: spot.y + 1, z: spot.z, count: 8, offsetX: 0.5, offsetY: 0.5, offsetZ: 0.5 });
+          await sleep(900); // 客户端观测窗口（spawn_entity / sound_effect / world_particles）
         return 'dropped 2 diamonds + sound + 8 flame particles';
       });
 
