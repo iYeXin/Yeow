@@ -68,12 +68,46 @@ export const IN = Object.freeze({
 // 立即抛错，而不是静默发出错误包。客户端脚本始终只调用行为封装，不感知版本。
 const DIFFS = [
   {
-    // <1.19：没有 chat_command，命令走 chat，且消息需带 '/' 前缀
+    // <1.19：没有 chat_command，命令走 chat（载荷形态由 packetFields 自动派生：message + '/' 前缀）
     test: (mc) => cmpVersion(mc, '1.19') < 0,
     packets: { chatCommand: 'chat' },
-    payloads: { chatCommand: (command) => ({ message: command.startsWith('/') ? command : '/' + command }) },
   },
 ];
+
+/** 在协议 JSON 中定位 packet→类型 的 switch（只在 types.packet 内递归，范围有界）。 */
+function findPacketSwitch(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.compareTo === 'name' && node.fields) return node;
+  for (const v of Object.values(node)) {
+    const r = findPacketSwitch(v);
+    if (r) return r;
+  }
+  return null;
+}
+
+const fieldCache = new Map();
+
+/**
+ * 某版本某个 serverbound 包的**字段名清单**（来自 minecraft-data）。
+ * 跨版本字段差异（例：1.21.1 及更早用 `onGround`，1.21.4+ 用 `flags`；1.19–1.20.4 的
+ * chat_command 需要 timestamp/salt/argumentSignatures/messageCount/acknowledged）由此**自动适配**，
+ * 避免把某个版本的载荷形态硬编码成所有版本。
+ */
+export function packetFields(mcVersion, packetName) {
+  const key = mcVersion + '/' + packetName;
+  if (fieldCache.has(key)) return fieldCache.get(key);
+  let fields = [];
+  const ts = protocolDataFor(mcVersion)?.play?.toServer?.types;
+  const sw = ts ? findPacketSwitch(ts.packet) : null;
+  const typeName = sw && sw.fields ? sw.fields[packetName] : null;
+  if (typeName && ts[typeName]) {
+    let def = ts[typeName];
+    if (Array.isArray(def) && Array.isArray(def[1])) def = def[1];
+    if (Array.isArray(def)) fields = def.map((f) => (f && f.name) || '').filter(Boolean);
+  }
+  fieldCache.set(key, fields);
+  return fields;
+}
 
 /** 版本比较：26.1 > 1.21.4（新版命名按数值比较）。 */
 export function cmpVersion(a, b) {
@@ -93,10 +127,42 @@ export function packetsFor(mcVersion) {
   return Object.freeze(table);
 }
 
-/** 该版本的载荷构造器表（默认表 + 命中的差异覆盖）。 */
+/**
+ * 该版本的载荷构造器表：**按该版本协议数据的真实字段名**派生（不硬编码某一个版本的形态）。
+ * 覆盖：`position`（onGround vs flags）、`chat_command`（1.19–1.20.4 需签名相关字段；<1.19 为 message）、
+ * `use_item`/`block_dig`（sequence/rotation 是否存在）、以及物品栈的 count/itemCount 双写。
+ */
 export function payloadsFor(mcVersion) {
-  let table = { ...payloads };
-  for (const d of DIFFS) if (d.test(mcVersion)) table = { ...table, ...(d.payloads ?? {}) };
+  const pk = packetsFor(mcVersion);
+  const posF = packetFields(mcVersion, pk.position);
+  const cmdF = packetFields(mcVersion, pk.chatCommand);
+  const useF = packetFields(mcVersion, pk.useItem);
+  const digF = packetFields(mcVersion, pk.blockDig);
+
+  const table = {
+    ...payloads,
+    // 位移：1.21.1 及更早是 onGround(boolean)，1.21.4+ 是 flags(byte)
+    position: posF.includes('onGround')
+      ? (x, y, z, onGround = true) => ({ x, y, z, onGround })
+      : (x, y, z, onGround = true) => ({ x, y, z, flags: onGround ? 1 : 0 }),
+    // 物品栈：旧版字段名 itemCount / 新版 count —— 两个都写，protodef 只取认识的键
+    windowClick: (windowId, stateId, slot, mode, mouseButton = 0) => ({
+      windowId, stateId, slot, mouseButton, mode, changedSlots: [],
+      cursorItem: { count: 0, itemCount: 0 },
+    }),
+    blockDig: digF.includes('sequence')
+      ? (status, location, face, sequence) => ({ status, location, face, sequence })
+      : (status, location, face) => ({ status, location, face }),
+    useItem: useF.includes('rotation')
+      ? (hand, sequence) => ({ hand, sequence: sequence ?? 0, rotation: { x: 0, y: 0 } })
+      : (hand, sequence) => (useF.includes('sequence') ? { hand, sequence: sequence ?? 0 } : { hand }),
+    chatCommand: cmdF.includes('message')
+      ? (command) => ({ message: command.startsWith('/') ? command : '/' + command })
+      : cmdF.includes('timestamp')
+        // 1.19–1.20.4：未签名命令仍需这些字段（全零/空签名）
+        ? (command) => ({ command, timestamp: 0, salt: 0, argumentSignatures: [], messageCount: 0, acknowledged: false })
+        : (command) => ({ command }),
+  };
   return table;
 }
 
@@ -176,11 +242,12 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   };
   // 流程诊断：E2E_CLIENT_TRACE=1 时按序打印收发包名（排查跨版本加入/交互流程差异）
   const trace = !!process.env.E2E_CLIENT_TRACE;
-  const tlog = (m) => { if (trace) console.error('[client ' + version + '] ' + m); };
+  const t0 = Date.now();
+  const tlog = (m) => { if (trace) console.error('[client ' + version + ' t=+' + (Date.now() - t0) + 'ms] ' + m); };
   const origWrite = client.write.bind(client);
   // 关键包的**载荷**也转储（排查"包名/数量相同但服务端不接受"的内容差异）
   const DUMP_OUT = new Set(['position', 'window_click', 'block_dig', 'use_item', 'entity_action', 'chat_command', 'teleport_confirm', 'player_loaded']);
-  const DUMP_IN = new Set(['position', 'sync_entity_position', 'update_view_position', 'player_info_update']);
+  const DUMP_IN = new Set(['position', 'sync_entity_position', 'update_view_position', 'player_info_update', 'tab_complete', 'declare_commands']);
   client.write = (name, ...rest) => {
     tlog('-> ' + name + (DUMP_OUT.has(name) ? ' ' + JSON.stringify(rest[0] ?? {}) : ''));
     return origWrite(name, ...rest);
@@ -191,6 +258,8 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   });
   client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
+  client.on('keep_alive', () => tlog('<- keep_alive'));
+
 
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）
   client.on('login', (p) => {
