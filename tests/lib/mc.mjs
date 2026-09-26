@@ -25,6 +25,7 @@ export const PACKETS = Object.freeze({
   chatCommand: 'chat_command',     // 命令（/ 前缀由封装剥离）
   clientCommand: 'client_command',
   entityAction: 'entity_action',
+  playerInput: 'player_input',     // 1.21.2+：真实输入状态（bit5 = 潜行），新版服务端的潜行判据
 });
 
 /**
@@ -35,16 +36,22 @@ export const payloads = {
   position: (x, y, z, flags = 1) => ({ x, y, z, flags }),
   teleportConfirm: (teleportId) => ({ teleportId }),
   tabComplete: (transactionId, text) => ({ transactionId, text }),
-  /** mode 0 = 普通点击；mode 4 = 丢弃（mouseButton 1 = 整堆）。 */
-  windowClick: (windowId, stateId, slot, mode, mouseButton = 0) => ({
-    windowId, stateId, slot, mouseButton, mode, changedSlots: [], cursorItem: { itemCount: 0 },
-  }),
+  /**
+   * mode 0 = 普通点击；mode 4 = 丢弃（mouseButton 1 = 整堆）。
+   * ⚠️ 物品栈（`cursorItem`）的形态**随版本变化**，这里没有版本信息 ⇒ 必须走 `payloadsFor(version)`；
+   * 直接调用本函数会抛错，避免再次产出"无法序列化的空物品"（1.21.8/26.x 曾因此静默不发包）。
+   */
+  windowClick: () => {
+    throw new Error('payloads.windowClick 缺少版本上下文：请使用 payloadsFor(mcVersion).windowClick（物品栈形态按版本派生）');
+  },
   closeWindow: (windowId) => ({ windowId }),
   blockDig: (status, location, face, sequence) => ({ status, location, face, sequence }),
   useItem: (hand, sequence) => ({ hand, sequence, rotation: { x: 0, y: 0 } }),
   chatCommand: (command) => ({ command }),
   clientCommand: (actionId) => ({ actionId }),
   entityAction: (entityId, actionId, jumpBoost = 0) => ({ entityId, actionId, jumpBoost }),
+  /** 1.21.2+ 输入包：bit0 前、bit1 后、bit2 左、bit3 右、bit4 跳、**bit5 潜行**、bit6 疾跑。 */
+  playerInput: (on) => ({ inputs: on ? 0x20 : 0 }),
 };
 
 /** 服务端→客户端包名（观测 / 等待用）。 */
@@ -127,10 +134,57 @@ export function packetsFor(mcVersion) {
   return Object.freeze(table);
 }
 
+/** 该版本的序列化器（用于"这个值到底能不能编码成该版本的包"的实测，而不是猜字段形态）。 */
+function serializerProto(mcVersion) {
+  try {
+    const { createSerializer } = require('minecraft-protocol/src/transforms/serializer.js');
+    return createSerializer({ state: 'play', isServer: false, version: mcVersion }).proto;
+  } catch { return null; }
+}
+
 /**
- * 该版本的载荷构造器表：**按该版本协议数据的真实字段名**派生（不硬编码某一个版本的形态）。
+ * **空物品栈**的形态按该版本协议的真实类型派生（实测编码，不猜、不双写）。
+ *
+ * 教训：`cursorItem` 在不同版本的类型不同 —— 1.19.4–1.21.4 是 `Slot`（对象形态，`{ itemCount: 0 }` 可编码），
+ * 而 **1.21.8 / 26.x 是 `["option", "HashedSlot"]`（空物品必须是 `null`）**。此前"同时写 count 与 itemCount"
+ * 的混合 hack 在 1.21.8/26.x 上**根本无法序列化**，于是包**没发出去**，却表现为"服务端不理会我们的动作"
+ * （更糟的是未捕获的序列化异常会打断 minecraft-protocol 的内部循环，连 keep-alive 回包一起坏掉，
+ * 最终 +40s 被服务端 `Timed out`）——正是 1.21.8 / 26.1.2 那一族的成因。
+ */
+const EMPTY_ITEM_CACHE = new Map();
+export function emptyItemFor(mcVersion) {
+  if (EMPTY_ITEM_CACHE.has(mcVersion)) return EMPTY_ITEM_CACHE.get(mcVersion);
+  const candidates = [{ itemCount: 0 }, { count: 0, itemCount: 0 }, null, false];
+  let chosen = null; // option 形态的空值；拿不到序列化器时也退回它
+  const proto = serializerProto(mcVersion);
+  if (proto) {
+    for (const candidate of candidates) {
+      try {
+        proto.createPacketBuffer('packet_window_click', {
+          windowId: 0, stateId: 1, slot: 36, mouseButton: 1, mode: 4, changedSlots: [], cursorItem: candidate,
+        });
+        chosen = candidate;
+        break;
+      } catch { /* 该形态不可编码，试下一个候选 */ }
+    }
+  }
+  EMPTY_ITEM_CACHE.set(mcVersion, chosen);
+  return chosen;
+}
+
+/** 该版本某包某字段的协议类型片段（仅用于失败信息，让"包没发出"一眼可诊断）。 */
+export function fieldTypeOf(mcVersion, packetName, field) {
+  try {
+    const json = JSON.stringify(protocolDataFor(mcVersion)?.play?.toServer?.types?.[packetName] ?? {});
+    const at = json.indexOf('"' + field + '"');
+    return at >= 0 ? json.slice(at, at + 140) : '(协议数据中未找到该字段)';
+  } catch { return '(无法读取协议类型)'; }
+}
+
+/**
+ * 该版本的载荷构造器表：**按该版本协议数据的真实字段名/类型**派生（不硬编码某一个版本的形态）。
  * 覆盖：`position`（onGround vs flags）、`chat_command`（1.19–1.20.4 需签名相关字段；<1.19 为 message）、
- * `use_item`/`block_dig`（sequence/rotation 是否存在）、以及物品栈的 count/itemCount 双写。
+ * `use_item`/`block_dig`（sequence/rotation 是否存在）、以及物品栈（`emptyItemFor`，见上）。
  */
 // 1.19+ 的 chat_command 带防重放校验：messageCount 必须单调递增、timestamp/salt 用真实值，
 // 否则 Paper 可能把命令当作重放/陈旧消息丢弃（1.19.4 实测现象：命令不生效）。
@@ -143,6 +197,7 @@ export function payloadsFor(mcVersion) {
   const cmdF = packetFields(mcVersion, pk.chatCommand);
   const useF = packetFields(mcVersion, pk.useItem);
   const digF = packetFields(mcVersion, pk.blockDig);
+  const piF = packetFields(mcVersion, pk.playerInput);
 
   const table = {
     ...payloads,
@@ -150,10 +205,9 @@ export function payloadsFor(mcVersion) {
     position: posF.includes('onGround')
       ? (x, y, z, onGround = true) => ({ x, y, z, onGround })
       : (x, y, z, onGround = true) => ({ x, y, z, flags: onGround ? 1 : 0 }),
-    // 物品栈：旧版字段名 itemCount / 新版 count —— 两个都写，protodef 只取认识的键
+    // 物品栈：按该版本协议的**真实类型**派生空物品（1.21.8+/26.x 是 option 形态 ⇒ 必须为 null）
     windowClick: (windowId, stateId, slot, mode, mouseButton = 0) => ({
-      windowId, stateId, slot, mouseButton, mode, changedSlots: [],
-      cursorItem: { count: 0, itemCount: 0 },
+      windowId, stateId, slot, mouseButton, mode, changedSlots: [], cursorItem: emptyItemFor(mcVersion),
     }),
     blockDig: digF.includes('sequence')
       ? (status, location, face, sequence) => ({ status, location, face, sequence })
@@ -161,6 +215,8 @@ export function payloadsFor(mcVersion) {
     useItem: useF.includes('rotation')
       ? (hand, sequence) => ({ hand, sequence: sequence ?? 0, rotation: { x: 0, y: 0 } })
       : (hand, sequence) => (useF.includes('sequence') ? { hand, sequence: sequence ?? 0 } : { hand }),
+    // 输入包字段名按该版本协议派生（1.21.2+ 实测为 `inputs`；bit5 = 潜行）
+    playerInput: piF.length ? (on) => ({ [piF[0]]: on ? 0x20 : 0 }) : (on) => ({ inputs: on ? 0x20 : 0 }),
     chatCommand: cmdF.includes('message')
       ? (command) => ({ message: command.startsWith('/') ? command : '/' + command })
       : cmdF.includes('timestamp')
@@ -184,12 +240,17 @@ export function payloadsFor(mcVersion) {
   return table;
 }
 
-/** 用 minecraft-data 校验：包名必须存在于该版本的协议数据（不可用或缺失即抛错）。 */
+/** 用 minecraft-data 校验：包名必须存在于该版本的协议数据（不可用或缺失即抛错）。
+ *  `OPTIONAL_PACKETS` 里的条目是**版本可选**包（如 1.21.2+ 才有的 `player_input`），
+ *  缺失属正常，跳过校验（由 supportsPacket 在使用点判断）。 */
+const OPTIONAL_PACKETS = new Set(['playerInput']);
 export function assertPacketsSupported(mcVersion, table = packetsFor(mcVersion)) {
   const data = protocolDataFor(mcVersion);
   if (!data) throw new Error(`minecraft-data 无 ${mcVersion} 的协议数据（假客户端无法使用该版本）`);
   const json = JSON.stringify(data.play?.toServer ?? {});
-  const missing = Object.entries(table).filter(([, name]) => !json.includes('"' + name + '"')).map(([k, v]) => `${k}=${v}`);
+  const missing = Object.entries(table)
+    .filter(([key, name]) => !OPTIONAL_PACKETS.has(key) && !json.includes('"' + name + '"'))
+    .map(([k, v]) => `${k}=${v}`);
   if (missing.length) throw new Error(`${mcVersion} 协议数据缺少包名：${missing.join(', ')}`);
   return table;
 }
@@ -282,7 +343,19 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   const DUMP_IN = new Set(['position', 'sync_entity_position', 'update_view_position', 'player_info_update', 'tab_complete', 'declare_commands']);
   client.write = (name, ...rest) => {
     tlog('-> ' + name + (DUMP_OUT.has(name) ? ' ' + JSON.stringify(rest[0] ?? {}) : ''));
-    return origWrite(name, ...rest);
+    try {
+      return origWrite(name, ...rest);
+    } catch (e) {
+      // 绝不让"包根本没发出"伪装成"服务端不理会"：明确报出包名与相关字段的协议类型。
+      // （曾因 cursorItem 形态不匹配在 1.21.8/26.1.2 上静默失败，最终表现为 +40s `Timed out`）
+      const detail = name === 'window_click'
+        ? '  [cursorItem 期望类型: ' + fieldTypeOf(version, 'window_click', 'cursorItem') + ']'
+        : '';
+      state.writeFailures = (state.writeFailures || []).concat([name + ': ' + e.message]);
+      console.error('[client ' + version + '] !! WRITE FAILED（包未发出）: ' + name + ' — ' + e.message + detail);
+      if (process.env.E2E_STRICT_WRITE === '1') throw e; // 需要"失败即中止"时打开
+      return undefined;
+    }
   };
   client.on('packet', (data, meta) => {
     if (!meta || !meta.name || !meta.state) return;
@@ -417,8 +490,18 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     /** 发送命令（1.21.4 走 `chat_command`，不是以 `/` 开头的聊天消息）。 */
     command: (cmd) => { state.commands = (state.commands || 0) + 1; client.write(P.chatCommand, PL.chatCommand(cmd.replace(/^\//, ''))); },
     /** 死亡后请求重生（client_command actionId 0）。 */
-    /** 行为封装：潜行开关（避免脚本里出现包名字面量）。 */
-    sneak: (on) => { state.sneaks = (state.sneaks || 0) + 1; client.write(P.entityAction, PL.entityAction(state.entityId, on ? 0 : 1)); },
+    /**
+     * 行为封装：潜行开关（避免脚本里出现包名字面量）。
+     * 1.21.2+ 起服务端从 **`player_input`**（字段 `inputs`，bit5 = 潜行）推导潜行状态，
+     * 旧的 `entity_action`（PRESS/RELEASE_SHIFT_KEY）在新版被忽略 ⇒ 1.21.8/26.x 上
+     * `PlayerToggleSneakEvent` 收不到。这里在支持 `player_input` 的版本上**同时**发两者：
+     * 任一被采纳都只产生一次状态变化 ⇒ 事件恰发一次（1.21.4 上仍是 entity_action 生效）。
+     */
+    sneak: (on) => {
+      state.sneaks = (state.sneaks || 0) + 1;
+      client.write(P.entityAction, PL.entityAction(state.entityId, on ? 0 : 1));
+      if (supportsPacket(version, P.playerInput)) client.write(P.playerInput, PL.playerInput(on));
+    },
     respawn: () => { client.write(P.clientCommand, PL.clientCommand(0)); },
   };
 }
