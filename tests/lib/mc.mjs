@@ -145,6 +145,7 @@ const OBSERVED = [
 export function connectFake({ host = '127.0.0.1', port, username, version = '1.21.4' }) {
   // 按协议版本解析包名/载荷（差异见 DIFFS）；协议数据缺失即抛错，如实失败而非静默发错包
   const P = assertPacketsSupported(version);
+
   const PL = payloadsFor(version);
   if (!protocolSupports(version)) {
     throw new Error(`minecraft-protocol ${mc.version ?? ''} does not support ${version}`);
@@ -173,6 +174,13 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
       w.resolve(payload);
     }
   };
+  // 流程诊断：E2E_CLIENT_TRACE=1 时按序打印收发包名（排查跨版本加入/交互流程差异）
+  const trace = !!process.env.E2E_CLIENT_TRACE;
+  const tlog = (m) => { if (trace) console.error('[client ' + version + '] ' + m); };
+  const origWrite = client.write.bind(client);
+  client.write = (name, ...rest) => { tlog('-> ' + name); return origWrite(name, ...rest); };
+  client.on('packet', (data, meta) => { if (meta && meta.name && meta.state) tlog('<- [' + meta.state + '] ' + meta.name); });
+  client.on('state', (s) => tlog('== state: ' + s));
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）

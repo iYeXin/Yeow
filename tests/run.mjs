@@ -163,13 +163,12 @@ if (mcVersionsSpec) {
         mc,
         platform,
         code === 0 ? '全绿' : code === 1 ? '跑完，部分断言未通过' : `运行失败 (exit ${code})`,
-          info.knownUnsupported ?? '',
         childReport ? childReport.replace(ROOT + '\\', '') : '-',
       ]);
       bump(code);
     }
   }
-  report.table(['mc', '平台', '结果', '备注', '报告'], rows, { indent: 2, max: 44 });
+  report.table(['mc', '平台', '结果', '报告'], rows, { indent: 2, max: 52 });
   report.flush();
   process.exit(firstCode);
 }

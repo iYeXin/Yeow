@@ -16,9 +16,9 @@ import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 
 export const MATRIX = [
-  { mc: '1.18.2', java: 21, platforms: ['paper'], knownUnsupported: '部分可用：基础任务正常（minimal 全绿），但 Scoreboard/Entity/Potion 等任务类无法被该版重映射器处理（Java 21 class 65），且存在 API 形态差异（InventoryView、Registry.EFFECT）', note: '运行时为 Java 21 编译（class 65）：服务器必须跑 JDK 21，JDK 17 会 UnsupportedClassVersionError；客户端命令走 chat（无 chat_command）' },
-  { mc: '1.19.4', java: 21, platforms: ['paper', 'folia'], knownUnsupported: '部分可用：基础任务正常（minimal 全绿），但 Scoreboard/Entity/Potion 等任务类无法被该版重映射器处理（Java 21 class 65），且存在 API 形态差异（InventoryView、Registry.EFFECT）', note: '服务器需 JDK 21（运行时 class 65）' },
-  { mc: '1.20.4', java: 21, platforms: ['paper', 'folia'], knownUnsupported: '部分可用：基础任务正常（minimal 全绿），但 Scoreboard/Entity/Potion 等任务类无法被该版重映射器处理（Java 21 class 65），且存在 API 形态差异（InventoryView、Registry.EFFECT）', note: '服务器需 JDK 21（运行时 class 65）' },
+  { mc: '1.18.2', java: 21, platforms: ['paper'], note: '运行时为 Java 21 编译（class 65）：服务器必须跑 JDK 21，JDK 17 会 UnsupportedClassVersionError；客户端命令走 chat（无 chat_command）' },
+  { mc: '1.19.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
+  { mc: '1.20.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
   { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
