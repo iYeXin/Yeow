@@ -1,4 +1,4 @@
-import { LivingEntity, World, playSound, spawnParticle } from 'yeow-api';
+import { LivingEntity, Player, World, playSound, spawnParticle } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, tpsText, waitAdaptiveAsync } from '../lib/wait.js';
 import { groundY, safeStand, spawnBlockText, terrainText } from '../lib/terrain.js';
@@ -42,12 +42,18 @@ export const worldExtraSuite: Suite = {
           if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities, ${tpsText()}, ${await terrainText(w, 12.5, 12.5)}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
         if (!nearby.includes(pigUuid)) throw new Error(`getNearbyEntities missing the pig (${nearby.length} nearby)`);
         if (players.length < 1) {
-          // 诊断（只加信息，不改判定）：26.1.2 疑似 `World#getPlayers()` 新版区域化语义——
-          // 同一轮 `player.join` 通过，故对比"按 uuid 的全局实体查询"与"世界范围查询"。
+          // 诊断（只加信息，不改判定）：26.1.2 / 1.21.8 上"插件似乎看不到在线玩家"可能是动作族失败的共同上游。
+          // 同一轮对比四条路径：全局玩家表（等价 Bukkit.getOnlinePlayers）、世界范围查询、
+          // 按 uuid 的玩家查询（Player.get）、按 uuid 的实体查询（LivingEntity.getSync）。
+          const all = await Player.getAll();
+          const byPlayerGet = state.playerUuid ? await Player.get(state.playerUuid) : null;
           const byUuid = state.playerUuid ? LivingEntity.getSync(state.playerUuid) : null;
           throw new Error(
             `getPlayers returned no player (region-scoped on Folia): ${JSON.stringify(players)}; `
-            + `lookupByUuid=${byUuid ? `found(${(byUuid as unknown as { name?: string }).name ?? '?'})` : 'null'}`,
+            + `allPlayers=${all.length}${all.length > 0 ? `[${all.map((p) => (p as unknown as { name?: string }).name ?? '?').join(',')}]` : ''}; `
+            + `playerGet=${byPlayerGet ? `found(${(byPlayerGet as unknown as { name?: string }).name ?? '?'})` : 'null'}; `
+            + `lookupByUuid=${byUuid ? `found(${(byUuid as unknown as { name?: string }).name ?? '?'})` : 'null'}; `
+            + `uuid=${state.playerUuid ?? '-'}`,
           );
         }
         // 平台契约：Folia 的 World#getPlayers 是**区域范围**的——本任务按世界标记路由到区块 (0,0) 的 region，
