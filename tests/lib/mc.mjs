@@ -111,6 +111,13 @@ export function assertPacketsSupported(mcVersion, table = packetsFor(mcVersion))
 }
 
 /** 读取某版本的协议数据（不可用返回 null）。 */
+/** 该版本是否存在某个 serverbound 包（按协议数据判定，不硬编码版本号）。
+ *  用字符串包含检查而非递归遍历：递归在深层协议结构上会爆栈（实测进程直接崩溃）。 */
+export function supportsPacket(mcVersion, name) {
+  const data = protocolDataFor(mcVersion);
+  if (!data) return false;
+  return JSON.stringify(data.play?.toServer ?? {}).includes('"' + name + '"');
+}
 export function protocolDataFor(mcVersion) {
   try { return require('minecraft-data')(mcVersion)?.protocol ?? null; } catch { return null; }
 }
@@ -169,7 +176,22 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   for (const n of OBSERVED) client.on(n, (p) => record(n, p));
 
   // 服务端位置跟踪（客户端位置包必须相对它做小步移动，否则会被服务端按"移动过快"忽略）
-  client.on('login', (p) => { if (p && p.entityId !== undefined) state.entityId = p.entityId; });
+  client.on('login', (p) => {
+    if (p && p.entityId !== undefined) state.entityId = p.entityId;
+    // 版本映射：1.21.2+ 的 serverbound `player_loaded` 由客户端在进入 play 状态后发送，
+    // minecraft-protocol 不会自动发；缺失时新版本服务端会忽略该玩家的移动/交互
+    //（实测 1.21.8：PlayerMoveEvent/InventoryClickEvent/BlockBreakEvent 等全部收不到，1.21.4 尚能容忍）。
+    if (supportsPacket(version, 'player_loaded')) {
+      setTimeout(() => {
+        try {
+          client.write('player_loaded', {});
+          state.playerLoaded = (state.playerLoaded || 0) + 1;
+        } catch (e) {
+          state.playerLoadedError = String(e && e.message);
+        }
+      }, 300);
+    }
+  });
   client.on('window_items', (p) => {
     if (!p) return;
     state.window = { windowId: p.windowId, stateId: p.stateId };

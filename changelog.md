@@ -18,6 +18,26 @@
 - **修掉三个让矩阵失真的缺陷**：服务端 jar 不按版本解析（曾把 1.18.2 那格跑成缓存里的 1.21.4）、
   报告目录不存在时 ENOENT、上游无该版本构建时误记为运行失败。
 
+### 矩阵当前结果（如实记录，不特判、不伪造通过）
+
+| 版本 | Paper | Folia |
+| --- | --- | --- |
+| 1.18.2 | 跑完但有失败（e2e-tests 未上报，待查下一处二进制不兼容） | — |
+| 1.19.4 | 跑完但有失败（同上） | 跑完但有失败（同上） |
+| 1.20.4 | 跑完但有失败（同上） | 跑完但有失败（同上） |
+| 1.21.1 | **全绿**（Biome 修复后） | n/a（上游无 Folia 构建） |
+| 1.21.4 | **全绿** | 2 failed（scoreboard / player-teleport-event = 已知平台差异） |
+| 1.21.8 | 9 failed（客户端的移动/交互未被服务端接受，见下） | 11 failed（同上 + 平台差异） |
+| 26.1 | n/a（PaperMC 未发布该版本） | — |
+| 26.2 | n/a（minecraft-data 尚无其协议数据） | — |
+
+- **1.21.8 的客户端流程差异（未解决）**：包名与字段与 1.21.4 完全一致（逐个比对过），但假客户端的
+  移动/交互（`PlayerMoveEvent`/`InventoryClickEvent`/`BlockBreakEvent`/`PlayerToggleSneakEvent`/丢弃/命令/
+  交互/进食）全部未被服务端接受；已按版本补发 1.21.2+ 必需的 serverbound `player_loaded`（minecraft-protocol
+  不会自动发送），但仍未解决，疑似 1.21.6+ 的输入/加载时序差异。保持红色，未特判。
+- 并发现：并发运行同一套件会因共用 `tests/e2e/.work/server` 目录而争抢 `yeow-runtime.jar`（EPERM + libuv abort），
+  矩阵是串行执行的，单独并发跑两个 tier 时会踩到。
+
 ### 环境要求澄清（重要）
 
 - **运行时要求 Java 21+**：0.7.0 运行时以 Java 21 目标编译（class file 65）。在 Java 17 的服务器上插件会以
