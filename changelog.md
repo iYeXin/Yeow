@@ -11,7 +11,7 @@
 - **Folia in-flight 回收（治本）**：任务提交分配全局 int64 id；投递的 Runnable 在执行体前过**原子守卫**（`PENDING→RUNNING` 副本执行 / `PENDING→RECLAIMED` 事件线程抢回，副本直接返回且结果作废，只有 CAS 胜者执行）；事件/补全触发即 `reclaimForPlugins`——**只按插件过滤**，抢回后归还名额并**走正常执行路径**（本区域就地，非本区域再次投递）；不依赖 `ScheduledTask.cancel()`，结果由共享 `done` 单次交付，5s 超时扫描跳过已回收。解开了"JS 等已投递任务 / 事件等 JS"的 5s 闭环（原死锁压测不再出现 watchdog 与超时）。
 - **编译目标降到 Java 17**：runtime / template / JNI 桥全部为 **class 61**（原 65），旧版 Paper 的重映射器因此可加载；改写 `FoliaEventBridge` 41 处 switch 模式、7 处"无条件模式"（Java 21 特性）、`Thread.threadId()`；三个 assets jar 重建。
 - **命名空间键 → 旧版常量名回退**：旧版（1.18–1.20.4）的 `Particle`/`Material`/`EntityType` 是枚举、`PotionEffectType` 是带静态字段的类，此前回退直接拿 `"minecraft:flame".toUpperCase()` 去 `valueOf` → `No enum constant org.bukkit.Particle.MINECRAFT:FLAME`（连带实体生成/药水/粒子一类断言失败）。现统一剥命名空间 + `-`→`_` + 大写，并带**已 javap 核实的旧名别名表**（如 `HASTE` → `FAST_DIGGING`），取不到给出可读错误。实测 1.18.2 paper 由 10 项失败降到 3 项（键相关项全部转绿）。
-- **命令建议树同步修复（Paper ≤1.20.4）**：`syncCommands` 此前反射调用的是**命令表对象**，而旧版只有 `CraftServer` 暴露该方法（且类名位于带版本号的包 `org.bukkit.craftbukkit.v1_XX_RX`）；反射失败被 `catch (Exception ignored)` 吞掉 ⇒ 插件命令不在客户端 Tab 补全列表里（命令本身可注册、可执行）。现改为"服务端实例 → 命令表对象"顺序尝试，两者都失败时**告警而非静默**（paper/folia 两侧同步修改）。
+- **命令建议树同步修复（Paper ≤1.20.4）**：命令可注册、可执行，但客户端 Tab 补全拿不到——1.19.4 上客户端的 `declare_commands` 里**没有**插件命令（1.21.4 有），服务端对未知命令**不回** `tab_complete`。根因：命令注册后**从未调用 `syncCommands()`**（只有热重载路径调用；1.21.x 的命令表会隐式更新派发树，旧版不会），此前的反射顺序修复只是让"调用能成功"，但调用本身没发生。现于 `CommandBridge`/`FoliaCommandBridge` 的 **register 与 unregisterAll 之后**显式同步（沿用"服务端实例 → 命令表对象"的版本容错反射，失败告警）。实测：1.18.2 由 ❌2 → **✅119/0 全绿**，1.19.4/1.20.4 的 `command-completer`/`client:tab-complete` 全部转绿。
 - **`Registry` 兼容 shim**：反射 + 缓存 + 旧名回退（注册表对象按 `Object` 处理，不假设 class/interface 形态），修掉 1.18.2/1.19.4 上 `NoSuchFieldError: Registry.PARTICLE_TYPE / EFFECT` 导致测试插件永不 `POST /report` 的问题。
 
 ### 测试与基座
@@ -20,21 +20,22 @@
 - **假客户端按版本映射**：包名/字段收敛为枚举与载荷构造器 + 行为封装（1.18.x 命令走 `chat`、1.19+ `chat_command`、1.21.2+ 补发 `player_loaded`）；`E2E_CLIENT_TRACE=1` 可转储关键包载荷与断开原因。
 - **基座保护（避免“幽灵失败”）**：harness 串行运行锁（`tests/e2e/.work/.run.lock`：存活 pid 拒绝启动、陈旧锁自动清理、`--force-run` 强制）；运行时 jar 稳定性保护（本地 `target/*.jar` 正在被 mvn 重建时先等待稳定，超时回退模板 assets 并显式告警）。
 - **报告模型化**：调用点只产出可序列化节点，子进程写 JSON、父进程合并后**一次性渲染**；`--report=<path>`（旧名 `--markdown`）、`--details`（才输出服务器日志与完整堆栈）。
+- **套件确定性加固**：① `entity-target-event` 改为**两步触发**（先设另一只僵尸、再设预期目标 ⇒ 必然发生状态变化，消除"AI 已自行锁定 → 引擎不派发"的抖动），断言优先要求"载荷就是预期目标"（Folia 的 `target=null` 仍记入 info）；② **就绪等待的结果必须被使用**（`world-query` 等不到目标实体即失败并带 `tps1m`/`groundY`/`blocks y-1/y/y+1`/择地说明，不再"等不到就继续断言"）；③ TNT 与 tick 依赖操作的锚点改为**玩家附近**（固定坐标在随机种子下可能是海洋，引信不推进）；④ `getNearbyEntities` 查询半径 8 → 16（择地偏移正好落在 8.0 边界时会被排除，属**查询**修正而非放宽断言）；⑤ **反例记录**：把择地候选半径从 ±8 扩到 ±16 会适得其反——实体被推到玩家附近的 tick 区块之外，出现"spawn 成功但永不进入世界列表"，已在代码注释中写明不要扩大半径；⑥ `E2E_CLIENT_TRACE` 对 `declare_commands` 只输出摘要（整包 10 KB+ 转储会经管道反压把客户端脚本拖死，曾致 240s 超时、`plugins 0/2`）。
 
 ### 矩阵结果（实测）
 
 | 版本 | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | ❌ 2/117（仅客户端驱动族） | — |
-| 1.19.4 | ❌ 7/112（仅客户端驱动族） | ❌ 9/110（旧数据，含已修的实体族） |
-| 1.20.4 | ❌ 6/113（仅客户端驱动族） | ❌ 10/109（旧数据，含已修的实体族） |
+| 1.18.2 | ✅ **119/0**（命令建议树修复后全绿） | — |
+| 1.19.4 | ❌ 4/115（仅客户端驱动族） | ❌（旧数据） |
+| 1.20.4 | ❌ 5/114（仅客户端驱动族） | ❌（旧数据） |
 | **1.21.1** | ✅ **119/0** | n/a（上游无构建） |
 | 1.21.4 | ✅ **119/0**（连续两次实测） | ❌ 2/117（仅平台差异） |
 | 1.21.8 | ❌ 9/110（客户端驱动族为主） | ❌ 12/107（旧数据，含已修的实体族） |
 | 26.1 / 26.2 | n/a（上游未发布 / 客户端协议数据缺失） | — |
 
 - **实体族抖动：已根治（确定性根因，**不是**负载——失败信息里 `tps1m=20.02`）**：① 世界每次运行都用**随机种子**重生成且含水域/树冠，"硬编码高度 / 最高方块 +1"会把实体放进**虚空**（掉出世界被移除且不触发死亡事件）、**水**或**树叶**；② 需要 **tick 推进**的断言（TNT 引信、再生回血）被放在不被服务端 tick 的区块；③ 事件观测列表的 10 条上限被环境生成占满，把目标实体挤掉。修法：`safeStand()` **按地形择地** + tick 依赖操作放在玩家/出生点区块 + 目标实体不受列表上限约束 + `waitAdaptive`/`waitAdaptiveAsync`（**只放大等待，绝不放宽断言**，超时仍在失败信息里给出 TPS/地形/择地）。实测 1.18.2 6→2、1.20.4 7→6（剩余全是客户端驱动族）、1.21.4 连续两次 119/0、Folia 117+2、负载序列（1.18.2→1.21.4 连跑）无实体族失败。
-- **未决**：① 客户端驱动族（command-completer、client:*、inventory-click、player-move；1.18.2–1.21.8）——服务端未应用假客户端动作；② Folia 平台差异（scoreboard、player-teleport-event）如实红、不做特判。
+- **未决**：① 客户端驱动族（`command-completer`/`client:tab-complete` 已修，余 client:*、inventory-click、player-move；1.18.2–1.21.8）——服务端未应用假客户端动作；② Folia 平台差异（scoreboard、player-teleport-event）如实红、不做特判。
 
 ### 文档
 

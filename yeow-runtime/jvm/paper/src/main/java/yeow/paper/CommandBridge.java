@@ -121,6 +121,9 @@ public class CommandBridge {
         }
         map.register(pluginName.toLowerCase(), cmd);
         pluginCommands.computeIfAbsent(pluginName, k -> new ArrayList<>()).add(cmdName);
+        // 注册后**立即同步建议树**：1.21.x 的命令表会隐式更新派发树，旧版（≤1.20.4）不会，
+        // 必须显式 syncCommands()，否则客户端的 declare_commands 里没有该命令 → Tab 补全无响应。
+        syncCommands();
         return true;
     }
 
@@ -131,6 +134,7 @@ public class CommandBridge {
         if (map == null) return true;
         var known = map.getKnownCommands();
         known.values().removeIf(cmd -> cmd instanceof BukkitCommand && names.contains(cmd.getName()));
+        syncCommands();
         return true;
     }
 

@@ -106,6 +106,8 @@ public class FoliaCommandBridge {
         }
         map.register(pluginName.toLowerCase(), cmd);
         pluginCommands.computeIfAbsent(pluginName, k -> new ArrayList<>()).add(cmdName);
+        // 注册后立即同步建议树（旧版不会隐式更新派发树；否则客户端 declare_commands 里没有该命令）
+        syncCommands();
         return true;
     }
 
@@ -116,6 +118,7 @@ public class FoliaCommandBridge {
         if (map == null) return true;
         var known = map.getKnownCommands();
         known.values().removeIf(c -> c instanceof BukkitCommand && names.contains(c.getName()));
+        syncCommands();
         return true;
     }
 
