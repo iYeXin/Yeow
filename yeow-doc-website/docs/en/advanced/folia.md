@@ -15,12 +15,14 @@ below). Environments below the requirement are never degraded silently - plugins
 | Minecraft | Result |
 | --- | --- |
 | **1.21.1 / 1.21.4** | ✅ all green (Paper and Folia verified) |
-| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ partially usable: basic features work, but task classes such as `Scoreboard`/`Entity`/`Potion` cannot be processed by those servers' plugin remapper (older ASM cannot read Java 21 class files), plus API shape differences |
+| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ partially usable: the server and the runtime both load (the Java 17 target lets the older remapper read the classes); 1.20.4 measured 111 passed / 8 failed, all failures being fake-client actions not applied server-side, while 1.18.2/1.19.4 additionally hit runtime `Registry.*` constant compatibility issues that still need fixing |
 | 1.21.8 | ⚠️ the server loads, but the fake client's actions are not accepted (suspected 1.21.6+ input/loading sequence change); reported red |
 | 26.1 / 26.2 | n/a (not published upstream / client protocol data missing) |
 
-> **Java 21+ is a hard requirement**: the runtime is compiled for Java 21 (class file 65). A server below Java 21
-> refuses to load it with `UnsupportedClassVersionError`; older servers must run on JDK 21 as well.
+> **Java 17+ is a hard requirement**: the runtime, the template and the JNI bridge are all compiled for Java 17
+> (class file 61), so the plugin remapper of older Paper (1.18-1.20) can read them too. The server's own version
+> requirement is unchanged (1.18 needs Java 17+); below Java 17 the plugin is refused with
+> `UnsupportedClassVersionError`.
 
 ## Experimental notes
 
@@ -28,6 +30,10 @@ Folia is a Paper fork whose core difference is **regionised multithreading**: th
 world is split into regions that tick in parallel on separate threads. This breaks Yeow's synchronous bridge
 model, which was built around a single main thread, so Folia support is an **independent runtime implementation**
 rather than an adaptation of the Paper runtime.
+> **⚠️ Always use the asynchronous API inside event/command callbacks.** The synchronous API (`xxxSync()`, synchronous
+> setters) blocks the plugin's only JS thread while the event thread is waiting for that very thread to complete the
+> event, so it deadlocks until the 5s timeout. See "Synchronous-API warning: using sync APIs in an event handler always
+> deadlocks" below.
 
 Coverage:
 
@@ -203,6 +209,10 @@ Nothing can progress until the two 5s timeouts expire, which also trips Folia's 
 - **Accounting**: release (table removal + `inflight--`) is an idempotent atomic switch, safe against concurrent
   reclamation/completion; result delivery happens exactly once thanks to the shared `done`.
 - **Ordering**: reclamation walks entries in id order.
+> **Capability boundary**: reclamation can only save tasks that are **already dispatched and legally executable by the
+> current thread** (the target belongs to this thread). It **cannot** save "synchronously waiting for a semantic that
+> necessarily completes on another tick" (teleports being the canonical example) - that is a deadlock at the model level,
+> see the "Synchronous-API warning" section below.
 
 > **Residual trade-off**: during an event, other plugins' queued tasks are not consumed (the cycle is paused);
 > their synchronous calls wait for the event to end (bounded by the 5s event timeout). The one anti-pattern to
@@ -218,6 +228,106 @@ plugins' events run concurrently. **Reclamation completes this pivot**: synchron
 the event (already dispatched, waiting for the target region's tick) belong to the same plugin and are taken back by
 the event thread, so "JS is busy with the event" and "the dispatched task has nobody to run it" can no longer block
 each other.
+
+### ⚠️ Synchronous-API warning: using sync APIs in an event handler always deadlocks
+
+> **Conclusion (quotable): using the synchronous API inside an event handler blocks the plugin's only JS thread, and the
+> event thread is waiting for exactly that thread ⇒ a guaranteed deadlock until the 5s timeout. Always use the
+> asynchronous API.**
+>
+> This is not an occasional performance problem: no serious project should use the synchronous API to wait inside an
+> event/command callback. It is a **structural conflict between the plugin's single JS thread and the server's event
+> model**, independent of server load, version or configuration.
+
+#### Premise: one plugin, one JS thread
+
+A plugin owns exactly **one** JS thread, and **all** handlers, timer callbacks, worker messages and command callbacks are
+queued on it. A single synchronous call therefore **blocks everything that plugin does** - including the very event it is
+handling - until the call returns or **times out (5s by default)**. That is why "just wait for it synchronously" inside a
+handler is not "a bit slower" in Yeow: it stops the whole plugin.
+
+#### A synchronous call is a blocking wait
+
+| Form | Behaviour | Effect on the plugin |
+| --- | --- | --- |
+| `xxxSync()`, synchronous setters, `getSync`-style calls | **Blocks** the JS thread until the game thread finishes and returns the result | Every message of that plugin queues up and the event cannot be completed, until it finishes or the 5s timeout hits |
+| The asynchronous form (returns a Promise; `await` it) | **Does not block**: `await` yields the JS thread, which keeps processing other messages | The event thread still waits for the event, but the plugin is not stuck |
+
+The decisive difference is only this: whether the wait occupies the plugin's single JS thread. The synchronous API
+occupies it; the asynchronous API does not.
+
+#### The deadlock chain (`playerTeleport` + `player.teleportSync()`)
+
+1. the plugin registers the `playerTeleport` event;
+2. the server dispatches it on some region (a tick thread) → that thread enters **event mode** and spins waiting for JS to
+   release `event.complete`;
+3. the JS thread calls `player.teleportSync(loc)` inside the handler → the call **blocks**, waiting for completion;
+4. completing a teleport needs a **tick of the destination's region (or the global thread)** - and because Folia merges
+   regions, with a single player that is usually **the very thread that is spinning**;
+5. so the three parties wait for each other:
+
+   ```
+   the JS thread waits for its synchronous call  <->  the event thread waits for JS to complete the event
+                                                <->  the destination tick waits for that region (held by the event)
+   ```
+
+   Nothing can progress until the **5s timeout** expires, and Folia's watchdog reports it.
+
+**Registering `playerTeleport` and calling `player.teleportSync()` inside its handler therefore deadlocks and times out
+after 5s** - with one player, an idle server and the newest version alike. It is a property of the model, not a tuning
+problem.
+
+#### Why the dispatch-guard reclamation cannot save this case (capability boundary)
+
+Reclamation (see [Event/completion mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation)) can only save
+tasks that are **already dispatched and legally executable by the current thread** (the target belongs to this thread).
+Completing a teleport depends on the **destination region's / global scheduling**, and that thread is precisely the one
+held by the event ⇒ reclamation **cannot pull it back**.
+
+- reclamation exists for "ordinary game calls the JS side still has to make during an event" (for example reading
+  `e.player.location` in a handler, whose target is this very thread);
+- it is **not** designed for "cross-region or inherently asynchronous semantics" - do not expect it to rescue synchronous
+  calls.
+
+#### Anti-patterns (each blocks that single JS thread)
+
+| Anti-pattern | Consequence |
+| --- | --- |
+| Calling `teleportSync()` / waiting synchronously for a teleport result in a `playerTeleport` handler | **Guaranteed** 5s deadlock + watchdog |
+| Cross-region synchronous reads/writes in an event handler (target not owned by the current region) | Blocks until the timeout; reclamation cannot help either, the target is not this thread |
+| `await`ing a game operation performed by **another plugin or service** | Mutual wait (they need their own event loop too), capped by the timeout |
+| Long synchronous batch work in an event handler (e.g. thousands of synchronous block writes) | Blocks every message of the plugin → event/heartbeat timeouts, watchdog reports |
+| Waiting synchronously for a slow operation in a command callback | Same: command callbacks share the plugin's single JS thread |
+| Using "manual mode" (`manualRelease`) to hold an event open while synchronously waiting for another plugin/worker service | The one combination that must be avoided explicitly; capped by the same 5s timeout |
+
+#### The right way
+
+```ts
+// ❌ anti-pattern: waiting synchronously inside an event handler
+eventOn('playerTeleport', (e) => {
+  const player = e.player;
+  player.teleportSync(e.to);      // blocks the only JS thread → the event thread waits for it → 5s deadlock
+});
+
+// ✅ correct: start the asynchronous work only, and return promptly
+eventOn('playerTeleport', async (e) => {
+  const player = e.player;
+  const to = e.to;                // take what you need first (the target is this thread, safe to read)
+  await player.teleport(to);      // async form: `await` yields the JS thread instead of blocking the plugin
+  // follow-up work goes here, in the async continuation - never long synchronous work in the handler
+});
+```
+
+- **start asynchronously in the handler**: `await` an async API or `post(...)` and return promptly; put "what to do when
+  it finishes" in the async continuation;
+- **for several game operations use batch/async APIs** instead of looping over synchronous calls in a handler;
+- **never wait synchronously for cross-region or inherently asynchronous operations such as teleports**;
+- **note**: an async `await` still leaves the event *incomplete* (the event thread keeps spinning), so keep only the
+  necessary, fast async work in a handler; genuinely slow processing belongs outside the event window (or release the
+  event first, following the API's completion pattern);
+- **when the synchronous API is acceptable**: only in the narrow case where you are **not inside any event/command
+  callback** and the **target is the current thread** - and even then assume it blocks the whole plugin. Method names
+  follow the API reference; the rule is to avoid the `Sync`-suffixed forms and synchronous setters.
 
 ## Task and event channels
 
@@ -308,7 +418,10 @@ the residency cycle or the event thread; dispatched tasks are registered in the 
 - **Reading watchdog reports**: `Tick region … has not responded` means a region thread was occupied for too long -
   in Yeow terms usually an event spin or a long task; pair it with `[sched] reclaim` logs
   (`-Dyeow.debug.sched=true`) to locate it.
-- **Concurrency caution**: two concurrent test runs share `tests/e2e/.work/server` and will fight over the runtime
+- **Concurrency caution**: server directories are now **isolated per version**
+  (`tests/e2e/.work/server-<mc>` / `server-folia-<mc>`), so runs of different versions no longer interfere; two
+  **concurrent runs of the same version** still fight over the runtime jar in that directory (EPERM), and the matrix runs
+  serially.
   jar (EPERM); the matrix runs versions sequentially.
 
 ### Reports and failure details
@@ -360,9 +473,11 @@ waits to be woken by completions; reclamation frees slots so progress cannot sta
 A: Folia ticks per region and has no global tick loop; `server.getTps` returns `null` and plugins must handle the
 unavailability.
 
-**Q: Why is Java 21 mandatory?**
-A: the runtime is compiled for class file 65 (Java 21). Servers that cannot handle it can neither remap nor load
-the plugin (older Paper's plugin remapper cannot read class 65), which is why 1.18-1.20 are only partially usable.
+**Q: Why is Java 17 mandatory?**
+A: the runtime, the template and the JNI bridge are compiled for Java 17 (class file 61), which is what lets the plugin
+remapper of older Paper (older ASM) read them; a server below Java 17 refuses to load the plugin with
+`UnsupportedClassVersionError`. The reason 1.18-1.20 are still only partially usable is no longer the class version but
+runtime compatibility with older APIs and the fake client's action timing.
 
 **Q: Why are some assertions red on Folia?**
 A: platform differences are **not special-cased and not waived**: Folia cannot create global scoreboard objectives,
@@ -373,6 +488,12 @@ honestly and the multi-version matrix surfaces them.
 A: the message means a region thread did not return for a long time - in Yeow terms usually an event spin or a long
 task occupying that region. Use `--server-log` for the timeline and `-Dyeow.debug.sched=true` to watch
 `[sched] reclaim id=…` lines.
+
+**Q: Why does calling `teleportSync()` inside a `playerTeleport` handler always time out?**
+A: the synchronous call blocks the plugin's only JS thread, while the event thread is spinning and waiting for that very thread to complete the event; completing the teleport then needs the destination region's tick - the thread the event occupies. The three parties wait for each other until the 5s timeout (reclamation cannot save this case either, see the capability boundary). Use the asynchronous API.
+
+**Q: Can reclamation rescue synchronous calls?**
+A: no. It only handles tasks that are already dispatched and whose target is the current thread; "synchronously waiting for a cross-region or inherently asynchronous operation" is outside its reach - there is nothing to take back, because the tick that would complete it is the tick you are occupying.
 
 ## Platform transparency
 
@@ -391,7 +512,7 @@ task occupying that region. Use `--server-log` for the timeline and `-Dyeow.debu
 2. Put plugin packages (`.yeow.zip` or template JARs) into `plugins/Yeow/` (auto-scanned) or load them with
    `/yeow load <path>`;
 3. Plugin data, `/yeow` admin commands and hot reload behave exactly as on Paper;
-4. **The server must run JDK 21+** (the runtime is compiled for Java 21).
+4. **The server must run JDK 17+** (the runtime, template and bridge are compiled for Java 17).
 
 For development, `npm run dev` works as on Paper: point `yeow.config.json`'s `paperJar` at a Folia build and replace
 the runtime jar under `.yeow/assets/` with the Folia one.
