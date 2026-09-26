@@ -46,14 +46,15 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | Minecraft | Paper | Folia |
 | --- | --- | --- |
 | 1.18.2 | ✅ **119 / 0**（命令建议树修复后全绿） | — |
-| 1.19.4 | ❌ 4 / 115（仅客户端驱动族） | ❌（旧数据，含已修的实体族） |
-| 1.20.4 | ❌ 5 / 114（仅客户端驱动族） | ❌（旧数据，含已修的实体族） |
+| 1.19.4 | ❌ 3 / 116（`client-block-break`、`client-drop`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
+| 1.20.4 | ❌ 2 / 117（`client-block-break`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
 | **1.21.1** | ✅ **119 / 0** | n/a（上游无构建） |
 | 1.21.4 | ✅ **119 / 0**（连续两次实测） | ❌ 2 / 117（仅平台差异） |
 | 1.21.8 | ❌（客户端驱动族为主，本轮未复测） | ❌（旧数据，含已修的实体族） |
 | 26.1.2 | ❌ 10 / 109（`world-gamerule-roundtrip` 已修；`world-query` = 新版区域化 `getPlayers` 语义差异；其余 9 项为客户端驱动族） | —（上游无 Folia 构建） |
 
 > **26.1.2**：服务端**要求 JDK 25+**（实测 JDK 21 直接拒绝启动：`Minecraft 26.1 and newer requires running the server with Java 25 or above`）；客户端库 `minecraft-protocol` 的 supportedVersions 只认 `26.1`，故矩阵用"服务端 26.1.2 / 假客户端 26.1"（协议同为 775）。**26.2+ 暂不纳入**。
+> **26.1.2 的 `world-query` 探针仍待定案**：失败信息里已加入"按 uuid 的全局实体查询"对照（`lookupByUuid=…`），但最近一次 26.1.2 运行**假客户端未建立会话**（`player.join` 失败、`interactive-ready` 超时），探针未取到证据，需在客户端能连上的运行中复测；若届时 `players=[]` 而 `lookupByUuid=found(...)`，即可定案为新版 `World#getPlayers` 的区域化语义。
 
 失败项归类：
 
@@ -223,8 +224,14 @@ node tests/run.mjs full --server-log --timeout=300
 - 试过并排除：`acknowledged: true`、`timestamp/salt/messageCount = 0`（结果与 base **完全相同**）；把 `acknowledged` 改成协议里的真实形态（3 字节 `LastSeenMessages.b` buffer）会让服务端**从"静默丢弃"变为"校验后踢人"**，套件因此提前中止（1.19.4 的检查数 114 → 100），故**已回退**；`enforce-secure-profile=false` 亦无效（已回退）。
 
 影响与后续（不要放宽断言去掩盖）：
-- `client-player-command` 在 1.19–1.20.4 上**不可用假客户端测试**，应如实记为已知限制；
-- `client-block-break-event` / `client-drop-event` / `client-item-consume-event` / `client-food-level-event` 失败的**直接原因**是测试前置依赖客户端执行插件命令（`/e2ecmd tpme` 把玩家送到挖掘点、`/e2ecmd eat` 装备食物）⇒ 建议把前置改为**服务端侧准备**（插件直接传送玩家、插件直接装备食物），断言仍然检验"客户端动作能否到达服务端"，而不再依赖客户端命令。
+- `client-player-command` 在 1.19–1.20.4 上**不可用假客户端测试**，应如实记为已知限制；该检查现在会在失败信息里直接写出这一依据（`not testable on <版本>: client chat_command requires a signed chat session …`），在 1.18.x（legacy `chat` 带 `/`）与 1.21.4+/26.1.2（`chat_command` 无签名字段）上**继续正常断言**；
+- **前置已改为服务端侧准备**（不再依赖客户端执行插件命令）：
+  - 进食：插件在 `playerInteract`（客户端右键空挥那一步）后把手持物换成 `cooked_beef`，客户端只等 `set_slot` 里出现该物品的数字 id（`client.itemId(...)`）再发 `use_item`；因此 `client-item-consume-event` / `client-food-level-event` 在 **1.19.4 与 1.20.4 已转绿**；
+  - 丢弃：插件在 `inventoryClose` 后重新装备一堆可丢物品（`diamond×64`），客户端等该 `set_slot` 到达再发 `window_click` DROP ⇒ **1.20.4 已转绿**；
+  - 挖掘：插件在 `onJoin` 把玩家脚下那一格设为 `minecraft:stone`（创造模式即时破坏），使目标方块不受世界随机种子/水域影响；
+- **仍未转绿（如实红，带证据与候选原因）**：
+  - `client-block-break-event`（1.19.4 / 1.20.4）：方块已由服务端换成石头、客户端发出 `block_dig` status 0+2 且 `sequence` 单调，服务端仍未派发 `BlockBreakEvent` ⇒ 待查 Paper 1.19/1.20 的挖掘校验（`receivedSequence`、`face`、创造模式即时破坏路径）；
+  - `client-drop-event`（仅 1.19.4）：`window_click` DROP（mode 4, button 1, slot 36+）在 1.20.4 生效、在 1.19.4 不生效，`inventory-click`（mode 0）两版都通过 ⇒ 待逐字段比对 1.19.4 的 `window_click`（`changedSlots`/`cursorItem`/`stateId`）。
 
 ### Folia 差异：不做特判，直接以失败呈现
 
