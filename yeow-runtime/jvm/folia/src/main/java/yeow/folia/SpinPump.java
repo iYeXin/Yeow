@@ -24,7 +24,11 @@ final class SpinPump {
         var deadline = System.nanoTime() + timeoutMs * 1_000_000;
         scheduler.enterEventMode();
         try {
+            // 抢回控制权：把该插件"已投递、且本线程可合法执行"的 in-flight 任务回收并就地执行。
+            // 这是解开"JS 等已投递任务 / 事件等 JS"闭环的关键（区域调度器不可控，只能主动抢回）。
+            scheduler.reclaimForPlugins(plugins);
             while (System.nanoTime() < deadline && !done.getAsBoolean()) {
+                if (scheduler.inflightSaturated()) scheduler.reclaimForPlugins(plugins);
                 scheduler.drainForPlugins(plugins);
                 Thread.onSpinWait();
             }

@@ -177,3 +177,36 @@ Folia 没有"主线程"可供自旋，Yeow 的同步桥（JS 同步调用要等�
 3. 插件数据、`/yeow` 管理命令、热重载等行为与 Paper 相同
 
 开发模式：`npm run dev` 与 Paper 一致，只需把 `yeow.config.json` 的 `paperJar` 指向 Folia 构建，并用 Folia 运行时 jar 替换 `.yeow/assets/` 中的运行时。
+
+## in-flight 任务回收（区域调度不可控的治本手段）
+
+Folia 的区域调度器**不可控**：任务一旦投递（`getScheduler().run`），执行时机由目标 region 的 tick 决定，
+Yeow 无法撤回、也无法查询其进度。这会造成一个闭环：
+
+1. 插件 JS 线程的同步调用在 `ownedHere == false` 时走**投递**（B 路径），随后 JS 线程阻塞等结果；
+2. 该次投递让 `inflight` 计数上升；投递出去的副本要在**目标 region** 的 tick 上执行；
+3. 若此时世界事件在**同一 region** 触发（Folia 会合并区域，单玩家场景下常常是同一个 region 线程），
+   事件线程进入 `SpinPump` 自旋，等待 JS 线程归还事件完成信号；
+4. 而那个 region 的 tick 正被事件占住 → 投递的副本执行不了 → `inflight` 不下降 → JS 一直阻塞 →
+   事件等 JS → **闭环**，只能等到双 5s 超时，并触发 Folia watchdog。
+
+### 机制
+
+- **任务 id**：每个任务在提交时分配一个全局单调递增的 `int64` id，贯穿"入队 → 投递 → 回收 → 完成"，
+  便于日志/profile 关联（`[sched] reclaim id=… task=… marker=…`）。
+- **in-flight 表**：投递时登记 `InflightEntry`（任务本体、目标 marker、插件名、共享的 `done` 开关、
+  回收状态 `FREE/RECLAIMED`）。
+- **事件触发即回收**：`SpinPump` 一进入事件模式就调用 `reclaimForPlugins(plugins)`，
+  把**该插件**"已投递、且**本线程可合法执行**"的任务标记为 `RECLAIMED`、取消 Folia 侧副本，
+  然后**由事件线程自己执行**并走统一的完成路径（归还 `inflight`、唤醒、交付结果）。
+- **安全不变量的关键**：回收的前提是 `ownedHere(taskType, params)` 为真 → 该目标只可能由**本线程**执行，
+  而本线程此刻正忙于事件 → Folia 副本**不可能已经开始**，因此"取消 + 自行执行"不会重复执行。
+  **不满足该前提的条目一律不动**：它们的目标线程是空闲的，Folia 会照常执行，本就不构成闭环。
+- **超时兜底协同**：5s 粗粒度扫描会跳过 `RECLAIMED` 条目（责任已转移到回收方），避免把"马上要执行"的任务误判为超时。
+- **次序**：按 id 升序回收，保持已投递子序列内部的先后关系。
+
+### 效果
+
+原先稳定复现的场景（Folia + 方块基准压测，长同步写块 + 同区域事件）在修复前表现为
+`event timeout: entitySpawn … pending=1`、`task dispatch timed out` 与 Folia watchdog 报警；
+修复后同一场景正常完成（`block-bench 6 rows`，无 watchdog、无超时）。

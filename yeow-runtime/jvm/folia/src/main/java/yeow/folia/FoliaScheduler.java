@@ -65,6 +65,12 @@ public class FoliaScheduler implements TaskScheduler {
     private static final long BUDGET_WINDOW_NS = 50_000_000L;
     /** 事件/补全自旋每轮最多执行的任务数：事件响应延迟敏感，其他插件积压不得拖慢 latch 检查。 */
     private static final int SPIN_DRAIN_BUDGET = 64;
+
+    /**
+     * 全局任务 id：提交时分配、单调递增。用途：in-flight 表索引、回收时的次序基准、
+     * 以及日志/profile 中把"谁卡了谁"关联起来（同一 id 贯穿入队 → 投递 → 回收 → 完成）。
+     */
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_TASK_ID = new java.util.concurrent.atomic.AtomicLong();
     /** 投递超时兜底：100 ticks = 5s（低于 JS 侧 task-sync-timeout 10s，兜底错误先于调用方超时浮出）。 */
     private static final long DISPATCH_TIMEOUT_TICKS = 100;
     private static final long DISPATCH_TIMEOUT_NS = DISPATCH_TIMEOUT_TICKS * 50_000_000L;
@@ -132,17 +138,31 @@ public class FoliaScheduler implements TaskScheduler {
      * 任务不得再执行），再补 err + 回收 in-flight。
      */
     static final class InflightEntry {
+        /** FREE：仍在 Folia 手里；RECLAIMED：已被事件线程抢回（责任转移，超时扫描必须跳过）。 */
+        static final int FREE = 0;
+        static final int RECLAIMED = 1;
+
+        final long seq;
+        final PendingTask task;
         final long dispatchedAtNs;
         final String taskType;
         final String marker;
         final String pluginName;
+        /** 与投递闭包**共享**的完成开关：正常完成、超时兜底、回收执行三者只生效一次。 */
+        final java.util.concurrent.atomic.AtomicBoolean done;
+        final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(FREE);
         final java.util.function.Consumer<Object> finish;
         volatile Runnable cancel;
-        InflightEntry(long dispatchedAtNs, String taskType, String marker, String pluginName, java.util.function.Consumer<Object> finish) {
-            this.dispatchedAtNs = dispatchedAtNs;
-            this.taskType = taskType;
+
+        InflightEntry(long seq, PendingTask task, String marker, java.util.concurrent.atomic.AtomicBoolean done,
+                      java.util.function.Consumer<Object> finish) {
+            this.seq = seq;
+            this.task = task;
+            this.dispatchedAtNs = System.nanoTime();
+            this.taskType = task.taskType();
             this.marker = marker;
-            this.pluginName = pluginName;
+            this.pluginName = task.pluginName();
+            this.done = done;
             this.finish = finish;
         }
     }
@@ -157,7 +177,7 @@ public class FoliaScheduler implements TaskScheduler {
     /** 上次从 LOW 池取任务时刻（LOW 饿死保护用）。 */
     private volatile long lastLowPickNs = System.nanoTime();
 
-    record PendingTask(String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName, long enqueuedAtNs) {
+    record PendingTask(long id, String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName, long enqueuedAtNs) {
         boolean isAsync() { return callback != null; }
     }
 
@@ -240,7 +260,7 @@ public class FoliaScheduler implements TaskScheduler {
     /** 入队 + 唤醒（驻留标记由 FoliaTasks.getScheduler 计算——纯字符串，任意线程可算）。 */
     private void submit(String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName) {
         var effective = effectivePriority(priority, pluginName, taskType);
-        pool(effective).add(new PendingTask(taskType, params, future, callback, effective, pluginName, System.nanoTime()));
+        pool(effective).add(new PendingTask(NEXT_TASK_ID.incrementAndGet(), taskType, params, future, callback, effective, pluginName, System.nanoTime()));
         wake(FoliaTasks.getScheduler(taskType, params).marker());
     }
 
@@ -518,17 +538,53 @@ public class FoliaScheduler implements TaskScheduler {
             try { onTaskResult(t, startNs, result); } catch (Exception ignored) {}
             wake(dt.marker());
         };
-        var entry = new InflightEntry(System.nanoTime(), t.taskType(), dt.marker(), t.pluginName(), finish);
+        var entry = new InflightEntry(seq, t, dt.marker(), done, finish);
         inflights.put(seq, entry);
         // 闭包返回取消动作（各投递函数捕获其 ScheduledTask）；先入注册表再投递，
         // 避免任务同步完成时 finish 先于 put 执行导致 in-flight 计数泄漏。
         entry.cancel = dt.run().apply(finish);
     }
 
+    /** in-flight 是否已饱和（SpinPump 据此决定是否再次回收）。 */
+    public boolean inflightSaturated() { return inflight.get() >= maxInflight; }
+
+    /**
+     * 事件/补全触发时**抢回控制权**：把该插件"已投递、且本线程可合法执行"的 in-flight 任务回收并就地执行。
+     *
+     * <p>为什么成立（关键不变量）：回收的前提是 {@code ownedHere(taskType, params)} 为真，即该目标只可能由**本线程**
+     * 执行；而本线程此刻正忙于派发该事件（在 SpinPump 里），因此 Folia 侧的副本**不可能已经开始执行**。
+     * 于是"取消副本 + 自行执行"是安全的，且无需改动 {@code FoliaTasks} 的投递闭包（不必在执行体前插入查表）。
+     *
+     * <p>不满足该前提的条目**一律不动**：它们的目标线程是空闲的，Folia 会照常执行，不会形成闭环。
+     *
+     * <p>按 id 升序回收，保持已投递子序列内部的先后次序。
+     */
+    public int reclaimForPlugins(java.util.Set<String> pluginNames) {
+        if (inflights.isEmpty()) return 0;
+        var entries = new java.util.ArrayList<InflightEntry>(inflights.values());
+        entries.sort(java.util.Comparator.comparingLong(e -> e.task.id()));
+        int budget = SPIN_DRAIN_BUDGET;
+        int n = 0;
+        for (var e : entries) {
+            if (budget <= 0) break;
+            if (!pluginNames.contains(e.pluginName)) continue;
+            if (!FoliaTasks.ownedHere(e.taskType, e.task.params())) continue;
+            if (!e.state.compareAndSet(InflightEntry.FREE, InflightEntry.RECLAIMED)) continue;
+            budget--;
+            n++;
+            var c = e.cancel;
+            if (c != null) { try { c.run(); } catch (Exception ignored) {} }   // 取消 Folia 副本（同线程前提 ⇒ 尚未开始）
+            if (DBG) LOG.info("[sched] reclaim id=" + e.task.id() + " task=" + e.taskType + " marker=" + e.marker);
+            e.finish.accept(executeOrErr(e.taskType, e.task.params()));        // 自行执行 + 走统一完成路径
+        }
+        return n;
+    }
+
     /** 粗粒度扫描在途投递：超过超时阈值的取消目标任务 + 补错误并回收 in-flight（条件移除防与正常完成竞态）。 */
     private void sweepInflights() {
         long now = System.nanoTime();
         for (var e : inflights.entrySet()) {
+                if (e.getValue().state.get() == InflightEntry.RECLAIMED) continue; // 已抢回：责任在本线程，勿误判超时
             if (now - e.getValue().dispatchedAtNs >= DISPATCH_TIMEOUT_NS) {
                 if (inflights.remove(e.getKey(), e.getValue())) {
                     var v = e.getValue();

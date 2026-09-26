@@ -21,12 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FoliaSchedulerPurgeTest {
 
     private static FoliaScheduler.PendingTask sync(String plugin, String type, CompletableFuture<Object> future) {
-        return new FoliaScheduler.PendingTask(type, new JsonObject(), future, null,
+        return new FoliaScheduler.PendingTask(1L, type, new JsonObject(), future, null,
                 TaskScheduler.Priority.NORMAL, plugin, System.nanoTime());
     }
 
     private static FoliaScheduler.PendingTask async(String plugin, String type, Consumer<Object> callback) {
-        return new FoliaScheduler.PendingTask(type, new JsonObject(), null, callback,
+        return new FoliaScheduler.PendingTask(1L, type, new JsonObject(), null, callback,
                 TaskScheduler.Priority.NORMAL, plugin, System.nanoTime());
     }
 
