@@ -37,19 +37,30 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 会出现难以解释的断言失败。因此对本地构建产物会先等待其稳定（两次 stat 一致且 mtime 距今 ≥ 60s，最多等 30s），
 仍不稳定则**回退使用模板 assets 并显式告警**。**结论：重建 jar 期间不要跑测试**（或等它稳定后再跑）。
 
-### 服务端支持范围（由多版本矩阵实测得出）
+### 服务端支持范围（2026-09-26 矩阵实测）
 
-| Minecraft | 结论 | 说明 |
+矩阵命令（**串行**、唯一前缀）：
+`node tests/run.mjs full --mc-versions=matrix --no-block-bench --report=tests/e2e/.work/<日期>-matrix.md`
+汇总：`node tests/e2e/matrix-report.mjs --prefix=<日期>-matrix --out=<path>`
+
+| Minecraft | Paper | Folia |
 | --- | --- | --- |
-| **1.21.1 / 1.21.4** | ✅ 支持（全绿） | 运行时与插件均正常 |
-| 1.18.2 / 1.19.4 / 1.20.4 | ⚠️ **可加载并上报**，仍有失败项 | 运行时已能正常加载并完整上报（实测 paper：1.18.2 110✅/10❌、1.19.4 106/14、1.20.4 111/8）。残留失败为两类：**假客户端动作未被应用**家族（client-break/drop/command/consume/food/tab-complete，与 1.21.8 同族）与**旧版事件/药水/实体行为差异**（potion-effects、entity-target、projectile-launch、block-explode、regain-health 等，待逐项三分类） |
-| 1.21.8 | ⚠️ 部分（服务端加载正常，假客户端动作未被接受） | 包名/字段与 1.21.4 一致，疑似 1.21.6+ 输入/加载时序差异；未特判 |
-| 26.1 / 26.2 | n/a | PaperMC 尚未发布该版本 / minecraft-data 尚无其协议数据 |
+| 1.18.2 | ❌ 2 / 117（仅客户端驱动族） | — |
+| 1.19.4 | ❌ 9 / 110 | ❌ 9 / 110 |
+| 1.20.4 | ❌ 13 / 104 | ❌ 10 / 109 |
+| **1.21.1** | ✅ **119 / 0** | n/a（上游无构建） |
+| 1.21.4 | ❌ 7 / 110（**负载抖动**，见下） | ❌ 2 / 117（仅平台差异） |
+| 1.21.8 | ❌ 9 / 110 | ❌ 12 / 107 |
+| 26.1 / 26.2 | n/a（上游未发布 / 客户端协议数据缺失） | — |
 
-**根因（已修）**：运行时曾以 **Java 21** 目标编译（class file 65），旧版重映射器读不了；现已改为 **Java 17** 目标（class file 61），并新增
-`yeow.compat.RegistryCompat`（反射 + `Iterable` 视图）解决 `Registry` 常量字段跨版本存在性/命名差异，
-以及消除 `InventoryView`/`Biome` 的 class/interface 分派差异（旧版这些类型是类、新版是接口）。
-若要支持更旧的 Paper，需把运行时改为 `--release 17` 编译（涉及把 `switch` 模式匹配改写为 `instanceof` 分支）。
+失败项归类：
+
+1. **平台差异（已知，如实红、不做特判）**：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）。
+2. **客户端驱动族（另一条线，待修）**：`command-completer`、`client:tab-complete`、`client-block-break/drop/player-command/item-consume/food-level/interact/sneak-event`、`inventory-click-event`、`player-move-event`——覆盖 1.18.2–1.21.8。包名与字段已证实与 1.21.4 一致，属"**服务端未应用假客户端动作**"的流程差异。
+3. **负载/时序抖动（已定性）**：实体族（`world-query`、`entity-trigger`、`entity-extra:run`、`entity-damage/death/explode/regain-health-event`）出现在 1.20.4 / 1.21.4 的 **paper** 行，但**同一命令在空闲系统上单独连续跑两次都是 119/0**（世界每次运行都重建 → 不是实体累积）。矩阵连续启动 JVM 的系统负载是诱因；判定办法：对可疑行单独复跑 `node tests/run.mjs full --no-block-bench`，通过即属抖动。
+4. **待归类**：`1.19.4 paper` 的 `entity-target-event`（单次出现）、`1.21.8 folia` 的 `world-query`。
+
+**已修的根因**：① 运行时编译目标 Java 21 → **Java 17**（class 61），旧版重映射器因此可读；② 新增 `yeow.compat.RegistryCompat`：反射 + 缓存 + 旧名/别名回退，同时解决 `Registry` 常量跨版本存在性差异与"**命名空间键 → 旧版枚举名**"（`minecraft:flame`→`FLAME`、`HASTE`→`FAST_DIGGING`、`STRENGTH`→`INCREASE_DAMAGE` …）；③ 消除 `InventoryView`/`Biome` 的 class/interface 分派差异（旧版是类、新版是接口）。
 
 ### 输出约定
 
