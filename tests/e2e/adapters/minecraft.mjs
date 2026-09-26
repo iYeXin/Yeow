@@ -71,8 +71,16 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
 
       // 启动
       const jvm = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-jar', basename(serverDest), '--nogui'];
-      onLine(`[e2e] starting: java ${jvm.join(' ')}`);
-      const proc = spawn('java', jvm, { cwd: serverDir, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+      // JDK 可按版本切换（矩阵声明/java 17 与 21 并存）：options.javaHome 由 --java-home 传入
+      const javaHome = options.javaHome ?? process.env.JAVA_HOME ?? null;
+      const javaBin = javaHome ? join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
+      onLine(`[e2e] starting: ${javaBin} ${jvm.join(' ')}${javaHome ? `  (JAVA_HOME=${javaHome})` : ''}`);
+      const proc = spawn(javaBin, jvm, {
+        cwd: serverDir,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        shell: false,
+        env: javaHome ? { ...process.env, JAVA_HOME: javaHome } : process.env,
+      });
 
       let buf = '';
       let ready = false;

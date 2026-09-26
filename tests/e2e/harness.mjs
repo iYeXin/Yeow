@@ -49,6 +49,7 @@ const opts = {
   keep: has('keep'),
   serverLog: has('server-log'),
   mcVersion: arg('mc-version', '1.21.4'),
+  javaHome: arg('java-home', null), // 服务器进程使用的 JDK（矩阵按版本指定）
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),
   blockBench: !has('no-block-bench'),

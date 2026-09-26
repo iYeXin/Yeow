@@ -9,6 +9,9 @@
 // 约定：版本差异不在这里做特判来"放过"失败；这里只声明"跑什么、用什么 JDK"，
 // 真实兼容性问题由测试如实暴露（见 AGENTS.md 的迭代同步要求）。
 import { createRequire } from 'node:module';
+import { existsSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 
@@ -66,6 +69,43 @@ export function selectVersions(spec) {
   return [...new Set(spec.split(',').map((s) => s.trim()).filter(Boolean))];
 }
 
+/**
+ * 为某版本解析可用的 JDK 目录（矩阵的 java 声明 → 本机实际路径）。
+ * 查找顺序：JAVA_HOME（若主版本匹配）→ 便携目录 %LOCALAPPDATA%\\Yeow\\tools\\jdk-<major>* →
+ * 常见安装位置（Eclipse Adoptium / Java）。找不到返回 null（调用方据此**明确标注缺 JDK**，不静默降级）。
+ */
+/**
+ * 为某版本解析可用的 JDK 目录（矩阵的 java 声明 → 本机实际路径）。
+ * 顺序：JAVA_HOME（主版本匹配）→ 便携目录 <LOCALAPPDATA>/Yeow/tools/jdk-<major>* → 常见安装位置。
+ * 找不到返回 null：调用方据此**明确标注缺 JDK**，不静默降级。
+ */
+export function resolveJavaHome(mc, env = process.env) {
+  const major = String(javaFor(mc));
+  const roots = [
+    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Yeow', 'tools') : null,
+    'C:/Program Files/Eclipse Adoptium',
+    'C:/Program Files/Java',
+    'C:/Program Files/Microsoft',
+  ].filter((d) => d && existsSync(d));
+  const binOf = (dir) => join(dir, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+  const majorOf = (dir) => {
+    const bin = binOf(dir);
+    if (!existsSync(bin)) return null;
+    const res = spawnSync(bin, ['-version'], { encoding: 'utf8', windowsHide: true });
+    const out = String(res.stdout ?? '') + String(res.stderr ?? '');
+    const m = out.match(/version "?(\d+)[._]/);
+    return m ? m[1] : null;
+  };
+  if (env.JAVA_HOME && majorOf(env.JAVA_HOME) === major) return env.JAVA_HOME;
+  for (const root of roots) {
+    for (const d of readdirSync(root)) {
+      if (!/^jdk/i.test(d)) continue;
+      const full = join(root, d);
+      if (majorOf(full) === major) return full;
+    }
+  }
+  return null;
+}
 /** 矩阵自检（供 --matrix 预检与文档生成）：每格的 JDK、客户端数据、平台是否可用。 */
 export function describeMatrix() {
   return MATRIX.map((v) => ({
