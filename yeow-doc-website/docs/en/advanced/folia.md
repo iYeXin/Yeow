@@ -5,6 +5,11 @@
 > multithreading makes a few behaviours impossible to align - those differences **fail as-is**, they are never
 > special-cased. See [Known differences](#known-differences).
 
+## Environment requirements and server support range
+
+There are hard requirements on both the runtime and the server, and the measured support range is tiered (table
+below). Environments below the requirement are never degraded silently - plugins fail with an explicit error.
+
 **Supported range (measured with the multi-version matrix, 2026-09-26):**
 
 | Minecraft | Result |
@@ -193,7 +198,7 @@ Nothing can progress until the two 5s timeouts expire, which also trips Folia's 
   dependency on `ScheduledTask.cancel()` and any need to reason about thread ownership.
 - **Reclamation**: `reclaimForPlugins(plugins)` filters **by plugin name only** (a cheap string comparison, **no
   `ownedHere` call**), and for entries still `PENDING` that win `tryReclaim()` it returns the in-flight slot,
-  removes the entry, and runs the task through the **normal execution path**: in place when the current thread owns
+  removes the entry, and runs the task through the **normal execution path** (`processTask`): in place when the current thread owns
   the target, otherwise dispatched again (tracked by a fresh entry, and re-checked while in-flight stays saturated).
 - **Accounting**: release (table removal + `inflight--`) is an idempotent atomic switch, safe against concurrent
   reclamation/completion; result delivery happens exactly once thanks to the shared `done`.
@@ -213,6 +218,40 @@ plugins' events run concurrently. **Reclamation completes this pivot**: synchron
 the event (already dispatched, waiting for the target region's tick) belong to the same plugin and are taken back by
 the event thread, so "JS is busy with the event" and "the dispatched task has nobody to run it" can no longer block
 each other.
+
+## Task and event channels
+
+### Unified message frame (since 0.7.0)
+
+| Direction | Shape | Notes |
+| --- | --- | --- |
+| Uplink | `$send(channel, t, p)` -> `$_send(channel, t, json)` | inside `init.js`, `$send` hands over to a **closure-held** `$_send` (no longer looked up globally); arguments are serialised exactly once |
+| Downlink | `$hm(t, p, r)` | delivered with multiple arguments through `QuickJSContext.callHandleArgs`, carried by `yeow.channel.DownMessage` |
+
+- **Schedulers do not serialise**: `submitGameSync` returns a `CompletableFuture<Object>`, and the platform
+  scheduler's `finish`/`fail`/`purge*` hand over **raw objects**; JSON encoding lives in the communication layer
+  only (no double encoding, no gson dependency)
+- Changing the frame contract requires updating `init.js`, `PluginThread`/`WorkerThread`/`RuntimeCore`,
+  `yeow-api` and the message specification together
+
+### Task submission and task ids
+
+Every task is assigned a globally unique, monotonically increasing int64 id at submission (carried through
+enqueue -> dispatch -> reclamation -> completion), enters one of three pools (HIGH/NORMAL/LOW) and is consumed by
+the residency cycle or the event thread; dispatched tasks are registered in the in-flight table - see
+[event mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation).
+
+### Event-bridge specifics (Folia implementation)
+
+| Topic | Handling |
+| --- | --- |
+| **Missing `world` field** | block/explosion events (`blockBreak`/`blockPlace`/`blockFade`/`blockGrow`/`blockSpread`/`blockExplode`/`blockIgnite`/`entityExplode`) now carry `world`, with the nested `block`/`hitBlock` object kept in sync |
+| **Sibling events sharing one HandlerList** | `ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` declare no `getHandlerList()` of their own, so the whole `EntitySpawnEvent` family shares one (`PlayerTeleportEvent`/`PlayerMoveEvent` likewise) - the listener entry point **drops by registered type** and warns, removing cross-talk and wasted dispatches |
+| **Chat events** | always `AsyncPlayerChatEvent` (registering the legacy `PlayerChatEvent` never fires on Folia) |
+| **Asynchronous events** | dispatched after hopping to the **target region/entity scheduler**, matching Paper's "hop to the main thread" semantics |
+| **Entity resolution** | the **concurrent player map first** (`Bukkit.getPlayer`), then the entity tables; an `AsyncCatcher` violation degrades instead of aborting the scheduling pump |
+| **Teleport** | `player/entity.teleport` always goes through `teleportAsync` (a synchronous teleport on a region thread throws `Must use teleportAsync`) |
+| **Block PDC** | requires a tile entity (`BlockState` is not a `PersistentDataHolder`, only `TileState` is) - anything else fails with an explicit error instead of silently |
 
 ## Consequences
 
@@ -271,6 +310,69 @@ each other.
   (`-Dyeow.debug.sched=true`) to locate it.
 - **Concurrency caution**: two concurrent test runs share `tests/e2e/.work/server` and will fight over the runtime
   jar (EPERM); the matrix runs versions sequentially.
+
+### Reports and failure details
+
+- **`--report=<path>`** (the old `--markdown` still works): writes one complete Markdown report after the run
+  finishes (structured model plus separate renderers; the tier section comes first and the e2e section after,
+  never interleaved with the run log)
+- **`--details`**: by default only the failing assertion line is printed; **the server log tail and full stack
+  traces appear only when `--details` is passed**
+- **`--outfile=<path>`**: a plain-text transcript of the terminal output (combinable with `--report`)
+
+### Fake client (cross-version)
+
+- Packet names and fields are confined to an **enum** (`PACKETS`) and **payload constructors** (`payloads`),
+  resolved per version and validated against minecraft-data
+- **1.18.x**: commands go through `chat` and need the `/` prefix; **1.19+**: `chat_command` (no prefix)
+- **1.21.2+**: the client must also send the serverbound `player_loaded` (minecraft-protocol does not send it;
+  without it newer servers ignore the player's movement and interactions)
+- `E2E_CLIENT_TRACE=1` prints the fake client's packet sequence and state transitions for cross-version diagnosis
+
+### Measured results (2026-09-26)
+
+- Folia's former deadlock scenario (long synchronous block writes plus an event on the same region): before the
+  fix `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog; after the fix
+  **`block-bench 6 rows` (~5.5s)** completes with no watchdog and no timeouts
+- `full-folia`: **117 passed** (only the two known platform differences remain: scoreboard objective creation and
+  the missing `PlayerTeleportEvent`)
+- Paper `full`: **119 passed / 0 failed**
+
+## FAQ
+
+**Q: Why do other plugins' tasks wait while an event is being handled?**
+A: event mode pauses the general dispatch cycle and only the event thread consumes the pools - and it takes only
+the **event plugin's** tasks. The rationale is that an event corresponds to a (region, plugin set); concurrent
+events are naturally separated per plugin. Other plugins' tasks are delayed by a bounded amount (<= the 5s event
+timeout).
+
+**Q: Why does the JS thread not wait forever on a dispatched task?**
+A: dispatched tasks have an entry and a **dispatch guard** in the in-flight table; when an event fires, `SpinPump`
+**takes back and executes** the plugin's dispatched-but-not-yet-started tasks (the Folia copy wakes up, sees
+`RECLAIMED` and returns at once with its result dropped). "JS waits for the task" and "the event waits for JS" can
+therefore no longer block each other.
+
+**Q: What happens when `inflight` is full?**
+A: the cycle takes nothing that round (the original spin-drain semantics, with no exemption for in-place tasks) and
+waits to be woken by completions; reclamation frees slots so progress cannot stall.
+
+**Q: Why is there no global TPS on Folia?**
+A: Folia ticks per region and has no global tick loop; `server.getTps` returns `null` and plugins must handle the
+unavailability.
+
+**Q: Why is Java 21 mandatory?**
+A: the runtime is compiled for class file 65 (Java 21). Servers that cannot handle it can neither remap nor load
+the plugin (older Paper's plugin remapper cannot read class 65), which is why 1.18-1.20 are only partially usable.
+
+**Q: Why are some assertions red on Folia?**
+A: platform differences are **not special-cased and not waived**: Folia cannot create global scoreboard objectives,
+`teleportAsync` does not fire `PlayerTeleportEvent`, and `World#getPlayers` is region-scoped. Those checks fail
+honestly and the multi-version matrix surfaces them.
+
+**Q: How do I diagnose `Tick region … has not responded`?**
+A: the message means a region thread did not return for a long time - in Yeow terms usually an event spin or a long
+task occupying that region. Use `--server-log` for the timeline and `-Dyeow.debug.sched=true` to watch
+`[sched] reclaim id=…` lines.
 
 ## Platform transparency
 

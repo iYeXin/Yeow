@@ -4,6 +4,10 @@
 > 任务与事件与 Paper 全对齐，但 Folia 的**区域化多线程**决定了少数行为无法对齐——这些差异**如实失败、不做特判**，
 > 见[已知差异](#已知差异)。
 
+## 环境要求与服务端支持范围
+
+运行时与服务器环境有硬性要求，且实测支持范围是分级的（下表）。低于要求的环境**不会被静默降级**——插件会明确报错。
+
 **支持范围（多版本矩阵实测，2026-09-26）：**
 
 | Minecraft               | 结论                                                                                                        |
@@ -189,6 +193,34 @@ JS 线程阻塞等它的投递任务  ←→  事件线程自旋等 JS 归还事
 **回收机制把这条支点补齐**：handler 之前**已经投递出去**的那些同步调用（正在等目标 region 的 tick）同样属于本插件，
 回收会把它们抢回事件线程执行——于是"JS 被事件占住"与"投递任务没人执行"不再相互卡住。
 
+## 任务与事件通道
+
+### 统一消息帧（0.7.0 起）
+
+| 方向 | 形态 | 说明 |
+| --- | --- | --- |
+| 上行 | `$send(channel, t, p)` → `$_send(channel, t, json)` | `init.js` 内部把 `$send` 交给**闭包持有**的 `$_send`（不再从全局取用）；参数只序列化一次 |
+| 下行 | `$hm(t, p, r)` | 由 `QuickJSContext.callHandleArgs` 多参投递，载体为 `yeow.channel.DownMessage` |
+
+- **调度器不做序列化**：`submitGameSync` 返回 `CompletableFuture<Object>`，平台调度器的 `finish`/`fail`/`purge*` 只递交**原始对象**，JSON 编码统一收归通信层（避免双重编码与 gson 依赖）
+- 帧契约变更必须同时改 `init.js`、`PluginThread`/`WorkerThread`/`RuntimeCore`、`yeow-api` 与消息规范文档
+
+### 任务提交与任务 id
+
+任务在提交时分配全局单调递增 `int64` id（贯穿"入队 → 投递 → 回收 → 完成"），入三级池（HIGH/NORMAL/LOW）后由驻留 cycle 或事件线程消费；投递的任务登记 in-flight 表——详见 [in-flight 回收](#事件补全模式临时调度器--in-flight-回收)。
+
+### 事件桥要点（Folia 实现）
+
+| 事项 | 处理 |
+| --- | --- |
+| **`world` 字段缺失** | 方块/爆炸类事件（`blockBreak`/`blockPlace`/`blockFade`/`blockGrow`/`blockSpread`/`blockExplode`/`blockIgnite`/`entityExplode`）补齐 `world`，嵌套 `block`/`hitBlock` 同步 |
+| **兄弟事件共享 HandlerList** | `ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` 没有自有 `getHandlerList()`，整个 `EntitySpawnEvent` 家族共用一个（`PlayerTeleportEvent`/`PlayerMoveEvent` 同理）→ 监听器入口**按注册类型丢弃**并告警，消除串扰与无效派发 |
+| **聊天事件** | 统一使用 `AsyncPlayerChatEvent`（注册旧的 `PlayerChatEvent` 在 Folia 上永不触发） |
+| **异步事件派发** | 异步事件先跳到**目标 region / 实体调度器**再派发，语义与 Paper 的"跳主线程"对齐 |
+| **实体解析** | **并发玩家表优先**（`Bukkit.getPlayer`），再查实体表；`AsyncCatcher` 异常**降级**而非中止调度泵 |
+| **传送** | `player/entity.teleport` 统一走 `teleportAsync`（区域线程内同步传送会抛 `Must use teleportAsync`） |
+| **方块 PDC** | 要求 tile entity（`BlockState` 不是 `PersistentDataHolder`，仅 `TileState` 是）——非 tile entity **显式报错**，不静默失败 |
+
 ## 架构推论
 
 1. **事件处理只阻塞所属 region，且回收大幅缩短该阻塞**：事件线程自旋期间该 region 的 tick 停滞，残余上限为事件超时（默认 5s）；回收后 handler 的同步调用在事件窗口内即可完成，实测原先双超时的场景恢复到毫秒级
@@ -225,6 +257,49 @@ JS 线程阻塞等它的投递任务  ←→  事件线程自旋等 JS 归还事
 - **watchdog 报错判读**：`Tick region … has not responded` 表示某 region 线程长时间未返回——在 Yeow 语境下通常意味着
   事件自旋或长任务占住了该 region，配合 `[sched] reclaim`（`-Dyeow.debug.sched=true`）可定位
 - **并发注意**：两个测试运行共用 `tests/e2e/.work/server` 会争抢运行时 jar（EPERM），矩阵是串行执行的
+
+### 报告与失败详情
+
+- **`--report=<path>`**（旧名 `--markdown` 仍可用）：测试结束后**一次性**写出完整 Markdown 报告
+  （结构化模型 + 渲染器分离；tier 段在前、e2e 段在后，不会与运行日志交错）
+- **`--details`**：默认只输出失败断言的那一行；**服务器日志尾部与完整堆栈仅在显式加 `--details` 时输出**
+- **`--outfile=<path>`**：终端输出的纯文本转录（与 `--report` 可同用）
+
+### 假客户端（跨版本）
+
+- 包名与字段收敛为**枚举**（`PACKETS`）与**载荷构造器**（`payloads`），按版本解析并用 minecraft-data 校验
+- **1.18.x**：命令走 `chat`，且消息需带 `/` 前缀；**1.19+**：走 `chat_command`（不带前缀）
+- **1.21.2+**：客户端需补发 serverbound `player_loaded`（minecraft-protocol 不会自动发送；缺失时新版本服务端会忽略该玩家的移动/交互）
+- `E2E_CLIENT_TRACE=1`：打印假客户端的收发包序列与状态迁移，用于跨版本流程排查
+
+### 实测结果（2026-09-26）
+
+- Folia 原死锁场景（长同步写块 + 同区域事件）：修复前 `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后 **`block-bench 6 rows`（≈5.5s）** 正常完成，无 watchdog/超时
+- `full-folia`：**117 passed**（仅剩两项已知平台差异：scoreboard 目标创建、`PlayerTeleportEvent` 不派发）
+- Paper `full`：**119 passed / 0 failed**
+
+## 常见问题
+
+**Q：事件期间为什么其他插件的任务要等？**
+A：事件模式暂停通用调度 cycle，只有事件线程在消费队列——它只取**本事件插件**的任务。依据是"事件与（区域, 插件集）一一对应"，多事件按插件天然分流；其他插件任务的延迟有界（≤ 事件超时 5s）。
+
+**Q：JS 线程为什么不会死等已投递的任务？**
+A：投递的任务在 in-flight 表里有条目与**投递守卫**；事件触发时 `SpinPump` 会把本插件"已投递、尚未开始执行"的任务**抢回来自己执行**（Folia 副本醒来看到 `RECLAIMED` 直接返回且结果作废）。因此"JS 等任务 / 事件等 JS"不再闭环。
+
+**Q：`inflight` 满了会怎样？**
+A：本轮**不取件**（自旋取件保持原语义，不存在"名额不拦就地任务"的豁免），交给完成回调唤醒；回收会释放名额，使进度不被卡死。
+
+**Q：为什么 Folia 没有全局 TPS？**
+A：Folia 是区域化 ticking，没有全局 tick 循环；`server.getTps` 返回 `null`，插件需自行判断不可用。
+
+**Q：为什么必须 Java 21？**
+A：运行时以 class file 65（Java 21）编译。低于该能力的服务端既无法重映射也无法加载（旧版 Paper 的重映射器读不了 class 65），因此 1.18–1.20 只能"部分可用"。
+
+**Q：Folia 上为什么有些断言是红的？**
+A：平台差异**不做特判、不做降级放行**：Folia 不支持创建全局记分板目标、`teleportAsync` 不派发 `PlayerTeleportEvent`、`World#getPlayers` 是区域范围语义。这些项在 Folia 上如实失败，多版本矩阵会把它们显示出来。
+
+**Q：如何定位 `Tick region … has not responded`？**
+A：该报错表示某 region 线程长时间未返回——在 Yeow 语境下通常是事件自旋或长任务占住了该 region。配合 `--server-log` 看时序，并开 `-Dyeow.debug.sched=true` 观察 `[sched] reclaim id=…` 日志。
 
 ## 平台透明
 
