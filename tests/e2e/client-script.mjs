@@ -118,10 +118,14 @@ export async function runClientScript({ client, cfg, log }) {
     return 'chat_command sent (expects playerCommand event + executor dispatch)';
   }));
 
-  // 吃食物：先让插件把手持物换成食物（命令握手，避免猜时序），再 use_item
+  // 吃食物：前置由**服务端侧**准备（插件观测到 interact 后把手持物换成食物），
+  // 这里等 set_slot 出现食物（确定性，不靠 sleep 猜时序），再发 use_item。
+  // 不再用 `/e2ecmd eat`——1.19–1.20.4 的 chat_command 需要已签名会话，假客户端无法驱动。
   await only('client-extra', 'eat-sent', () => check('eat-sent', async () => {
-    client.command('e2ecmd eat');
-    await sleep(500);
+    const beefId = client.itemId('minecraft:cooked_beef');
+    if (beefId === null) throw new Error('minecraft-data has no id for cooked_beef on this version');
+    need(await client.waitFor(IN.setSlot, (x) => Number(x?.item?.itemId) === beefId, 8000),
+      `server did not equip food (no set_slot with itemId=${beefId}) — server-side precondition missing`);
     client.useItem(0);
     await sleep(2600); // 进食时长约 1.6s
     return 'ate cooked_beef (expects itemConsume + foodLevelChange)';
@@ -133,6 +137,12 @@ export async function runClientScript({ client, cfg, log }) {
     return 'close_window sent';
   }));
   await only('client-extra', 'drop-sent', () => check('drop-sent', async () => {
+    // 前置由**服务端侧**准备（插件在 inventoryClose 时重新装备可丢物品）：这里等该装备的
+    // set_slot 真正到达再丢弃——旧版本上"睡 400ms 就丢"会与 set_slot 竞争，手还是空的 ⇒ 丢不出东西。
+    const diamondId = client.itemId('minecraft:diamond');
+    if (diamondId === null) throw new Error('minecraft-data has no id for diamond on this version');
+    need(await client.waitFor(IN.setSlot, (x) => Number(x?.item?.itemId) === diamondId, 8000),
+      `server did not equip a droppable item (no set_slot with itemId=${diamondId}) — server-side precondition missing`);
     client.dropHeld(0); // window_click DROP 模式（1.21.4 无 player_action）
     await sleep(400);
     return 'drop held item sent (window_click mode 4)';

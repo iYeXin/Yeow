@@ -1,7 +1,23 @@
-import { eventOn } from 'yeow-api';
+import { eventOn, World } from 'yeow-api';
 import type { PlayerToggleSneakEvent, BlockBreakEvent, InventoryCloseEvent, PlayerCommandEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import type { Suite } from '../lib/suite.js';
+
+/**
+ * 1.19–1.20.4 的 serverbound `chat_command` 要求**已签名的聊天会话**：
+ * 假客户端无法提供（服务端要么静默丢弃，要么以 "Chat message validation failure" 踢人）。
+ * 1.18.x 走 legacy `chat`（带 `/` 前缀）、1.21.4+/26.1.2 的 `chat_command` 只有 `{command}`，都不受影响。
+ */
+function needsSignedChat(mcVersion: string): boolean {
+  const m = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(mcVersion ?? ''));
+  if (!m) return false;
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3] ?? 0);
+  if (major !== 1) return false; // 26.x 采用新命名，不再要求签名
+  if (minor === 19) return true;
+  return minor === 20 && patch <= 4;
+}
 
 /**
  * **客户端驱动**的游戏操作（假客户端真实发包，插件侧断言事件载荷）：
@@ -32,15 +48,31 @@ export const clientExtraSuite: Suite = {
       };
     });
     eventOn('inventoryClose', async (e: InventoryCloseEvent) => {
-      if (state.observed.inventoryClose) return;
-      state.observed.inventoryClose = { inventoryType: e.inventoryType, inventoryId: e.inventoryId ?? null };
+      if (!state.observed.inventoryClose) {
+        state.observed.inventoryClose = { inventoryType: e.inventoryType, inventoryId: e.inventoryId ?? null };
+      }
+      // 丢弃的**服务端侧前置**：关闭窗口之后客户端下一步就是丢弃，这里给手持槽重新装备一堆可丢物品。
+      // 必要性：进食步骤已经把食物吃掉（手持为空），而 `window_click` 的丢弃用的是**玩家背包窗口**
+      // （windowId 0）与其 stateId —— 这次装备会产生新的 set_slot，刷新客户端侧记录的 stateId。
+      if (!state.observed.dropPrepared) {
+        state.observed.dropPrepared = true;
+        void state.player?.setItemInMainHand({ type: 'minecraft:diamond', amount: 64 }).catch(() => {});
+      }
     });
     eventOn('playerCommand', async (e: PlayerCommandEvent) => {
       state.observed.playerCommand = { message: e.message };
     });
     eventOn('playerInteract', async (e) => {
-      if (state.observed.interact) return;
-      state.observed.interact = { action: (e as unknown as { action?: string }).action ?? null, item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
+      if (!state.observed.interact) {
+        state.observed.interact = { action: (e as unknown as { action?: string }).action ?? null, item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
+      }
+      // 进食的**服务端侧前置**（幂等）：观测到客户端右键空挥后把手持物换成食物，
+      // 客户端随后只需发 use_item。不再依赖客户端执行 `/e2ecmd eat`
+      //（1.19–1.20.4 的 chat_command 需要已签名会话，假客户端无法驱动）。
+      if (!state.observed.foodPrepared) {
+        state.observed.foodPrepared = true;
+        void state.player?.setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
+      }
     });
     eventOn('playerItemConsume', async (e) => {
       if (state.observed.consume) return;
@@ -50,12 +82,25 @@ export const clientExtraSuite: Suite = {
       state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel };
     });
 
-    // 交互用物品：先给木棍（右键空挥 → PlayerInteractEvent）；吃食物由客户端 `/e2ecmd eat` 切换手持物
+    // 交互用物品：先给木棍（右键空挥 → PlayerInteractEvent）；吃食物改由**服务端侧**在观测到
+    // interact 事件后换手持物（见上方 playerInteract 处理器）。
     await state.player?.setItemInMainHand({ type: 'minecraft:stick' });
+
+    // 挖掘的**服务端侧前置**：把玩家脚下换成已知可挖的方块（创造模式即时破坏），
+    // 使断言只检验"客户端的 block_dig 是否到达服务端"，不依赖世界地形，也不依赖任何客户端命令。
+    const w = World.getSync('world');
+    const loc = state.player?.location;
+    if (w && loc) {
+      const bx = Math.floor(loc.x);
+      const bz = Math.floor(loc.z);
+      const by = Math.floor(loc.y) - 1;
+      w.setBlockSync(bx, by, bz, 'minecraft:stone');
+      state.observed.digTarget = { x: bx, y: by, z: bz };
+    }
 
   },
 
-  async finalize({ rec }) {
+  async finalize({ rec, cfg }) {
     rec.check('client-block-break-event', () => {
       const o = state.observed.blockBreak as { block?: string; player?: string; world?: string } | undefined;
       if (!o) throw new Error('BlockBreakEvent not observed (client dig did not reach the server)');
@@ -74,7 +119,7 @@ export const clientExtraSuite: Suite = {
 
     rec.check('client-drop-event', () => {
       const o = state.observed.drop as { item?: string | null } | undefined;
-      if (!o) throw new Error('PlayerDropItemEvent not observed (client player_action drop did not reach the server)');
+      if (!o) throw new Error('PlayerDropItemEvent not observed (client window_click DROP mode 4 did not reach the server)');
       return `item=${o.item}`;
     });
 
@@ -86,6 +131,18 @@ export const clientExtraSuite: Suite = {
     });
 
     rec.check('client-player-command', () => {
+      // 如实标注**该版本不可测**（不是放宽断言）：1.19–1.20.4 的 serverbound `chat_command`
+      // 必须携带已签名聊天会话；假客户端做不到 ⇒ 服务端静默丢弃（带签名时则
+      // "Chat message validation failure" 踢人）。字节码证据：Spigot 映射的 `PlayerConnection`
+      // 中 `a(ServerboundChatCommandPacket)` 必经 `performChatCommand` + `CommandSigningContext`，
+      // 且 `Optional<LastSeenMessages> a(...)` 返回空时直接 return（解释了"无任何痕迹"）。
+      if (needsSignedChat(cfg.mcVersion)) {
+        throw new Error(
+          `PlayerCommandPreprocessEvent not observed — not testable on ${cfg.mcVersion}: ` +
+            'client chat_command requires a signed chat session (1.19–1.20.4) and the fake client cannot provide one. ' +
+            'Chat-sent commands are asserted on 1.18.x (legacy chat with "/") and 1.21.4+/26.1.2 (chat_command without signatures).',
+        );
+      }
       const ev = state.observed.playerCommand as { message?: string } | undefined;
       if (!ev) throw new Error('PlayerCommandPreprocessEvent not observed (client command did not fire it)');
       if (!String(ev.message).includes('e2ecmd')) throw new Error(`event message = ${JSON.stringify(ev.message)}`);

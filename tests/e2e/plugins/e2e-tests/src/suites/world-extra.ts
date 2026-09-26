@@ -1,4 +1,5 @@
 import { LivingEntity, World, playSound, spawnParticle } from 'yeow-api';
+import { state } from '../lib/state.js';
 import { sleep, tpsText, waitAdaptiveAsync } from '../lib/wait.js';
 import { groundY, safeStand, spawnBlockText, terrainText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
@@ -40,7 +41,15 @@ export const worldExtraSuite: Suite = {
         const players = await w.getPlayers();
           if (!entities.includes(pigUuid)) throw new Error(`getEntities missing the spawned pig (${entities.length} entities, ${tpsText()}, ${await terrainText(w, 12.5, 12.5)}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
         if (!nearby.includes(pigUuid)) throw new Error(`getNearbyEntities missing the pig (${nearby.length} nearby)`);
-        if (players.length < 1) throw new Error(`getPlayers returned no player (region-scoped on Folia): ${JSON.stringify(players)}`);
+        if (players.length < 1) {
+          // 诊断（只加信息，不改判定）：26.1.2 疑似 `World#getPlayers()` 新版区域化语义——
+          // 同一轮 `player.join` 通过，故对比"按 uuid 的全局实体查询"与"世界范围查询"。
+          const byUuid = state.playerUuid ? LivingEntity.getSync(state.playerUuid) : null;
+          throw new Error(
+            `getPlayers returned no player (region-scoped on Folia): ${JSON.stringify(players)}; `
+            + `lookupByUuid=${byUuid ? `found(${(byUuid as unknown as { name?: string }).name ?? '?'})` : 'null'}`,
+          );
+        }
         // 平台契约：Folia 的 World#getPlayers 是**区域范围**的——本任务按世界标记路由到区块 (0,0) 的 region，
         // 玩家不在该 region 时返回空数组属预期（不是缺陷）；取具体玩家仍走 Player.getSync（interact 覆盖）。
         return `entities=${entities.length} nearby=${nearby.length} players=${players.length}${players.length === 0 ? ' (region-scoped)' : ''}`;

@@ -206,6 +206,20 @@ export function protocolDataFor(mcVersion) {
   try { return require('minecraft-data')(mcVersion)?.protocol ?? null; } catch { return null; }
 }
 
+/**
+ * 物品名（如 `minecraft:cooked_beef`）→ 该版本的**数字物品 id**。
+ * 必要性：`set_slot`/`window_items` 等包里的物品是**数字 id**（`{ itemId, itemCount }`），
+ * 不是名字；客户端侧要按"服务端是否已装备某物品"等待时只能靠数字 id。
+ */
+export function itemIdFor(mcVersion, name) {
+  try {
+    const data = require('minecraft-data')(mcVersion);
+    const key = String(name).replace(/^minecraft:/, '');
+    const item = data?.itemsByName?.[key] ?? data?.items?.[Number(key)] ?? null;
+    return item && typeof item.id === 'number' ? item.id : null;
+  } catch { return null; }
+}
+
 export function protocolSupports(version) {
   return mc.supportedVersions.includes(version);
 }
@@ -358,6 +372,8 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     disconnect: () => { try { client.end('bye'); } catch { /* already closed */ } },
     waitFor,
     seenOf,
+    /** 物品名 → 该版本的数字物品 id（按 `set_slot` 判定"服务端是否已装备该物品"时用）。 */
+    itemId: (name) => itemIdFor(version, name),
     /** 发送聊天（离线模式不需要签名）。 */
     chat: (text) => { state.chats++; client.chat(text); },
     /** 服务端位置包（flags bit0 = onGround）。 */
