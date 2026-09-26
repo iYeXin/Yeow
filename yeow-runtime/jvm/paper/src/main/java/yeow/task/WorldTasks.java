@@ -34,7 +34,17 @@ public class WorldTasks {
         }
         return true;
     }
-    public static Object getBiome(JsonObject p) { return world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()).getKey().toString(); }
+    public static Object getBiome(JsonObject p) {
+        // 版本兼容：1.21.4 起 Biome 是接口、更早是枚举类；直接按接口形态调用 getKey() 会在旧服务器
+        // 抛 IncompatibleClassChangeError（实测 Paper 1.18.2–1.21.1）。改用 Keyed 判断 + 反射兜底。
+        Object biome = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+        if (biome instanceof org.bukkit.Keyed k) return k.getKey().toString();
+        try {
+            return String.valueOf(biome.getClass().getMethod("getKey").invoke(biome));
+        } catch (ReflectiveOperationException e) {
+            return String.valueOf(biome);
+        }
+    }
     public static Object getHighestBlockY(JsonObject p) { return world(p).getHighestBlockYAt(p.get("x").getAsInt(), p.get("z").getAsInt()); }
     // ── 世界信息（2026-08-13） ──
     public static Object getSeed(JsonObject p) { return world(p).getSeed(); }

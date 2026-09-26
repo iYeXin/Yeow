@@ -110,17 +110,20 @@ export function resolveJavaHome(mc, env = process.env) {
 /**
  * 该版本是否存在某项目的构建（Folia 只覆盖有构建的版本；无构建即 n/a，**不静默跳过**）。
  */
-export async function hasBuild(project, mc) {
-  try {
-    const r = await fetch(`https://fill.papermc.io/v3/projects/${project}/versions/${mc}/builds`, { headers: { 'user-agent': 'yeow-tests' } });
-    if (!r.ok) return false;
-    const j = await r.json();
-    return Array.isArray(j) && j.length > 0;
-  } catch {
-    return false;
+export async function hasBuild(project, mc, attempts = 3) {
+  const url = `https://fill.papermc.io/v3/projects/${project}/versions/${mc}/builds`;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const r = await fetch(url, { headers: { 'user-agent': 'yeow-tests' }, signal: AbortSignal.timeout(20000) });
+      if (r.status === 404) return { known: true, has: false };
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      return { known: true, has: Array.isArray(j) && j.length > 0 };
+    } catch { /* 重试 */ }
   }
+  // 无法确认（网络/限流）：**不谎报 n/a**——照常运行，让真实错误浮现
+  return { known: false, has: true };
 }
-
 /** 矩阵自检（供 --matrix 预检与文档生成）：每格的 JDK、客户端数据、平台是否可用。 */
 export function describeMatrix() {
   return MATRIX.map((v) => ({

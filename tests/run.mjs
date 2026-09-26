@@ -143,10 +143,12 @@ if (mcVersionsSpec) {
         continue;
       }
       // 上游是否提供该版本构建（旧版本/新命名版本可能尚未发布）：没有就如实标 n/a，不静默跳过
-      if (!(await hasBuild(platform, mc))) {
+      const build = await hasBuild(platform, mc);
+      if (build.known && !build.has) {
         rows.push([mc, platform, `未运行：${platform} 无 ${mc} 构建（n/a，上游未提供）`, '-']);
         continue;
       }
+      if (!build.known) report.hint(`${mc} ${platform}：构建可用性无法确认（网络/限流），照常运行`);
       if (!jdk) {
         rows.push([mc, platform, `未运行：缺 JDK ${info.java}（--java-home 或便携安装后可跑）`, '-']);
         bump(3);

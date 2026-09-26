@@ -1069,7 +1069,7 @@ public class FoliaTasks {
                 }
                 yield true;
             }
-            case "world.getBiome" -> world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()).getKey().toString();
+            case "world.getBiome" -> { var b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b instanceof org.bukkit.Keyed k) yield k.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } }
             case "world.getHighestBlockY" -> world(p).getHighestBlockYAt(p.get("x").getAsInt(), p.get("z").getAsInt());
             case "world.getSeed" -> world(p).getSeed();
             case "world.getEnvironment" -> world(p).getEnvironment().name();
