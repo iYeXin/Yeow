@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { runSuite } from './suite.mjs';
+import { clientVersionFor } from './versions.mjs';
 import { paperAdapter } from './adapters/paper.mjs';
 import { foliaAdapter } from './adapters/folia.mjs';
 import { color, stripAnsi } from '../lib/theme.mjs';
@@ -91,6 +92,7 @@ const opts = {
   keep: has('keep'),
   serverLog: has('server-log'),
   mcVersion: MC_VERSION,
+  clientVersion: clientVersionFor(MC_VERSION), // 假客户端版本（可与服务端补丁号不同）
   javaHome: arg('java-home', null), // 服务器进程使用的 JDK（矩阵按版本指定）
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),

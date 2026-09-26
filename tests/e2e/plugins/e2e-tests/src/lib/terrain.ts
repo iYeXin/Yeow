@@ -36,7 +36,7 @@ export async function spawnBlockText(w: World, x: number, y: number, z: number):
 
 const LIQUID = /(^|:)(water|lava)$/;
 const AIRLIKE = /(^|:)(air|cave_air|void_air|grass|tall_grass|short_grass|fern|large_fern|dead_bush|snow|seagrass|kelp|vine|torch|dandelion|poppy|flowering_azalea|azalea|sugar_cane|lily_pad|moss_carpet|carpet)$/;
-const NOT_SUPPORT = /(^|:)(leaves|oak_leaves|spruce_leaves|birch_leaves|jungle_leaves|acacia_leaves|dark_oak_leaves|mangrove_leaves|cherry_leaves|azalea_leaves|flowering_azalea_leaves|water|lava|air|cave_air|void_air|vine|kelp|seagrass|lily_pad|scaffolding|bamboo)$/;
+const NOT_SUPPORT = /(^|:)(leaf_litter|short_dry_grass|tall_dry_grass|bush|firefly_bush|cactus_flower|wildflowers|open_eyeblossom|closed_eyeblossom|pale_hanging_moss|hanging_roots|glow_lichen|sculk_vein|moss_carpet|pale_moss_carpet|snow_layer|dirt_path|farmland|leaves|oak_leaves|spruce_leaves|birch_leaves|jungle_leaves|acacia_leaves|dark_oak_leaves|mangrove_leaves|cherry_leaves|azalea_leaves|flowering_azalea_leaves|water|lava|air|cave_air|void_air|vine|kelp|seagrass|lily_pad|scaffolding|bamboo)$/;
 
 /**
  * 生成点候选（先近后远，按环展开，保证确定性）。

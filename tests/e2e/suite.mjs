@@ -183,7 +183,8 @@ export async function runSuite(adapter, opts) {
   const connectClients = () => {
     if (ready || clientCount <= 0) return;
     ready = true;
-    const cctx = { port: opts.port, count: clientCount, prefix: opts.clientPrefix, version: opts.mcVersion, log };
+    // 假客户端用 clientVersion（服务端补丁号可能不在 minecraft-protocol 的 supportedVersions 里，如 26.1.2 → 26.1）
+    const cctx = { port: opts.port, count: clientCount, prefix: opts.clientPrefix, version: opts.clientVersion ?? opts.mcVersion, log };
     clients.push(...(adapter.connectClients ? adapter.connectClients(cctx) : defaultConnectClients(cctx)));
   };
 

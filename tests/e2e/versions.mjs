@@ -22,11 +22,16 @@ export const MATRIX = [
   { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
-  { mc: '26.1.2', java: 21, platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404），客户端协议数据同 26.1（proto 775）' },
+  { mc: '26.1.2', java: 25, clientVersion: '26.1', platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404）；**服务器要求 JDK 25+**（实测 JDK 21 直接拒绝启动）；客户端协议数据同 26.1（proto 775）' },
 ];
 
 /** 默认版本（未显式指定 --mc-version / --mc-versions 时）。 */
 export const DEFAULT_MC = '1.21.4';
+
+/** 假客户端应使用的版本号（minecraft-protocol 的 supportedVersions 可能滞后于服务端补丁号）。 */
+export function clientVersionFor(mc) {
+  return versionInfo(mc)?.clientVersion ?? mc;
+}
 
 /** 取某版本声明（未知版本返回 null）。 */
 export function versionInfo(mc) {
