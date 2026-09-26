@@ -1,7 +1,51 @@
 // 服务端 jar 定位 / 下载缓存（PaperMC v2 API：paper / folia 等通用）。
 import { existsSync, statSync, mkdirSync, createWriteStream, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import https from 'node:https';
+
+/**
+ * 等待本地构建产物稳定（"正在写入"保护）。
+ *
+ * 背景：harness 解析运行时 jar 的顺序是 `--runtime` → `$YEOW_RUNTIME_JAR` → **本地 target/*.jar** → assets。
+ * 若测试恰好在 `mvn` 重建该 jar 的过程中启动，就会读到**半成品**并产生**幽灵失败**
+ * （本会话多次因此误判为"实体回归"）。
+ *
+ * 规则：仅对 `…/target/*.jar` 生效；若两次间隔 `intervalMs` 的 stat（size + mtime）不一致，或 mtime
+ * 距现在 < `minAgeMs`，视为"可能正在写入" → 每秒重试，总上限 `maxWaitMs`；仍不稳定时回退 `fallback`
+ * （模板 assets）并**显式告警**；无回退则告警后继续使用（绝不静默）。
+ *
+ * @param {string} path
+ * @param {{fallback?: string|null, log?: ((s:string)=>void)|null, label?: string,
+ *           minAgeMs?: number, maxWaitMs?: number, intervalMs?: number}} [o]
+ * @returns {Promise<string>}
+ */
+export async function awaitStableJar(path, o = {}) {
+  const { fallback = null, log = null, label = 'jar', minAgeMs = 60_000, maxWaitMs = 30_000, intervalMs = 1_000 } = o;
+  const warn = (m) => { if (typeof log === 'function') log(`[e2e] ⚠ ${m}`); };
+  if (!/[\\/]target[\\/][^\\/]+\.jar$/.test(path)) return path; // 非本地构建产物：不干预
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const statOf = (p) => { try { const s = statSync(p); return { size: s.size, mtimeMs: s.mtimeMs }; } catch { return null; } };
+  const deadline = Date.now() + maxWaitMs;
+  let warned = false;
+  for (;;) {
+    const a = statOf(path);
+    if (!a) return fallback && existsSync(fallback) ? fallback : path; // 文件消失（重建中）：优先回退
+    await sleep(intervalMs);
+    const b = statOf(path);
+    const stable = !!b && b.size === a.size && b.mtimeMs === a.mtimeMs;
+    const oldEnough = !!b && Date.now() - b.mtimeMs >= minAgeMs;
+    if (stable && oldEnough) return path;
+    if (Date.now() >= deadline) {
+      if (fallback && existsSync(fallback) && resolve(fallback) !== resolve(path)) {
+        warn(`${label} 可能仍在写入（${path}）→ 回退使用模板 assets：${fallback}`);
+        return fallback;
+      }
+      warn(`${label} 可能仍在写入（${path}），且无可用回退；继续使用它（可能是半成品）`);
+      return path;
+    }
+    if (!warned) { warn(`${label} 看起来正在被重建（${path}），等待其稳定…`); warned = true; }
+  }
+}
 
 /** 版本匹配：文件名须含 `-<version>-` 或 `-<version>.`（否则会拿错版本的 jar 去跑）。 */
 export function jarMatchesVersion(name, version) {

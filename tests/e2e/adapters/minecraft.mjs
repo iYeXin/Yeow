@@ -21,7 +21,7 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
     name,
     async start({ pluginPackages, onLine, onReady, onExit, options }) {
       const serverJar = await resolveServerJar(options);
-      const runtimeJar = resolveRuntimeJar(options);
+      const runtimeJar = await resolveRuntimeJar({ ...options, log: onLine }); // 解析内部可等待"构建产物稳定"
       if (!existsSync(runtimeJar)) throw new Error(`runtime artifact not found: ${runtimeJar}`);
 
       const serverDir = options.serverDir;

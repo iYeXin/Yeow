@@ -3,13 +3,13 @@
 //                              [--clients=<n>] [--client-prefix=<name>] [--mc-version=<ver>]
 //                              [--only=<plugins>] [--suite=<capabilities>]
 //                              [--build-only] [--keep] [--keep-world] [--outfile=<path>] [--timeout=<sec>] [--server-log]
-//                              [--no-block-bench]
+//                              [--no-block-bench] [--force-run]
 //
 // 适配器契约见 suite.mjs；Minecraft 系适配器见 adapters/。测试插件位于 tests/e2e/plugins/<name>/，
 // 由套件构建为 .yeow.zip 并交给适配器加载；插件输出 [YEOW-E2E] {json} 哨兵。
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { runSuite } from './suite.mjs';
 import { paperAdapter } from './adapters/paper.mjs';
 import { foliaAdapter } from './adapters/folia.mjs';
@@ -34,6 +34,43 @@ const report = createReport({ jsonPath: REPORT ? REPORT + '.json' : null, role: 
 function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(line) + '\n'); }
 
 const MC_VERSION = arg('mc-version', '1.21.4');
+
+// ── 串行运行锁：同一棵树同一时间只允许一个 e2e run ──────────────────────────────
+// 为什么需要：同版本并发运行会共用 `server-<mc>` 目录与端口，彼此干扰并产生**幽灵失败**
+//（本会话多次把并发干扰误判成"实体回归"）。锁文件写入 pid 与起始时间：
+//   · 锁存在且 pid **仍存活** → 直接拒绝（退出码 2），提示明确；
+//   · 锁存在但 pid 已不存在（陈旧锁，例如上次被强杀）→ 覆盖继续；
+//   · 正常/异常退出都会删除锁；`--force-run` 供人工强制忽略存活的锁。
+const LOCK_FILE = join(HERE, '.work', '.run.lock');
+(function acquireRunLock() {
+  mkdirSync(join(HERE, '.work'), { recursive: true });
+  const force = has('force-run');
+  if (existsSync(LOCK_FILE)) {
+    let info = {};
+    try { info = JSON.parse(readFileSync(LOCK_FILE, 'utf8')); } catch { /* 损坏的锁按陈旧处理 */ }
+    const pid = Number(info.pid);
+    let alive = false;
+    if (Number.isFinite(pid) && pid > 0) { try { process.kill(pid, 0); alive = true; } catch { alive = false; } }
+    if (alive && !force) {
+      log(`${color.red('✘')} another e2e run is active (pid=${pid}, started=${info.started ?? '?'}, platform=${info.platform ?? '?'})`);
+      log('   同一棵树同一时间只允许一个 e2e run：同版本并发会共用 server-<mc> 目录与端口并互相干扰（幽灵失败）。');
+      log('   确认没有其它 run 后可加 --force-run 强制继续。');
+      process.exit(2);
+    }
+    if (alive) log(`${color.yellow('!')} --force-run：忽略仍在运行的 run (pid=${pid})`);
+    else log(`${color.dim('[e2e]')} 清理陈旧的运行锁（pid=${pid} 已不存在）`);
+  }
+  writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, started: new Date().toISOString(), platform: PLATFORM, mcVersion: MC_VERSION }));
+  const release = () => {
+    try {
+      if (!existsSync(LOCK_FILE)) return;
+      const info = JSON.parse(readFileSync(LOCK_FILE, 'utf8'));
+      if (Number(info.pid) === process.pid) unlinkSync(LOCK_FILE);
+    } catch { /* 忽略 */ }
+  };
+  process.on('exit', release);
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { release(); process.exit(130); });
+})();
 
 const opts = {
   root: ROOT,

@@ -23,6 +23,20 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 > `node tests/e2e/matrix-report.mjs --prefix=<前缀>` 会打印每份报告的 **mtime**、对"最新与最旧相差 > 2 小时"给出告警，
 > 并支持 `--max-age-min=<分钟>` 过滤过期报告。
 
+### 串行运行与构建产物保护（避免"幽灵失败"）
+
+同一棵树**同一时间只允许一个 e2e run**：同版本并发会共用 `server-<mc>` 目录与端口，互相干扰并产生**幽灵失败**
+（本会话多次把并发干扰误判为运行时回归）。harness 启动时会创建 `tests/e2e/.work/.run.lock`（写入 pid 与起始时间）：
+
+- 锁存在且 **pid 仍存活** → 直接拒绝（退出码 2）并提示 `another e2e run is active (pid=…)`；
+- 锁存在但 **pid 已不存在**（上次被强杀）→ 视为陈旧锁，清理后继续；
+- 正常/异常退出都会删除锁；确需忽略存活锁时用 `--force-run`。
+
+**运行时 jar 稳定性保护**：harness 解析运行时 jar 的顺序是 `--runtime` → `$YEOW_RUNTIME_JAR` →
+**本地 `yeow-runtime/jvm/{paper,folia}/target/*.jar`** → 模板 assets。若正在 `mvn` 重建，读到的是**半成品** →
+会出现难以解释的断言失败。因此对本地构建产物会先等待其稳定（两次 stat 一致且 mtime 距今 ≥ 60s，最多等 30s），
+仍不稳定则**回退使用模板 assets 并显式告警**。**结论：重建 jar 期间不要跑测试**（或等它稳定后再跑）。
+
 ### 服务端支持范围（由多版本矩阵实测得出）
 
 | Minecraft | 结论 | 说明 |
