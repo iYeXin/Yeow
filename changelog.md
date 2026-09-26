@@ -6,115 +6,34 @@
 
 ## 2026-09-26
 
-### 多版本测试矩阵
+### 运行时
 
-- **矩阵声明**（`tests/e2e/versions.mjs`）：1.18.2 / 1.19.4 / 1.20.4 / 1.21.1 / 1.21.4 / 1.21.8 / 26.1 / 26.2，
-  含每版本所需 JDK、平台（Folia 仅覆盖有构建的版本）、协议号与客户端数据可用性；上游无构建的版本标 n/a，不静默跳过。
-- **客户端版本映射**（`tests/lib/mc.mjs`）：包名与字段收敛为 `PACKETS` / `payloads` 两张表加行为封装，
-  跨版本差异只在 `DIFFS` 里声明（1.18.x 命令走 `chat` 且需 `/` 前缀，1.19+ 走 `chat_command`），
-  并用 minecraft-data 校验解析结果——协议数据漂移时立即报错，而不是静默发出错误的包。
-- **矩阵驱动**（`tests/run.mjs --mc-versions=<a,b>|matrix`）：每版本独立子进程、各自完整报告
-  （`<report>.<mc>.<platform>.md`），父报告输出"版本 × 平台 × 结果"表；`--java-home` 按版本切换 JDK。
-- **修掉三个让矩阵失真的缺陷**：服务端 jar 不按版本解析（曾把 1.18.2 那格跑成缓存里的 1.21.4）、
-  报告目录不存在时 ENOENT、上游无该版本构建时误记为运行失败。
+- **Folia in-flight 回收（治本）**：任务提交分配全局 int64 id；投递的 Runnable 在执行体前过**原子守卫**（`PENDING→RUNNING` 副本执行 / `PENDING→RECLAIMED` 事件线程抢回，副本直接返回且结果作废，只有 CAS 胜者执行）；事件/补全触发即 `reclaimForPlugins`——**只按插件过滤**，抢回后归还名额并**走正常执行路径**（本区域就地，非本区域再次投递）；不依赖 `ScheduledTask.cancel()`，结果由共享 `done` 单次交付，5s 超时扫描跳过已回收。解开了"JS 等已投递任务 / 事件等 JS"的 5s 闭环（原死锁压测不再出现 watchdog 与超时）。
+- **编译目标降到 Java 17**：runtime / template / JNI 桥全部为 **class 61**（原 65），旧版 Paper 的重映射器因此可加载；改写 `FoliaEventBridge` 41 处 switch 模式、7 处"无条件模式"（Java 21 特性）、`Thread.threadId()`；三个 assets jar 重建。
+- **`Registry` 兼容 shim**：反射 + 缓存 + 旧名回退（注册表对象按 `Object` 处理，不假设 class/interface 形态），修掉 1.18.2/1.19.4 上 `NoSuchFieldError: Registry.PARTICLE_TYPE / EFFECT` 导致测试插件永不 `POST /report` 的问题。
 
-### 矩阵当前结果（如实记录，不特判、不伪造通过）
+### 测试与基座
+
+- **多版本矩阵**：`--mc-versions=<a,b>|matrix` 逐版本独立子进程与报告；新增 `tests/e2e/matrix-report.mjs` 汇总"版本 × 平台 × 结果"与"失败项 × 版本"；服务器目录**按版本隔离**（`server-<mc>`），修掉新版配置污染旧版服务器（`NumberFormatException: "default"` 启动即崩）与并发运行 EPERM。
+- **假客户端按版本映射**：包名/字段收敛为枚举与载荷构造器 + 行为封装（1.18.x 命令走 `chat`、1.19+ `chat_command`、1.21.2+ 补发 `player_loaded`）；`E2E_CLIENT_TRACE=1` 可转储关键包载荷与断开原因。
+- **报告模型化**：调用点只产出可序列化节点，子进程写 JSON、父进程合并后**一次性渲染**；`--report=<path>`（旧名 `--markdown`）、`--details`（才输出服务器日志与完整堆栈）。
+
+### 矩阵结果（实测）
 
 | 版本 | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | ❌ 已知不支持（重映射器读不了 Java 21 class 文件 + API 形态差异） | — |
-| 1.19.4 | ❌ 同上 | ❌ 同上 |
-| 1.20.4 | ❌ 同上 | ❌ 同上 |
-| 1.21.1 | **全绿**（Biome 修复后） | n/a（上游无 Folia 构建） |
-| 1.21.4 | **全绿** | 2 failed（scoreboard / player-teleport-event = 已知平台差异） |
-| 1.21.8 | 9 failed（客户端的移动/交互未被服务端接受，见下） | 11 failed（同上 + 平台差异） |
-| 26.1 | n/a（PaperMC 未发布该版本） | — |
-| 26.2 | n/a（minecraft-data 尚无其协议数据） | — |
+| 1.21.1 | ✅ 119/0 | n/a（上游无构建） |
+| 1.21.4 | ❌ 7/110（实体类回归，见下） | ❌ 仅平台差异（scoreboard、player-teleport-event） |
+| 1.18.2 / 1.19.4 / 1.20.4 | ❌ 110+ 通过 / 8–10 失败 | ❌ 同族失败 |
+| 1.21.8 | ❌ 9/110 | ❌ 11/108 |
+| 26.1 / 26.2 | n/a（上游未发布 / 客户端协议数据缺失） | — |
 
-- **1.21.8 的客户端流程差异（未解决）**：包名与字段与 1.21.4 完全一致（逐个比对过），但假客户端的
-  移动/交互（`PlayerMoveEvent`/`InventoryClickEvent`/`BlockBreakEvent`/`PlayerToggleSneakEvent`/丢弃/命令/
-  交互/进食）全部未被服务端接受；已按版本补发 1.21.2+ 必需的 serverbound `player_loaded`（minecraft-protocol
-  不会自动发送），但仍未解决，疑似 1.21.6+ 的输入/加载时序差异。保持红色，未特判。
-- **1.18.2–1.20.4 的根因（已定性）**：这些版本 Paper 的插件重映射器（旧版 ASM）**无法读取 Java 21
-  class 文件**（`Fatal error trying to convert … Unsupported class file major version 65`），插件无法加载；
-  另有 API 形态差异（`Biome`、`InventoryView` 类/接口、`Registry.EFFECT` 字段缺失）。因此 0.7.0 的
-  实际支持范围是"**服务器能处理 Java 21 class 文件**"（实测 **1.21.1+**）；要支持更旧 Paper 需把运行时改为
-  `--release 17` 编译（涉及 switch 模式匹配改写）。矩阵声明已加 `knownUnsupported` 标注与"备注"列。
-- 并发现：并发运行同一套件会因共用 `tests/e2e/.work/server` 目录而争抢 `yeow-runtime.jar`（EPERM + libuv abort），
-  矩阵是串行执行的，单独并发跑两个 tier 时会踩到。
+- **未决**：① 客户端动作未被服务端应用（1.19.4 / 1.20.4 / 1.21.8，属客户端流程/版本映射）；② 旧版 SOUND/PARTICLE/POTION 的注册表回退仍不完整；③ Folia 平台差异（scoreboard、player-teleport-event）**如实红，不做特判**；④ 1.21.4 paper 的实体类回归由 `Registry` shim 引入，正在修复。
 
-### Folia：任务 id 与 in-flight 回收（区域调度不可控的治本手段）
+### 文档
 
-- **根因**：Folia 区域调度器不可控——任务一旦投递，执行取决于目标 region 的 tick，无法撤回/查询进度。
-  若该 region 的线程正忙于派发事件（自旋等 JS），投递出去的副本就跑不了，`inflight` 不下降 → JS 一直阻塞
-  → 事件等 JS，形成闭环，只能等双 5s 超时 + watchdog。
-- **机制（原子守卫版）**：任务提交时分配全局递增 int64 id；投递的 Runnable 在**真正执行前**先过原子状态裁决
-  （`PENDING→RUNNING`：Folia 副本执行；`PENDING→RECLAIMED`：事件线程抢回，副本醒来直接返回且结果作废），
-  因此重复执行在构造上不可能，**不依赖 `ScheduledTask.cancel()`**、也无需论证线程归属；
-- **回收**：`SpinPump` 进入事件模式即 `reclaimForPlugins(plugins)`——**只按插件过滤**（不调用 `ownedHere`），
-  对仍处 `PENDING` 的条目抢回：归还名额并移出表，然后**走正常执行路径**（本区域就地执行，非本区域再次投递）；
-  释放记账幂等、结果交付由共享 `done` 保证一次；超时扫描跳过已回收；按 id 升序回收。
-
-- **验证**：原先稳定复现的压测（Folia + 方块基准，长同步写块 + 同区域事件）修复前为
-  `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后正常完成
-  （`block-bench 6 rows`，无 watchdog/超时）；`full-folia` 全套不回归。
-- 同时**撤回**了此前用于绕过该问题、现已多余的"in-flight 上限不拦就地任务"改动（自旋取件语义恢复原样）。
-
-### 编译目标下调到 Java 17（支持 Paper 1.18–1.20）
-
-- **动机**：旧版 Paper（1.18–1.20）的插件重映射器（旧版 ASM）**读不了 Java 21 的 class file（major 65）**，
-  Yeow 此前在这些服务器上无法加载（矩阵中表现为"插件从未上报"）。
-- **改动**：`yeow-runtime/jvm/pom.xml` 与 `yeow-template/pom.xml` 的 `source/target/release` 21 → 17；
-  桥 `quickjs-wrapper` 的 javac 增加 `--release 17`（此前无目标参数，继承运行 JDK ⇒ class 65）；
-  并改写 Java 21 专属语法：
-  - **无条件模式**（Java 21 特性：`expr instanceof T v` 中 `expr` 静态类型已满足 `T`）：paper 3 处
-    （`InventoryTasks`、`PdcTasks` ×2）与 folia 4 处（`FoliaTasks`：`world.getBiome` 的 `yield` 上下文、
-    `Entity`/`World` 的 PDC 目标解析、`ItemMeta` 分支）改为等价的判空/显式转型；
-  - **switch 模式匹配**：`FoliaEventBridge.routeTarget` 的 **41 个类型 case** 整体改写为**保序**的
-    `if / else if (ev instanceof Type e) return …;` 链（注释与分支顺序原样保留）；
-  - 桥内 `Thread.threadId()`（Java 19+）→ `Thread.getId()`（等价）。
-- **产物验证**：`yeow-runtime-0.7.0.jar` 与 `yeow-runtime-folia-0.7.0.jar` 中 `YeowRuntime` 与
-  `QuickJSContext` 的 **major version = 61**；`mvn -q -f yeow-runtime/jvm clean install`（含单测）通过。
-- **回归验证**：`full`（Paper 1.21.4）= **119 passed / 0 failed**；`full-folia`（1.21.4）=
-  **117 passed / 2 failed**（仅已知平台差异 scoreboard、player-teleport-event）。
-- **矩阵旧版本（本次目标）**：`1.18.2 / 1.19.4 / 1.20.4`（paper，+ 1.19.4/1.20.4 folia）从"插件无法加载"
-  变为 **"跑完，部分断言未通过"** —— 运行时已能加载并上报，剩余失败为 API 形态差异（如 `InventoryView`、
-  `Registry.EFFECT` 等，逐项修复中）；明细见 `tests/e2e/.work/j17.*.md`。
-- **文档**：`docs/{cn,en}/overview.md`、`{cn,en}/README.md`、`tests/README.md` 的"Java 21+ 必需"更正为
-  **"Java 17+（运行时与桥以 Java 17 目标编译；旧版 Paper 亦可加载；服务端自身版本要求不变）"**。
-
-### 旧版 Paper 兼容：`Registry` 访问 shim 与 class/interface 分派修复
-
-- **问题（实测）**：运行时直接引用 `Registry.<常量>`，且在某些值上调用方法。1.19.4 抛
-  `NoSuchFieldError: Registry PARTICLE_TYPE`、1.18.2 抛 `Registry EFFECT`（该版本无此字段）；
-  `e.getView().getTitle()`（`InventoryView`）与 `world.getBiome(...).getKey()`（`Biome`）抛
-  `IncompatibleClassChangeError: Found class …, but interface was expected` —— 这些 Bukkit 类型在
-  1.18/1.19 是**类**、在 1.20.4+/1.21 是**接口**，按新 API 编译出的 `invokeinterface` 在旧版必然失败。
-- **修法**：新增 core 模块 `yeow.compat.RegistryCompat`（**零 Bukkit 依赖**，纯反射）：按候选名取注册表
-  （`EFFECT` → 旧名 `POTION_EFFECT_TYPE`；`PARTICLE_TYPE` 仅 1.20.4+ 存在，缺失时走既有枚举回退）、
-  按键查询走反射、迭代只经 `java.lang.Iterable`（不对 `Registry` 产生编译期分派）。
-  16 处 `Registry.<字段>` 引用与 7 处 `MATERIAL` 迭代全部改走 shim（字段清单用 `javap` 对 1.18.2/1.19.4/
-  1.20.4/1.21.4/1.21.8 的 `paper-api` jar 逐个核实，不猜）。另将两个事件桥的 `getView().getTitle()` 与
-  Folia 的 `world.getBiome` 改为「`Object` + `Keyed`/反射」。
-- **效果**：1.18.2/1.19.4/1.20.4（paper）与 1.19.4/1.20.4（folia）**全部开始完整上报**（此前为"插件从未上报"
-  或仅 `minimal` 上报），`IncompatibleClassChangeError` / `NoSuchFieldError` 归零。
-- **未回归**：Paper `full` 119✅/0❌；Folia `full-folia` 117✅/2❌（仅 `scoreboard`、`player-teleport-event` 两项已知平台差异）。
-### 测试基座：服务器目录按版本隔离
-
-- 服务器工作目录由固定的 `.work/server{,-folia}` 改为 **`server-<mc-version>` / `server-folia-<mc-version>`**，
-  默认版本与 `--keep-world` 语义不变、`--server` 仍可覆盖。
-- 原因：不同版本服务端各自写入 `config/`、`versions/`、`libraries/`；复用同一目录会把新版本的配置带进旧版——
-  实测 Paper 1.19.4 因 `paper-world-defaults.yml` 的 `default` 占位值在启动阶段抛
-  `NumberFormatException: For input string: "default"` 并直接退出（插件根本没加载）；隔离后顺带消除并发运行的
-  `yeow-runtime.jar` EPERM 争抢。
-- 验证：1.18.2 / 1.19.4 / 1.20.4 均正常启动并上报（minimal 4 ok / 0 fail）；Paper 1.21.4 `full`
-  = 119 passed / 0 failed（新目录首次运行会因世界重生成变慢，实体时序断言偶抖，复跑稳定）。
-
-### 环境要求澄清（重要）
-
-- **运行时要求 Java 21+**：0.7.0 运行时以 Java 21 目标编译（class file 65）。在 Java 17 的服务器上插件会以
-  `UnsupportedClassVersionError` 拒绝加载（实测 Paper 1.18.2 + JDK 17 失败、+ JDK 21 正常）。
-  产品文档中"Java 21+（可选）"的表述已更正为**必需**（cn/en 同步）。
+- **同步 API 全局自锁警告**：同步调用（如 `player.teleportSync()`）触发的事件必须由**同一条** JS 线程处理，而该线程正被此调用阻塞 ⇒ 自锁到 5s 超时；**与调用位置无关、Paper/Folia 同等**（getting-started、`api/*`、Folia 指南、`advanced/events.md` 口径统一，含显式锚点）。
+- **环境要求**：Java 21+ → **Java 17+（必需）**；Folia 指南整篇重写（调度模型、回收机制、已知差异、矩阵、FAQ）。
 
 ---
 
