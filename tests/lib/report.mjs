@@ -7,7 +7,8 @@
 //   · nodes —— 结构化段落（标题/表/断言/汇总），构成报告的正文；
 //   · logs  —— 运行期进度与服务器输出，**默认不进报告**（--details 时以折叠块附在末尾）。
 // 这样正文不会被日志切碎，也不会与终端的实时输出相互干扰。
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createTheme, stripAnsi } from './theme.mjs';
 
 const TERM = createTheme('terminal');
@@ -64,12 +65,16 @@ export function createReport({ reportPath = null, jsonPath = null, role = 'child
   };
   const mid = () => { model.midAt = model.nodes.length; };
 
+  /** 确保目标目录存在（--report 指向新建目录时不再 ENOENT）。 */
+  const ensureDir = (p) => { if (p) mkdirSync(dirname(p), { recursive: true }); };
+
   const flush = () => {
     if (role === 'child') {
-      if (jsonPath) writeFileSync(jsonPath, JSON.stringify(model)); // 覆盖：重试只留最后一次
+      if (jsonPath) { ensureDir(jsonPath); writeFileSync(jsonPath, JSON.stringify(model)); } // 覆盖：重试只留最后一次
       return;
     }
     if (!reportPath) return;
+    ensureDir(reportPath);
     const child = jsonPath && existsSync(jsonPath) ? JSON.parse(readFileSync(jsonPath, 'utf8')) : null;
     writeFileSync(reportPath, renderMarkdown(mergeModels(model, child)));
     if (jsonPath && existsSync(jsonPath)) rmSync(jsonPath, { force: true });

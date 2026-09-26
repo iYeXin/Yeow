@@ -16,9 +16,9 @@ import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 
 export const MATRIX = [
-  { mc: '1.18.2', java: 17, platforms: ['paper'], note: '客户端命令走 chat（该版本无 chat_command）' },
-  { mc: '1.19.4', java: 17, platforms: ['paper', 'folia'] },
-  { mc: '1.20.4', java: 17, platforms: ['paper', 'folia'] },
+  { mc: '1.18.2', java: 21, platforms: ['paper'], note: '运行时为 Java 21 编译（class 65）：服务器必须跑 JDK 21，JDK 17 会 UnsupportedClassVersionError；客户端命令走 chat（无 chat_command）' },
+  { mc: '1.19.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
+  { mc: '1.20.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
   { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
@@ -107,6 +107,20 @@ export function resolveJavaHome(mc, env = process.env) {
   if (env.JAVA_HOME && !/jbr|android/i.test(env.JAVA_HOME) && majorOf(env.JAVA_HOME) === major) return env.JAVA_HOME;
   return null;
 }
+/**
+ * 该版本是否存在某项目的构建（Folia 只覆盖有构建的版本；无构建即 n/a，**不静默跳过**）。
+ */
+export async function hasBuild(project, mc) {
+  try {
+    const r = await fetch(`https://fill.papermc.io/v3/projects/${project}/versions/${mc}/builds`, { headers: { 'user-agent': 'yeow-tests' } });
+    if (!r.ok) return false;
+    const j = await r.json();
+    return Array.isArray(j) && j.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** 矩阵自检（供 --matrix 预检与文档生成）：每格的 JDK、客户端数据、平台是否可用。 */
 export function describeMatrix() {
   return MATRIX.map((v) => ({

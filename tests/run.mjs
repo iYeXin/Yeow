@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSystemInfo } from './lib/systeminfo.mjs';
-import { clientDataAvailable, resolveJavaHome, selectVersions, versionInfo } from './e2e/versions.mjs';
+import { clientDataAvailable, hasBuild, resolveJavaHome, selectVersions, versionInfo } from './e2e/versions.mjs';
 import { createReport } from './lib/report.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -140,6 +140,11 @@ if (mcVersionsSpec) {
       if (!hasClientData) {
         rows.push([mc, platform, `未运行：minecraft-data 无 ${mc} 协议数据（假客户端不可用）`, '-']);
         bump(3);
+        continue;
+      }
+      // 上游是否提供该版本构建（旧版本/新命名版本可能尚未发布）：没有就如实标 n/a，不静默跳过
+      if (!(await hasBuild(platform, mc))) {
+        rows.push([mc, platform, `未运行：${platform} 无 ${mc} 构建（n/a，上游未提供）`, '-']);
         continue;
       }
       if (!jdk) {

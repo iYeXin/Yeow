@@ -3,10 +3,17 @@ import { existsSync, statSync, mkdirSync, createWriteStream, readdirSync } from 
 import { join } from 'node:path';
 import https from 'node:https';
 
-function findJarIn(dir, regex) {
+/** 版本匹配：文件名须含 `-<version>-` 或 `-<version>.`（否则会拿错版本的 jar 去跑）。 */
+export function jarMatchesVersion(name, version) {
+  if (!version) return true;
+  const v = String(version).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('-' + v + '[-.]').test(name);
+}
+
+function findJarIn(dir, regex, version) {
   if (!existsSync(dir)) return null;
   for (const n of readdirSync(dir)) {
-    if (regex.test(n) && statSync(join(dir, n)).size > 1_000_000) return join(dir, n);
+    if (regex.test(n) && jarMatchesVersion(n, version) && statSync(join(dir, n)).size > 1_000_000) return join(dir, n);
   }
   return null;
 }
@@ -16,13 +23,15 @@ function findJarIn(dir, regex) {
  * @param {{explicit?:string, env?:string, root:string, regex:RegExp}} o
  * @returns {string|null}
  */
-export function locateServerJar({ explicit, env, root, regex }) {
+export function locateServerJar({ explicit, env, root, regex, version }) {
   const files = [explicit, env ? process.env[env] : null].filter(Boolean);
   for (const f of files) {
     if (existsSync(f) && f.endsWith('.jar') && statSync(f).size > 1_000_000) return f;
   }
+  // 缓存必须以**目标版本**过滤：此前不校验版本，导致 1.18.2 之类的矩阵行实际启动了缓存里的
+  // 其它版本（结论失真）。找不到目标版本就交给调用方按版本下载。
   for (const dir of [join(root, 'test', 'test', '.yeow', 'dev', 'cache')]) {
-    const f = findJarIn(dir, regex);
+    const f = findJarIn(dir, regex, version);
     if (f) return f;
   }
   return null;
@@ -50,7 +59,7 @@ function download(url, dest) {
  * @returns {Promise<string>}
  */
 export async function ensureServerJar({ project, explicit, env, root, version = '1.21.4', cacheDir, regex }) {
-  const located = locateServerJar({ explicit, env, root, regex });
+  const located = locateServerJar({ explicit, env, root, regex, version });
   if (located) return located;
   mkdirSync(cacheDir, { recursive: true });
   // PaperMC "Fill" API v3（v2 已 sunset）：builds 数组按 id 降序，取最大 id 的 server:default。
