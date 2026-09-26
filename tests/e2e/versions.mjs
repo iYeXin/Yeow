@@ -22,7 +22,7 @@ export const MATRIX = [
   { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
-  { mc: '26.1.2', java: 25, clientVersion: '26.1', platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404）；**服务器要求 JDK 25+**（实测 JDK 21 直接拒绝启动）；客户端协议数据同 26.1（proto 775）' },
+  { mc: '26.1.2', java: 25, platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404），且**需要 JDK 25**（实测 jdk-25.0.3）；客户端协议数据同 26.1（proto 775）' },
 ];
 
 /** 默认版本（未显式指定 --mc-version / --mc-versions 时）。 */
