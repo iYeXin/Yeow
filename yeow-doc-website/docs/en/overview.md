@@ -42,6 +42,6 @@ Platform Specification specifications/  Protocol layer (package structure, messa
 - **Permission Declaration**: Sensitive operations like `fs` / `http` / native services / resource extraction must be declared in `yeow.config.json`, undeclared calls return errors
 - **Plugin Package**: `.yeow.zip` is platform-independent, place in `plugins/Yeow/` for automatic loading, or `/yeow install <url>` for one-click installation
 
-> Requirements: Node.js 22+ (development) · Java 21+ (optional, required for development server).
+> Requirements: Node.js 22+ (development) · Java 21+ (required: the runtime is compiled for Java 21, and servers below Java 21 refuse to load it with UnsupportedClassVersionError).
 
 > **Version Range**: Yeow plugins target **Minecraft 1.18+** (lower versions may theoretically run but could have functional issues). Development server defaults to Paper **1.21.4** — this is not a hard requirement, can be configured to any supported Paper version in `yeow.config.json`'s `paperVersion` / `paperJar`.

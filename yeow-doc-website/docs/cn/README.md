@@ -73,6 +73,6 @@ npm run build                    # 产出标准 Paper JAR + 平台无关 .yeow.z
 | [进阶知识](advanced.md)              | 架构、线程模型、调度器                         |
 | [平台规范](specifications/README.md) | 协议层（其他运行时实现者参考）                 |
 
-**工具链**：`create-yeow` 脚手架、dev-server、构建 —— 见 [CLI 参考](cli.md)。要求：Node.js 18+ · Java 21+（可选，开发服务器必需）。
+**工具链**：`create-yeow` 脚手架、dev-server、构建 —— 见 [CLI 参考](cli.md)。要求：Node.js 18+ · Java 21+（**必需**：运行时以 Java 21 编译，低于 Java 21 的服务器会以 UnsupportedClassVersionError 拒绝加载）。
 
 **运行时下载**：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · **项目源码**：[GitHub](https://github.com/iyexin/yeow)

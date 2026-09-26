@@ -12,7 +12,10 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 ## 前置
 
-- **JDK 21**：`JAVA_HOME` 或 PATH 中的 `javac`/`java`。
+- **JDK 21（必需，非可选）**：`JAVA_HOME` 或 PATH 中的 `javac`/`java`。
+  运行时 jar 以 **Java 21** 目标编译（class file 65）：服务器低于 Java 21 会以 `UnsupportedClassVersionError`
+  拒绝加载插件——**旧版 Paper（1.18–1.20）同样必须跑在 JDK 21 上**。多版本矩阵即按此声明
+  （`tests/e2e/versions.mjs` 的 `java`），可用 `--java-home=<dir>` 指定具体 JDK。
 - **Maven 3.9+**：`quickjs` 的 runtime 单测。
 - **Node.js 18+**。
 - **Zig 0.16**：仅 `quickjs --build` 或 `full` 需要重建 wrapper 时使用。
