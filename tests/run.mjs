@@ -168,7 +168,7 @@ if (mcVersionsSpec) {
       bump(code);
     }
   }
-  report.table(['mc', '平台', '结果', '报告'], rows, { indent: 2, max: 48 });
+  report.table(['mc', '平台', '结果', '备注', '报告'], rows, { indent: 2, max: 44 });
   report.flush();
   process.exit(firstCode);
 }

@@ -22,9 +22,9 @@
 
 | 版本 | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | 跑完但有失败（e2e-tests 未上报，待查下一处二进制不兼容） | — |
-| 1.19.4 | 跑完但有失败（同上） | 跑完但有失败（同上） |
-| 1.20.4 | 跑完但有失败（同上） | 跑完但有失败（同上） |
+| 1.18.2 | ❌ 已知不支持（重映射器读不了 Java 21 class 文件 + API 形态差异） | — |
+| 1.19.4 | ❌ 同上 | ❌ 同上 |
+| 1.20.4 | ❌ 同上 | ❌ 同上 |
 | 1.21.1 | **全绿**（Biome 修复后） | n/a（上游无 Folia 构建） |
 | 1.21.4 | **全绿** | 2 failed（scoreboard / player-teleport-event = 已知平台差异） |
 | 1.21.8 | 9 failed（客户端的移动/交互未被服务端接受，见下） | 11 failed（同上 + 平台差异） |
@@ -35,6 +35,11 @@
   移动/交互（`PlayerMoveEvent`/`InventoryClickEvent`/`BlockBreakEvent`/`PlayerToggleSneakEvent`/丢弃/命令/
   交互/进食）全部未被服务端接受；已按版本补发 1.21.2+ 必需的 serverbound `player_loaded`（minecraft-protocol
   不会自动发送），但仍未解决，疑似 1.21.6+ 的输入/加载时序差异。保持红色，未特判。
+- **1.18.2–1.20.4 的根因（已定性）**：这些版本 Paper 的插件重映射器（旧版 ASM）**无法读取 Java 21
+  class 文件**（`Fatal error trying to convert … Unsupported class file major version 65`），插件无法加载；
+  另有 API 形态差异（`Biome`、`InventoryView` 类/接口、`Registry.EFFECT` 字段缺失）。因此 0.7.0 的
+  实际支持范围是"**服务器能处理 Java 21 class 文件**"（实测 **1.21.1+**）；要支持更旧 Paper 需把运行时改为
+  `--release 17` 编译（涉及 switch 模式匹配改写）。矩阵声明已加 `knownUnsupported` 标注与"备注"列。
 - 并发现：并发运行同一套件会因共用 `tests/e2e/.work/server` 目录而争抢 `yeow-runtime.jar`（EPERM + libuv abort），
   矩阵是串行执行的，单独并发跑两个 tier 时会踩到。
 
