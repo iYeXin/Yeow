@@ -165,7 +165,20 @@ export function payloadsFor(mcVersion) {
       ? (command) => ({ message: command.startsWith('/') ? command : '/' + command })
       : cmdF.includes('timestamp')
         // 1.19–1.20.4：未签名命令仍需这些字段（全零/空签名）
-        ? (command) => ({ command, timestamp: Date.now(), salt: nextChatSalt(), argumentSignatures: [], messageCount: ++CHAT_MESSAGE_COUNT, acknowledged: false })
+        // 受控变体开关（排查 1.19.4 命令不触发 PlayerCommandPreprocessEvent）：
+        // E2E_CHATCMD_VARIANT = base（默认）| ack | zero | future
+        ? (command) => {
+            const variant = process.env.E2E_CHATCMD_VARIANT ?? 'base';
+            const zero = variant === 'zero';
+            return {
+              command,
+              timestamp: variant === 'future' ? Date.now() + 60000 : zero ? 0 : Date.now(),
+              salt: zero ? 0 : nextChatSalt(),
+              argumentSignatures: [],
+              messageCount: zero ? 0 : ++CHAT_MESSAGE_COUNT,
+              acknowledged: variant === 'ack',
+            };
+          }
         : (command) => ({ command }),
   };
   return table;
