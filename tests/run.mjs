@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSystemInfo } from './lib/systeminfo.mjs';
+import { clientDataAvailable, resolveJavaHome, selectVersions, versionInfo } from './e2e/versions.mjs';
 import { createReport } from './lib/report.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,11 +61,17 @@ function step(title, fn) {
   firstFail = firstFail ?? code;
 }
 
-function runChild(cmd, args, cwd) {
-  return spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: WIN }).status ?? 1;
+/**
+ * 启动子进程。
+ * @param useShell Windows 下是否需要 cmd 解析（仅 mvn/npx 等 .cmd 需要）；
+ *                 **Node 子进程必须 false**——否则含空格参数（如 --java-home=C:\Program Files\…）
+ *                 会被 cmd 二次分词，导致 spawn "C:\Program\bin\java.exe" 这类错误。
+ */
+function runChild(cmd, args, cwd, useShell = WIN) {
+  return spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: useShell }).status ?? 1;
 }
 function nodeScript(rel, args) {
-  return runChild(process.execPath, [resolve(ROOT, rel), ...childArgs(args)], ROOT);
+  return runChild(process.execPath, [resolve(ROOT, rel), ...childArgs(args)], ROOT, false);
 }
 function sh(cmd, args, cwd) {
   return runChild(cmd, args, cwd);
@@ -112,6 +119,52 @@ report.kvTable([
   ['java', sysInfo.java ? `${sysInfo.java.version} (${sysInfo.java.vendor})` : 'not found'],
 ]);
 report.mid(); // 以下节点（步骤结果/总结）排在 e2e 详细结果之后
+
+// ── 多版本矩阵：--mc-versions=<a,b>|matrix ──────────────────────────────
+// 每个版本以**独立子进程**重新运行本脚本（各自一份完整报告），本进程只输出矩阵汇总表。
+// JDK 或客户端协议数据缺失时**如实标注并计为非零退出**，不静默跳过、不伪造通过。
+const mcVersionsSpec = arg('mc-versions') ?? (has('--matrix') ? 'matrix' : null);
+if (mcVersionsSpec) {
+  const platformFilter = arg('matrix-platform', 'all');
+  const wanted = selectVersions(mcVersionsSpec);
+  report.section('版本矩阵', `${wanted.length} 个版本 · 平台 ${platformFilter}`);
+  const rows = [];
+  let firstCode = 0;
+  const bump = (c) => { if (c && !firstCode) firstCode = c; };
+  for (const mc of wanted) {
+    const info = versionInfo(mc) ?? { mc, java: 21, platforms: ['paper'] };
+    const jdk = resolveJavaHome(mc);
+    const hasClientData = clientDataAvailable(mc);
+    for (const platform of info.platforms) {
+      if (platformFilter !== 'all' && platformFilter !== platform) continue;
+      if (!hasClientData) {
+        rows.push([mc, platform, `未运行：minecraft-data 无 ${mc} 协议数据（假客户端不可用）`, '-']);
+        bump(3);
+        continue;
+      }
+      if (!jdk) {
+        rows.push([mc, platform, `未运行：缺 JDK ${info.java}（--java-home 或便携安装后可跑）`, '-']);
+        bump(3);
+        continue;
+      }
+      const childTier = platform === 'folia' ? 'full-folia' : tier;
+      const childReport = reportPath ? `${reportPath.replace(/\.md$/, '')}.${mc}.${platform}.md` : null;
+      const childRest = rest.filter((a) => !a.startsWith('--mc-versions') && !a.startsWith('--report=') && !a.startsWith('--markdown=') && a !== '--matrix');
+      const args = [childTier, ...childRest, `--mc-version=${mc}`, `--java-home=${jdk}`, ...(childReport ? [`--report=${childReport}`] : [])];
+      const code = runChild(process.execPath, [fileURLToPath(import.meta.url), ...args], ROOT, false);
+      rows.push([
+        mc,
+        platform,
+        code === 0 ? '全绿' : code === 1 ? '跑完，部分断言未通过' : `运行失败 (exit ${code})`,
+        childReport ? childReport.replace(ROOT + '\\', '') : '-',
+      ]);
+      bump(code);
+    }
+  }
+  report.table(['mc', '平台', '结果', '报告'], rows, { indent: 2, max: 48 });
+  report.flush();
+  process.exit(firstCode);
+}
 
 await fn(rest);
 const code = firstFail ?? 0;

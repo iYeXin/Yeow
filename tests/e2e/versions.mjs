@@ -96,7 +96,6 @@ export function resolveJavaHome(mc, env = process.env) {
     const m = out.match(/version "?(\d+)[._]/);
     return m ? m[1] : null;
   };
-  if (env.JAVA_HOME && majorOf(env.JAVA_HOME) === major) return env.JAVA_HOME;
   for (const root of roots) {
     for (const d of readdirSync(root)) {
       if (!/^jdk/i.test(d)) continue;
@@ -104,6 +103,8 @@ export function resolveJavaHome(mc, env = process.env) {
       if (majorOf(full) === major) return full;
     }
   }
+  // JAVA_HOME 仅作兜底，且排除 JBR（Android Studio 自带 JVM 与本套件不兼容）
+  if (env.JAVA_HOME && !/jbr|android/i.test(env.JAVA_HOME) && majorOf(env.JAVA_HOME) === major) return env.JAVA_HOME;
   return null;
 }
 /** 矩阵自检（供 --matrix 预检与文档生成）：每格的 JDK、客户端数据、平台是否可用。 */
