@@ -16,14 +16,13 @@ import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 
 export const MATRIX = [
-  { mc: '1.18.2', java: 21, platforms: ['paper'], note: '运行时为 Java 21 编译（class 65）：服务器必须跑 JDK 21，JDK 17 会 UnsupportedClassVersionError；客户端命令走 chat（无 chat_command）' },
-  { mc: '1.19.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
-  { mc: '1.20.4', java: 21, platforms: ['paper', 'folia'], note: '服务器需 JDK 21（运行时 class 65）' },
+  { mc: '1.18.2', java: 21, platforms: ['paper'], note: '运行时为 Java 17 目标编译（class 61）：JDK 17/21 均可运行；矩阵统一用 JDK 21；客户端命令走 chat（无 chat_command）' },
+  { mc: '1.19.4', java: 21, platforms: ['paper', 'folia'], note: 'JDK 17/21 均可（运行时 class 61）；矩阵统一用 JDK 21' },
+  { mc: '1.20.4', java: 21, platforms: ['paper', 'folia'], note: 'JDK 17/21 均可（运行时 class 61）；矩阵统一用 JDK 21' },
   { mc: '1.21.1', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
-  { mc: '26.1', java: 21, platforms: ['paper'], note: '新版版本号命名（协议 775）' },
-  { mc: '26.2', java: 21, platforms: ['paper'], note: '新版版本号命名；客户端协议数据可能尚未发布' },
+  { mc: '26.1.2', java: 21, platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404），客户端协议数据同 26.1（proto 775）' },
 ];
 
 /** 默认版本（未显式指定 --mc-version / --mc-versions 时）。 */
