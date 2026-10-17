@@ -130,11 +130,17 @@ export const clientExtraSuite: Suite = {
     });
 
     rec.check('watch-does-not-modify', () => {
-      // 观察者（eventOn）写 cancelled 必须**无效**：方块应已被破坏（若是拦截器则会留下）
+      // 观察者（eventOn）写 cancelled 必须**无效**：可挖的方块应已被破坏（若写回被应用则会留下）。
       if (!state.observed.watchWrote) throw new Error('blockBreak watcher did not run');
+      const got = String(state.observed.brokenBlockType ?? '');
+      // 地形兜底：某些版本/种子下玩家脚下是水（挖水不会变成空气，也不该被"取消"语义牵连）——
+      // 这时断言不成立，如实标注为跳过，而不是把地形差异算成回写生效。
+      if (/water|lava|bedrock/i.test(got)) {
+        return `skipped: dig target is ${got} (unbreakable terrain on this seed/version)`;
+      }
       if (state.observed.blockGone !== true) {
         throw new Error(
-          `observer write-back was applied? dug block is still ${JSON.stringify(state.observed.brokenBlockType)}` +
+          `observer write-back was applied? dug block is still ${JSON.stringify(got)}` +
             ' (expected air within 3s)',
         );
       }

@@ -8,11 +8,17 @@
 
 > 测试套件：多版本矩阵并行 + 假客户端载荷。**审计修复**：运行时缺陷、跨语言一致性校验与仓库级 CI、工具链健壮性（详见仓库根 `changelog.md`）。
 
+- **移除同步 API（0.8.0，破坏性）**：API 层不再有任何同步入口——删除 **127 个 `*Sync` 名字 / 140 处声明**、**81 个访问器**（仅留 `Player.inventory`、`BossBar.handle`）、`callBatch` 与 `call` 导出；补齐异步 API（`world` 的时间/天气/雷暴/难度/出生点共 10 项、`Player.getName()`、`isOp()`/`isFlying()` 等去掉 `Async` 后缀）；新增只读快照 `player.snap()` / `entity.snap()` / `world.snap()`；控制面可等待（`registerCommand`/`registerPermission` 返回 `Promise`、`eventOn` 返回带 `ready` 的订阅句柄）；`http.listen` 改 `Promise`
+- **JS 侧成为纯消息通道（验收不变量）**：任何公开 API 都不读取 `$send` 的返回值——`getEnv()` 改为本地读取（运行时注入 `__env`）、`service` 的注册/查询改 `cb` 回投、`worker`/`http` 发送不再取返回值；`consistency` 静态守护「`$send` 只能作为语句出现」。因此把 `$send` 换成异步网络发送不改变任何 API 语义
+- **事件注册拆成两种语义**：`eventOn` = **订阅**（只读、运行时**不等待**，默认用法）；`eventIntercept` = **拦截**（可修改/取消、桥等待 `event.complete`）；协议 `event.subscribe` 增加 `mode: "watch"`；`permissionCheck` 强制走拦截
+- **验证**：Paper `136/0`；Folia `130/6`（6 项均为已知项：`scoreboard`、`player-teleport-event` 平台差异 + 4 个依赖 `/yeow` 管理命令的探针）；12 行矩阵 Paper `135/0`（1.18.2/1.21.1/1.21.4）、`132/1`（1.19.4/1.20.4）、`134/1`（1.21.8/26.1.2），Folia `126/7`–`129/6`
+- **文档**：`api/event`（订阅 vs 拦截）、`api/player|entity|world|env`（字段改方法、快照）、`advanced/{scheduler,folia,events}`（同步章节改为历史 + 内部机制）、`specifications/{event,runtime}`（`mode` 字段 / `__env` / 纯消息通道）；`advanced/sync-api-removal` 状态改为**已落地**
+
 - **矩阵并行**：`--matrix-jobs=<N>` 逐 (平台, 版本) 行并行（构建集中在一次串行 `--build-only`，各行以 `--no-build` + 独立端口启动；运行锁按 (平台, 版本) 粒度）——整张矩阵 12 行 **2.1 分钟**
 
 - **假客户端**：聊天 / 命令载荷按版本协议构造；`chat_message.acknowledged` 为 3 字节 buffer；适配器始终写入 `server-port`
 
-- **矩阵结果**（实测，统一口径 **通过 / 未通过**）：Paper — 1.18.2 `120/0`；1.19.4 / 1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`。Folia — 1.19.4 / 1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`。未通过项：Folia 平台差异（`scoreboard`、`player-teleport-event`）、`entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）、不可测项 `client-player-command`
+- **矩阵结果**（实测，统一口径 **通过 / 未通过**）：Paper — 1.18.2 `135/0`；1.19.4 / 1.20.4 `132/1`；1.21.1 `135/0`；1.21.4 `135/0`；1.21.8 `134/1`；26.1.2 `134/1`。Folia — 1.19.4 / 1.20.4 `126/7`；1.21.4 `129/6`；1.21.8 `128/7`。未通过项：Folia 平台差异（`scoreboard`、`player-teleport-event`）、`entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、不可测项 `client-player-command`
 
 - **运行时缺陷修复**：Worker 的 `lifecycle:gc-collect` 曾把句柄回收帧当卸载信号（Worker 一旦有 JS 句柄被 GC 即静默失效）；热重载后 HTTP 挂起清扫失效（从不 `respond` 的请求永不超时）；卸载插件会误删其它插件的**同名命令**；并发 Tab 补全的等待键互相覆盖（先到者超时、后到者拿到别人的结果）；重载路径在非主线程调用宿主结构；`mainTickPump` 缺顶层保护（一次异常即让全部游戏任务停摆）
 
