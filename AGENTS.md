@@ -129,6 +129,14 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 - 平台版本列表默认**沿用项目最新版本**的 `platformDependencies.PAPER`；
   需要指定时用 `--platform-versions=1.18.2,1.19.4,…` 或 `HANGAR_PLATFORM_VERSIONS`。
 - 同名版本已存在时跳过（`--require-new` 改为报错）。
+- **Pin**：发布后自动 **Pin 新版本、取消旧版本的 Pin**（`--no-pin` / `--no-unpin` 关闭）。
+  Pin 走 Hangar 内部端点（公开 API 无替代）；失败只告警，不影响发布结果。
+- **版本说明**：默认按平台生成；可用 `--description=`（共用）、`--description-paper=` /
+  `--description-folia=`、或 `--description-file=<json|txt>`（JSON 形如 `{"paper": "...", "folia": "..."}`）。
+- 核验 Pin 状态用**单版本接口** `/projects/{slug}/versions/{name}`——列表接口有缓存，会读到旧值。
+- **项目主页**：源文件为 `yeow-runtime/hangar/main-page.md`（版本相关文案随之更新）。发布时
+  `--main-page-file=yeow-runtime/hangar/main-page.md` 会一并 PATCH 主页；只想改主页用
+  `--sync-page-only --main-page-file=…`。短描述（tagline）走 Hangar 站点设置，不在脚本内。
 
 ---
 

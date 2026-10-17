@@ -7,9 +7,14 @@
  *   folia-<version>  ← yeow-runtime-folia-<version>.jar
  *
  * 用法：
+ *   node yeow-runtime/release.mjs --check            # 鉴权 + 打印发布计划（不上传）
  *   node yeow-runtime/release.mjs --dry-run          # 只校验产物与载荷，不发请求
  *   node yeow-runtime/release.mjs                    # 发布（读取 yeow-runtime/.env）
- *   node yeow-runtime/release.mjs --channel=Beta --description="..." --only=paper
+ *   node yeow-runtime/release.mjs --description-file=release-notes.md
+ *   node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/hangar/main-page.md
+ *
+ * 发布后默认把新版本设为 Pin、取消旧版本的 Pin（--no-pin / --no-unpin 可关闭）。
+ * Pin 通过 Hangar 的版本 pin 端点实现（Hangar 未提供公开替代；失败只告警，不影响发布结果）。
  *
  * 凭证：HANGAR_API_KEY（写在 yeow-runtime/.env，已 ignore）。可用环境变量覆盖。
  */
@@ -22,6 +27,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const API_BASE = 'https://hangar.papermc.io/api/v1';
+// 版本 Pin 只有内部端点（Hangar 前端同款）；公开 API 未提供替代。
+const API_INTERNAL = 'https://hangar.papermc.io/api/internal';
 const USER_AGENT = 'yeow-release/0.8.0 (+https://github.com/iyexin/yeow)';
 
 // 平台版本兜底（沿用项目既有做法：列出具体小版本；可用 --platform-versions 覆盖）
@@ -51,7 +58,14 @@ Yeow Runtime → Hangar 发布
   --dry-run                 只校验：解析版本、读取 jar、打印载荷（不发网络请求）
   --version=<v>             发布版本（默认读 yeow-runtime/jvm/pom.xml）
   --channel=<name>          发布通道（默认 Beta，与项目现有版本一致）
-  --description=<text>      版本说明（默认按平台自动生成）
+  --description=<text>      版本说明（两个平台共用；默认按平台自动生成）
+  --description-paper=<t>   仅 Paper 版说明（优先于 --description）
+  --description-folia=<t>   仅 Folia 版说明
+  --description-file=<path> 从文件读取说明：纯文本用于两个平台；JSON 支持 {"paper": "...", "folia": "..."}
+  --no-pin                  发布后不修改 Pin
+  --no-unpin                只 Pin 新版本，不取消旧版本的 Pin
+  --main-page-file=<path>   发布后同步项目主页（markdown 源可放 yeow-runtime/hangar/main-page.md）
+  --sync-page-only          只同步主页，不发布版本
   --project=<slug>          项目 slug（默认 Yeow）
   --platform-versions=a,b   平台版本列表（默认沿用项目最新版本）
   --paper-jar=<path>        Paper 运行时 jar
@@ -200,10 +214,10 @@ validateJar(foliaJar, version, 'yeow.folia.FoliaRuntime');
 
 // ── HTTP ────────────────────────────────────────────────────────────
 
-async function request(path, { method = 'GET', token, body } = {}) {
+async function request(path, { method = 'GET', token, body, base = API_BASE } = {}) {
   const headers = { 'User-Agent': USER_AGENT, Accept: 'application/json' };
   if (token) headers.Authorization = `HangarAuth ${token}`;
-  const res = await fetch(`${API_BASE}${path}`, { method, headers, body });
+  const res = await fetch(`${base}${path}`, { method, headers, body });
   const text = await res.text();
   let json;
   try { json = text ? JSON.parse(text) : undefined; } catch { /* 非 JSON 响应 */ }
@@ -281,22 +295,123 @@ async function upload({ token, name, description, platformVersions, jar }) {
   return { url, payload };
 }
 
+// ── 版本说明 ────────────────────────────────────────────────────────
+
+function resolveDescription(platform, name) {
+  const perPlatform = val(`description-${platform}`);
+  if (typeof perPlatform === 'string' && perPlatform.trim()) return perPlatform;
+
+  const file = val('description-file');
+  if (typeof file === 'string' && file) {
+    const path = resolve(process.cwd(), file);
+    if (!existsSync(path)) fail(`--description-file 不存在：${path}`);
+    const text = readFileSync(path, 'utf8');
+    try {
+      const json = JSON.parse(text);
+      if (json && typeof json === 'object' && typeof json[platform] === 'string') return json[platform];
+    } catch { /* 纯文本 */ }
+    return text.trim();
+  }
+
+  const shared = val('description');
+  if (typeof shared === 'string' && shared.trim()) return shared;
+
+  const label = platform === 'paper' ? 'Paper' : 'Folia';
+  return [
+    `Yeow 运行时 ${version}（${label} 平台）。`,
+    '',
+    '放置到服务器的 plugins/ 目录即可；插件包（.yeow.zip）在 Paper 与 Folia 之间通用。',
+    '',
+    '变更：https://cn.yexin.wiki/yeow/v1/changelog',
+  ].join('\n');
+}
+
+// ── Pin（发布后把新版本置顶、旧版本取消置顶） ──────────────────────
+
+async function projectInfo(token) {
+  const { res, json } = await request(`/projects/${project}`, { token });
+  if (res.status !== 200 || !json?.id) fail(`读取项目信息失败（HTTP ${res.status}）`);
+  return { id: json.id, owner: json.namespace?.owner ?? null };
+}
+
+async function listVersions(token) {
+  const all = [];
+  let offset = 0;
+  const limit = 25;
+  for (let guard = 0; guard < 20; guard++) {
+    const { res, json } = await request(`/projects/${project}/versions?limit=${limit}&offset=${offset}`, { token });
+    if (res.status !== 200 || !json?.result) break;
+    all.push(...json.result);
+    const count = json.pagination?.count ?? all.length;
+    offset += limit;
+    if (offset >= count) break;
+  }
+  return all;
+}
+
+async function setPinned(token, projectId, versionId, value) {
+  const { res, text } = await request(
+    `/versions/version/${projectId}/${versionId}/pinned?value=${value}`,
+    { method: 'POST', token, base: API_INTERNAL },
+  );
+  if (res.status !== 200 && res.status !== 204) {
+    throw new Error(`HTTP ${res.status} ${redact(text).slice(0, 200)}`);
+  }
+}
+
+async function applyPins(token, { projectId, keepIds }) {
+  const versions = await listVersions(token);
+  const pinnedOld = versions.filter((v) => v.pinnedStatus === 'VERSION' && !keepIds.has(String(v.id)));
+  const newOnes = versions.filter((v) => keepIds.has(String(v.id)));
+
+  if (!has('no-unpin')) {
+    for (const v of pinnedOld) {
+      try {
+        await setPinned(token, projectId, v.id, false);
+        console.log(`  - 取消 Pin：${v.name}`);
+      } catch (e) {
+        console.warn(`  ! 取消 Pin 失败（${v.name}）：${redact(e.message)}（不影响发布）`);
+      }
+    }
+  }
+  for (const v of newOnes) {
+    if (v.pinnedStatus === 'VERSION') continue;
+    try {
+      await setPinned(token, projectId, v.id, true);
+      console.log(`  ✓ Pin：${v.name}`);
+    } catch (e) {
+      console.warn(`  ! Pin 失败（${v.name}）：${redact(e.message)}（不影响发布）`);
+    }
+  }
+}
+
+async function updateMainPage(token, file) {
+  const path = resolve(process.cwd(), file);
+  if (!existsSync(path)) fail(`--main-page-file 不存在：${path}`);
+  const content = readFileSync(path, 'utf8');
+  const res = await fetch(`${API_BASE}/pages/editmain/${project}`, {
+    method: 'PATCH',
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Content-Type': 'application/json',
+      Authorization: `HangarAuth ${token}`,
+    },
+    body: JSON.stringify({ content }),
+  });
+  if (res.status !== 200) {
+    const text = await res.text();
+    fail(`更新主页失败（HTTP ${res.status}）：${redact(text).slice(0, 300)}`);
+  }
+}
+
 // ── 主流程 ──────────────────────────────────────────────────────────
 
 const targets = [
-  {
-    platform: 'paper',
-    name: `paper-${version}`,
-    jar: paperJar,
-    description: val('description') || `Paper 版 Yeow 运行时 ${version}`,
-  },
-  {
-    platform: 'folia',
-    name: `folia-${version}`,
-    jar: foliaJar,
-    description: val('description') || `Folia 版 Yeow 运行时 ${version}`,
-  },
-].filter((t) => !only || t.platform === only);
+  { platform: 'paper', name: `paper-${version}`, jar: paperJar },
+  { platform: 'folia', name: `folia-${version}`, jar: foliaJar },
+]
+  .filter((t) => !only || t.platform === only)
+  .map((t) => ({ ...t, description: resolveDescription(t.platform, t.name) }));
 
 if (!targets.length) fail(`--only=${only} 无效（可选 paper / folia）`);
 
@@ -314,11 +429,21 @@ if (dryRun) {
     console.log(`\n[dry-run] ${t.name} 载荷：`);
     console.log(JSON.stringify(buildPayload({ name: t.name, description: t.description, platformVersions }), null, 2));
   }
+  const mainPageFile = val('main-page-file');
+  if (typeof mainPageFile === 'string' && mainPageFile) console.log(`\n[dry-run] 将同步项目主页：${mainPageFile}`);
   console.log('\n✓ dry-run 通过（未发送网络请求）\n');
   process.exit(0);
 }
 
 const token = await authenticate();
+
+if (has('sync-page-only')) {
+  const file = val('main-page-file');
+  if (typeof file !== 'string' || !file) fail('--sync-page-only 需要 --main-page-file=<path>');
+  await updateMainPage(token, file);
+  console.log('✓ 项目主页已更新\n');
+  process.exit(0);
+}
 
 const latest = (await request(`/projects/${project}/versions?limit=1`, { token })).json?.result?.[0];
 const platformVersions = platformVersionsFrom(null, latest);
@@ -333,6 +458,10 @@ if (has('check')) {
   for (const t of targets) {
     console.log(`  ${existing.has(t.name) ? '已存在（将跳过）' : '待发布'}：${t.name}`);
   }
+  const versions = await listVersions(token);
+  const pinned = versions.filter((v) => v.pinnedStatus === 'VERSION').map((v) => v.name);
+  console.log(`  当前 Pin：${pinned.length ? pinned.join(', ') : '（无）'}`);
+  if (!has('no-pin')) console.log('  发布后：Pin 新版本，并取消其它版本的 Pin');
   console.log('\n✓ check 通过（未上传）\n');
   process.exit(0);
 }
@@ -350,6 +479,22 @@ for (const t of targets) {
   const { url } = await upload({ token, name: t.name, description: t.description, platformVersions, jar: t.jar });
   uploaded++;
   console.log(`  ✓ ${t.name} 已发布${url ? `：${url}` : ''}`);
+}
+
+if (!has('no-pin') && uploaded > 0) {
+  console.log('  更新 Pin…');
+  const info = await projectInfo(token);
+  const names = new Set(targets.map((t) => t.name));
+  const keepIds = new Set(
+    (await listVersions(token)).filter((v) => names.has(v.name)).map((v) => String(v.id)),
+  );
+  if (keepIds.size) await applyPins(token, { projectId: info.id, keepIds });
+}
+
+const mainPageFile = val('main-page-file');
+if (typeof mainPageFile === 'string' && mainPageFile) {
+  await updateMainPage(token, mainPageFile);
+  console.log('  ✓ 项目主页已更新');
 }
 
 console.log(`\n完成：发布 ${uploaded} 个版本，跳过 ${skipped} 个。`);

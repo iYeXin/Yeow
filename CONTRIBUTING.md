@@ -177,6 +177,49 @@ profile 相关改动需同步更新对应单测；`tests/e2e/plugins/` 新增场
 
 ---
 
+## 发布运行时（Hangar）
+
+运行时通过脚本发布，凭证写在 `yeow-runtime/.env`（`HANGAR_API_KEY`，已 ignore；模板 `.env.example`）：
+
+```bash
+node yeow-runtime/release.mjs --check     # 鉴权 + 打印发布计划（不上传）
+node yeow-runtime/release.mjs --dry-run   # 校验产物与载荷，不发网络请求
+node yeow-runtime/release.mjs             # 发布
+```
+
+一次发布两个版本，均挂在 Paper 平台：`paper-<v>`（Paper jar）与 `folia-<v>`（Folia jar），
+通道默认 `Beta`。脚本会：
+
+1. 从 `yeow-runtime/jvm/pom.xml` 取版本号，定位两个 shaded jar，并校验 jar 内 `plugin.yml`
+   的 `version` 与 `main`；
+2. 分页列出项目现有版本，同名版本默认跳过（`--require-new` 改为报错）；
+3. 发布后 **Pin 新版本、取消旧版本的 Pin**（`--no-pin` / `--no-unpin` 可关闭）。
+
+版本说明默认按平台自动生成，可覆盖：
+
+```bash
+node yeow-runtime/release.mjs --description-file=notes.json   # {"paper": "...", "folia": "..."}
+node yeow-runtime/release.mjs --description-paper="..." --description-folia="..."
+node yeow-runtime/release.mjs --description="两个平台共用"
+```
+
+其他可选项：`--channel=`、`--platform-versions=a,b`（默认沿用项目最新版本的平台列表）、`--only=paper|folia`。
+
+**项目主页**的源文件在 `yeow-runtime/hangar/main-page.md`（含运行时 jar 名、示例代码等版本相关文案）。
+发布时加 `--main-page-file=yeow-runtime/hangar/main-page.md` 会顺带更新主页；只改主页可用：
+
+```bash
+node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/hangar/main-page.md
+```
+
+短描述（项目卡片上的一句话）在 Hangar 站点设置里改，不在脚本内。
+
+> 版本 Pin 走 Hangar 的内部端点（公开 API 未提供替代）；失败只告警、不影响发布结果。
+> 另外 `/projects/{slug}/versions` 列表接口有缓存，发布后核验 Pin 状态请用单版本接口
+> `/projects/{slug}/versions/{name}`。
+
+---
+
 ## 提交规范
 
 - 遵循 conventional commits：`feat:` / `fix:` / `docs:` / `refactor:` / `chore:`
