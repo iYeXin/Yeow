@@ -401,6 +401,8 @@ public class PluginThread implements Runnable, PluginEntity {
     private void inject() {
         // __plugin 元信息来自 yeow.json（加载时解析，经构造传入；Worker 见 WorkerThread.inject，继承主插件版本/作者）
         ctx.evaluate("globalThis.__plugin = {name:'" + esc(name) + "',version:'" + esc(version) + "',author:'" + esc(author) + "'};");
+        // __env：运行时环境静态快照（getEnv() 因此是纯本地读取——JS 侧不再"发请求拿返回值"）。
+        ctx.evaluate("globalThis.__env = JSON.parse('" + esc(gson.toJson(envStatic())) + "');");
         ctx.evaluate("globalThis.$dev = " + devMode + ";");
         ctx.evaluate("globalThis.$binary = " + yeow.transport.BinaryCodec.ENABLED + ";");
 
@@ -580,6 +582,15 @@ public class PluginThread implements Runnable, PluginEntity {
             var params = asObj(p);
             var denied = checkChannelPermission("service", t == null ? "" : t);
             if (denied != null) return gson.toJson(Map.of("err", denied));
+            // 注册/查询类操作支持 cb：结果（serviceId / token / exists）经回调回投，
+            // JS 侧因此不必从 `$send` 的返回值里取——整条链路只需"能发送、能收回调"。
+            // 其余 op（request/subscribe/awaitReady/registerNativeTerminate）自带 cb 处理，不能套这层。
+            if (params.has("cb") && ("register".equals(t) || "registerNative".equals(t)
+                    || "info".equals(t) || "unregister".equals(t))) {
+                var cbId = params.get("cb").getAsString();
+                ioExecutor.submit(() -> queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, handleService(t, params))));
+                return null;
+            }
             return handleService(t, params);
         }
         else { return null; }
@@ -782,6 +793,9 @@ public class PluginThread implements Runnable, PluginEntity {
     public void handleJSErrorPublic(QuickJSException e, String origin) { handleJSError(e, origin); }
     public String handleEnvPublic() { return handleEnv(); }
 
+    /** 环境静态快照（Worker 继承主插件的目录/平台信息；见 {@link #envStatic()}）。 */
+    public Map<String, Object> envStaticPublic() { return envStatic(); }
+
     /**
      * env 通道（同步）：运行时环境信息 + 微秒时间戳。
      * - cpus：CPU 逻辑核心数
@@ -793,27 +807,38 @@ public class PluginThread implements Runnable, PluginEntity {
      * - pluginDir：插件数据目录路径（原 dir 通道并入；fs plugin 级 base，如 plugins/<pluginName>）
      */
     private String handleEnv() {
+        var m = new java.util.LinkedHashMap<String, Object>(envStatic());
+        var instant = java.time.Instant.now();
+        m.put("timestamp", instant.getEpochSecond() * 1000.0 + instant.getNano() / 1_000_000.0);
+        return gson.toJson(m);
+    }
+
+    /**
+     * 环境信息的**静态部分**（加载时注入 `globalThis.__env`，同时供 `env` 通道使用）。
+     *
+     * <p>把它做成"加载时快照"是有意的：`getEnv()` 因此不需要任何往返——这是"JS 侧只依赖
+     * `$send` 的发送语义"这一不变量的最后一环（见平台规范「全局变量」）。
+     */
+    private Map<String, Object> envStatic() {
         var osName = System.getProperty("os.name").toLowerCase();
         String os = osName.contains("win") ? "windows" : osName.contains("mac") ? "macos" : "linux";
         var archRaw = System.getProperty("os.arch").toLowerCase();
         String arch = archRaw.contains("aarch64") || archRaw.contains("arm64") ? "arm64"
             : archRaw.contains("x86_64") || archRaw.contains("amd64") ? "x64"
             : archRaw.contains("arm") ? "armv7" : archRaw;
-        var instant = java.time.Instant.now();
-        double timestamp = instant.getEpochSecond() * 1000.0 + instant.getNano() / 1_000_000.0;
         String yeowVersion = core.host().runtimeVersion();
         // 兜底不写死版本号：宿主未提供版本时如实返回 unknown，避免随版本升级
         // 变成一个错误的版本信息（该兜底曾长期停留在 0.5.0）。
         if (yeowVersion == null || yeowVersion.isEmpty()) yeowVersion = "unknown";
-        return gson.toJson(Map.of(
-            "cpus", Runtime.getRuntime().availableProcessors(),
-            "memory", Runtime.getRuntime().totalMemory(),
-            "arch", os + "-" + arch,
-            "minecraftVersion", core.host().minecraftVersion(),
-            "yeow", Map.of("platform", core.host().platformName(), "version", yeowVersion),
-            "timestamp", timestamp,
-            // 原 dir 通道并入 env：插件数据目录（fs plugin 级 base；Worker 共享主插件目录）
-            "pluginDir", "plugins/" + name));
+        var m = new java.util.LinkedHashMap<String, Object>();
+        m.put("cpus", Runtime.getRuntime().availableProcessors());
+        m.put("memory", Runtime.getRuntime().totalMemory());
+        m.put("arch", os + "-" + arch);
+        m.put("minecraftVersion", core.host().minecraftVersion());
+        m.put("yeow", Map.of("platform", core.host().platformName(), "version", yeowVersion));
+        // 原 dir 通道并入 env：插件数据目录（fs plugin 级 base；Worker 共享主插件目录）
+        m.put("pluginDir", "plugins/" + name);
+        return m;
     }
 
     /** 运行时配置目录（含 config.yml）的修改--fs 写操作（全部级别）一律拦截。 */

@@ -330,6 +330,8 @@ public class WorkerThread implements PluginEntity, Runnable {
     private void inject() {
         // Worker 的 __plugin.name 为注册名（<主插件>.<worker>），version/author 继承主插件（yeow.json）
         ctx.evaluate("globalThis.__plugin = {name:'" + PluginThread.esc(entityName) + "',version:'" + PluginThread.esc(main.version()) + "',author:'" + PluginThread.esc(main.author()) + "'};");
+        // __env：继承主插件的环境快照（Worker 共享主插件数据目录）——getEnv() 因此是纯本地读取
+        ctx.evaluate("globalThis.__env = JSON.parse('" + PluginThread.esc(gson.toJson(main.envStaticPublic())) + "');");
         ctx.evaluate("globalThis.$dev = " + main.isDevMode() + ";");
         ctx.evaluate("globalThis.$binary = " + yeow.transport.BinaryCodec.ENABLED + ";");
 

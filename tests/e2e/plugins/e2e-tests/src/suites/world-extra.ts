@@ -91,14 +91,23 @@ export const worldExtraSuite: Suite = {
       await rec.checkAsync('world-time-weather-difficulty', async () => {
         const t0 = await w.getTime();
         await w.setTime(6000);
-        const t1 = await w.getTime();
+        // Folia：world.set* 走**全局 region**、world.get* 走目标区块 region——两个调度队列之间没有
+        // 先后保证（全异步后不再靠"同步阻塞"串起来）。这里用有界等待确认写入可见，而不是放宽断言。
+        const t1 = await waitAdaptiveAsync(async () => {
+          const t = await w.getTime();
+          return Math.abs(Number(t) - 6000) <= 20 ? t : null;
+        }, 5000) ?? await w.getTime();
         if (Math.abs(Number(t1) - 6000) > 20) throw new Error(`world.time round-trip: ${t0} → ${t1}`);
         const d0 = await w.getDifficulty();
         await w.setDifficulty('NORMAL');
-        const d1 = await w.getDifficulty();
+        const d1 = await waitAdaptiveAsync(async () => {
+          const d = await w.getDifficulty();
+          return /normal/i.test(String(d)) ? d : null;
+        }, 5000) ?? await w.getDifficulty();
         if (!/normal/i.test(String(d1))) throw new Error(`difficulty round-trip: ${d0} → ${d1}`);
         await w.setStorm(false);
-        if ((await w.getStorm()) !== false) throw new Error('world.storm = true after setStorm(false)');
+        const storm = await waitAdaptiveAsync(async () => ((await w.getStorm()) === false ? true : null), 5000);
+        if (storm !== true) throw new Error('world.storm = true after setStorm(false)');
         return `time ${t0}→${t1} difficulty ${d0}→${d1} storm=false`;
       });
 

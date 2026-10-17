@@ -1,7 +1,26 @@
-/** 服务通道统一上行：把扁平 `{ t, ...rest }` 拆为 `(t, rest)` 帧。 */
-function _sendService(p: Record<string, unknown>): unknown {
+/** 服务通道统一上行（**只发送**，不使用返回值）：把扁平 `{ t, ...rest }` 拆为 `(t, rest)` 帧。 */
+function _sendService(p: Record<string, unknown>): void {
   const { t, ...rest } = p;
-  return $send('service', t as string, rest);
+  $send('service', t as string, rest);
+}
+
+/**
+ * service 通道的「请求-响应」：cb 由运行时在 IO 线程回投。
+ *
+ * 注册/查询的结果（服务 id、token、是否存在）必须经回调拿——JS 侧不再依赖 `$send` 的返回值，
+ * 因此整条链路只要求"能发送、能收回调"（可无损迁移到网络链路）。
+ */
+function _serviceCall(p: Record<string, unknown>): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const cbId = _registerCallback((result: any) => {
+      if (result?.err) {
+        const e: any = new Error(result.err);
+        if (result.serviceId) e.serviceId = result.serviceId;
+        reject(e);
+      } else resolve(result);
+    });
+    _sendService({ ...p, cb: cbId });
+  });
 }
 
 export type ServiceKind = 'plugin' | 'native';
@@ -115,12 +134,9 @@ function _subscribe(serviceId: string, eventPath: string, handler: (body: any, e
 }
 
 function _unregister(serviceId: string, token?: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const p: Record<string, unknown> = { t: 'unregister', serviceId };
-    if (token) p.token = token;
-    const r = _sendService(p) as any;
-    if (r?.err) reject(new Error(r.err)); else resolve();
-  });
+  const p: Record<string, unknown> = { t: 'unregister', serviceId };
+  if (token) p.token = token;
+  return _serviceCall(p).then(() => undefined);
 }
 
 function _awaitReady(serviceId: string): Promise<void> {
@@ -144,9 +160,9 @@ function _awaitReady(serviceId: string): Promise<void> {
 
 function _info(serviceId: string): Promise<{ exists: boolean; kind: ServiceKind | null }> {
   return new Promise((resolve, reject) => {
-    const r = _sendService({ t: 'info', serviceId }) as any;
-    if (r?.err) { reject(new Error(r.err)); return; }
-    resolve({ exists: !!r.exists, kind: (r.kind ?? null) as ServiceKind | null });
+    _serviceCall({ t: 'info', serviceId })
+      .then((r: any) => resolve({ exists: !!r?.exists, kind: (r?.kind ?? null) as ServiceKind | null }))
+      .catch(reject);
   });
 }
 
@@ -229,29 +245,18 @@ export function registerService(refName: string, onRequest: (path: string, body:
         }
       }
     }, { persistent: true });
-    const r = _sendService({ t: 'register', refName, onRequest: svcCbId, public: isPublic }) as any;
-    if (r?.err) {
-      _unregisterCallback(svcCbId);
-      const e: any = new Error(r.err);
-      if (r.serviceId) e.serviceId = r.serviceId;
-      reject(e);
-      return;
-    }
-    resolve(new PluginService(r.serviceId, r.token));
+    _serviceCall({ t: 'register', refName, onRequest: svcCbId, public: isPublic })
+      .then((r: any) => resolve(new PluginService(r.serviceId, r.token)))
+      .catch((e: any) => { _unregisterCallback(svcCbId); reject(e); });
   });
 }
 
 /** 注册 Native Service。成功返回 {@link NativeService}；失败抛错。 */
 export function registerNativeService(refName: string, platforms: NativePlatforms, isPublic = true): Promise<NativeService> {
   return new Promise((resolve, reject) => {
-    const r = _sendService({ t: 'registerNative', refName, platforms, public: isPublic }) as any;
-    if (r?.err) {
-      const e: any = new Error(r.err);
-      if (r.serviceId) e.serviceId = r.serviceId;
-      reject(e);
-      return;
-    }
-    resolve(new NativeService(r.serviceId));
+    _serviceCall({ t: 'registerNative', refName, platforms, public: isPublic })
+      .then((r: any) => resolve(new NativeService(r.serviceId)))
+      .catch(reject);
   });
 }
 

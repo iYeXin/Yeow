@@ -238,6 +238,22 @@ for (const f of apiTsFiles) {
 if (callSites.length) bad('yeow-api 内部不再使用同步 call()', callSites.join(', '));
 else ok('yeow-api 内部不再使用同步 call()');
 
+// 验收不变量：**`$send` 只能作为语句出现，绝不能被当作表达式取值**。
+// 这保证插件 API 只依赖"发送 + 收回调"两种语义——因此 `$send` 可以无损迁移到网络链路
+//（发送即完成、结果只经回调回来），不需要任何同步请求/响应能力。
+const sendExpr = [];
+for (const f of apiTsFiles) {
+  stripNonCode(read(join('yeow-api', 'src', f))).split('\n').forEach((line, i) => {
+    const at = line.indexOf('$send(');
+    if (at < 0) return;
+    const before = line.slice(0, at).trim();
+    if (before === '' || before === '(globalThis as any).' || before === 'void') return;
+    sendExpr.push(`${f}:${i + 1}: ${line.trim().slice(0, 80)}`);
+  });
+}
+if (sendExpr.length) bad('$send 只能作为语句调用（不得取值）', sendExpr.join('\n'));
+else ok('$send 只作为语句调用（可无损迁移到网络链路）');
+
 // e2e 测试插件：插件跑在 QuickJS 里，不可能引入 node:fs——所以这里的 `*Sync` 全是 Yeow API。
 const e2ePluginFiles = [];
 (function walkPlugins(dir) {

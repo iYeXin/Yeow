@@ -58,11 +58,12 @@ export interface HttpResponse {
   body: string | Uint8Array;
 }
 
-function _sendHttp(payload: Record<string, unknown>): HttpResult {
-  const r = $send('http', payload.t as string, payload.p as Record<string, unknown>);
-  if (!r) return {};
-  if ((r as any).err) throw new Error((r as any).err);
-  return r as HttpResult;
+/**
+ * http 通道（**只发送**）：respond / close / requestAsync 都不需要同步返回值。
+ * 需要结果的操作（listen、request）走带 cb 的异步路径。
+ */
+function _postHttp(payload: Record<string, unknown>): void {
+  $send('http', payload.t as string, payload.p as Record<string, unknown>);
 }
 
 /** http 通道异步调用（运行时在 IO 线程执行并回投；错误 → reject）。 */
@@ -111,12 +112,12 @@ export function respond(serverId: string, connId: string, opts: RespondOptions =
   }
   if (opts.status !== undefined) p.status = opts.status;
   if (opts.headers !== undefined) p.headers = opts.headers;
-  _sendHttp({ t: 'respond', p });
+  _postHttp({ t: 'respond', p });
 }
 
 export function close(serverId: string): void {
   _servers.delete(serverId);
-  _sendHttp({ t: 'close', p: { serverId } });
+  _postHttp({ t: 'close', p: { serverId } });
 }
 
 // 注：此处原有一个「shutdown 时自动关闭全部 server」的 persistent 回调，但其 id
@@ -168,7 +169,7 @@ export function request(url: string, opts: RequestOptions = {}): Promise<HttpRes
       }
       p.responseType = opts.responseEncoding === 'utf8' ? 'text' : 'base64';
       if (opts.timeout !== undefined) p.timeout = opts.timeout;
-      _sendHttp({ t: 'requestAsync', p: { ...p, cb: String(cbId) } });
+      _postHttp({ t: 'requestAsync', p: { ...p, cb: String(cbId) } });
     } catch (e) { reject(e); }
   });
 }

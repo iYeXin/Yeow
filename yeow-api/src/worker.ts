@@ -26,11 +26,15 @@ const _created: Record<string, boolean> = {};
 /** 主插件侧：每个 worker 的 onMessage 回调 id。 */
 const _msgCbs: Record<string, string> = {};
 
-function _sendWorker(payload: Record<string, unknown>): unknown {
-  const r = $send('worker', payload.t as string, payload.p as Record<string, unknown>);
-  if (r == null) return undefined;
-  if ((r as any)?.err) throw new Error((r as any).err);
-  return r;
+/**
+ * worker 通行的重发（**只发送**）：不读 `$send` 的返回值。
+ *
+ * 失败可见性：`load` / `unload` / `post` / `destroy` 都走带 `cb` 的异步路径，错误在那里 reject；
+ * 剩下的 `create` 与 `postToMain` 是"发出去就算"的通知——前者的问题会在随后的 `load()` 暴露，
+ * 后者在目标 Worker 未运行时由运行时记录日志。这正是"插件 API 只依赖发送语义"的代价与边界。
+ */
+function _sendWorker(payload: Record<string, unknown>): void {
+  $send('worker', payload.t as string, payload.p as Record<string, unknown>);
 }
 
 /** 内部：异步调用 worker 通道（cb 回调）。 */

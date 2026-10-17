@@ -81,6 +81,24 @@ declare global {
       }
     | undefined;
 
+  /**
+   * 运行时环境（**加载时注入**的静态快照）：`cpus`/`memory`/`arch`/`minecraftVersion`/`yeow`/`pluginDir`。
+   *
+   * 它使 `getEnv()` 成为**纯本地读取**——JS 侧不再有"发请求拿返回值"的调用，
+   * 因此整个插件 API 只依赖 `$send` 的**发送**语义（可无损迁移到网络链路）。
+   * 实现方必须在执行插件代码前注入该全局（平台规范「全局变量」）。
+   */
+  var __env:
+    | {
+        cpus: number;
+        memory: number;
+        arch: string;
+        minecraftVersion: string;
+        yeow: { platform: string; version: string };
+        pluginDir: string;
+      }
+    | undefined;
+
   var __yeowInitCbs: (() => void)[] | undefined;
   var __yeowLoadCbs: (() => void)[] | undefined;
   var __yeowUnloadCbs: (() => void)[] | undefined;
