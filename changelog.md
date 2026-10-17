@@ -63,10 +63,10 @@
   `fs` 自带的跨块分帧逻辑保留。
 - **守护**：`tests/consistency.mjs` 新增四条——`*Sync` 名字白名单（现为 0）、访问器白名单（现为 2）、
   `yeow-api` 内不得出现同步 `call()`、API 文档（cn+en）不得出现 `xxxSync(`；负向验证均通过。
-- **验证**：`quickjs` 4/4；Paper **136 passed / 0 failed**（含方块基准；矩阵口径 `--no-block-bench` 为 135）；Folia **130 / 6**（6 项 = 平台差异 2 项
+- **验证**：`quickjs` 4/4；Paper **139 passed / 0 failed**（含方块基准；矩阵口径 `--no-block-bench` 为 138）；Folia **133 / 6**（6 项 = 平台差异 2 项
   `scoreboard`/`player-teleport-event` + 依赖 `/yeow` 管理命令的四个探针，见下）。
-  12 行矩阵：Paper `135/0`（1.18.2、1.21.1、1.21.4）、`132/1`（1.19.4/1.20.4，仅不可测的 `client-player-command`）、
-  `134/1`（1.21.8/26.1.2，仅 `client-sneak-event`）；Folia `129/6`（1.21.4）、`126/7`（1.19.4/1.20.4）等，明细见 `tests/README.md`。
+  12 行矩阵：Paper `138/0`（1.18.2、1.21.1、1.21.4）、`135/1`（1.19.4/1.20.4，仅不可测的 `client-player-command`）、
+  `137/1`（1.21.8/26.1.2，仅 `client-sneak-event`）；Folia `132/6`（1.21.4）、`129/7`（1.19.4/1.20.4）、`131/7`（1.21.8），明细见 `tests/README.md`。
 - e2e 插件 75 处同步调用全部迁移；`task` 套件保留一处**手写 `$send`** 作为同步机制基线（同时验证逃生门未被删掉）。
 - **Folia 跨 region 一致性**：`world.set*` 走全局 region、`world.get*` 走目标区块 region，两者**没有先后保证**
   （以前靠"同步阻塞"串行化）。全异步后，测试改为**有界等待**写入可见（不再放宽断言）；插件侧同理——

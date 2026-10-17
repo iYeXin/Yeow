@@ -21,7 +21,7 @@
 
 - **Fake client**: chat and command payloads are built from the version protocol; `chat_message.acknowledged` is a 3-byte buffer; the adapter always writes `server-port`
 
-- **Matrix results** (measured, unified **passed / failed**): Paper — 1.18.2 `135/0`; 1.19.4 / 1.20.4 `132/1`; 1.21.1 `135/0`; 1.21.4 `135/0`; 1.21.8 `134/1`; 26.1.2 `134/1`. Folia — 1.19.4 / 1.20.4 `126/7`; 1.21.4 `129/6`; 1.21.8 `128/7`. Remaining failures: Folia platform differences (`scoreboard`, `player-teleport-event`), `entity-target-event` (1.19.4 / 1.20.4), `client-sneak-event` (1.21.8 / 26.1.2), and the untestable `client-player-command`
+- **Matrix results** (measured, unified **passed / failed**): Paper — 1.18.2 `138/0`; 1.19.4 / 1.20.4 `135/1`; 1.21.1 `138/0`; 1.21.4 `138/0`; 1.21.8 `137/1`; 26.1.2 `137/1`. Folia — 1.19.4 / 1.20.4 `129/7`; 1.21.4 `132/6`; 1.21.8 `131/7`. Remaining failures: Folia platform differences (`scoreboard`, `player-teleport-event`), `entity-target-event` (1.19.4 / 1.20.4), `client-sneak-event` (1.21.8 / 26.1.2), and the untestable `client-player-command`
 
 - **Runtime defect fixes**: a Worker treated the `lifecycle:gc-collect` handle-reclamation frame as an unload signal (any GC'd JS handle silently killed the Worker); the HTTP pending sweep stopped working after a hot reload (unanswered requests never timed out); unloading a plugin removed **other plugins' same-named commands**; concurrent tab completions shared one wait key (the first timed out, the second got the first one's result); the reload path called host structures off the main thread; `mainTickPump` lacked a top-level guard (one exception stalled every game task)
 

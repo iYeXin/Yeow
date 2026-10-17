@@ -82,6 +82,8 @@ const sub = onPermissionCheck((check) => {
 - **Async is allowed**: if the handler returns a Promise the runtime **waits for it to settle** before taking
   the result (game calls made while `await`ing are executed by the waiter draining the scheduler, so DB/service
   lookups work fine);
+- **⚠ Cost**: while waiting for the answer the **main thread spins** (same as event dispatch) — keep async handlers
+  very short; after the timeout (5s default) the check falls back to "unhandled".
 - **Priority**: when a value is returned it overrides the Paper ecosystem; when multiple handlers return conflicting values, **the last one to return wins** (order of execution not guaranteed); a timeout (following the normal event timeout config `profile.callback-timeout-event-ms`, default 5s) is treated as unhandled
 - Event data: `{ target, node, permission }` — `permission` is the permission object (including the node's default value)
 - **⚠ Not recommended for ordinary plugins** (it fires on every permission check, hurting performance) — reserved for Yeow ecosystem permission management plugins
