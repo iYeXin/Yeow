@@ -193,7 +193,9 @@ public class Tasks {
             case "inventory.fill"      -> InventoryTasks.fill(p);
             // Event
             case "event.subscribe"   -> { var rt = YeowRuntime.inst(); var et = p.get("eventType").getAsString();
+                var mode = p.has("mode") ? p.get("mode").getAsString() : "";
                 if ("permissionCheck".equals(et)) rt.getEventBridge().subscribePermissionCheck(p.get("pluginName").getAsString(), p.get("callbackId").getAsString());
+                else if ("watch".equals(mode)) rt.getEventBridge().subscribeWatch(p.get("pluginName").getAsString(), et, p.get("callbackId").getAsString());
                 else rt.getEventBridge().subscribe(p.get("pluginName").getAsString(), et, p.get("callbackId").getAsString()); yield true; }
             case "event.unsubscribe" -> { var rt = YeowRuntime.inst(); var et = p.get("eventType").getAsString();
                 if ("permissionCheck".equals(et)) rt.getEventBridge().unsubscribePermissionCheck(p.get("pluginName").getAsString());

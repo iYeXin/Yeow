@@ -112,11 +112,16 @@ public class FoliaEventBridge implements Listener {
         inst = new FoliaEventBridge();
     }
 
+    /** 观察者订阅表（与拦截表分离：观察者不让事件桥自旋等待）。 */
+    private static final Map<String, Map<String, Set<String>>> watchSubs = new ConcurrentHashMap<>();
+
     public static void subscribe(JsonObject p) {
         var et = p.get("eventType").getAsString();
         var plugin = p.get("pluginName").getAsString();
         var cb = p.get("callbackId").getAsString();
-        subs.computeIfAbsent(et, k -> new ConcurrentHashMap<>())
+        // mode = "watch" → 观察（只读、桥不等待）；缺省 = 拦截（可回写，桥等待 event.complete）
+        var table = (p.has("mode") && "watch".equals(p.get("mode").getAsString())) ? watchSubs : subs;
+        table.computeIfAbsent(et, k -> new ConcurrentHashMap<>())
             .computeIfAbsent(plugin, k -> ConcurrentHashMap.newKeySet())
             .add(cb);
         ensureRegistered(et);
@@ -127,10 +132,13 @@ public class FoliaEventBridge implements Listener {
         var plugin = p.get("pluginName").getAsString();
         var m = subs.get(et);
         if (m != null) m.remove(plugin);
+        var w = watchSubs.get(et);
+        if (w != null) w.remove(plugin);
     }
 
     public static void unsubscribeAll(String plugin) {
         subs.forEach((et, m) -> m.remove(plugin));
+        watchSubs.forEach((et, m) -> m.remove(plugin));
         permSubs.remove(plugin);
     }
 
@@ -299,7 +307,10 @@ public class FoliaEventBridge implements Listener {
             return;
         }
         var pluginMap = subs.get(et);
-        if (pluginMap == null || pluginMap.isEmpty()) return;
+        var watchMap = watchSubs.get(et);
+        boolean hasIntercept = pluginMap != null && !pluginMap.isEmpty();
+        boolean hasWatch = watchMap != null && !watchMap.isEmpty();
+        if (!hasIntercept && !hasWatch) return;
         var target = routeTarget(ev);
         if (target == null && !"serverPing".equals(et) && !"serverCommand".equals(et)) return;
         // **异步事件**（Netty / 聊天线程）：与 Paper「先跳到主线程再派发」同理——Folia 无主线程，
@@ -394,7 +405,10 @@ public class FoliaEventBridge implements Listener {
     /** 在当前线程派发：自旋泵在本线程执行订阅插件的任务（同步 handler 可就地做游戏调用）。 */
     private static void dispatchLocal(String et, Event ev, String target) {
         var pluginMap = subs.get(et);
-        if (pluginMap == null || pluginMap.isEmpty()) return;
+        var watchMap = watchSubs.get(et);
+        boolean hasIntercept = pluginMap != null && !pluginMap.isEmpty();
+        boolean hasWatch = watchMap != null && !watchMap.isEmpty();
+        if (!hasIntercept && !hasWatch) return;
         Map<String, Object> data;
         try {
             data = eventData(et, ev);
@@ -410,6 +424,18 @@ public class FoliaEventBridge implements Listener {
             LOG.warning("[EventValidity] Dropped invalid " + et + " dispatch: " + gson.toJson(data));
             return;
         }
+        // **观察者：投递即完成**——不生成 eventId、不注册 pend、不进入自旋 latch。
+        if (hasWatch) {
+            for (var entry : watchMap.entrySet()) {
+                var pt = runtime.core().getPlugin(entry.getKey());
+                if (pt == null) continue;
+                for (var cb : entry.getValue()) {
+                    try { pt.postMessage(eventEnvelope(cb, data)); }
+                    catch (Exception e) { LOG.warning("Event watch: " + e.getMessage()); }
+                }
+            }
+        }
+        if (!hasIntercept) return;
         // 派发单元 = （插件, 回调）逐个生成独立 eventId——同一插件多 handler 时
         // 不再共用一个 eventId（旧实现 eventIds 按插件生成、按 cb 消费，会越界且 latch 错位）
         var dispatches = new ArrayList<Dispatch>();

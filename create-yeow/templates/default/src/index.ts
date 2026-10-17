@@ -1,5 +1,5 @@
 import {
-  onInit, onLoad, onUnload, registerCommand, eventOn,
+  onInit, onLoad, onUnload, registerCommand, eventOn, eventIntercept,
   Location, log,
 } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
@@ -53,7 +53,8 @@ onLoad(async () => {
     log.info(`${await e.player.getName()} joined`);
   });
 
-  eventOn('blockBreak', (e) => {
+  // 需要**修改事件**时才用拦截：它会阻塞事件归还（`e.cancelled = true` 生效）
+  eventIntercept('blockBreak', (e) => {
     if (e.block === 'minecraft:bedrock') e.cancelled = true;
   });
 });

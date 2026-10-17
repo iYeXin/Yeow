@@ -31,8 +31,10 @@ public class EventBridge implements Listener {
     static final Gson gson = new Gson();
 
     private final YeowRuntime runtime;
-    /** 事件类型 → 插件 → 该插件的全部回调（同一插件可对同一事件注册多个 handler）。 */
+    /** 事件类型 → 插件 → 该插件的全部**拦截**回调（可修改事件；桥等待 event.complete）。 */
     private final Map<String, Map<String, Set<String>>> subs = new ConcurrentHashMap<>();
+    /** 事件类型 → 插件 → 该插件的全部**观察**回调（只读；桥**不等待**）。 */
+    private final Map<String, Map<String, Set<String>>> watchSubs = new ConcurrentHashMap<>();
     /** permissionCheck 订阅：插件 → 回调集合（Yeow 生态权限检查拦截，非 Bukkit 事件）。 */
     private final Map<String, Set<String>> permSubs = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong permSeq = new java.util.concurrent.atomic.AtomicLong();
@@ -96,12 +98,27 @@ public class EventBridge implements Listener {
 
     public EventBridge(YeowRuntime rt) { this.runtime = rt; }
 
+    /** 注册**拦截**回调：可修改/取消事件；事件桥会等待其 `event.complete`。 */
     public void subscribe(String plugin, String et, String cbId) {
-        var c = EVENTS.get(et); if (c == null) { LOG.warning("Unknown event: " + et); return; }
-        // 同一插件对同一事件可注册多个 handler：按插件收集到 Set，全部生效（不再覆盖）。
-        subs.computeIfAbsent(et, k -> new ConcurrentHashMap<>())
+        add(subs, plugin, et, cbId);
+        ensureListener(et);
+    }
+
+    /** 注册**观察**回调：只读；投递后**不等待**（不生成 eventId、不应用回写）。 */
+    public void subscribeWatch(String plugin, String et, String cbId) {
+        add(watchSubs, plugin, et, cbId);
+        ensureListener(et);
+    }
+
+    private static void add(Map<String, Map<String, Set<String>>> table, String plugin, String et, String cbId) {
+        table.computeIfAbsent(et, k -> new ConcurrentHashMap<>())
             .computeIfAbsent(plugin, k -> ConcurrentHashMap.newKeySet())
             .add(cbId);
+    }
+
+    /** 注册 Bukkit 监听器（每个事件类型一次；幂等）。 */
+    private void ensureListener(String et) {
+        var c = EVENTS.get(et); if (c == null) { LOG.warning("Unknown event: " + et); return; }
         // 监听器一经注册永久保留（reg 只作去重标记，绝不在 unsubscribe 时移除）--
         // Bukkit 无法注销匿名监听器，若热重载后重新注册会累积多个监听器，
         // callEvent 会串行调用每个监听器（每个都走一遍完整超时等待），
@@ -149,10 +166,13 @@ public class EventBridge implements Listener {
     public void unsubscribe(String plugin, String et) {
         var s = subs.get(et);
         if (s != null) s.remove(plugin);
+        var w = watchSubs.get(et);
+        if (w != null) w.remove(plugin);
     }
 
     public void unsubscribeAll(String plugin) {
         subs.forEach((et, s) -> s.remove(plugin));
+        watchSubs.forEach((et, s) -> s.remove(plugin));
         permSubs.remove(plugin);
     }
 
@@ -244,13 +264,16 @@ public class EventBridge implements Listener {
                 + " mismatch (expected " + cls.getSimpleName() + ")");
             return;
         }
-        var pluginMap = subs.get(et); if (pluginMap == null || pluginMap.isEmpty()) return;
-        // 跳过空回调集合的插件（理论上 subscribe 后至少一个，防御性过滤）
+        var intercept = subs.get(et);
+        var watch = watchSubs.get(et);
         var active = new java.util.HashMap<String, Set<String>>();
-        for (var e : pluginMap.entrySet()) {
-            if (e.getValue() != null && !e.getValue().isEmpty()) active.put(e.getKey(), e.getValue());
+        if (intercept != null) {
+            for (var e : intercept.entrySet()) {
+                if (e.getValue() != null && !e.getValue().isEmpty()) active.put(e.getKey(), e.getValue());
+            }
         }
-        if (active.isEmpty()) return;
+        var watching = watch != null ? watch : Map.<String, Set<String>>of();
+        if (active.isEmpty() && watching.isEmpty()) return;
         var data = eventData(ev, et); if (data == null) return;
         // TODO[ghost] 权宜之计：载荷与事件类型不匹配视为无效事件，Java 侧丢弃（见 validEventData）。
         // 被过滤即告警（含载荷）——幽灵事件的现场记录，供后续根因排查。
@@ -258,6 +281,11 @@ public class EventBridge implements Listener {
             LOG.warning("[EventValidity] Dropped invalid " + et + " dispatch: " + gson.toJson(data));
             return;
         }
+
+        // **观察者先投递、且不等待**：它们不能修改事件，桥也不必为它们自旋/等 event.complete。
+        // （拦截者仍走下面的等待路径）
+        if (!watching.isEmpty()) dispatchWatchers(et, watching, data);
+        if (active.isEmpty()) return;
 
         if (runtime.getYeowConfig().concurrentEvents())
             dispatchConcurrent(ev, et, active, data);
@@ -402,6 +430,24 @@ public class EventBridge implements Listener {
                         applyMods(ev, m);
                 } catch (Exception e) { LOG.warning("Event: " + e.getMessage()); }
                 finally { if (eventId != null) SyncCallbackHelper.remove(eventId); }
+            }
+        }
+    }
+
+    /**
+     * 观察者投递：**只发不等待**——不生成 eventId、不注册 pend、不应用回写（applyMods）。
+     * 观察者因此不会让游戏线程自旋，也不会把事件拖到 5s 超时。
+     */
+    private void dispatchWatchers(String et, Map<String, Set<String>> watchMap, Map<String, Object> data) {
+        for (var entry : watchMap.entrySet()) {
+            var pt = runtime.getPlugin(entry.getKey());
+            if (pt == null) continue;
+            for (var cb : entry.getValue()) {
+                try {
+                    pt.postMessage(yeow.channel.DownMessage.cb(cb, data));
+                } catch (Exception e) {
+                    LOG.warning("Event watch: " + e.getMessage());
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ import { eventOn, World } from 'yeow-api';
 import type { PlayerToggleSneakEvent, BlockBreakEvent, PlayerCommandEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
+import { sleep } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -32,6 +33,11 @@ export const clientExtraSuite: Suite = {
     });
     eventOn('blockBreak', async (e: BlockBreakEvent) => {
       emit(state.ep, 'blockBreak', { block: e.block });
+      // **观察者不能修改事件**：这里故意写 cancelled（类型上是 Readonly，用 any 绕过），
+      // 断言"方块确实被破坏"——若观察者的写回被应用，方块会留下。这同时验证了
+      // "eventOn 不阻塞事件桥、也不应用回写"。
+      (e as unknown as { cancelled?: boolean }).cancelled = true;
+      state.observed.watchWrote = true;
       if (state.observed.blockBreak) return;
       state.observed.blockBreak = {
         block: e.block,
@@ -40,6 +46,27 @@ export const clientExtraSuite: Suite = {
         x: e.location?.x,
         z: e.location?.z,
       };
+      // 检查的是**事件里那个方块**（客户端实际挖的坐标），不是 join 时的脚下坐标；
+      // 破坏在事件之后完成，因此**有界轮询**（最多 3s）而不是固定延时。
+      const at = e.location as unknown as { x: number; y: number; z: number } | undefined;
+      if (at && !state.observed.blockGoneChecked) {
+        state.observed.blockGoneChecked = true;
+        void (async () => {
+          try {
+            const world = await World.get('world');
+            if (!world) throw new Error('world missing');
+            for (let i = 0; i < 30; i++) {
+              await sleep(100);
+              const b = await world.getBlock(at.x, at.y, at.z);
+              state.observed.brokenBlockType = String(b?.type ?? '');
+              if (/air/i.test(String(b?.type ?? ''))) { state.observed.blockGone = true; return; }
+            }
+            state.observed.blockGone = false;
+          } catch {
+            state.observed.blockGone = false;
+          }
+        })();
+      }
     });
     eventOn('playerCommand', async (e: PlayerCommandEvent) => {
       emit(state.ep, 'playerCommand', { message: e.message });
@@ -102,6 +129,18 @@ export const clientExtraSuite: Suite = {
       return `block=${o.block} player=${o.player} world=${o.world}`;
     });
 
+    rec.check('watch-does-not-modify', () => {
+      // 观察者（eventOn）写 cancelled 必须**无效**：方块应已被破坏（若是拦截器则会留下）
+      if (!state.observed.watchWrote) throw new Error('blockBreak watcher did not run');
+      if (state.observed.blockGone !== true) {
+        throw new Error(
+          `observer write-back was applied? dug block is still ${JSON.stringify(state.observed.brokenBlockType)}` +
+            ' (expected air within 3s)',
+        );
+      }
+      return 'eventOn 写 cancelled 未生效（方块已破坏）';
+    });
+
     rec.check('client-sneak-event', () => {
       const seen = state.observed.sneak as Array<{ sneaking: boolean }> | undefined;
       if (!seen || seen.length === 0) throw new Error('PlayerToggleSneakEvent not observed (client entity_action did not reach the server)');
@@ -159,3 +198,4 @@ export const clientExtraSuite: Suite = {
     });
   },
 };
+

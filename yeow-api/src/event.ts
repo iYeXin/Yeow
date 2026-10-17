@@ -413,8 +413,11 @@ function adaptEvent<K extends keyof EventMap>(type: K, data: RawEvent): { event:
 
 // ── Event Subscription ─────────────────────────────────────────────
 
-type EventHandler<K extends keyof EventMap> = (e: EventMap[K]) => unknown;
-type ManualHandler<K extends keyof EventMap> = (
+/** 订阅处理器：事件对象**只读**——不修改事件，运行时也**不等待**它。 */
+export type EventHandler<K extends keyof EventMap> = (e: Readonly<EventMap[K]>) => unknown;
+/** 拦截处理器：可写（`e.cancelled = true`、`e.deathMessage = …`）；运行时**等待**它归还事件。 */
+export type InterceptHandler<K extends keyof EventMap> = (e: EventMap[K]) => unknown;
+export type ManualHandler<K extends keyof EventMap> = (
   e: EventMap[K],
   complete: (result?: Record<string, unknown>) => void,
 ) => void;
@@ -428,34 +431,29 @@ type ManualHandler<K extends keyof EventMap> = (
  */
 export type EventSubscription = (() => void) & { readonly ready: Promise<void> };
 
-export function eventOn<K extends keyof EventMap>(
+/** 注册实现（watch=false 为拦截）。 */
+function _registerEvent<K extends keyof EventMap>(
   eventType: K,
-  handler: EventHandler<K>,
-): EventSubscription;
-export function eventOn<K extends keyof EventMap>(
-  eventType: K,
-  options: { manualRelease: true },
-  handler: ManualHandler<K>,
-): EventSubscription;
-export function eventOn<K extends keyof EventMap>(
-  eventType: K,
-  handlerOrOptions: EventHandler<K> | { manualRelease?: boolean },
-  handlerOrUndef?: ManualHandler<K>,
+  handler: EventHandler<K> | InterceptHandler<K> | ManualHandler<K>,
+  watch: boolean,
+  manualRelease: boolean,
 ): EventSubscription {
-  const manualRelease = typeof handlerOrOptions === 'object' && handlerOrOptions?.manualRelease === true;
-  const handler = manualRelease ? handlerOrUndef! : (handlerOrOptions as EventHandler<K>);
   const pluginName = __plugin?.name || 'unknown';
+  const eventIdless = watch;
 
   const cbId = _registerCallback((data: RawEvent) => {
     const { event: wrapped, mods: mutatedMods } = adaptEvent(eventType, data);
-    const eventId = data?._eventId;
 
+    // ── 订阅（watch）：只读，**不释放事件**（运行时不等待本回调，也不会应用回写）──
+    if (eventIdless) {
+      (handler as EventHandler<K>)(wrapped as Readonly<EventMap[K]>);
+      return;
+    }
+
+    const eventId = data?._eventId;
     // 释放事件（event.complete）。处理器抛错时也必须释放——否则事件桥等待 complete
-    // 直到 5s 超时（EventBridge.timeoutMs），每次抛错都会卡住该事件并产生 event.timeout 噪音。
-    //
-    // **无回执**（noReply）：这是通知，不是请求。此前用空 `cb`（= 同步阻塞）会让 JS 线程
-    // 为**每个事件**停一次跨线程往返；改成 noReply 后发完即返回（任务仍在游戏线程执行，
-    // 由事件桥的自旋排空取走并应用 mods）。
+    // 直到超时，每次抛错都会卡住该事件并产生 event.timeout 噪音。
+    // **无回执**（noReply）：这是通知，不是请求——JS 线程不为每个事件阻塞一次往返。
     const release = (mods?: Record<string, unknown>) => {
       try {
         postNoReply('event.complete', { eventId, mods });
@@ -475,7 +473,7 @@ export function eventOn<K extends keyof EventMap>(
 
     let result: unknown;
     try {
-      result = (handler as EventHandler<typeof eventType>)(wrapped);
+      result = (handler as InterceptHandler<typeof eventType>)(wrapped);
     } finally {
       // 回写合并：返回值（mods）优先合并，事件参数直接赋值（e.xxx = ...）覆盖之——
       // 返回 Promise 时视为无修改（Promise 不展开），事件立即释放。
@@ -491,17 +489,62 @@ export function eventOn<K extends keyof EventMap>(
   const gh = globalThis as any;
   if (!gh.__yeowEventHandlers) gh.__yeowEventHandlers = {};
   if (!gh.__yeowEventHandlers[eventType]) gh.__yeowEventHandlers[eventType] = [];
-  gh.__yeowEventHandlers[eventType].push({ cbId, handler, manualRelease });
+  gh.__yeowEventHandlers[eventType].push({ cbId, handler, manualRelease, watch });
 
-  // 订阅是**异步控制请求**（不阻塞 JS 线程）：请求在本次调用中即发出，运行时在同一个调度轮次内
-  // 落到事件桥。因此 onLoad 返回时"订阅已排队"而不是"已生效"——同一段代码里紧随其后的触发
-  // 必须 `await sub.ready`（跨调度目标时没有 FIFO 保证，见 EventSubscription 注释）。
-  const ready: Promise<void> = post('event.subscribe', { pluginName, eventType, callbackId: String(cbId) })
+  const payload: Record<string, unknown> = { pluginName, eventType, callbackId: String(cbId) };
+  if (watch) payload.mode = 'watch';
+  const ready: Promise<void> = post('event.subscribe', payload)
     .then(() => undefined)
     .catch((e) => { reportError(e); });
-  const sub = (() => eventOff(eventType, handler)) as EventSubscription;
+  const sub = (() => eventOff(eventType, handler as Function)) as EventSubscription;
   Object.defineProperty(sub, 'ready', { value: ready, enumerable: false });
   return sub;
+}
+
+/**
+ * **订阅**事件（默认用法）：只读观察，**不修改事件**，运行时也**不等待**它。
+ *
+ * - handler 收到的是**只读**事件对象（想改事件请用 {@link eventIntercept}）；
+ * - 运行时投递后立即继续——观察者不会让游戏线程自旋，也不会拖到事件超时；
+ * - 因此 handler 里可以放心做日志/统计/转发；**不要**指望 `e.cancelled = true` 生效。
+ *
+ * ```ts
+ * eventOn('playerJoin', async (e) => log.info(`${await e.player.getName()} joined`));
+ * ```
+ */
+export function eventOn<K extends keyof EventMap>(eventType: K, handler: EventHandler<K>): EventSubscription;
+/** `permissionCheck` 是**请求/响应**语义（必须返回 `{ allowed }`）——强制走拦截路径。 */
+export function eventOn(
+  eventType: 'permissionCheck',
+  handler: InterceptHandler<'permissionCheck'> | ManualHandler<'permissionCheck'> | EventHandler<'permissionCheck'>
+): EventSubscription;
+export function eventOn(eventType: any, handler: any): EventSubscription {
+  // permissionCheck 不是 Bukkit 事件：它是权限检查的请求/响应，必须等 handler 给结果
+  return _registerEvent(eventType, handler, eventType !== 'permissionCheck', false);
+}
+
+/**
+ * **拦截**事件（按需使用）：可修改/取消事件，运行时**等待** handler 归还（`event.complete`）。
+ *
+ * 只在需要改事件时使用——拦截者的 handler 在**游戏线程的事件派发窗口**内执行，
+ * 写操作（`e.cancelled = true`、`e.deathMessage = …`）会在事件完成时被应用。
+ *
+ * ```ts
+ * eventIntercept('blockBreak', (e) => { if (e.block === 'minecraft:bedrock') e.cancelled = true; });
+ * ```
+ *
+ * `manualRelease: true` 时 handler 收到 `complete(result?)`，可异步决定后再归还事件。
+ */
+export function eventIntercept<K extends keyof EventMap>(eventType: K, handler: InterceptHandler<K>): EventSubscription;
+export function eventIntercept<K extends keyof EventMap>(
+  eventType: K,
+  options: { manualRelease: true },
+  handler: ManualHandler<K>,
+): EventSubscription;
+export function eventIntercept(eventType: any, handlerOrOptions: any, handlerOrUndef?: any): EventSubscription {
+  const manualRelease = typeof handlerOrOptions === 'object' && handlerOrOptions?.manualRelease === true;
+  const handler = manualRelease ? handlerOrUndef : handlerOrOptions;
+  return _registerEvent(eventType, handler, false, manualRelease);
 }
 
 export function eventOff(eventType: string, handler: Function): void {

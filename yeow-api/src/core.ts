@@ -18,7 +18,8 @@ export type { BlockState } from './block.js';
 export { Inventory } from './inventory.js';
 export { registerCommand } from './command.js';
 export type { CommandOptions, CommandPayload, CommandSender, ManualCompleter } from './command.js';
-export { eventOn, eventOff } from './event.js';
+export { eventOn, eventIntercept, eventOff } from './event.js';
+export type { EventSubscription, EventHandler, InterceptHandler } from './event.js';
 export type {
     PlayerJoinEvent, PlayerQuitEvent, PlayerChatEvent, PlayerMoveEvent,
     PlayerInteractEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerRespawnEvent,
@@ -35,7 +36,6 @@ export type {
     PermissionCheckEvent,
     PlayerResourcePackStatusEvent,
 } from './event.js';
-export type { EventSubscription } from './event.js';
 export { onInit, onLoad, onUnload } from './lifecycle.js';
 export {
     broadcast, dispatchCommand,
