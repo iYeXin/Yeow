@@ -5,14 +5,10 @@
 > [!TIP]
 > **AI-Assisted Programming**: This page is for human reading. If you're using an AI programming assistant (Codex, OpenCode, DSH and other Harness products), it's recommended to first have the AI read the [AI-Assisted Startup Guide](/ai-agent) — in any Harness product, **copy this link or page content to the AI**, and describe your needs (e.g., "create a plugin with a /back command"), the AI will guide you through project creation, development, and debugging. Complete documentation can also be downloaded as a package ([docs.zip](/docs.zip)) to feed to the AI.
 
-> [!WARNING]
-> **The API is fully asynchronous**: there are no `*Sync` methods and no synchronous property access
-> (`p.health`, `world.time` and friends are gone). A plugin owns exactly **one JS thread**; a sync call
-> blocks it, and many game operations **fire an event while completing** — an event that must be handled
-> by that same blocked thread ⇒ **self-deadlock**. Always `await`.
->
-> When reading several fields use a **read-only snapshot**: `const s = await player.snap()` (one round
-> trip, then everything is local). Full rationale: [Why the sync API was removed](advanced/sync-api-removal.md).
+> [!NOTE]
+> The API is asynchronous throughout: read and write fields with `await player.getXxx()` /
+> `await player.setXxx(v)`, and use `await player.snap()` when you need several fields at once.
+> Blocking calls occupy the plugin's JS thread, so keep handlers and command executors on `await`.
 
 ## Create Project
 

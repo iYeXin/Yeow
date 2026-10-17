@@ -1,7 +1,5 @@
 # Assets API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 ```js
 import { getAssetsPath } from 'yeow-dev';   // 构建期虚拟模块
 import { assets } from 'yeow-api';

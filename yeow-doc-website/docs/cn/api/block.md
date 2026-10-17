@@ -1,7 +1,5 @@
 # Block API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 `Block` 是**统一的方块概念**：数据描述符（类型 + 方块状态）+ 可选的**世界位置（`location`）**。是否带位置只影响能否执行世界操作（如 `breakNaturally`）。
 
 ```js

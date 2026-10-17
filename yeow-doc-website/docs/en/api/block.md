@@ -1,7 +1,5 @@
 # Block API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 `Block` is a **unified block concept**: Data descriptor (type + block state) + optional **world position (`location`)**. Whether it has position only affects whether world operations can be executed (e.g., `breakNaturally`).
 
 ```js

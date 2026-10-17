@@ -1,7 +1,5 @@
 # ItemStack (item data)
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 `ItemStack` is Yeow's **pure data** descriptor for an item — value semantics, serializable for transport, and **not bound to any real item instance**.
 
 ```ts

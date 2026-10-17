@@ -1,6 +1,6 @@
 # Scheduler & Tasks
 
-> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; fully async API (`await` yields by itself — no manual chunking); when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
+> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; fully async API; when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
 
 ## Task Configuration (TaskOptions)
 
@@ -32,12 +32,11 @@ await entity.teleport(loc)
 
 ### Sync Mechanism (internal only, not API)
 
-Since 0.8.0 the **API exposes no synchronous entry points** — no `*Sync` methods and no synchronous
-property access. The low-level request/response mechanism still exists inside the runtime (used by
-framework control frames) but is **not exposed** to plugins: the only synchronous form a plugin can
-write is a hand-written `$send(channel, t, p)` — also a **specified** entry point (see the platform spec, "message channels").
+The API exposes only async tasks; the runtime's synchronous request/response mechanism is used solely by
+the framework's own control frames. Plugins that need to send their own messages can hand-write
+`$send(channel, t, p)` (frame contract: platform spec, "message channels").
 
-Why it was removed: [Why the sync API was removed](sync-api-removal.md).
+Design background: [Why the sync API was removed](sync-api-removal.md).
 
 **Practical guidance**:
 
@@ -47,22 +46,6 @@ Why it was removed: [Why the sync API was removed](sync-api-removal.md).
 | Reading several fields at once | `await x.snap()` (read-only snapshot) |
 | Work that must finish within one tick | express it as **one** task at a time (`await` per block); there is no "sync block" |
 | Cancel/modify an event inside a handler | assign directly (`e.cancelled = true`) — collected locally, no round trip |
-
-### No Manual Chunking Needed
-
-With the fully async API, **`await` yields by itself**: every `await world.setBlock(...)` hands control back to
-the event loop, so events, completions and other callbacks keep running while you wait. Therefore:
-
-- **Do not** write "manual yields" such as `await new Promise(r => setTimeout(r, 0))` — they only add a timer round trip;
-- If throughput is the problem, use **batching** (`postBatch`, next section) or same-tick concurrency (`Promise.all`),
-  not "split into batches and yield".
-
-```js
-// Bulk block work: just await (every await yields)
-for (const [x, y, z, block] of blocks) {
-    await world.setBlock(x, y, z, block);
-}
-```
 
 ### Batch Tasks
 

@@ -1,7 +1,5 @@
 # World API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 ```js
 import { World } from 'yeow-api';
 ```
@@ -176,8 +174,8 @@ Helpers (local, zero round trips):
 ```js
 const w = await World.get('world');
 if (w) {
-    w.time = 6000;                            // Noon (property sync)
-    w.storm = true;
+    await w.setTime(6000);                    // Noon
+    await w.setStorm(true);
     await w.setBlock(0, 65, 0, 'minecraft:diamond_block');
     await w.createExplosion(10, 64, 10, 5);
 }

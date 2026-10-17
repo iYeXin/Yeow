@@ -1,7 +1,5 @@
 # util API (Gzip + byte conversion)
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 ```ts
 import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
 ```
@@ -114,11 +112,11 @@ await dec.close();
 
 ## String ↔ bytes
 
-Naming convention: **async by default, synchronous with a `Sync` suffix** (consistent with the rest of yeow-api).
+All conversions below are asynchronous (run on the ioExecutor).
 
 ### stringToBytes(text)
 
-UTF-8 string → bytes. `stringToBytes` is async (ioExecutor), `stringToBytesSync` is synchronous.
+UTF-8 string → bytes (async, runs on the ioExecutor).
 
 ### bytesToString(bytes)
 
@@ -128,9 +126,9 @@ Bytes → UTF-8 string (invalid sequences are replaced with U+FFFD, no error). `
 
 The runtime provides **global `TextEncoder` / `TextDecoder`** via polyfill (utf-8, Web semantics; see [Runtime Environment](../specifications/runtime/index.md#textencoder--textdecoder)). Both are **synchronous** APIs.
 
-**For synchronous UTF-8 encoding/decoding, prefer `TextEncoder` / `TextDecoder`** (best performance: small payloads are pure JS direct conversion with zero round-trips); oversized payloads above the threshold are also handled synchronously (via the util channel, briefly blocking the JS thread).
+**For local UTF-8 encoding/decoding, prefer `TextEncoder` / `TextDecoder`** (best performance: small payloads are converted in pure JS with zero round-trips).
 
-> When you need **large-scale non-blocking UTF-8 encoding/decoding**, use yeow-api's async `stringToBytes` / `bytesToString` (run on the ioExecutor, not blocking the game thread).
+> For **large payloads**, use the async `stringToBytes` / `bytesToString` (ioExecutor; the JS thread stays free).
 
 ## Typical usage
 
@@ -150,7 +148,7 @@ await w.write(await comp.finish());
 await comp.close();
 await w.end();
 
-// One-shot: sync byte conversion (String→Uint8Array), then async compression
+// One-shot: encode to bytes, then compress
 const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
 const raw = await Gzip.decompress(packed);
 
@@ -161,5 +159,5 @@ const text = await bytesToString(bytes);
 
 ## Notes
 
-- The synchronous versions (`...Sync`) block the JS thread; the async versions and streaming operations run on the ioExecutor and do not block the game thread.
+- One-shot and streaming operations both run on the ioExecutor; the JS thread stays free.
 - Stream handles must be explicitly `close()`d (on unload/hot-reload the runtime automatically closes all handles).

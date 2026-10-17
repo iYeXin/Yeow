@@ -1,7 +1,5 @@
 # HTTP 服务器 API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 [yeow-server](https://www.npmjs.com/package/yeow-server)（npm）提供高层 `createServer`，`yeow-api` 提供底层 `listen`/`respond`/`close`。
 
 ```js

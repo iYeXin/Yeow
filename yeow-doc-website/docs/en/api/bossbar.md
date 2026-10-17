@@ -20,19 +20,13 @@ const bar = await BossBar.create('<rainbow>Boss Title</rainbow>', {
 ## Methods / Properties
 
 ```js
-// Methods (each has a Sync variant)
+// Methods
 await bar.setTitle('<red>New Title</red>');
 await bar.setProgress(0.5);
 await bar.setColor('RED');
 await bar.setStyle('SEGMENTED_6');
 await bar.setVisible(false);
 
-// Property sugar (synchronous writes)
-bar.title = '<red>New Title</red>';
-bar.progress = 0.5;
-bar.color = 'RED';
-bar.style = 'SEGMENTED_6';
-bar.visible = false;
 
 // Player binding (accepts a Player object or a uuid)
 await bar.addPlayer(player);

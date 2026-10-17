@@ -1,7 +1,5 @@
 # Advancement API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 进度（成就）授予、撤销和查询。作用于 **`Player` 实例方法**。
 
 ```js

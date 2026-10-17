@@ -1,7 +1,5 @@
 # Chunk API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 **进阶性能工具**——用于需要批量读取区块方块数据的场景。日常开发使用 [World API](world.md) 即可。
 
 ```js

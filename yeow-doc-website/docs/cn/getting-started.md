@@ -5,13 +5,9 @@
 > [!TIP]
 > **AI 辅助编程**：本页为人工阅读版。若你正在使用 AI 编程助手（Codex、OpenCode、DSH 等 Harness 产品），建议先让 AI 阅读 [AI 辅助启动指南](/ai-agent)——在任何 Harness 产品中，**复制该链接或页面内容发送给 AI**，并描述你的需求（如"创建一个带 /back 命令的插件"），AI 将带领你完成项目创建、开发与调试。完整文档亦可打包下载（[docs.zip](/docs.zip)）喂给 AI。
 
-> [!WARNING]
-> **API 全部异步**：没有 `*Sync` 方法，也没有同步属性读写（`p.health`、`world.time` 这类访问器已移除）。
-> 插件只有**一条 JS 线程**，同步调用会让它**阻塞**等结果；而很多游戏操作在完成时会**触发事件**
-> ——事件又必须由这条线程处理 ⇒ **自锁**。请一律 `await`。
->
-> 读取多个字段时用**只读快照**：`const s = await player.snap()`（一次往返拿全，之后全是本地读取）。
-> 完整缘由见 [为什么移除同步 API](advanced/sync-api-removal.md)。
+> [!NOTE]
+> 本 API 全部为异步：字段通过 `await player.getXxx()` / `await player.setXxx(v)` 读写，需要一次取多个字段时用
+> `await player.snap()`。阻塞式调用会占住插件的 JS 线程，请在事件处理器与命令执行器里保持 `await` 的习惯。
 
 ## 创建项目
 

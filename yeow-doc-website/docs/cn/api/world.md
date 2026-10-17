@@ -1,7 +1,5 @@
 # World API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 ```js
 import { World } from 'yeow-api';
 ```
@@ -173,8 +171,8 @@ const keepInv = s.gameRule('keepInventory');
 ```js
 const w = await World.get('world');
 if (w) {
-    w.time = 6000;                            // 正午（属性同步）
-    w.storm = true;
+    await w.setTime(6000);                    // 正午
+    await w.setStorm(true);
     await w.setBlock(0, 65, 0, 'minecraft:diamond_block');
     await w.createExplosion(10, 64, 10, 5);
 }

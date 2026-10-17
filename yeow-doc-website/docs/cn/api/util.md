@@ -1,7 +1,5 @@
 # util API（Gzip + 字节转换）
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 ```ts
 import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
 ```
@@ -127,9 +125,9 @@ UTF-8 字符串 → 字节（异步，ioExecutor 执行）。
 
 运行时通过 polyfill 提供**全局 `TextEncoder` / `TextDecoder`**（utf-8，Web 语义；详见 [运行时环境](../specifications/runtime/index.md#textencoder--textdecoder)）。二者为**同步** API。
 
-**同步 UTF-8 编解码优先用 `TextEncoder` / `TextDecoder`**（性能最好：小载荷纯 JS 直转、零往返）；超阈值大载荷同样同步处理（经 util 通道，会短暂阻塞 JS 线程）。
+**本地 UTF-8 编解码优先用 `TextEncoder` / `TextDecoder`**（小载荷纯 JS 直转、零往返）。
 
-> 需要**大规模非阻塞 UTF-8 编解码**时，使用 yeow-api 的异步 `stringToBytes` / `bytesToString`（ioExecutor 执行，不阻塞游戏线程）。
+> **大载荷**用异步的 `stringToBytes` / `bytesToString`（ioExecutor 执行，JS 线程保持空闲）。
 
 ## 典型用法
 
@@ -149,7 +147,7 @@ await w.write(await comp.finish());
 await comp.close();
 await w.end();
 
-// 一次性：同步字节转换（String→Uint8Array），再异步压缩
+// 一次性：先转字节，再压缩
 const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
 const raw = await Gzip.decompress(packed);
 

@@ -1,7 +1,5 @@
 # HTTP Server API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 [yeow-server](https://www.npmjs.com/package/yeow-server) (npm) provides the high-level `createServer`, while `yeow-api` provides the low-level `listen`/`respond`/`close`.
 
 ```js

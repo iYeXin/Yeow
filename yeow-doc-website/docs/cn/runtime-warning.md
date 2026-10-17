@@ -62,7 +62,7 @@ Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`）
 - 大量消息积压
 
 **解决方案：**
-1. 检查长同步循环 → 改用异步操作（`await` 本身就会让出，不需要手动分片）
+1. 检查长时间同步循环 → 改用异步操作
 2. 检查同步网络/文件 IO → 使用异步 API
 
 ### event slow / event timeout（事件响应慢 / 超时）

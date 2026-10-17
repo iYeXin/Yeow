@@ -1,7 +1,5 @@
 # Chunk API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 **Advanced performance tool** — for use when you need to batch-read chunk block data. For day-to-day development, the [World API](world.md) is sufficient.
 
 ```js

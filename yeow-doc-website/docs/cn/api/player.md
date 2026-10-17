@@ -1,8 +1,5 @@
 # Player API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写。读取多个字段请用
-> `await player.snap()`（一次往返拿全）；单个字段用 `await player.getXxx()`。
-
 ```js
 import { Player } from 'yeow-api';
 ```

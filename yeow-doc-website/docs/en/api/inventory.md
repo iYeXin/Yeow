@@ -1,7 +1,5 @@
 # Inventory API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 A unified container abstraction — all three holder types use **the same set of methods**:
 
 | Holder | How to get it | Description |

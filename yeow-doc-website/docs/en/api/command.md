@@ -1,7 +1,5 @@
 # Command API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 ```js
 import { registerCommand } from 'yeow-api';
 ```

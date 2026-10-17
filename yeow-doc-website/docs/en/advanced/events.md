@@ -103,7 +103,7 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-## Event Reentrant Deadlock (why the sync API was removed)
+## Event Reentrant Deadlock
 
 This is the direct reason the sync API was removed in 0.8.0. A plugin owns exactly **one JS thread**, and a
 synchronous call blocks it while waiting for the operation; many game operations **fire a server event while
@@ -127,14 +127,8 @@ blockBreak event -> event thread spins
   -> self-deadlock until the event timeout (5s default)
 ```
 
-> [!WARNING]
-> Since 0.8.0 the **API exposes no synchronous entry points** (`*Sync`, synchronous property access,
-> `call`/`callBatch` are all gone), so this deadlock **cannot be written** in normal plugin code. The only
-> exception is a **hand-written `$send(...)` synchronous form** (a specified entry point, but with the same
-> self-deadlock risk as the old `*Sync`).
->
-> Use the async API inside events (`await xxx()`): async operations do not block the JS thread, so events
-> can complete normally. Full rationale: [Why the sync API was removed](sync-api-removal.md).
+> Use the async API inside event handlers (`await xxx()`). A blocking call prevents the event from
+> completing until it times out. Background: [Why the sync API was removed](sync-api-removal.md).
 
 ## Event Handler Mode Selection
 

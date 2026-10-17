@@ -101,7 +101,7 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-## 事件重入死锁（为什么同步 API 被移除）
+## 事件重入死锁
 
 这是 0.8.0 移除同步 API 的直接原因。插件只有**一条 JS 线程**，而同步调用会让它**阻塞等待操作完成**；
 同时很多游戏操作在执行时会**触发服务端事件**（`playerTeleport`、`playerCommand`、`serverCommand`）。
@@ -123,13 +123,8 @@ blockBreak 事件 → 事件线程自旋
   → 自锁直到事件超时（默认 5s）
 ```
 
-> [!WARNING]
-> 0.8.0 起 API 层**没有同步入口**（`*Sync`、同步属性读写、`call`/`callBatch` 均已移除），
-> 因此这类自锁在正常插件代码里**写不出来**。唯一例外是**手写 `$send(...)` 的同步形态**
-> （规范保证的入口，但同步形态与旧 `*Sync` 承担相同的自锁风险）。
->
-> 事件内请使用异步 API（`await xxx()`）：异步操作不阻塞 JS 线程，事件可正常完成。
-> 完整缘由与"试过哪些缓解手段仍不管用"见[为什么移除同步 API](sync-api-removal.md)。
+> 事件处理器里请使用异步 API（`await xxx()`）。阻塞式调用会让事件无法完成，直到超时。
+> 背景见[为什么移除同步 API](sync-api-removal.md)。
 
 ## 事件处理模式选择
 

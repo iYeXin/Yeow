@@ -1,7 +1,5 @@
 # ItemStack（物品数据）
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 `ItemStack` 是 Yeow 的物品**纯数据**描述符——值语义，可序列化传输，**不绑定任何真实物品实例**。
 
 ```ts

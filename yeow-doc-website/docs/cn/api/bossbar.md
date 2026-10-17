@@ -20,19 +20,13 @@ const bar = await BossBar.create('<rainbow>Boss Title</rainbow>', {
 ## 方法 / 属性
 
 ```js
-// 方法（均有 Sync 变体）
+// 方法
 await bar.setTitle('<red>New Title</red>');
 await bar.setProgress(0.5);
 await bar.setColor('RED');
 await bar.setStyle('SEGMENTED_6');
 await bar.setVisible(false);
 
-// 属性糖（同步写）
-bar.title = '<red>New Title</red>';
-bar.progress = 0.5;
-bar.color = 'RED';
-bar.style = 'SEGMENTED_6';
-bar.visible = false;
 
 // 玩家绑定（接受 Player 对象或 uuid）
 await bar.addPlayer(player);

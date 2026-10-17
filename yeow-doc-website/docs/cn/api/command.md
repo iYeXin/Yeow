@@ -1,7 +1,5 @@
 # Command API
 
-> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
-
 ```js
 import { registerCommand } from 'yeow-api';
 ```

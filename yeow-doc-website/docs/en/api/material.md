@@ -1,7 +1,5 @@
 # Material API
 
-> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
-
 Query the Material, Block, and Item registries, plus material-level static checks.
 
 ```js
