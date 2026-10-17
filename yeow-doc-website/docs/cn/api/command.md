@@ -19,7 +19,7 @@ import { registerCommand } from 'yeow-api';
 ```js
 // 声明权限节点 + 普通玩家默认可执行（服主可用权限插件撤销）
 import { registerPermission, registerCommand } from 'yeow-api';
-const homePerm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const homePerm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 
 registerCommand('home', {
     permission: homePerm,          // 或 { node: 'myplugin.home', default: 'all' }，或 'myplugin.home'

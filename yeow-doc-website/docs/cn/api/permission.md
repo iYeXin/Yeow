@@ -1,21 +1,21 @@
 # 权限（Permission）
 
-Yeow 提供自己的权限节点 API——**兼容 Paper 生态**（permissions.yml / LuckPerms 等权限管理插件），同时为 **Yeow 生态**提供更高优先级的权限检查钩子（`permissionCheck` 事件，跨平台、只依赖 Yeow 规范）。
+Yeow 提供自己的权限节点 API——**兼容 Paper 生态**（permissions.yml / LuckPerms 等权限管理插件），同时为 **Yeow 生态**提供更高优先级的权限检查钩子（`onPermissionCheck` 检查器，跨平台、只依赖 Yeow 规范）。
 
 ```js
 import { registerPermission } from 'yeow-api';
 
-const perm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const perm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 // → { node: 'myplugin.home', default: 'all' }
 ```
 
 ## registerPermission
 
 ```ts
-registerPermission({ node: string, default?: 'all' | 'op' | 'none' }): Permission
+registerPermission({ node: string, default?: 'all' | 'op' | 'none' }): Promise<Permission>
 ```
 
-注册权限节点（幂等），返回 `Permission` 对象（`{ node, default }`）。`default` 默认 **`'op'`**。
+注册权限节点（幂等），**异步**返回 `Permission` 对象（`{ node, default }`）——需要"注册完成后再注册命令"时 `await` 它。`default` 默认 **`'op'`**。
 
 | `default` | 含义 |
 |-----------|------|
@@ -33,7 +33,7 @@ registerPermission({ node: string, default?: 'all' | 'op' | 'none' }): Permissio
 ```js
 import { registerPermission, registerCommand } from 'yeow-api';
 
-const homePerm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const homePerm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 
 registerCommand('home', {
     permission: homePerm,              // 或 { node: 'myplugin.home', default: 'all' }，或 'myplugin.home'

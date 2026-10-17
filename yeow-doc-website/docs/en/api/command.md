@@ -19,7 +19,7 @@ import { registerCommand } from 'yeow-api';
 ```js
 // Declare permission node + regular players executable by default (server admin can revoke with permission plugin)
 import { registerPermission, registerCommand } from 'yeow-api';
-const homePerm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const homePerm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 
 registerCommand('home', {
     permission: homePerm,          // Or { node: 'myplugin.home', default: 'all' }, or 'myplugin.home'

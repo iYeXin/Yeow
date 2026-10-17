@@ -1,18 +1,18 @@
 # Permission
 
-Yeow provides its own permission node API — **compatible with the Paper ecosystem** (permissions.yml / LuckPerms and other permission management plugins), while also offering a **higher-priority permission check hook** for the **Yeow ecosystem** (`permissionCheck` event, cross-platform, depending only on the Yeow specification).
+Yeow provides its own permission node API — **compatible with the Paper ecosystem** (permissions.yml / LuckPerms and other permission management plugins), while also offering a **higher-priority permission check hook** for the **Yeow ecosystem** (`onPermissionCheck` checkers, cross-platform and relying only on the Yeow specification).
 
 ```js
 import { registerPermission } from 'yeow-api';
 
-const perm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const perm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 // → { node: 'myplugin.home', default: 'all' }
 ```
 
 ## registerPermission
 
 ```ts
-registerPermission({ node: string, default?: 'all' | 'op' | 'none' }): Permission
+registerPermission({ node: string, default?: 'all' | 'op' | 'none' }): Promise<Permission>
 ```
 
 Registers a permission node (idempotent) and returns a `Permission` object (`{ node, default }`). `default` is **`'op'`** by default.
@@ -33,7 +33,7 @@ Registers a permission node (idempotent) and returns a `Permission` object (`{ n
 ```js
 import { registerPermission, registerCommand } from 'yeow-api';
 
-const homePerm = registerPermission({ node: 'myplugin.home', default: 'all' });
+const homePerm = await registerPermission({ node: 'myplugin.home', default: 'all' });
 
 registerCommand('home', {
     permission: homePerm,              // or { node: 'myplugin.home', default: 'all' }, or 'myplugin.home'
@@ -42,7 +42,7 @@ registerCommand('home', {
 ```
 
 - The node is registered into the Paper permission system (manageable by permission plugins)
-- **Checked at execution time** (commands don't set a Paper-side `setPermission` to intercept): the `permissionCheck` event result takes priority; when unhandled it falls back to Paper-side `hasPermission`; players without permission are shown "No permission."; tab completion is not filtered by permission
+- **Checked at execution time** (commands don't set a Paper-side `setPermission` to intercept): the permission checker (`onPermissionCheck`) result takes priority; when unhandled it falls back to Paper-side `hasPermission`; players without permission are shown "No permission."; tab completion is not filtered by permission
 
 ## Checking permissions
 
