@@ -138,16 +138,16 @@ const blocks = await getBlocks();
 const healCmd = Command.create('heal', { description: 'Heal a player' })
     .add(
         new CommandSchema().number('amount', false),
-        (p) => {
+        async (p) => {
             const hp = p.parsed.amount || 20;  // number | undefined ✅
             const player = await Player.get(p.sender.uuid);
-            if (player) player.health = hp;
+            if (player) await player.setHealth(hp);
         },
         { amount: { enum: ['1', '2', '5', '10', '20'] } },
     )
     .build(); // 显式 build() （可选）
 
-Command.register(healCmd);
+await Command.register(healCmd);
 
 const fillCmd = Command.create('fill2', {
     description: 'Fill blocks between two positions',

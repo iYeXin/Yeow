@@ -194,13 +194,13 @@ Helpers (all local, zero round trips):
 ```js
 const p = await Player.get('Notch');
 if (p) {
-    p.gamemode = 'CREATIVE';
-    p.health = 20;
-    p.foodLevel = 20;
-    p.exp = 0.5;
-    p.level = 30;
-    p.allowFlight = true;
-    p.isFlying = true;
+    await p.setGamemode('CREATIVE');
+    await p.setHealth(20);
+    await p.setFood(20);
+    await p.setExp(0.5);
+    await p.setLevel(30);
+    await p.setAllowFlight(true);
+    await p.setFlying(true);
     await p.sendMessage('<green>Welcome!</green>');
     await p.sendTitle('Hello', 'Welcome to the server');
     await p.playSound('entity.experience_orb.pickup');
