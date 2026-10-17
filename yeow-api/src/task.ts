@@ -38,30 +38,6 @@ export function post<T = unknown>(
   });
 }
 
-export function call<T = unknown>(
-  type: string,
-  params: Record<string, unknown> = {},
-  options?: TaskOptionsArg
-): T {
-  const pld: Record<string, unknown> = { params };
-  applyOptions(pld, options);
-  const r = $send('task', type, pld);
-  if (r == null) return undefined as T;
-  if ((r as any)?.err) {
-    // 与 post() 对齐的错误上下文（type/task/Java 堆栈），2026-08-13 审计修复
-    const errObj = r as any;
-    const msg = errObj.type ? `[${errObj.type}] ${errObj.err}` : errObj.err;
-    const e = new Error(msg);
-    if (errObj.stack) {
-      e.stack += '\n    --- runtime executer error(for reference) ---\n' + errObj.stack;
-    }
-    (e as any).javaType = errObj.type || null;
-    (e as any).taskType = errObj.task || null;
-    throw e;
-  }
-  return r as T;
-}
-
 /**
  * 内部：**无回执**任务提交（控制帧专用）。
  *
@@ -90,26 +66,6 @@ export interface BatchTask {
   type: string;
   params?: Record<string, unknown>;
   priority?: 'high' | 'normal' | 'low';
-}
-
-/** 同步批量：阻塞直到全部任务完成，返回结果数组（顺序对应 tasks；单个任务失败时对应项为 `{err}` 对象——与单任务 call/post 抛 Error 不同，批量保留部分结果）。 */
-export function callBatch(tasks: BatchTask[]): unknown[] {
-  if (tasks.length === 0) return [];
-  const r = $send('task', null, { tasks });
-  if (r == null) return [];
-  if ((r as any)?.err) {
-    // 与 call/post 对齐的错误上下文（type/task/Java 堆栈）
-    const errObj = r as any;
-    const msg = errObj.type ? `[${errObj.type}] ${errObj.err}` : errObj.err;
-    const e = new Error(msg);
-    if (errObj.stack) {
-      e.stack += '\n    --- runtime executer error(for reference) ---\n' + errObj.stack;
-    }
-    (e as any).javaType = errObj.type || null;
-    (e as any).taskType = errObj.task || null;
-    throw e;
-  }
-  return r as unknown[];
 }
 
 /** 异步批量：全部任务完成后 Promise resolve 结果数组（顺序对应 tasks；单个任务失败时对应项为 `{err}` 对象）。 */

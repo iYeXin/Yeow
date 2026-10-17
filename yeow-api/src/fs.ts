@@ -15,13 +15,6 @@ export interface WriteFileOptions {
 
 export type FsData = string | Uint8Array;
 
-function _sendFs(payload: Record<string, unknown>): unknown {
-  const r = $send('fs', payload.t as string, payload.p as Record<string, unknown>);
-  if (r == null) return undefined;
-  if ((r as any)?.err) throw new Error((r as any).err);
-  return r;
-}
-
 function _sendFsAsync(payload: Record<string, unknown>): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const cbId = _registerCallback((result: unknown) => {
@@ -106,11 +99,6 @@ function _makeFs(level: FsLevel) {
     (path: string, options: FsEncoding | (ReadFileOptions & { encoding: FsEncoding })): Promise<string>;
     (path: string, options: ReadFileOptions): Promise<Uint8Array | string>;
   };
-  type ReadFileSyncFn = {
-    (path: string): Uint8Array;
-    (path: string, options: FsEncoding | (ReadFileOptions & { encoding: FsEncoding })): string;
-    (path: string, options: ReadFileOptions): Uint8Array | string;
-  };
 
   const readFileImpl = async (path: string, options?: FsEncoding | ReadFileOptions): Promise<Uint8Array | string> => {
     const enc = _encoding(options);
@@ -118,14 +106,7 @@ function _makeFs(level: FsLevel) {
     if (enc === 'utf8' || enc === 'base64') return r.data;
     return Uint8Array.fromBase64(r.data);
   };
-  const readFileSyncImpl = (path: string, options?: FsEncoding | ReadFileOptions): Uint8Array | string => {
-    const enc = _encoding(options);
-    const r = _sendFs({ t: t(enc === 'utf8' ? 'readFile' : 'readBase64'), p: { path } }) as { data: string };
-    if (enc === 'utf8' || enc === 'base64') return r.data;
-    return Uint8Array.fromBase64(r.data);
-  };
   const readFile = readFileImpl as ReadFileFn;
-  const readFileSync = readFileSyncImpl as ReadFileSyncFn;
 
   // ── 写文件：string 默认 utf8（可指定 base64），Uint8Array 写原始字节 ──
   const writeFile = async (path: string, data: FsData, options?: FsEncoding | WriteFileOptions): Promise<void> => {
@@ -135,15 +116,6 @@ function _makeFs(level: FsLevel) {
       else await _sendFsAsync({ t: t('writeFile'), p: { path, data } });
     } else {
       await _sendFsAsync({ t: t('writeBase64'), p: { path, data: data.toBase64() } });
-    }
-  };
-  const writeFileSync = (path: string, data: FsData, options?: FsEncoding | WriteFileOptions): void => {
-    const enc = _encoding(options);
-    if (typeof data === 'string') {
-      if (enc === 'base64') _sendFs({ t: t('writeBase64'), p: { path, data } });
-      else _sendFs({ t: t('writeFile'), p: { path, data } });
-    } else {
-      _sendFs({ t: t('writeBase64'), p: { path, data: data.toBase64() } });
     }
   };
 
@@ -157,38 +129,18 @@ function _makeFs(level: FsLevel) {
       await _sendFsAsync({ t: t('appendBase64'), p: { path, data: data.toBase64() } });
     }
   };
-  const appendFileSync = (path: string, data: FsData, options?: FsEncoding | WriteFileOptions): void => {
-    const enc = _encoding(options);
-    if (typeof data === 'string') {
-      if (enc === 'base64') _sendFs({ t: t('appendBase64'), p: { path, data } });
-      else _sendFs({ t: t('appendFile'), p: { path, data } });
-    } else {
-      _sendFs({ t: t('appendBase64'), p: { path, data: data.toBase64() } });
-    }
-  };
 
   async function exists(path: string): Promise<boolean> {
     const r = await _sendFsAsync({ t: t('exists'), p: { path } });
-    return r === true || String(r) === 'true';
-  }
-  function existsSync(path: string): boolean {
-    const r = _sendFs({ t: t('exists'), p: { path } });
     return r === true || String(r) === 'true';
   }
 
   async function stat(path: string): Promise<FileStat> {
     return await _sendFsAsync({ t: t('stat'), p: { path } }) as FileStat;
   }
-  function statSync(path: string): FileStat {
-    return _sendFs({ t: t('stat'), p: { path } }) as FileStat;
-  }
 
   async function isDirectory(path: string): Promise<boolean> {
     const r = await _sendFsAsync({ t: t('isDirectory'), p: { path } });
-    return r === true || String(r) === 'true';
-  }
-  function isDirectorySync(path: string): boolean {
-    const r = _sendFs({ t: t('isDirectory'), p: { path } });
     return r === true || String(r) === 'true';
   }
 
@@ -196,38 +148,22 @@ function _makeFs(level: FsLevel) {
     const r = await _sendFsAsync({ t: t('delete'), p: { path } });
     return r === true || String(r) === 'true';
   }
-  function deleteFileSync(path: string): boolean {
-    const r = _sendFs({ t: t('delete'), p: { path } });
-    return r === true || String(r) === 'true';
-  }
 
   async function mkdir(path: string): Promise<void> {
     await _sendFsAsync({ t: t('mkdir'), p: { path } });
-  }
-  function mkdirSync(path: string): void {
-    _sendFs({ t: t('mkdir'), p: { path } });
   }
 
   async function list(path: string): Promise<string[]> {
     return await _sendFsAsync({ t: t('list'), p: { path } }) as string[];
   }
-  function listSync(path: string): string[] {
-    return _sendFs({ t: t('list'), p: { path } }) as string[];
-  }
 
   async function systemPaths(): Promise<{ home: string; desktop: string; temp: string }> {
     return await _sendFsAsync({ t: t('systemPaths') }) as { home: string; desktop: string; temp: string };
-  }
-  function systemPathsSync(): { home: string; desktop: string; temp: string } {
-    return _sendFs({ t: t('systemPaths') }) as { home: string; desktop: string; temp: string };
   }
 
   /** 服务器根目录（Java 进程工作目录）的绝对路径。 */
   async function getServerPath(): Promise<string> {
     return (await _sendFsAsync({ t: t('getServerPath') }) as { path: string }).path;
-  }
-  function getServerPathSync(): string {
-    return (_sendFs({ t: t('getServerPath') }) as { path: string }).path;
   }
 
   // ── 读流：encoding 在创建时固定（默认 Uint8Array；utf8/base64 → string）──
@@ -269,15 +205,15 @@ function _makeFs(level: FsLevel) {
   }
 
   return {
-    readFile, readFileSync,
-    writeFile, writeFileSync,
-    appendFile, appendFileSync,
-    exists, existsSync, stat, statSync,
-    isDirectory, isDirectorySync,
-    deleteFile, deleteFileSync, mkdir, mkdirSync, list, listSync,
+    readFile,
+    writeFile,
+    appendFile,
+    exists, stat,
+    isDirectory,
+    deleteFile, mkdir, list,
     createReadStream, createWriteStream,
     // outer 专属能力（systemPaths / getServerPath）
-    ...(level === 'outer' ? { systemPaths, systemPathsSync, getServerPath, getServerPathSync } : {}),
+    ...(level === 'outer' ? { systemPaths, getServerPath } : {}),
   };
 }
 
@@ -291,23 +227,14 @@ export const fs = {
 
 // 顶层函数 = plugin 级别（与 fs.* 一致）
 export const readFile = fs.readFile;
-export const readFileSync = fs.readFileSync;
 export const writeFile = fs.writeFile;
-export const writeFileSync = fs.writeFileSync;
 export const appendFile = fs.appendFile;
-export const appendFileSync = fs.appendFileSync;
 export const exists = fs.exists;
-export const existsSync = fs.existsSync;
 export const stat = fs.stat;
-export const statSync = fs.statSync;
 export const isDirectory = fs.isDirectory;
-export const isDirectorySync = fs.isDirectorySync;
 export const deleteFile = fs.deleteFile;
-export const deleteFileSync = fs.deleteFileSync;
 export const mkdir = fs.mkdir;
-export const mkdirSync = fs.mkdirSync;
 export const list = fs.list;
-export const listSync = fs.listSync;
 export const createReadStream = fs.createReadStream;
 export const createWriteStream = fs.createWriteStream;
 

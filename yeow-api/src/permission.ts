@@ -1,4 +1,4 @@
-import { call } from './task.js';
+import { post } from './task.js';
 import type { TaskOptions } from './task.js';
 
 /** 权限节点默认值：'all' = 所有人默认拥有；'op' = 仅 op（默认）；'none' = 需授权。 */
@@ -25,15 +25,18 @@ let _registered: Record<string, Permission> = {};
  *
  * 粒度较粗（只声明默认值）；Yeow 生态内可由权限管理插件通过 `permissionCheck`
  * 事件实现任意逻辑的权限管理。
+ *
+ * **异步**：返回的 Promise 在运行时登记完成后 resolve。注册是控制请求、不阻塞 JS 线程；
+ * 需要"注册完成后再注册命令"时 `await` 它即可（顺序因此是确定的）。
  */
-export function registerPermission(options: PermissionOptions, taskOptions?: TaskOptions): Permission {
+export async function registerPermission(options: PermissionOptions, taskOptions?: TaskOptions): Promise<Permission> {
   const node = options?.node;
   if (!node || typeof node !== 'string' || node.trim() === '') {
     throw new Error('registerPermission: node is required');
   }
   const def: PermissionDefault = options.default || 'op';
   if (!_registered[node]) {
-    call('permission.register', { node, default: def }, taskOptions);
+    await post('permission.register', { node, default: def }, taskOptions);
     _registered[node] = { node, default: def };
   }
   return _registered[node];

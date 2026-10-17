@@ -1,5 +1,5 @@
 /** 套件上报通道客户端：端点发现（e2e.json）→ 取配置 → 声明就绪 → 回传报告。 */
-import { readFileSync, existsSync } from 'yeow-api';
+import { readFile, exists } from 'yeow-api';
 import { request } from 'yeow-api';
 import type { Result } from './recorder.js';
 
@@ -54,10 +54,10 @@ export interface Endpoint {
  * 从插件数据目录读取套件端点（`plugins/<插件名>/e2e.json`，由平台适配器在启动前写入）。
  * 缺失返回 null——此时插件无法回传结果（套件会以 "no test report received" 失败）。
  */
-export function discoverEndpoint(): Endpoint | null {
+export async function discoverEndpoint(): Promise<Endpoint | null> {
   try {
-    if (!existsSync('e2e.json')) return null;
-    const raw = readFileSync('e2e.json', 'utf8') as string;
+    if (!(await exists('e2e.json'))) return null;
+    const raw = await readFile('e2e.json', 'utf8') as string;
     const port = Number(JSON.parse(raw).port);
     if (!Number.isInteger(port) || port <= 0) return null;
     return { port, base: `http://127.0.0.1:${port}` };

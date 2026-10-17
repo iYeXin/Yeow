@@ -12,7 +12,7 @@ import type { Suite } from '../lib/suite.js';
 export const worldExtraSuite: Suite = {
   name: 'world-extra',
   async run({ rec }) {
-    const w = World.getSync('world');
+    const w = await World.get('world');
     if (!w) throw new Error('world not found');
       // 地面高度从世界推导（世界每次运行都用随机种子重新生成，硬编码 y 可能是虚空）
       const spot = await safeStand(w, 12.5, 12.5);
@@ -47,12 +47,14 @@ export const worldExtraSuite: Suite = {
           // 按 uuid 的玩家查询（Player.get）、按 uuid 的实体查询（LivingEntity.getSync）。
           const all = await Player.getAll();
           const byPlayerGet = state.playerUuid ? await Player.get(state.playerUuid) : null;
-          const byUuid = state.playerUuid ? LivingEntity.getSync(state.playerUuid) : null;
+          const byUuid = state.playerUuid ? await LivingEntity.get(state.playerUuid) : null;
+          const allNames = await Promise.all(all.map((p) => p.getName()));
+          const byPlayerName = byPlayerGet ? await byPlayerGet.getName() : null;
           throw new Error(
             `getPlayers returned no player (region-scoped on Folia): ${JSON.stringify(players)}; `
-            + `allPlayers=${all.length}${all.length > 0 ? `[${all.map((p) => (p as unknown as { name?: string }).name ?? '?').join(',')}]` : ''}; `
-            + `playerGet=${byPlayerGet ? `found(${(byPlayerGet as unknown as { name?: string }).name ?? '?'})` : 'null'}; `
-            + `lookupByUuid=${byUuid ? `found(${(byUuid as unknown as { name?: string }).name ?? '?'})` : 'null'}; `
+            + `allPlayers=${all.length}${all.length > 0 ? `[${allNames.join(',')}]` : ''}; `
+            + `playerGet=${byPlayerGet ? `found(${byPlayerName})` : 'null'}; `
+            + `lookupByUuid=${byUuid ? `found(${await byUuid.getName()})` : 'null'}; `
             + `uuid=${state.playerUuid ?? '-'}`,
           );
         }
@@ -87,23 +89,23 @@ export const worldExtraSuite: Suite = {
       });
 
       await rec.checkAsync('world-time-weather-difficulty', async () => {
-        const t0 = w.time;
-        w.time = 6000;
-        const t1 = w.time;
+        const t0 = await w.getTime();
+        await w.setTime(6000);
+        const t1 = await w.getTime();
         if (Math.abs(Number(t1) - 6000) > 20) throw new Error(`world.time round-trip: ${t0} → ${t1}`);
-        const d0 = w.difficulty;
-        w.difficulty = 'NORMAL';
-        const d1 = w.difficulty;
+        const d0 = await w.getDifficulty();
+        await w.setDifficulty('NORMAL');
+        const d1 = await w.getDifficulty();
         if (!/normal/i.test(String(d1))) throw new Error(`difficulty round-trip: ${d0} → ${d1}`);
-        w.storm = false;
-        if (w.storm !== false) throw new Error('world.storm = true after setStorm(false)');
+        await w.setStorm(false);
+        if ((await w.getStorm()) !== false) throw new Error('world.storm = true after setStorm(false)');
         return `time ${t0}→${t1} difficulty ${d0}→${d1} storm=false`;
       });
 
       await rec.checkAsync('world-chunk-light', async () => {
         const chunk = await w.getChunkAt(0, 0);
         const snap = await chunk.getSnapshot();
-        const top = chunk.getTopSnapshotSync(); // 顶部快照（数据面在 world-block 用例已覆盖）
+        const top = await chunk.getTopSnapshot(); // 顶部快照（数据面在 world-block 用例已覆盖）
         const sky = await w.getSkyLightLevel(0, 200, 0);
         const blockLight = await w.getBlockLightLevel(0, 200, 0);
         if (!chunk || !snap || !top) throw new Error('getChunkAt/getSnapshot/getTopSnapshot returned null');
@@ -121,7 +123,7 @@ export const worldExtraSuite: Suite = {
 
       await sleep(400);
     } finally {
-      const pig = LivingEntity.getSync(pigUuid);
+      const pig = await LivingEntity.get(pigUuid);
       if (pig) await pig.remove().catch(() => {});
     }
   },

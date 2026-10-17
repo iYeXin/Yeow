@@ -7,19 +7,22 @@ import type { PlayerDeathEvent } from 'yeow-api';
 onInit(() => { log.info('Init'); });
 onLoad(() => { log.info('Ready'); });
 
-onLoad(() => {
+// onLoad 里的注册是**异步控制请求**：`registerCommand` 返回 Promise，await 它才能保证
+// "onLoad 返回时命令已生效"（不 await 也可以——注册会在同一 tick 内落地）。
+onLoad(async () => {
   // ── /back: 返回死亡位置 ──
   eventOn('playerDeath', async (e: PlayerDeathEvent) => {
-    const loc = e.player.location;
-    if (!loc) return;
+    // 只读快照：一次往返取回位置/世界等常用字段，之后全是本地读取
+    const s = await e.player.snap();
+    const loc = s.location;
     // PDC 自动 JSON 序列化：直接存取对象（无需手写 JSON.stringify/parse）
-    await e.player.setPdc('back.deathLocation', { x: loc.x, y: loc.y, z: loc.z, world: loc.world || e.player.world });
+    await e.player.setPdc('back.deathLocation', { x: loc.x, y: loc.y, z: loc.z, world: loc.world || s.world });
     await e.player.sendMessage(
       '<red>You died!</red> <gray>Use</gray> <click:run_command:/back><aqua><u>/back</u></aqua></click> <gray>to return</gray>',
     );
   });
 
-  registerCommand('back', {
+  await registerCommand('back', {
     description: 'Teleport to your death location',
     permission: { node: 'back.use', default: 'all' },   // 声明权限节点：普通玩家默认可用，服主可经权限插件管理
     executor: async (p) => {
@@ -34,18 +37,20 @@ onLoad(() => {
   });
 
   // ── /ping ──
-  registerCommand('ping', {
+  await registerCommand('ping', {
     permission: { node: 'ping.use', default: 'all' },
     executor: async (p) => {
       if (p.sender === 'CONSOLE') { log.info('Ping: console'); return; }
       const player = p.sender;                           // Player
-      await player.sendMessage(`Ping: ${player.ping}ms`);
+      const ping = await player.getPing();
+      await player.sendMessage(`Ping: ${ping}ms`);
     },
   });
 
   // ── 事件 ──
-  eventOn('playerJoin', (e) => {
-    log.info(`${e.player.name} joined`);
+  eventOn('playerJoin', async (e) => {
+    // 事件载荷只有 uuid（协议不内联玩家名）：取名要 await
+    log.info(`${await e.player.getName()} joined`);
   });
 
   eventOn('blockBreak', (e) => {

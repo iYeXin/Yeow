@@ -1,4 +1,4 @@
-import { call, postNoReply } from './task.js';
+import { post, postNoReply } from './task.js';
 import type { TaskOptions } from './task.js';
 import { Player } from './player.js';
 import type { Permission } from './permission.js';
@@ -34,7 +34,7 @@ export interface CommandOptions {
   completer?: CompleterFn | ManualCompleter;
 }
 
-export function registerCommand(name: string, options: CommandOptions, taskOptions?: TaskOptions): boolean {
+export async function registerCommand(name: string, options: CommandOptions, taskOptions?: TaskOptions): Promise<void> {
   const executor = options.executor;
   const completer = options.completer;
   const pluginName = __plugin?.name || 'unknown';
@@ -50,7 +50,8 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
 
   const cbId = _registerCallback((payload: CommandPayload) => {
     (payload as any).sender = adaptSender(payload.sender);
-    executor(payload);
+    // 返回 executor 的结果：async executor 的 rejection 因此进入回调包装的 reportError
+    return executor(payload);
   }, { persistent: true });
 
   let compCbId = '';
@@ -93,7 +94,9 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
     }, { persistent: true });
   }
 
-  return call<boolean>('command.register', {
+  // 注册是**异步控制请求**（回调 id 已在本地注册、请求在本调用内发出）：
+  // 返回的 Promise 在运行时登记完成后 resolve——需要"命令可用后再继续"时 `await` 它。
+  await post('command.register', {
     pluginName,
     commandName: name,
     callbackId: String(cbId),

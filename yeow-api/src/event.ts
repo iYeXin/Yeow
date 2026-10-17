@@ -1,4 +1,4 @@
-import { call, postNoReply } from './task.js';
+import { post, postNoReply } from './task.js';
 import { Player } from './player.js';
 import { Location } from './location.js';
 import type { ItemStack } from './item.js';
@@ -419,20 +419,29 @@ type ManualHandler<K extends keyof EventMap> = (
   complete: (result?: Record<string, unknown>) => void,
 ) => void;
 
+/**
+ * 订阅句柄：调用它以退订；`ready` 在运行时登记完成后 resolve。
+ *
+ * 订阅是**异步控制请求**（不阻塞 JS 线程）。如果同一段代码里"先订阅、紧接着触发该事件"，
+ * 请 `await sub.ready` —— 否则触发任务可能先于订阅被应用**跨调度目标**执行
+ * （Folia 上订阅走全局 region、游戏操作走目标 region，两者没有 FIFO 保证）。
+ */
+export type EventSubscription = (() => void) & { readonly ready: Promise<void> };
+
 export function eventOn<K extends keyof EventMap>(
   eventType: K,
   handler: EventHandler<K>,
-): () => void;
+): EventSubscription;
 export function eventOn<K extends keyof EventMap>(
   eventType: K,
   options: { manualRelease: true },
   handler: ManualHandler<K>,
-): () => void;
+): EventSubscription;
 export function eventOn<K extends keyof EventMap>(
   eventType: K,
   handlerOrOptions: EventHandler<K> | { manualRelease?: boolean },
   handlerOrUndef?: ManualHandler<K>,
-): () => void {
+): EventSubscription {
   const manualRelease = typeof handlerOrOptions === 'object' && handlerOrOptions?.manualRelease === true;
   const handler = manualRelease ? handlerOrUndef! : (handlerOrOptions as EventHandler<K>);
   const pluginName = __plugin?.name || 'unknown';
@@ -484,8 +493,15 @@ export function eventOn<K extends keyof EventMap>(
   if (!gh.__yeowEventHandlers[eventType]) gh.__yeowEventHandlers[eventType] = [];
   gh.__yeowEventHandlers[eventType].push({ cbId, handler, manualRelease });
 
-  call('event.subscribe', { pluginName, eventType, callbackId: String(cbId) });
-  return () => eventOff(eventType, handler);
+  // 订阅是**异步控制请求**（不阻塞 JS 线程）：请求在本次调用中即发出，运行时在同一个调度轮次内
+  // 落到事件桥。因此 onLoad 返回时"订阅已排队"而不是"已生效"——同一段代码里紧随其后的触发
+  // 必须 `await sub.ready`（跨调度目标时没有 FIFO 保证，见 EventSubscription 注释）。
+  const ready: Promise<void> = post('event.subscribe', { pluginName, eventType, callbackId: String(cbId) })
+    .then(() => undefined)
+    .catch((e) => { reportError(e); });
+  const sub = (() => eventOff(eventType, handler)) as EventSubscription;
+  Object.defineProperty(sub, 'ready', { value: ready, enumerable: false });
+  return sub;
 }
 
 export function eventOff(eventType: string, handler: Function): void {
@@ -499,9 +515,9 @@ export function eventOff(eventType: string, handler: Function): void {
   }
   if (entries.length === 0) {
     delete gh.__yeowEventHandlers[eventType];
-    call('event.unsubscribe', {
+    void post('event.unsubscribe', {
       pluginName: __plugin?.name || 'unknown',
       eventType,
-    });
+    }).catch(reportError);
   }
 }

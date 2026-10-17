@@ -11,8 +11,8 @@ import { registerCommand, log } from 'yeow-api';
  * 刻意不重跑静态套件——若不在这里注册，命令根本不存在，探针会因"命令缺失"而非"被误删"失败
  *（即假阳性）。
  */
-export function registerSharedProbeCommand(): void {
-  registerCommand('e2eshared', {
+export function registerSharedProbeCommand(): Promise<void> {
+  return registerCommand('e2eshared', {
     description: 'cross-plugin command-name ownership probe (also registered by minimal)',
     executor: (payload) => {
       const phase = payload.args?.[0] ?? 'none';

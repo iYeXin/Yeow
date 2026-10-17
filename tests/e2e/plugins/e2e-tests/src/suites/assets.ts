@@ -1,4 +1,4 @@
-import { assetsReadSync, assetsExtractSync, deleteFileSync, readFileSync } from 'yeow-api';
+import { assetsRead, assetsExtract, deleteFile, readFile } from 'yeow-api';
 import { getAssetsPath } from 'yeow-dev';
 import type { Suite } from '../lib/suite.js';
 
@@ -8,27 +8,27 @@ const EXPECTED = 'e2e-asset-payload-42';
 /** assets 通道：读取打包资源（getAssetsPath 命名空间）与解压到插件数据目录。 */
 export const assetsSuite: Suite = {
   name: 'assets',
-  run({ rec }) {
-    rec.check('assets-read', () => {
-      const text = assetsReadSync(getAssetsPath(ASSET), 'utf8');
+  async run({ rec }) {
+    await rec.checkAsync('assets-read', async () => {
+      const text = await assetsRead(getAssetsPath(ASSET), 'utf8');
       if (text.trim() !== EXPECTED) throw new Error(`asset content mismatch: ${JSON.stringify(text)}`);
       return `${EXPECTED} (${text.length} chars)`;
     });
 
-    rec.check('assets-extract', () => {
+    await rec.checkAsync('assets-extract', async () => {
       const out = 'e2e-asset-out.txt';
-      const rel = assetsExtractSync(getAssetsPath(ASSET), out);
+      const rel = await assetsExtract(getAssetsPath(ASSET), out);
       if (typeof rel !== 'string' || rel.length === 0) throw new Error('extract returned no path');
-      const text = readFileSync(out, 'utf8');
+      const text = await readFile(out, 'utf8');
       if (text.trim() !== EXPECTED) throw new Error(`extracted content mismatch: ${JSON.stringify(text)}`);
-      deleteFileSync(out);
+      await deleteFile(out);
       return `extracted → ${rel}`;
     });
 
     // 读取不存在的资源必须是清晰错误（曾抛 TypeError: of null）
-    rec.check('assets-missing-error', () => {
+    await rec.checkAsync('assets-missing-error', async () => {
       try {
-        assetsReadSync(getAssetsPath('e2e-does-not-exist.txt'), 'utf8');
+        await assetsRead(getAssetsPath('e2e-does-not-exist.txt'), 'utf8');
         throw new Error('reading a missing asset should fail');
       } catch (e) {
         const msg = String((e as { message?: string }).message ?? e);

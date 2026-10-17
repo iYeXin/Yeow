@@ -1,6 +1,6 @@
-// 极简 e2e 冒烟插件：只做轻量同步检查（+ 一条 fetch 帧回归），验证运行时能加载并执行插件、
+// 极简 e2e 冒烟插件：只做轻量检查（+ 一条 fetch 帧回归），验证运行时能加载并执行插件、
 // 经**套件 HTTP 端点**回传报告（日志不再承载结果）。不依赖假玩家。
-import { onLoad, onUnload, registerCommand, log, getEnv, getVersionSync, getMaxPlayersSync, readFileSync, existsSync, request } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, log, getEnv, getVersion, getMaxPlayers, readFile, exists, request } from 'yeow-api';
 
 const NAME = 'minimal';
 interface Result { name: string; ok: boolean; detail?: string; info?: string }
@@ -11,45 +11,46 @@ function detail(e: unknown): string {
   return String(err?.stack ?? err?.message ?? e);
 }
 
-function check(name: string, fn: () => string | void): void {
-  try { results.push({ name, ok: true, info: fn() ?? undefined }); }
+/** 记录一条异步断言：fn 抛错即失败。 */
+async function check(name: string, fn: () => Promise<string | void> | string | void): Promise<void> {
+  try { results.push({ name, ok: true, info: (await fn()) ?? undefined }); }
   catch (e) { results.push({ name, ok: false, detail: detail(e) }); }
 }
 
 /** 从插件数据目录读取套件端点（适配器启动前写入）。 */
-function endpoint(): string | null {
+async function endpoint(): Promise<string | null> {
   try {
-    if (!existsSync('e2e.json')) return null;
-    const port = Number(JSON.parse(readFileSync('e2e.json', 'utf8') as string).port);
+    if (!(await exists('e2e.json'))) return null;
+    const port = Number(JSON.parse(await readFile('e2e.json', 'utf8') as string).port);
     return Number.isInteger(port) && port > 0 ? `http://127.0.0.1:${port}` : null;
   } catch { return null; }
 }
 
 onLoad(async () => {
-  check('env', () => {
+  await check('env', () => {
     const e = getEnv();
     if (!e || typeof e.yeow?.version !== 'string') throw new Error('env.yeow.version missing');
     return `platform=${e.yeow.platform} version=${e.yeow.version} mc=${e.minecraftVersion} arch=${e.arch}`;
   });
-  check('version', () => {
-    const v = getVersionSync();
+  await check('version', async () => {
+    const v = await getVersion();
     if (typeof v !== 'string' || v.length === 0) throw new Error('server.getVersion empty');
     return v;
   });
-  check('maxPlayers', () => {
-    const m = getMaxPlayersSync();
+  await check('maxPlayers', async () => {
+    const m = await getMaxPlayers();
     if (typeof m !== 'number' || m <= 0) throw new Error('server.getMaxPlayers invalid');
     return String(m);
   });
 
-  const base = endpoint();
+  const base = await endpoint();
   if (!base) { log.error('[e2e] suite endpoint missing (e2e.json)'); return; }
 
   // 跨插件同名命令探针的**对侧**：与 e2e-tests 注册同名命令 `e2eshared`。
   // Bukkit 允许同名命令并存（第二个注册者落到 `fallbackPrefix:name`）；套件在报告到齐后用
   // `/yeow unload minimal` 卸载本插件，随后复核 e2e-tests 的那一份**仍可解析**——
   // 守护"注销按名字匹配会把别的插件同名命令一起摘掉"这一缺陷。
-  registerCommand('e2eshared', {
+  await registerCommand('e2eshared', {
     description: 'shares its name with the e2e-tests plugin (command-ownership probe)',
     executor: (payload) => {
       // 回显自身身份：套件据此判定"同名命令到底由哪个插件执行"，从而与加载先后无关

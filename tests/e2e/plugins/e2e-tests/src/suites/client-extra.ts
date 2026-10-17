@@ -35,7 +35,7 @@ export const clientExtraSuite: Suite = {
       if (state.observed.blockBreak) return;
       state.observed.blockBreak = {
         block: e.block,
-        player: e.player?.name,
+        player: e.player ? await e.player.getName() : null,
         world: (e.location as unknown as { world?: string })?.world ?? '',
         x: e.location?.x,
         z: e.location?.z,
@@ -80,13 +80,13 @@ export const clientExtraSuite: Suite = {
 
     // 挖掘的**服务端侧前置**：把玩家脚下换成已知可挖的方块（创造模式即时破坏），
     // 使断言只检验"客户端的 block_dig 是否到达服务端"，不依赖世界地形，也不依赖任何客户端命令。
-    const w = World.getSync('world');
-    const loc = state.player?.location;
+    const w = await World.get('world');
+    const loc = state.player ? await state.player.getLocation() : null;
     if (w && loc) {
       const bx = Math.floor(loc.x);
       const bz = Math.floor(loc.z);
       const by = Math.floor(loc.y) - 1;
-      w.setBlockSync(bx, by, bz, 'minecraft:stone');
+      await w.setBlock(bx, by, bz, 'minecraft:stone');
       state.observed.digTarget = { x: bx, y: by, z: bz };
     }
 

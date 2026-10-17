@@ -16,42 +16,46 @@ export const interactSuite: Suite = {
     const p = state.player;
     if (!p) throw new Error('interact: player not available');
 
-    rec.check('player.join', () => {
-      if (typeof p.name !== 'string' || !p.name) throw new Error('player.name unavailable');
-      return p.name;
+    await rec.checkAsync('player.join', async () => {
+      const name = await p.getName();
+      if (typeof name !== 'string' || !name) throw new Error('player.getName() unavailable');
+      return name;
     });
 
-    rec.check('player.get', () => {
-      const q = Player.getSync(p.name);
-      if (!q) throw new Error('Player.getSync returned null');
+    await rec.checkAsync('player.get', async () => {
+      const q = await Player.get(await p.getName());
+      if (!q) throw new Error('Player.get returned null');
       if (q.uuid !== p.uuid) throw new Error(`uuid mismatch: ${q.uuid} vs ${p.uuid}`);
       return `uuid=${q.uuid}`;
     });
 
     // 记录加入时坐标：events 套件据此判定"客户端确实移动了"（重力只改 y）
-    rec.check('player.location', () => {
-      const loc = p.location;
-      if (typeof loc?.x !== 'number') throw new Error('player.location unavailable');
+    await rec.checkAsync('player.location', async () => {
+      const loc = await p.getLocation();
+      if (typeof loc?.x !== 'number') throw new Error('player.getLocation() unavailable');
       state.observed.joinX = loc.x;
       state.observed.joinZ = loc.z;
       return `(${loc.x.toFixed(1)}, ${loc.y.toFixed(1)}, ${loc.z.toFixed(1)}) world=${loc.world}`;
     });
 
-    rec.check('player.message', () => {
-      p.sendMessageSync(`E2E-MSG:${p.name}`);
-      return `sent E2E-MSG:${p.name}`;
+    await rec.checkAsync('player.message', async () => {
+      const name = await p.getName();
+      await p.sendMessage(`E2E-MSG:${name}`);
+      return `sent E2E-MSG:${name}`;
     });
 
-    // 自定义 Inventory：客户端应观测 open_window，并点击槽位 0（事件在 finalize 断言）
-    eventOn('inventoryOpen', async (e) => {
+    // 自定义 Inventory：客户端应观测 open_window，并点击槽位 0（事件在 finalize 断言）。
+    // 订阅是异步的：先 await ready 再 open（否则打开窗口可能先于订阅被应用）。
+    const openSub = eventOn('inventoryOpen', async (e) => {
       if (state.observed.inventoryOpen) return;
       state.observed.inventoryOpen = { title: (e as unknown as { title?: string }).title ?? null, inventoryType: e.inventoryType };
       emit(state.ep, 'inventoryOpen', { inventoryType: e.inventoryType });
     });
+    await openSub.ready;
 
     await rec.checkAsync('inventory-open', async () => {
       const inv = await Inventory.create(9, 'E2E Inventory');
-      inv.setItemSync(0, { type: state.inventoryItemType, amount: 1 });
+      await inv.setItem(0, { type: state.inventoryItemType, amount: 1 });
       state.inventory = inv;
       await inv.open(p);
       return `id=${inv.toString()} slot0=${state.inventoryItemType}`;
@@ -88,14 +92,14 @@ export const interactSuite: Suite = {
       emit(state.ep, 'playerChat', { message: e.message });
       const pl = state.player;
       if (pl) {
-        try { pl.health = 5; } catch (err) { rec.fail('health.chat-set', err); }
+        try { void pl.setHealth(5).catch((err) => rec.fail('health.chat-set', err)); } catch (err) { rec.fail('health.chat-set', err); }
       }
     });
 
-    // 生命值 API：同步 set 后立即读回
-    rec.check('health.api', () => {
-      p.health = 5;
-      const h = p.health;
+    // 生命值 API：set 后读回（两次往返；玩家对象本身不缓存状态）
+    await rec.checkAsync('health.api', async () => {
+      await p.setHealth(5);
+      const h = await p.getHealth();
       if (h !== 5) throw new Error(`health read-back = ${h}`);
       return `set/get = ${h}`;
     });

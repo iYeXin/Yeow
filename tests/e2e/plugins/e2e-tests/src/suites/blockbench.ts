@@ -1,4 +1,4 @@
-import { World, getTpsSync, postBatch } from 'yeow-api';
+import { World, getTps, postBatch } from 'yeow-api';
 import type { World as WorldType, TpsInfo, BatchTask } from 'yeow-api';
 import type { Suite } from '../lib/suite.js';
 
@@ -15,9 +15,9 @@ interface BlockTps { available: boolean; before: TpsInfo | null; after: TpsInfo 
 const rows: BlockRow[] = [];
 
 /** 读取 TPS；平台不支持（任务缺失，或返回 null 如 Folia）时返回 null，基准降级不失败。 */
-function readTps(): TpsInfo | null {
+async function readTps(): Promise<TpsInfo | null> {
   try {
-    const t = getTpsSync();
+    const t = await getTps();
     if (t && typeof t.tps1m === 'number' && Number.isFinite(t.tps1m)) return t;
   } catch { /* platform without TPS */ }
   return null;
@@ -71,14 +71,17 @@ function record(mode: string, pass: string, n: number, totalMs: number): void {
 }
 
 /**
- * 同步循环：每方块一次同步调用；每 2048 块 setTimeout(0) 让出消息循环，
+ * 同步循环（**机制基线**）：每方块一次同步调用；每 2048 块 setTimeout(0) 让出消息循环，
  * 避免长时间占用 JS 线程导致心跳饥饿（plugin.hung）。
+ *
+ * 这里是**唯一**保留的同步调用点：`*Sync` 已从 API 移除，基线改为手写 `$send`
+ * （同步请求/响应机制仍在运行时内部——这行同时验证该逃生门没有被删掉）。
  */
 async function syncSetLoop(world: WorldType, coords: Array<[number, number, number]>, blockType: string): Promise<number> {
   const t0 = performance.now();
   for (let i = 0; i < coords.length; i++) {
     const [x, y, z] = coords[i];
-    world.setBlockSync(x, y, z, blockType);
+    $send('task', 'world.setBlock', { params: { world: world.name, x, y, z, blockType } });
     if ((i & 2047) === 2047) await new Promise((r) => setTimeout(r, 0));
   }
   return performance.now() - t0;
@@ -120,7 +123,7 @@ export const blockBenchSuite: Suite = {
     const t0 = performance.now();
     let tps: BlockTps | null = null;
     try {
-      const world = World.getSync('world');
+      const world = await World.get('world');
       if (!world) throw new Error('world not found');
       if (!(await probeBlockSpeed(world))) {
         throw new Error('block speed probe failed: 36 blocks stone+air exceeded 500ms — skipping full block bench');
@@ -128,25 +131,25 @@ export const blockBenchSuite: Suite = {
       const coords = regionCoords();
       const n = coords.length;
 
-      const tpsBefore = readTps();
+      const tpsBefore = await readTps();
       let minTps1m: number | null = tpsBefore ? tpsBefore.tps1m : null;
-      const sampleTps = (): void => {
-        const t = readTps();
+      const sampleTps = async (): Promise<void> => {
+        const t = await readTps();
         if (t && (minTps1m == null || t.tps1m < minTps1m)) minTps1m = t.tps1m;
       };
 
       const original = await readRegion(world, coords);
       await batchSet(world, coords, () => 'minecraft:air'); // 基准 + 预热（不计时）
 
-      record('sync', 'stone', n, await syncSetLoop(world, coords, 'minecraft:stone')); sampleTps();
-      record('sync', 'air', n, await syncSetLoop(world, coords, 'minecraft:air')); sampleTps();
-      record('async', 'stone', n, await asyncSetLoop(world, coords, 'minecraft:stone')); sampleTps();
-      record('async', 'air', n, await asyncSetLoop(world, coords, 'minecraft:air')); sampleTps();
-      record('batch', 'stone', n, await batchSetTimed(world, coords, 'minecraft:stone')); sampleTps();
-      record('batch', 'air', n, await batchSetTimed(world, coords, 'minecraft:air')); sampleTps();
+      record('sync', 'stone', n, await syncSetLoop(world, coords, 'minecraft:stone')); await sampleTps();
+      record('sync', 'air', n, await syncSetLoop(world, coords, 'minecraft:air')); await sampleTps();
+      record('async', 'stone', n, await asyncSetLoop(world, coords, 'minecraft:stone')); await sampleTps();
+      record('async', 'air', n, await asyncSetLoop(world, coords, 'minecraft:air')); await sampleTps();
+      record('batch', 'stone', n, await batchSetTimed(world, coords, 'minecraft:stone')); await sampleTps();
+      record('batch', 'air', n, await batchSetTimed(world, coords, 'minecraft:air')); await sampleTps();
 
       await batchSet(world, coords, (i) => original[i]); // 还原世界
-      const tpsAfter = readTps();
+      const tpsAfter = await readTps();
       tps = { available: !!(tpsBefore || tpsAfter), before: tpsBefore, after: tpsAfter, min1m: minTps1m, elapsedMs: performance.now() - t0 };
 
       rec.meta.blocks = rows;

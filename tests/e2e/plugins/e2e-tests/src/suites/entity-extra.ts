@@ -10,13 +10,13 @@ import type { Suite } from '../lib/suite.js';
 export const entityExtraSuite: Suite = {
   name: 'entity-extra',
   async run({ rec }) {
-    const w = World.getSync('world');
+    const w = await World.get('world');
     if (!w) throw new Error('world not found');
       const spot = await safeStand(w, 9.5, 9.5);
       const uuid = await w.spawnEntity('minecraft:pig', spot.x, spot.y, spot.z);
     if (!uuid) throw new Error('spawnEntity returned null');
-      const pig = await waitAdaptiveAsync(async () => LivingEntity.getSync(uuid), 10000);
-      if (!pig) throw new Error(`LivingEntity.getSync(${uuid}) returned null after wait (${tpsText()}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
+      const pig = await waitAdaptiveAsync(async () => await LivingEntity.get(uuid), 10000);
+      if (!pig) throw new Error(`LivingEntity.get(${uuid}) returned null after wait (${tpsText()}, ${await spawnBlockText(w, spot.x, spot.y, spot.z)}, ${spot.note})`);
 
     try {
       await rec.checkAsync('entity-name-flags', async () => {
@@ -28,10 +28,10 @@ export const entityExtraSuite: Suite = {
         await pig.setInvulnerable(true);
         const name = await pig.getCustomName();
         if (name !== 'E2E-PIG') throw new Error(`getCustomName = ${JSON.stringify(name)}`);
-        if (!pig.isGlowing) throw new Error('isGlowing = false after setGlowing(true)');
-        if (!pig.isSilent) throw new Error('isSilent = false after setSilent(true)');
-        if (pig.hasGravity) throw new Error('hasGravity = true after setGravity(false)');
-        if (!pig.isInvulnerable) throw new Error('isInvulnerable = false after setInvulnerable(true)');
+        if (!(await pig.isGlowing())) throw new Error('isGlowing = false after setGlowing(true)');
+        if (!(await pig.isSilent())) throw new Error('isSilent = false after setSilent(true)');
+        if (await pig.hasGravity()) throw new Error('hasGravity = true after setGravity(false)');
+        if (!(await pig.isInvulnerable())) throw new Error('isInvulnerable = false after setInvulnerable(true)');
         return `name=${name} glowing/silent/invulnerable=true gravity=false`;
       });
 

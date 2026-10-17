@@ -506,6 +506,13 @@ public class PluginThread implements Runnable, PluginEntity {
                 if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied))); return null; }
                 return gson.toJson(Map.of("err", denied));
             }
+            // `listen` 的异步形态：在 IO 线程起服务/回投结果（`requestAsync` 自带 cb 处理，
+            // 不能套这一层——否则会先回投一个 null，把调用方的 Promise 打断）。
+            if ("listen".equals(t) && params.has("cb")) {
+                var cbId = params.get("cb").getAsString();
+                ioExecutor.submit(() -> queue.sendJs(yeow.channel.SyncCallbackHelper.cbMessageRaw(cbId, handleHttp(t, params))));
+                return null;
+            }
             return handleHttp(t, params);
         } else if ("assets".equals(channel)) {
             // assets 资源只读 / 解压被限定在本插件数据目录内（见 handleAssets）；

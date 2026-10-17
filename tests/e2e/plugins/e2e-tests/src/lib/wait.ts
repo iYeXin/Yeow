@@ -1,4 +1,4 @@
-import { getTpsSync } from 'yeow-api';
+import { getTps } from 'yeow-api';
 
 /** 等待辅助：事件驱动的断言都在有界时间内完成，避免套件超时而非失败。 */
 export function sleep(ms: number): Promise<void> {
@@ -15,18 +15,39 @@ export async function waitFor(cond: () => boolean, timeoutMs: number, stepMs = 5
   return cond();
 }
 
+/** 异步条件版 `waitFor`（条件本身需要一次往返，如 `await Player.get(...)`）。 */
+export async function waitForAsync(cond: () => Promise<boolean>, timeoutMs: number, stepMs = 50): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await cond()) return true;
+    await sleep(stepMs);
+  }
+  return cond();
+}
+
+/**
+ * TPS 缓存：TPS 查询本身是异步任务，而 `tickScaledMs` / `tpsText` 是**同步诊断函数**
+ * （用于计算超时与拼失败信息）。这里在进入等待前刷新一次缓存，两个函数只读缓存——
+ * 既保留了负载自适应，也不再需要同步入口。
+ */
+let _tps1m: number | null = null;
+
+/** 刷新 TPS 缓存（不可用/失败 → null；Folia 无全局 TPS）。 */
+export async function refreshTps(): Promise<void> {
+  try {
+    const t = await getTps();
+    _tps1m = t && Number.isFinite(t.tps1m) ? t.tps1m : null;
+  } catch {
+    _tps1m = null;
+  }
+}
+
 /**
  * 负载自适应超时（**只放大等待，不放宽断言**）：TPS 越低，同样 tick 数需要的真实时间越长。
  * 拿不到 TPS（Folia 无全局 TPS）或 TPS 正常时返回基准值；放大有上界，避免把真正的失败拖成超时。
  */
 export function tickScaledMs(baseMs: number, { capMs = 60000, minTps = 2, maxFactor = 6 } = {}): number {
-    let tps: number | null = null;
-    try {
-        const t = getTpsSync();
-        tps = t && Number.isFinite(t.tps1m) ? t.tps1m : null;
-    } catch {
-        tps = null;
-    }
+    const tps = _tps1m;
     if (!tps || tps <= 0) return baseMs;
     const factor = Math.min(maxFactor, Math.max(1, 20 / Math.max(tps, minTps)));
     return Math.min(capMs, Math.round(baseMs * factor));
@@ -34,6 +55,7 @@ export function tickScaledMs(baseMs: number, { capMs = 60000, minTps = 2, maxFac
 
 /** 同步条件 + 自适应超时（语义仍是"必须发生"，只是允许低 TPS 下更久）。 */
 export async function waitAdaptive(cond: () => boolean, baseMs: number, stepMs = 100): Promise<boolean> {
+    await refreshTps();
     return waitFor(cond, tickScaledMs(baseMs), stepMs);
 }
 
@@ -47,6 +69,7 @@ export async function waitAdaptiveAsync<T>(
     baseMs: number,
     stepMs = 250,
 ): Promise<T | null> {
+    await refreshTps();
     const deadline = Date.now() + tickScaledMs(baseMs);
     for (;;) {
         try {
@@ -60,12 +83,7 @@ export async function waitAdaptiveAsync<T>(
     }
 }
 
-/** 诊断用 TPS 文本（失败信息里带上，便于区分"负载导致晚到"与"真的没发生"）。 */
+/** 诊断用 TPS 文本（失败信息里带上，便于区分"负载导致晚到"与"真的没发生"）。读缓存。 */
 export function tpsText(): string {
-    try {
-        const t = getTpsSync();
-        return t && Number.isFinite(t.tps1m) ? 'tps1m=' + t.tps1m.toFixed(2) : 'tps=n/a';
-    } catch {
-        return 'tps=n/a';
-    }
+    return _tps1m != null ? 'tps1m=' + _tps1m.toFixed(2) : 'tps=n/a';
 }

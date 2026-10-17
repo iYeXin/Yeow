@@ -13,32 +13,37 @@ export const extraEventsSuite: Suite = {
   name: 'extra-events',
   needsPlayer: true,
   async onJoin({ rec }) {
-    eventOn('playerCommand', async (e: PlayerCommandEvent) => {
-      state.observed.playerCommand = { message: e.message };
-    });    eventOn('entityRegainHealth', async (e: EntityRegainHealthEvent) => {
-      if (state.observed.regain) return;
-      if (state.observed.healPig && e.entity !== state.observed.healPig) return;
-      state.observed.regain = { entity: e.entity, amount: e.amount, reason: e.reason };
-    });
-    eventOn('entityTarget', async (e: EntityTargetEvent) => {
-      // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null。
-      // 与 entitySpawn 同理：**我们关心的目标实体不受列表上限约束**——否则附近敌对生物的自主锁定
-      // （僵尸围攻铁傀儡等）会把 30 条上限占满，把断言目标挤掉，表现为"setTarget 没派发事件"。
-      const exp = state.observed.targetExpect as { entity: string } | undefined;
-      const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
-      if ((exp && e.entity === exp.entity) || seen.length < 30) {
-        seen.push({ entity: e.entity, target: e.target });
-        state.observed.targets = seen;
-      }
-    });
-    eventOn('projectileLaunch', async (e: ProjectileLaunchEvent) => {
-      if (state.observed.projLaunch) return;
-      state.observed.projLaunch = { entity: e.entity, projectileType: e.projectileType };
-    });
-    eventOn('blockExplode', async (e: BlockExplodeEvent) => {
-      if (state.observed.blockExplode) return;
-      state.observed.blockExplode = { block: e.block, world: (e.location as unknown as { world?: string })?.world ?? '' };
-    });
+    const subs = [
+      eventOn('playerCommand', async (e: PlayerCommandEvent) => {
+        state.observed.playerCommand = { message: e.message };
+      }),
+      eventOn('entityRegainHealth', async (e: EntityRegainHealthEvent) => {
+        if (state.observed.regain) return;
+        if (state.observed.healPig && e.entity !== state.observed.healPig) return;
+        state.observed.regain = { entity: e.entity, amount: e.amount, reason: e.reason };
+      }),
+      eventOn('entityTarget', async (e: EntityTargetEvent) => {
+        // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null。
+        // 与 entitySpawn 同理：**我们关心的目标实体不受列表上限约束**——否则附近敌对生物的自主锁定
+        // （僵尸围攻铁傀儡等）会把 30 条上限占满，把断言目标挤掉，表现为"setTarget 没派发事件"。
+        const exp = state.observed.targetExpect as { entity: string } | undefined;
+        const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
+        if ((exp && e.entity === exp.entity) || seen.length < 30) {
+          seen.push({ entity: e.entity, target: e.target });
+          state.observed.targets = seen;
+        }
+      }),
+      eventOn('projectileLaunch', async (e: ProjectileLaunchEvent) => {
+        if (state.observed.projLaunch) return;
+        state.observed.projLaunch = { entity: e.entity, projectileType: e.projectileType };
+      }),
+      eventOn('blockExplode', async (e: BlockExplodeEvent) => {
+        if (state.observed.blockExplode) return;
+        state.observed.blockExplode = { block: e.block, world: (e.location as unknown as { world?: string })?.world ?? '' };
+      }),
+    ];
+    // 订阅是异步的：先等它们落地，再开始触发（Folia 上订阅与游戏操作不在同一队列）
+    await Promise.all(subs.map((s) => s.ready));
 
     // 触发动作异步进行：不阻塞 onJoin（/ready 与客户端协同不应被事件等待拖慢）
     void trigger(rec);
@@ -100,7 +105,7 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
   if (triggered) return;
   triggered = true;
   try {
-    const w = World.getSync('world');
+    const w = await World.get('world');
     const p = state.player;
     if (!w || !p) return;
     // playerCommand：插件侧派发命令 → 断言执行体到达（事件面由客户端命令覆盖）
@@ -110,13 +115,13 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
 
     // entityRegainHealth：先受伤再给再生效果
         // 再生/回血依赖 tick 推进 → 必须放在**玩家所在（被 tick 的）区块**附近
-        const ploc = p.location;
+        const ploc = await p.getLocation();
         if (!ploc) throw new Error('player location unavailable (needed for the regeneration pig in a ticking chunk)');
         const pigSpot = await safeStand(w, ploc.x - 4.5, ploc.z - 4.5);
         const pigUuid = await w.spawnEntity('minecraft:pig', pigSpot.x, pigSpot.y, pigSpot.z);
     if (pigUuid) {
       state.observed.healPig = pigUuid;
-        const pig = await waitAdaptiveAsync(async () => LivingEntity.getSync(pigUuid), 10000);
+        const pig = await waitAdaptiveAsync(async () => await LivingEntity.get(pigUuid), 10000);
       if (pig) {
         await pig.setHealth(5);
         await pig.addPotionEffect({ type: 'minecraft:regeneration', duration: 200, amplifier: 2 });
@@ -126,7 +131,7 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     // entityTarget + projectile：**都在玩家附近、且用玩家当前 y**——Folia 只 tick 玩家所在 region，
     // 且两平台的世界地表高度不同（硬编码 y 会把生物埋进石头里，AI/物理都不生效）。
     const pl = state.player;
-    const loc = pl?.location;
+    const loc = pl ? await pl.getLocation() : null;
     if (loc) {
       // 目标事件：**确定性触发**（两步 setTarget）。
       // 只调用一次 setTarget 会抖动：铁傀儡 AI 可能已自行锁定那只僵尸 → 目标值没变化 → 引擎不派发事件。
@@ -142,7 +147,7 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
       const golemUuid = await w.spawnEntity('minecraft:iron_golem', spotG.x, spotG.y, spotG.z);
       if (zombieUuid && zombieAUuid && golemUuid) {
         state.observed.targetExpect = { entity: golemUuid, target: zombieUuid };
-          const golem = await waitAdaptiveAsync(async () => LivingEntity.getSync(golemUuid), 10000);
+          const golem = await waitAdaptiveAsync(async () => await LivingEntity.get(golemUuid), 10000);
           if (!golem) {
             // 显式记录"根本没调用 setTarget"，否则失败信息无法区分"事件没到"与"触发没发生"
             state.observed.targetMissing = `golem ${golemUuid} not resolvable after wait (zombie=${zombieUuid})`;

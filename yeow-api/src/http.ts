@@ -40,7 +40,7 @@ export interface RequestOptions {
   encoding?: 'utf8' | 'base64';
   /**
    * 响应体形态：缺省 `Uint8Array`（原始字节，可在收到后自行解码，
-   * 如 `bytesToStringSync(body)` 或 `new TextDecoder().decode(body)`）；
+   * 如 `await bytesToString(body)` 或 `new TextDecoder().decode(body)`）；
    * `'utf8'` → UTF-8 字符串；`'base64'` → base64 字符串（原样返回，不解码）。
    */
   responseEncoding?: 'utf8' | 'base64';
@@ -65,13 +65,31 @@ function _sendHttp(payload: Record<string, unknown>): HttpResult {
   return r as HttpResult;
 }
 
+/** http 通道异步调用（运行时在 IO 线程执行并回投；错误 → reject）。 */
+function _sendHttpAsync(payload: Record<string, unknown>): Promise<HttpResult> {
+  return new Promise((resolve, reject) => {
+    const cbId = _registerCallback((result: unknown) => {
+      const r = result as HttpResult;
+      if (r?.err) reject(new Error(r.err as string));
+      else resolve(r);
+    });
+    $send('http', payload.t as string, { ...(payload.p as Record<string, unknown>), cb: cbId });
+  });
+}
+
 const _servers = new Set<string>();
 
-export function listen(callback: (req: Record<string, unknown>) => void, port?: number): HttpResult {
+/**
+ * 启动一个 HTTP server（`port` 省略/0 = 随机端口），返回 `{ serverId, port }`。
+ *
+ * **异步**：运行时在 IO 线程起服务并回投结果，插件的 JS 线程不阻塞。
+ * 请求经 `callback(req)` 投递（`req.serverId` / `req.connId` 用于 `respond`）。
+ */
+export async function listen(callback: (req: Record<string, unknown>) => void, port?: number): Promise<HttpResult> {
   const cbId = _registerCallback((payload: unknown) => {
     callback(payload as Record<string, unknown>);
   }, { persistent: true });
-  const result = _sendHttp({
+  const result = await _sendHttpAsync({
     t: 'listen', p: {
       pluginName: __plugin?.name || 'unknown',
       callbackId: String(cbId),
@@ -112,7 +130,7 @@ export function close(serverId: string): void {
  * 请求体与 `fs.writeFile` 同语义（`body: string | Uint8Array`，字符串按
  * `encoding` 解释）；响应体默认 `Uint8Array`（原始字节），可用
  * `responseEncoding` 直接得到字符串（`'utf8'` / `'base64'`），也可在收到后
- * 用 `bytesToStringSync` 自行解码。`timeout` 指定超时毫秒数（连接与读取，缺省
+ * 用 `bytesToString` 自行解码（异步）。`timeout` 指定超时毫秒数（连接与读取，缺省
  * 运行时默认）。
  */
 export function request(url: string, opts: RequestOptions = {}): Promise<HttpResponse> {

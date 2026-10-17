@@ -1,4 +1,4 @@
-import { call, post } from './task.js';
+import { post } from './task.js';
 import type { TaskOptions } from './task.js';
 
 export interface MaterialInfo {
@@ -44,23 +44,14 @@ export const Material = {
   isSolid(type: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('material.isSolid', { type }, options);
   },
-  isSolidSync(type: string, options?: TaskOptions): boolean {
-    return call<boolean>('material.isSolid', { type }, options);
-  },
 
   /** 是否为空气（空方块）。 */
   isAir(type: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('material.isAir', { type }, options);
   },
-  isAirSync(type: string, options?: TaskOptions): boolean {
-    return call<boolean>('material.isAir', { type }, options);
-  },
 
   /** 最大耐久（非耐用品返回 0；未知类型抛错）。 */
   getMaxDurability(type: string, options?: TaskOptions): Promise<number> {
     return post<number>('material.getMaxDurability', { type }, options);
-  },
-  getMaxDurabilitySync(type: string, options?: TaskOptions): number {
-    return call<number>('material.getMaxDurability', { type }, options);
   },
 };

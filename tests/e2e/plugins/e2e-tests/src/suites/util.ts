@@ -1,21 +1,21 @@
-import { stringToBytesSync, bytesToStringSync, stringToBytes, bytesToString, Gzip } from 'yeow-api';
+import { stringToBytes, bytesToString, Gzip } from 'yeow-api';
 import type { Suite } from '../lib/suite.js';
 
-/** util 通道：UTF-8 ↔ 字节、gzip 压缩/解压（同步 + 异步）。 */
+/** util 通道：UTF-8 ↔ 字节、gzip 压缩/解压（一次性 + 流式，全异步）。 */
 export const utilSuite: Suite = {
   name: 'util',
   async run({ rec }) {
-    rec.check('util-utf8', () => {
-      const s = bytesToStringSync(stringToBytesSync('中😀'));
+    await rec.checkAsync('util-utf8', async () => {
+      const s = await bytesToString(await stringToBytes('中😀'));
       if (s !== '中😀') throw new Error(`roundtrip mismatch: ${JSON.stringify(s)}`);
       return JSON.stringify(s);
     });
 
-    rec.check('util-gzip', () => {
-      const z = Gzip.compressSync(stringToBytesSync('hello gzip'));
-      const s = bytesToStringSync(Gzip.decompressSync(z));
+    await rec.checkAsync('util-gzip', async () => {
+      const z = await Gzip.compress(await stringToBytes('hello gzip'));
+      const s = await bytesToString(await Gzip.decompress(z));
       if (s !== 'hello gzip') throw new Error(`gzip roundtrip mismatch: ${JSON.stringify(s)}`);
-      return `${JSON.stringify(s)} (sync, ${z.length} bytes)`;
+      return `${JSON.stringify(s)} (${z.length} bytes)`;
     });
 
     await rec.checkAsync('util-async', async () => {
@@ -31,8 +31,8 @@ export const utilSuite: Suite = {
     await rec.checkAsync('util-gzip-stream', async () => {
       const c = await Gzip.createCompressor();
       const parts: Uint8Array[] = [];
-      parts.push(await c.write(stringToBytesSync('chunk-1|')));
-      parts.push(await c.write(stringToBytesSync('chunk-2')));
+      parts.push(await c.write(await stringToBytes('chunk-1|')));
+      parts.push(await c.write(await stringToBytes('chunk-2')));
       parts.push(await c.finish());
       const total = parts.reduce((n, p) => n + (p?.length ?? 0), 0);
       if (total === 0) throw new Error('compressor produced no output');

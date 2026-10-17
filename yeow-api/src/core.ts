@@ -1,7 +1,7 @@
 /// <reference path="global.d.ts" />
 /// <reference path="yeow-dev.d.ts" />
 
-export { call, post, callBatch, postBatch } from './task.js';
+export { post, postBatch } from './task.js';
 export type { BatchTask, TaskOptions } from './task.js';
 export { Location } from './location.js';
 export { PlayerSnapshot, EntitySnapshot, WorldSnapshot } from './snap.js';
@@ -35,27 +35,28 @@ export type {
     PermissionCheckEvent,
     PlayerResourcePackStatusEvent,
 } from './event.js';
+export type { EventSubscription } from './event.js';
 export { onInit, onLoad, onUnload } from './lifecycle.js';
 export {
-    broadcast, broadcastSync, dispatchCommand, dispatchCommandSync,
-    setMotd, setMotdSync,
-    getMotd, getMotdSync, getVersion, getVersionSync,
-    getTps, getTpsSync, getMaxPlayers, getMaxPlayersSync,
+    broadcast, dispatchCommand,
+    setMotd,
+    getMotd, getVersion,
+    getTps, getMaxPlayers,
 } from './server.js';
 export type { TpsInfo } from './server.js';
 export {
     fs,
-    readFile, readFileSync,
-    writeFile, writeFileSync,
-    appendFile, appendFileSync,
-    exists, existsSync, stat, statSync,
-    isDirectory, isDirectorySync,
-    deleteFile, deleteFileSync, mkdir, mkdirSync, list, listSync,
+    readFile,
+    writeFile,
+    appendFile,
+    exists, stat,
+    isDirectory,
+    deleteFile, mkdir, list,
 } from './fs.js';
 export type { FileStat, FsEncoding, FsData, ReadFileOptions, WriteFileOptions } from './fs.js';
-export { assets, read as assetsRead, readSync as assetsReadSync,
-    extract as assetsExtract, extractSync as assetsExtractSync,
-    extractDir as assetsExtractDir, extractDirSync as assetsExtractDirSync } from './assets.js';
+export { assets, read as assetsRead,
+    extract as assetsExtract,
+    extractDir as assetsExtractDir } from './assets.js';
 export { path } from './path.js';
 export { createReadStream, createWriteStream } from './fs.js';
 export type { ReadStream, WriteStream, ReadStreamOptions, WriteStreamOptions } from './fs.js';
@@ -93,8 +94,8 @@ export type { Permission, PermissionOptions, PermissionDefault } from './permiss
 export { createWorker, Worker, onMessage, postMessage } from './worker.js';
 export type { WorkerOptions } from './worker.js';
 export {
-    stringToBytes, stringToBytesSync,
-    bytesToString, bytesToStringSync,
+    stringToBytes,
+    bytesToString,
     Gzip,
 } from './util.js';
 export type { GzipCompressor, GzipDecompressor, GzipCompressOptions, GzipDecompressOptions } from './util.js';

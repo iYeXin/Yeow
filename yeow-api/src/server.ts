@@ -1,17 +1,12 @@
-import { call, post } from './task.js';
+import { post } from './task.js';
 import type { TaskOptions } from './task.js';
 import type { Message } from './message.js';
 
 export function broadcast(msg: string | Message, options?: TaskOptions): Promise<void> { return post('server.broadcast', { message: msg }, options); }
-export function broadcastSync(msg: string | Message, options?: TaskOptions): void { call('server.broadcast', { message: msg }, options); }
 export function dispatchCommand(cmd: string, options?: TaskOptions): Promise<boolean> { return post<boolean>('command.dispatch', { command: cmd }, options); }
-export function dispatchCommandSync(cmd: string, options?: TaskOptions): boolean { return call<boolean>('command.dispatch', { command: cmd }, options); }
 export function setMotd(motd: string, options?: TaskOptions): Promise<void> { return post('server.setMotd', { motd }, options); }
-export function setMotdSync(motd: string, options?: TaskOptions): void { call('server.setMotd', { motd }, options); }
 export function getMotd(options?: TaskOptions): Promise<string> { return post<string>('server.getMotd', {}, options); }
-export function getMotdSync(options?: TaskOptions): string { return call<string>('server.getMotd', {}, options); }
 export function getVersion(options?: TaskOptions): Promise<string> { return post<string>('server.getVersion', {}, options); }
-export function getVersionSync(options?: TaskOptions): string { return call<string>('server.getVersion', {}, options); }
 
 export interface TpsInfo {
   /** 最近 1 分钟平均 TPS。 */
@@ -26,8 +21,6 @@ export interface TpsInfo {
  * 且未来 TPS 这一概念可能发生变化）——调用前需自行降级处理。
  */
 export function getTps(options?: TaskOptions): Promise<TpsInfo> { return post<TpsInfo>('server.getTps', {}, options); }
-export function getTpsSync(options?: TaskOptions): TpsInfo { return call<TpsInfo>('server.getTps', {}, options); }
 
 /** 服务器最大玩家数。 */
 export function getMaxPlayers(options?: TaskOptions): Promise<number> { return post<number>('server.getMaxPlayers', {}, options); }
-export function getMaxPlayersSync(options?: TaskOptions): number { return call<number>('server.getMaxPlayers', {}, options); }

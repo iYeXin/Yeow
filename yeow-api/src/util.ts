@@ -5,14 +5,6 @@
 // 流式 API：背压基于**显式响应**——每个操作 await 结果后才发起下一块；
 // 块大小由调用方决定（建议 ≥256 KiB，摊销跨线程往返开销）。
 
-/** util 通道同步调用：err → 抛 Error。 */
-function send<T>(t: string, p: Record<string, unknown>): T {
-  const r = $send('util', t, p) as T | { err?: string } | null;
-  if (r == null) return undefined as T;
-  if ((r as { err?: string }).err) throw new Error((r as { err?: string }).err);
-  return r as T;
-}
-
 /** util 通道异步调用（ioExecutor 上执行，不阻塞 JS 线程）。 */
 function sendAsync<T>(t: string, p: Record<string, unknown>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -27,8 +19,8 @@ function sendAsync<T>(t: string, p: Record<string, unknown>): Promise<T> {
 /**
  * 输入规范化：string 视为 UTF-8 文本；Uint8Array 直接转换。
  *
- * **本地编码**（`TextEncoder`，桥注入的原生实现）——不再经 `util` 通道的同步往返：
- * 该函数被**异步** gzip 内部调用，原来会把整条异步路径悄悄变成一次阻塞等待。
+ * **本地编码**（`TextEncoder`，桥注入的原生实现）——不经 util 通道的往返：
+ * 该函数被异步 gzip 内部调用，走通道会把整条异步路径悄悄变成一次阻塞等待。
  */
 function toB64(data: Uint8Array | string): string {
   return typeof data === 'string'
@@ -36,19 +28,9 @@ function toB64(data: Uint8Array | string): string {
     : data.toBase64();
 }
 
-// ── 字符串 ↔ 字节（UTF-8；默认异步，同步加 Sync 后缀）──────────────
+// ── 字符串 ↔ 字节（UTF-8，异步）──────────────────────────────────
 
-/** UTF-8 字符串 → 字节（同步）。 */
-export function stringToBytesSync(text: string): Uint8Array {
-  return Uint8Array.fromBase64(send<{ data: string }>('encode.utf8', { data: text }).data);
-}
-
-/** 字节 → UTF-8 字符串（同步；非法序列替换为 U+FFFD，不抛错）。 */
-export function bytesToStringSync(bytes: Uint8Array): string {
-  return send<{ data: string }>('decode.utf8', { data: bytes.toBase64() }).data;
-}
-
-/** UTF-8 字符串 → 字节（异步，ioExecutor 执行；默认）。 */
+/** UTF-8 字符串 → 字节（ioExecutor 执行，不阻塞 JS 线程）。 */
 export function stringToBytes(text: string): Promise<Uint8Array> {
   return sendAsync<{ data: string }>('encode.utf8', { data: text }).then((r) => Uint8Array.fromBase64(r.data));
 }
@@ -103,19 +85,10 @@ export const Gzip = {
     return sendAsync<{ data: string }>('gzip.compress', { data: toB64(data), level: o.level, raw: o.raw })
       .then((r) => Uint8Array.fromBase64(r.data));
   },
-  /** 一次性压缩（同步版）。 */
-  compressSync(data: Uint8Array | string, options?: LevelArg): Uint8Array {
-    const o = normalizeOptions(options);
-    return Uint8Array.fromBase64(send<{ data: string }>('gzip.compress', { data: toB64(data), level: o.level, raw: o.raw }).data);
-  },
   /** 一次性解压（输出上限 256 MiB，超限报错——防压缩炸弹；上限可在 config.yml util 段调整）。 */
   decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array> {
     return sendAsync<{ data: string }>('gzip.decompress', { data: toB64(data), raw: options?.raw })
       .then((r) => Uint8Array.fromBase64(r.data));
-  },
-  /** 一次性解压（同步版）。 */
-  decompressSync(data: Uint8Array | string, options?: GzipDecompressOptions): Uint8Array {
-    return Uint8Array.fromBase64(send<{ data: string }>('gzip.decompress', { data: toB64(data), raw: options?.raw }).data);
   },
   /** 创建分块压缩器（流式管道）：create → write×n → finish → close。 */
   async createCompressor(options?: GzipCompressOptions): Promise<GzipCompressor> {

@@ -1,18 +1,22 @@
-import { call, callBatch, post } from 'yeow-api';
+import { post, postBatch } from 'yeow-api';
 import type { Suite } from '../lib/suite.js';
 
-/** task 通道：同步调用、批量调用、异步 post，以及 debug.payload 往返回显。 */
+/**
+ * task 通道：**同步机制基线**（手写 `$send`——它不再是公开 API，但机制仍在，且是唯一的
+ * 同步逃生门）、异步 `post`、批量 `postBatch` 与 `debug.payload` 回显。
+ */
 export const taskSuite: Suite = {
   name: 'task',
   async run({ rec }) {
-    rec.check('task', () => {
-      const v = call<string>('server.getVersion');
+    // 同步请求/响应机制（内部实现，非 API）：`$send` 直接返回结果
+    rec.check('task-sync-mechanism', () => {
+      const v = $send('task', 'server.getVersion', { params: {} }) as string;
       if (typeof v !== 'string' || !v) throw new Error('server.getVersion returned non-string');
       return `version=${v}`;
     });
 
-    rec.check('task-batch', () => {
-      const r = callBatch([{ type: 'server.getVersion' }, { type: 'server.getVersion' }]);
+    await rec.checkAsync('task-batch', async () => {
+      const r = await postBatch<string>([{ type: 'server.getVersion' }, { type: 'server.getVersion' }]);
       if (!Array.isArray(r) || r.length !== 2 || r[0] !== r[1]) throw new Error('batch mismatch');
       return `[${String(r[0])}, ${String(r[1])}]`;
     });
@@ -30,11 +34,11 @@ export const taskSuite: Suite = {
       return `${Object.keys(p.params).length} params echoed`;
     });
 
-    // 错误形状：未知任务类型在 Java 侧抛 IllegalArgumentException → 调度器 errObject → JS 侧抛 Error
+    // 错误形状：未知任务类型在 Java 侧抛 IllegalArgumentException → 调度器 errObject。
     //（Paper 报 "Unknown: …"，Folia 的路由器报 "Not implemented on folia: …"——两者都表示未知任务）
-    rec.check('task-error-shape', () => {
+    await rec.checkAsync('task-error-shape', async () => {
       try {
-        call('e2e.task.does.not.exist');
+        await post('e2e.task.does.not.exist');
         throw new Error('expected an unknown task type to fail');
       } catch (e) {
         const err = e as { message?: string };

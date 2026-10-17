@@ -16,13 +16,13 @@ const errMsg = (e: unknown): string => String((e as { message?: string })?.messa
 
 /** 在世界坐标放置方块（无论断言是否失败都要还原，保持世界整洁）。 */
 async function withBlock<T>(x: number, y: number, z: number, type: string, body: () => Promise<T>): Promise<T> {
-  const w = World.getSync('world');
+  const w = await World.get('world');
   if (!w) throw new Error('world not found');
-  w.setBlockSync(x, y, z, type);
+  await w.setBlock(x, y, z, type);
   try {
     return await body();
   } finally {
-    w.setBlockSync(x, y, z, 'minecraft:air');
+    await w.setBlock(x, y, z, 'minecraft:air');
   }
 }
 
@@ -43,7 +43,7 @@ export const pdcSuite: Suite = {
     await rec.checkAsync('pdc-block-requires-tile-entity', async () => {
       const [x, y, z] = PLAIN;
       return withBlock(x, y, z, 'minecraft:stone', async () => {
-        const w = World.getSync('world')!;
+        const w = (await World.get('world'))!;
         try {
           await pdcSetBlock(w.name, x, y, z, KEY, VALUE);
           throw new Error('block PDC on a non-tile block must fail');
@@ -59,7 +59,7 @@ export const pdcSuite: Suite = {
     await rec.checkAsync('pdc-block', async () => {
       const [x, y, z] = TILE;
       return withBlock(x, y, z, 'minecraft:chest', async () => {
-        const w = World.getSync('world')!;
+        const w = (await World.get('world'))!;
         await pdcSetBlock(w.name, x, y, z, KEY, VALUE);
         const got = await pdcGetBlock<typeof VALUE>(w.name, x, y, z, KEY);
         if (!got || got.n !== VALUE.n || got.nested.ok !== true) throw new Error(`block pdc mismatch: ${JSON.stringify(got)}`);
@@ -78,7 +78,7 @@ export const pdcSuite: Suite = {
     await rec.checkAsync('pdc-namespace', async () => {
       const [x, y, z] = TILE;
       return withBlock(x, y, z, 'minecraft:barrel', async () => {
-        const w = World.getSync('world')!;
+        const w = (await World.get('world'))!;
         await pdcSetBlock(w.name, x, y, z, EXPLICIT, VALUE);
         const ks = await pdcKeysBlock(w.name, x, y, z);
         if (!ks.includes(EXPLICIT)) throw new Error(`keysBlock missing explicit key: ${JSON.stringify(ks)}`);

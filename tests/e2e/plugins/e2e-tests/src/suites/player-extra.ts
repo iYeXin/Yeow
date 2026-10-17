@@ -16,11 +16,15 @@ export const playerExtraSuite: Suite = {
     const p = state.player;
     if (!p) return;
 
-    // 事件观测（由本套件的操作触发）
-    eventOn('playerExpChange', async (e: PlayerExpChangeEvent) => { state.observed.expChange = { amount: e.amount }; });
-    eventOn('playerLevelChange', async (e: PlayerLevelChangeEvent) => { state.observed.levelChange = { from: e.oldLevel, to: e.newLevel }; });
-    eventOn('playerGameModeChange', async (e: PlayerGameModeChangeEvent) => { state.observed.gameMode = { to: e.newGameMode }; });
-    eventOn('foodLevelChange', async (e: FoodLevelChangeEvent) => { state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel }; });
+    // 事件观测（由本套件的操作触发）。订阅是异步的：**先 await ready 再触发**——
+    // 否则在 Folia 上订阅（全局 region）可能晚于 setLevel/setGamemode（玩家 region）被应用。
+    const subs = [
+      eventOn('playerExpChange', async (e: PlayerExpChangeEvent) => { state.observed.expChange = { amount: e.amount }; }),
+      eventOn('playerLevelChange', async (e: PlayerLevelChangeEvent) => { state.observed.levelChange = { from: e.oldLevel, to: e.newLevel }; }),
+      eventOn('playerGameModeChange', async (e: PlayerGameModeChangeEvent) => { state.observed.gameMode = { to: e.newGameMode }; }),
+      eventOn('foodLevelChange', async (e: FoodLevelChangeEvent) => { state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel }; }),
+    ];
+    await Promise.all(subs.map((s) => s.ready));
 
     await rec.checkAsync('player-exp-level', async () => {
       await p.setLevel(5);

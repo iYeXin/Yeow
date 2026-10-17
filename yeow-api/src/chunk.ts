@@ -1,4 +1,4 @@
-import { call, post } from './task.js';
+import { post } from './task.js';
 
 export interface ChunkData {
   x: number;
@@ -12,13 +12,6 @@ let _blocksCache: string[] | null = null;
 async function ensureBlocks(): Promise<string[]> {
   if (_blocksCache) return _blocksCache;
   const blocks = await post<string[]>('server.getBlocks', {});
-  _blocksCache = blocks;
-  return blocks;
-}
-
-function ensureBlocksSync(): string[] {
-  if (_blocksCache) return _blocksCache;
-  const blocks = call<string[]>('server.getBlocks', {});
   _blocksCache = blocks;
   return blocks;
 }
@@ -59,9 +52,6 @@ export class ChunkSnapshot {
     return new ChunkSnapshot(decodeShortArray(raw.data), raw.minY, raw.height, await ensureBlocks());
   }
 
-  static fromRawSync(raw: { data: string; minY: number; height: number }): ChunkSnapshot {
-    return new ChunkSnapshot(decodeShortArray(raw.data), raw.minY, raw.height, ensureBlocksSync());
-  }
 }
 
 /**
@@ -100,13 +90,6 @@ export class ChunkTopSnapshot {
     );
   }
 
-  static fromRawSync(raw: { data: string; height?: string }): ChunkTopSnapshot {
-    return new ChunkTopSnapshot(
-      decodeShortArray(raw.data),
-      ensureBlocksSync(),
-      raw.height ? decodeShortArray(raw.height) : undefined,
-    );
-  }
 }
 
 export class Chunk {
@@ -124,9 +107,6 @@ export class Chunk {
   getSnapshot(): Promise<ChunkSnapshot> {
     return post<{ data: string; minY: number; height: number }>('chunk.getSnapshot', { world: this.world, x: this.x, z: this.z }).then(ChunkSnapshot.fromRaw);
   }
-  getSnapshotSync(): ChunkSnapshot {
-    return ChunkSnapshot.fromRawSync(call<{ data: string; minY: number; height: number }>('chunk.getSnapshot', { world: this.world, x: this.x, z: this.z }));
-  }
 
   /** 顶部方块快照（256 元素，每列最高非空气方块，z 外层 → x 内层）。
    *  传 withHeight=true 时同时返回 heightMap（每列最高方块的世界高度）。 */
@@ -134,10 +114,5 @@ export class Chunk {
     const params: Record<string, unknown> = { world: this.world, x: this.x, z: this.z };
     if (withHeight) params.withHeight = true;
     return post<{ data: string; height?: string }>('chunk.getTopSnapshot', params).then(ChunkTopSnapshot.fromRaw);
-  }
-  getTopSnapshotSync(withHeight?: boolean): ChunkTopSnapshot {
-    const params: Record<string, unknown> = { world: this.world, x: this.x, z: this.z };
-    if (withHeight) params.withHeight = true;
-    return ChunkTopSnapshot.fromRawSync(call<{ data: string; height?: string }>('chunk.getTopSnapshot', params));
   }
 }

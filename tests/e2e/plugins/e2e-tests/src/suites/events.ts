@@ -2,7 +2,7 @@ import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
-import { sleep, tickScaledMs, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
+import { sleep, tickScaledMs, tpsText, waitAdaptive, waitAdaptiveAsync, waitForAsync } from '../lib/wait.js';
 import { groundY, safeStand, spawnBlockText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
 // 生成点：紧邻玩家（处于 entity-ticking 区块，`entity.get` 可查到；y=-59 为地面高度）。
@@ -32,17 +32,18 @@ export const eventsSuite: Suite = {
   name: 'events',
   needsPlayer: true,
   async onJoin({ rec }) {
-    eventOn('playerMove', async (e: PlayerMoveEvent) => {
+    const moveSub = eventOn('playerMove', async (e: PlayerMoveEvent) => {
       recordMove({ x: e.to.x, y: e.to.y, z: e.to.z, world: (e.to as unknown as { world?: string }).world ?? '' });
     });
 
     // 插件侧 teleport（下方的移动驱动）会触发 PlayerTeleportEvent——它是 PlayerMoveEvent 的子类。
-    // **必须先注册再触发**（eventOn 是同步订阅，但触发动作在其后）。
-    eventOn('playerTeleport', async (e) => {
+    // 订阅是异步的：**先 await ready 再触发**（Folia 上订阅走全局 region，与传送不同队列）。
+    const tpSub = eventOn('playerTeleport', async (e) => {
       emit(state.ep, 'playerTeleport', { cause: e.cause });
       if (state.observed.teleport) return;
       state.observed.teleport = { to: { x: e.to?.x, z: e.to?.z }, cause: e.cause };
     });
+    await Promise.all([moveSub.ready, tpSub.ready]);
 
     // PlayerMoveEvent 的**精确**驱动：插件侧 teleport 到确定坐标，并**在此 await 完成**——
     // 这样传送发生在 interactSuite 打开自定义库存**之前**，不会因窗口同步打断后续的点击协同。
@@ -50,7 +51,7 @@ export const eventsSuite: Suite = {
     //   客户端侧另有 smoke 断言 client:move-sent 只证明包已发出。teleport 触发 PlayerTeleportEvent，
     //   它是 PlayerMoveEvent 的子类，因此本监听器会收到，`to` 即目标坐标。）
     const p = state.player;
-    const from = p?.location;
+    const from = p ? await p.getLocation() : null;
     if (p && from) {
       const target = { x: from.x + 3.5, y: from.y, z: from.z + 1.5, world: from.world };
       state.observed.moveTarget = target;
@@ -58,11 +59,11 @@ export const eventsSuite: Suite = {
         await p.teleport(new Location(target.x, target.y, target.z, from.yaw ?? 0, from.pitch ?? 0, target.world));
         // Folia 的传送是 teleportAsync（任务即刻返回、实际生效在稍后）：轮询确认落到目标附近，
         // 才能保证 (a) 移动事件确实产生、(b) 传送发生在 interactSuite 打自定义库存**之前**。
-        const arrived = await waitFor(() => {
-          const loc = p.location;
+        const arrived = await waitForAsync(async () => {
+          const loc = await p.getLocation();
           return !!loc && Math.abs(loc.x - target.x) <= 1.0 && Math.abs(loc.z - target.z) <= 1.0;
         }, 5000);
-        if (!arrived) throw new Error(`teleport did not take effect within 5s (now ${JSON.stringify(p.location)})`);
+        if (!arrived) throw new Error(`teleport did not take effect within 5s (now ${JSON.stringify(await p.getLocation())})`);
       } catch (e) {
         rec.fail('player-move-trigger', e);
       }
@@ -70,7 +71,7 @@ export const eventsSuite: Suite = {
 
     eventOn('playerQuit', async (e) => {
       if (state.observed.playerQuit) return;
-      const name = e.player?.name ?? '';
+      const name = e.player ? await e.player.getName() : '';
       state.observed.playerQuit = { name };
       rec.pass('player.quit-event', `name=${name}`);
       emit(state.ep, 'playerQuit', { name });
@@ -107,18 +108,18 @@ export const eventsSuite: Suite = {
     // 插件自触发：在玩家附近生成猪（被动，不会攻击玩家）→ 击杀 → damage/death 事件
     void (async () => {
       try {
-        const w = World.getSync('world');
+        const w = await World.get('world');
         if (!w) throw new Error('world not found');
         const pigSpot = await safeStand(w, PIG_X, PIG_Z);
         const uuid = await w.spawnEntity('minecraft:pig', pigSpot.x, pigSpot.y, pigSpot.z);
         if (!uuid) throw new Error('spawnEntity returned null');
         state.observed.spawnedUuid = uuid;
 
-        // 实体查询 API：Entity.getSync 返回基类（无 damage）；伤害走 LivingEntity
-        const ent = await waitAdaptiveAsync(async () => LivingEntity.getSync(uuid), 10000);
+        // 实体查询 API：Entity.get 返回基类（无 damage）；伤害走 LivingEntity
+        const ent = await waitAdaptiveAsync(async () => await LivingEntity.get(uuid), 10000);
         if (!ent) {
           const all = await w.getEntities().catch(() => [] as string[]);
-          throw new Error(`LivingEntity.getSync(${uuid}) returned null after wait; world entities=${all.length} contains=${all.includes(uuid)}; ${tpsText()}`);
+          throw new Error(`LivingEntity.get(${uuid}) returned null after wait; world entities=${all.length} contains=${all.includes(uuid)}; ${tpsText()}`);
         }
         rec.pass('entity-get', `uuid=${uuid}`);
         await ent.damage(1000);
@@ -130,11 +131,11 @@ export const eventsSuite: Suite = {
     // 插件自触发：点燃 TNT（4s 引信）→ EntityExplodeEvent
     void (async () => {
       try {
-        const w = World.getSync('world');
+        const w = await World.get('world');
         // TNT 引信需要 **tick 推进**：锚点优先取**玩家附近**（必定在被 tick 的区块里），
         // 固定坐标 (10.5,10.5) 在随机种子下可能是海洋/河流 → safeStand 只能 fallback 到水面，
         // 引信不推进或炸药被冲走（实测表现为"9s 内没有 EntityExplodeEvent"，而 TPS 正常）。
-        const ploc = state.player?.location;
+        const ploc = state.player ? await state.player.getLocation() : null;
         let tntSpot = ploc
           ? await safeStand(w!, ploc.x + 4.5, ploc.z + 4.5)
           : await safeStand(w!, TNT_X, TNT_Z);

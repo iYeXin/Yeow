@@ -18,8 +18,8 @@ export const netSuite: Suite = {
       return `status=${r.status} clients=${cfg.clients} blockBench=${cfg.blockBench}`;
     });
 
-    rec.check('httpServer', () => {
-      const res = listen((req) => {
+    await rec.checkAsync('httpServer', async () => {
+      const res = await listen((req) => {
         state.httpHits++;
         state.httpLastQuery = String(req.query ?? '');
         // `/hang`：**故意不 respond**——用于验证运行时会把从未应答的请求清扫掉（503 关闭），

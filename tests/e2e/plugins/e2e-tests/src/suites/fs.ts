@@ -1,39 +1,39 @@
 import {
-  writeFileSync, readFileSync, appendFileSync, existsSync, deleteFileSync,
-  listSync, mkdirSync, statSync, isDirectorySync,
+  writeFile, readFile, appendFile, exists, deleteFile,
+  list, mkdir, stat, isDirectory,
 } from 'yeow-api';
 import type { Suite } from '../lib/suite.js';
 
-/** fs 通道（plugin 级 = 插件数据目录，免权限声明）：读写/追加/目录/列举/stat/删除。 */
+/** fs 通道（plugin 级 = 插件数据目录，免权限声明）：读写/追加/目录/列举/stat/删除（全异步）。 */
 export const fsSuite: Suite = {
   name: 'fs',
-  run({ rec }) {
-    rec.check('fs', () => {
+  async run({ rec }) {
+    await rec.checkAsync('fs', async () => {
       const file = 'e2e-fs.txt';
-      writeFileSync(file, 'value-123');
-      appendFileSync(file, '-appended');
-      const text = readFileSync(file, 'utf8');
+      await writeFile(file, 'value-123');
+      await appendFile(file, '-appended');
+      const text = await readFile(file, 'utf8');
       if (text !== 'value-123-appended') throw new Error(`readFile/appendFile: ${JSON.stringify(text)}`);
 
       const dir = 'e2e-fs-dir';
-      mkdirSync(dir);
-      if (!isDirectorySync(dir)) throw new Error('isDirectory');
-      const st = statSync(file);
+      await mkdir(dir);
+      if (!(await isDirectory(dir))) throw new Error('isDirectory');
+      const st = await stat(file);
       if (typeof st.size !== 'number' || st.size <= 0) throw new Error('stat.size');
-      writeFileSync(`${dir}/x.txt`, 'x');
-      const list = listSync(dir);
-      if (!Array.isArray(list) || !list.includes('x.txt')) throw new Error(`list: ${JSON.stringify(list)}`);
+      await writeFile(`${dir}/x.txt`, 'x');
+      const files = await list(dir);
+      if (!Array.isArray(files) || !files.includes('x.txt')) throw new Error(`list: ${JSON.stringify(files)}`);
 
-      deleteFileSync(`${dir}/x.txt`);
-      deleteFileSync(file);
-      if (existsSync(file)) throw new Error('delete left the file behind');
+      await deleteFile(`${dir}/x.txt`);
+      await deleteFile(file);
+      if (await exists(file)) throw new Error('delete left the file behind');
       return `size=${st.size}, dir/list/delete ok`;
     });
 
     // 缺失文件必须是清晰错误（不是 TypeError）
-    rec.check('fs-missing-file-error', () => {
+    await rec.checkAsync('fs-missing-file-error', async () => {
       try {
-        readFileSync('e2e-definitely-missing.txt', 'utf8');
+        await readFile('e2e-definitely-missing.txt', 'utf8');
         throw new Error('reading a missing file should fail');
       } catch (e) {
         const msg = String((e as { message?: string }).message ?? e);

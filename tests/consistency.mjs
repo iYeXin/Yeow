@@ -149,51 +149,14 @@ console.log('\n\u25b8 consistency · sync surface (migration guard)');
 // 迁移期内用**精确白名单**承载现存条目：白名单只能缩小，不能新增；条目消失却未从白名单
 // 移除同样会失败（避免白名单长期掩盖漂移）。重构完成后应缩到
 //   方法 0 / 访问器 2（`Player.inventory`、`BossBar.handle`）/ e2e 0。
-const SYNC_METHODS_ALLOW = [
-  'addFlagSync', 'addItemSync', 'addPlayerSync', 'addPotionEffectSync', 'addSync', 'attachSync',
-  'awardCriteriaSync', 'breakNaturallySync', 'broadcastSync', 'bytesToStringSync', 'clearPotionEffectsSync', 'clearSync',
-  'compressSync', 'createExplosionSync', 'createObjectiveSync', 'createSync', 'createTeamSync', 'damageSync',
-  'decompressSync', 'deleteFileSync', 'deleteSync', 'destroySync', 'dispatchCommandSync', 'dropItemSync',
-  'ensureBlocksSync', 'existsSync', 'extractDirSync', 'extractSync', 'fromRawSync', 'getActivePotionEffectsSync',
-  'getAdvancementProgressSync', 'getAllSync', 'getBiomeSync', 'getBlockLightLevelSync', 'getBlockSync', 'getChunkAtSync',
-  'getContentsSync', 'getEntitiesSync', 'getEntriesSync', 'getGameRuleSync', 'getHighestBlockYSync', 'getItemInMainHandSync',
-  'getItemInOffHandSync', 'getItemSync', 'getMaxDurabilitySync', 'getMaxPlayersSync', 'getMotdSync', 'getNearbyEntitiesSync',
-  'getObjectivesSync', 'getPlayersSync', 'getScoreSync', 'getServerPathSync', 'getSkyLightLevelSync', 'getSnapshotSync',
-  'getSync', 'getTeamSync', 'getTeamsSync', 'getTopSnapshotSync', 'getTpsSync', 'getVersionSync',
-  'giveExpSync', 'grantAdvancementSync', 'hasPermissionSync', 'isAirSync', 'isChunkGeneratedSync', 'isChunkLoadedSync',
-  'isDirectorySync', 'isSolidSync', 'kickSync', 'listSync', 'loadChunkSync', 'mkdirSync',
-  'performCommandSync', 'playSoundSync', 'removeAllPlayersSync', 'removeFlagSync', 'removeItemSync', 'removePlayerSync',
-  'removePotionEffectSync', 'removeSync', 'resetScoreSync', 'revokeAdvancementSync', 'revokeCriteriaSync', 'sendActionBarSync',
-  'sendBlockChangeSync', 'sendMessageSync', 'sendResourcePackSync', 'sendTabHeaderSync', 'sendTitleSync', 'setBlockSync',
-  'setBorderCenterSync', 'setBorderDamageSync', 'setBorderMovingSync', 'setBorderSizeSync', 'setBorderWarningSync', 'setColorSync',
-  'setContentsSync', 'setCustomNameVisibleSync', 'setDisplayNameSync', 'setDisplaySync', 'setFriendlyFireSync', 'setGameRuleSync',
-  'setItemInMainHandSync', 'setItemInOffHandSync', 'setItemSync', 'setMotdSync', 'setOptionSync', 'setPlayerListNameSync',
-  'setPrefixSync', 'setProgressSync', 'setScoreSync', 'setSeeInvisibleSync', 'setStyleSync', 'setSuffixSync',
-  'setTargetSync', 'setTitleSync', 'setVisibleSync', 'spawnEntitySync', 'statSync', 'stopAllSoundsSync',
-  'stopSoundSync', 'strikeLightningEffectSync', 'strikeLightningSync', 'stringToBytesSync', 'systemPathsSync', 'teleportSync',
-  'unloadChunkSync',
-];
+// 目标状态（0.8.0 重构已落地）：API 层**零同步入口**；仅保留两个纯本地 getter。
+// 白名单机制保留：将来若有人重新引入同步入口，这里会立刻报错（且必须显式加进白名单）。
+const SYNC_METHODS_ALLOW = [];
 const SYNC_ACCESSORS_ALLOW = [
-  'BossBar.color', 'BossBar.handle', 'BossBar.progress', 'BossBar.style', 'BossBar.title',
-  'BossBar.visible', 'Entity.boundingBox', 'Entity.customName', 'Entity.fireTicks', 'Entity.hasGravity',
-  'Entity.isGlowing', 'Entity.isInvulnerable', 'Entity.isOnGround', 'Entity.isSilent', 'Entity.location',
-  'Entity.name', 'Entity.passengers', 'Entity.ticksLived', 'Entity.type', 'Entity.vehicle',
-  'Entity.velocity', 'Entity.world', 'LivingEntity.health', 'LivingEntity.isDead', 'LivingEntity.maxHealth',
-  'Player.allowFlight', 'Player.bedLocation', 'Player.displayName', 'Player.exp', 'Player.flySpeed',
-  'Player.food', 'Player.gamemode', 'Player.health', 'Player.inventory', 'Player.isFlying',
-  'Player.isOp', 'Player.isSneaking', 'Player.isSprinting', 'Player.level', 'Player.location',
-  'Player.name', 'Player.online', 'Player.ping', 'Player.saturation', 'Player.totalExperience',
-  'Player.walkSpeed', 'Player.world', 'World.border', 'World.difficulty', 'World.environment',
-  'World.gameRules', 'World.seed', 'World.spawnLocation', 'World.storm', 'World.thundering',
-  'World.time', 'World.worldType',
+  'BossBar.handle',
+  'Player.inventory',
 ];
-const E2E_SYNC_ALLOW = [
-  'appendFileSync', 'assetsExtractSync', 'assetsReadSync', 'broadcastSync', 'bytesToStringSync', 'compressSync',
-  'decompressSync', 'deleteFileSync', 'dispatchCommandSync', 'existsSync', 'getBlockSync', 'getMaxPlayersSync',
-  'getMotdSync', 'getSync', 'getTopSnapshotSync', 'getTpsSync', 'getVersionSync', 'isDirectorySync',
-  'listSync', 'mkdirSync', 'readFileSync', 'sendMessageSync', 'setBlockSync', 'setItemSync',
-  'statSync', 'stringToBytesSync', 'writeFileSync',
-];
+const E2E_SYNC_ALLOW = [];
 
 /**
  * 去掉注释与字符串/模板字面量，只留可执行代码。
@@ -263,6 +226,18 @@ for (const f of apiTsFiles) {
 sameSet('同步方法（*Sync）只能减少', 'yeow-api', uniq(syncMethodNames), '白名单', SYNC_METHODS_ALLOW);
 sameSet('同步属性访问器只能减少', 'yeow-api', uniq(syncAccessorNames), '白名单', SYNC_ACCESSORS_ALLOW);
 
+// JS 侧不再有同步 `call()` 的调用者（机制只留在运行时；公开逃生门是手写 `$send`）。
+// 这条与上面两条互补：上面查"声明"，这里查"内部仍在使用同步原语"。
+const callSites = [];
+for (const f of apiTsFiles) {
+  const code = stripNonCode(read(join('yeow-api', 'src', f)));
+  code.split('\n').forEach((line, i) => {
+    if (/\bcall\s*[<(]/.test(line)) callSites.push(`${f}:${i + 1}`);
+  });
+}
+if (callSites.length) bad('yeow-api 内部不再使用同步 call()', callSites.join(', '));
+else ok('yeow-api 内部不再使用同步 call()');
+
 // e2e 测试插件：插件跑在 QuickJS 里，不可能引入 node:fs——所以这里的 `*Sync` 全是 Yeow API。
 const e2ePluginFiles = [];
 (function walkPlugins(dir) {
@@ -279,6 +254,21 @@ for (const f of e2ePluginFiles) {
   for (const m of code.matchAll(/(?<![\w$])(?:[A-Za-z_$][\w$]*\.)?([A-Za-z_$][\w$]*Sync)\s*\(/g)) e2eSyncNames.push(m[1]);
 }
 sameSet('e2e 插件的同步调用只能减少', 'plugins', uniq(e2eSyncNames), '白名单', E2E_SYNC_ALLOW);
+
+// API 文档不得再教同步用法（`xxxSync(`）；`sync-api-removal.md` 记录历史、changelog 记录变更，二者豁免。
+const docOffenders = [];
+for (const lang of ['cn', 'en']) {
+  const dir = join(ROOT, 'yeow-doc-website', 'docs', lang, 'api');
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.md')) continue;
+    const text = readFileSync(join(dir, f), 'utf8');
+    text.split('\n').forEach((line, i) => {
+      if (/\b[A-Za-z_$][\w$.]*Sync\s*\(/.test(line)) docOffenders.push(`${lang}/api/${f}:${i + 1}`);
+    });
+  }
+}
+if (docOffenders.length) bad('API 文档不再出现同步调用', docOffenders.join(', '));
+else ok('API 文档不再出现同步调用（cn + en）');
 
 // ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · version identity');

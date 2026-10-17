@@ -10,7 +10,7 @@ import { discoverEndpoint, fetchConfig, postReady, postReport, clientNext } from
 import { registerSharedProbeCommand } from './lib/probe-command.js';
 import type { SuiteCtx } from './lib/suite.js';
 import { SUITES } from './suites/index.js';
-import { tickScaledMs, tpsText, waitAdaptive, waitFor } from './lib/wait.js';
+import { refreshTps, tickScaledMs, tpsText, waitAdaptive, waitFor, waitForAsync } from './lib/wait.js';
 
 const NAME = 'e2e-tests';
 /** 等客户端协同结束（它最后会断开 → playerQuit）的上限。 */
@@ -23,7 +23,7 @@ function err(e: unknown): string {
 }
 
 onLoad(async () => {
-  const ep = discoverEndpoint();
+  const ep = await discoverEndpoint();
   if (!ep) {
     log.error('[e2e] suite endpoint (plugins/<name>/e2e.json) not found — cannot report results');
     return;
@@ -39,6 +39,7 @@ onLoad(async () => {
 
   const ctx: SuiteCtx = { rec, cfg, ep };
   state.ep = ep;
+  await refreshTps(); // 填充 TPS 缓存（tickScaledMs / tpsText 只读缓存，不再同步查询）
   log.info(`[e2e] start: clients=${cfg.clients} blockBench=${cfg.blockBench} endpoint=:${ep.port}`);
 
   // 能力子集（套件 --suite=a,b）：只跑指定套件，便于定位单个能力
@@ -57,7 +58,7 @@ onLoad(async () => {
   // 例外：套件在重载**之后**还要派发 `e2eshared`（跨插件同名命令注销探针），
   // 命令注册会随卸载被平台清理，因此这里必须把它补回来（否则探针会因"命令不存在"假失败）。
   if (cfg.reentry) {
-    registerSharedProbeCommand();
+    await registerSharedProbeCommand();
     const net = selected.find((s) => s.name === 'net');
     if (net?.run) { try { await net.run(ctx); } catch { /* 探针不记录断言 */ } }
     try { await postReady(ep, NAME, state.httpPort || undefined); } catch { /* 同上 */ }
@@ -67,9 +68,10 @@ onLoad(async () => {
   // 假玩家加入 → 交互套件（注册事件处理器 / 发起协同交互）
   eventOn('playerJoin', (e) => {
     state.player = e.player;
-    state.playerName = e.player?.name ?? '';
     state.playerUuid = e.player?.uuid ?? '';
     void (async () => {
+      // 事件载荷只带 uuid（协议刻意不内联玩家名）：要名字就 await getName() 或 snap()
+      state.playerName = e.player ? await e.player.getName() : '';
       for (const s of selected) {
         if (!s.onJoin) continue;
         try { await s.onJoin(ctx); } catch (e2) { rec.fail(`${s.name}:onJoin`, e2); }
@@ -114,11 +116,12 @@ onLoad(async () => {
     }
 
     // 协同结束判据：playerQuit 事件（quit 用例已断开客户端）或玩家离线
-    const gone = await waitFor(() => {
+    //（`Player.get` 只返回在线玩家——离线即 null，因此不需要再读 online）
+    const gone = await waitForAsync(async () => {
       if (state.observed.playerQuit) return true;
       try {
-        const p = state.playerName ? Player.getSync(state.playerName) : null;
-        return !p || !p.online;
+        const p = state.playerName ? await Player.get(state.playerName) : null;
+        return !p;
       } catch { return true; }
     }, QUIT_WAIT_MS);
     if (!gone && expectQuit) rec.fail('player.quit-event', `no playerQuit within ${QUIT_WAIT_MS}ms (client collaboration did not complete)`);
