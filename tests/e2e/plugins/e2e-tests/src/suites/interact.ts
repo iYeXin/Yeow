@@ -1,6 +1,7 @@
 import { eventOn, Inventory, Player } from 'yeow-api';
 import type { PlayerChatEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
+import { emit } from '../lib/report.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -45,6 +46,7 @@ export const interactSuite: Suite = {
     eventOn('inventoryOpen', async (e) => {
       if (state.observed.inventoryOpen) return;
       state.observed.inventoryOpen = { title: (e as unknown as { title?: string }).title ?? null, inventoryType: e.inventoryType };
+      emit(state.ep, 'inventoryOpen', { inventoryType: e.inventoryType });
     });
 
     await rec.checkAsync('inventory-open', async () => {
@@ -63,6 +65,17 @@ export const interactSuite: Suite = {
         inventoryType: e.inventoryType,
         isLeftClick: e.isLeftClick,
       };
+      emit(state.ep, 'inventoryClick', { slot: e.slot });
+    });
+
+    // 关闭自定义 Inventory（**与打开同属 interact 用例**：库存生命周期自包含，不牵连其它用例）
+    eventOn('inventoryClose', async (e) => {
+      if (state.observed.inventoryClose) return;
+      state.observed.inventoryClose = {
+        inventoryType: e.inventoryType,
+        inventoryId: (e as unknown as { inventoryId?: string }).inventoryId ?? null,
+      };
+      emit(state.ep, 'inventoryClose', { inventoryType: e.inventoryType });
     });
 
     // 聊天事件（只读观测）：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 不影响广播
@@ -72,6 +85,7 @@ export const interactSuite: Suite = {
         state.observed.chatEvent = { message: e.message };
         rec.pass('chat-event', `incoming=${JSON.stringify(e.message)}`);
       }
+      emit(state.ep, 'playerChat', { message: e.message });
       const pl = state.player;
       if (pl) {
         try { pl.health = 5; } catch (err) { rec.fail('health.chat-set', err); }
@@ -100,6 +114,12 @@ export const interactSuite: Suite = {
       if (o.slot !== 0) throw new Error(`unexpected slot: ${o.slot}`);
       if (o.itemType !== state.inventoryItemType) throw new Error(`clickedItem mismatch: ${o.itemType}`);
       return `slot=${o.slot} item=${o.itemType} type=${o.inventoryType}`;
+    });
+
+    rec.check('client-inventory-close-event', () => {
+      const o = state.observed.inventoryClose as { inventoryType?: string; inventoryId?: string | null } | undefined;
+      if (!o) throw new Error('InventoryCloseEvent not observed (client close_window did not reach the server)');
+      return `inventoryType=${o.inventoryType} inventoryId=${o.inventoryId}`;
     });
 
     if (!rec.has('chat-event')) {

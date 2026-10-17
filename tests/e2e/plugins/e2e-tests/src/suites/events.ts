@@ -1,6 +1,7 @@
 import { eventOn, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
+import { emit } from '../lib/report.js';
 import { sleep, tickScaledMs, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
 import { groundY, safeStand, spawnBlockText } from '../lib/terrain.js';
 import type { Suite } from '../lib/suite.js';
@@ -38,6 +39,7 @@ export const eventsSuite: Suite = {
     // 插件侧 teleport（下方的移动驱动）会触发 PlayerTeleportEvent——它是 PlayerMoveEvent 的子类。
     // **必须先注册再触发**（eventOn 是同步订阅，但触发动作在其后）。
     eventOn('playerTeleport', async (e) => {
+      emit(state.ep, 'playerTeleport', { cause: e.cause });
       if (state.observed.teleport) return;
       state.observed.teleport = { to: { x: e.to?.x, z: e.to?.z }, cause: e.cause };
     });
@@ -71,6 +73,7 @@ export const eventsSuite: Suite = {
       const name = e.player?.name ?? '';
       state.observed.playerQuit = { name };
       rec.pass('player.quit-event', `name=${name}`);
+      emit(state.ep, 'playerQuit', { name });
     });
 
     eventOn('entitySpawn', async (e) => {

@@ -1,4 +1,5 @@
 import type { Inventory, Player } from 'yeow-api';
+import type { Endpoint } from './report.js';
 
 /** 跨套件共享的可变状态（玩家/窗口/HTTP server/事件观测值）。 */
 export const state = {
@@ -6,6 +7,8 @@ export const state = {
   player: null as Player | null,
   playerName: '',
   playerUuid: '',
+  /** 套件上报端点（onLoad 发现）：事件处理器经 `emit(state.ep, …)` 上报协同 ack。 */
+  ep: null as Endpoint | null,
   /** 自定义 Inventory（onJoin 打开，客户端点击后由插件断言事件）。 */
   inventory: null as Inventory | null,
   inventoryItemType: 'minecraft:diamond',

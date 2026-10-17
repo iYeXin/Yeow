@@ -6,7 +6,7 @@
 import { onLoad, eventOn, log, Player } from 'yeow-api';
 import { Recorder } from './lib/recorder.js';
 import { state } from './lib/state.js';
-import { discoverEndpoint, fetchConfig, postReady, postReport } from './lib/report.js';
+import { discoverEndpoint, fetchConfig, postReady, postReport, clientNext } from './lib/report.js';
 import type { SuiteCtx } from './lib/suite.js';
 import { SUITES } from './suites/index.js';
 import { tickScaledMs, tpsText, waitAdaptive, waitFor } from './lib/wait.js';
@@ -37,6 +37,7 @@ onLoad(async () => {
   }
 
   const ctx: SuiteCtx = { rec, cfg, ep };
+  state.ep = ep;
   log.info(`[e2e] start: clients=${cfg.clients} blockBench=${cfg.blockBench} endpoint=:${ep.port}`);
 
   // 能力子集（套件 --suite=a,b）：只跑指定套件，便于定位单个能力
@@ -70,7 +71,7 @@ onLoad(async () => {
   }
 
   // 2) 协同阶段：等交互套件就绪（客户端脚本依赖已注册的命令/事件与已打开的窗口）
-  //    → 声明就绪（带自建 http server 端口）→ 等客户端完成并断开
+  //    → 声明就绪（带自建 http server 端口）→ **逐用例请求**客户端执行（测试主进程驱动）
   if (cfg.clients > 0) {
       if (!(await waitAdaptive(() => state.onJoinDone, 20000))) {
         rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(20000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
@@ -80,7 +81,23 @@ onLoad(async () => {
     } catch (e) {
       rec.fail('ready', e);
     }
-    // 协同结束判据：playerQuit 事件（events 套件在场）或玩家离线（--suite 过滤时仍可靠）
+
+    // 客户端用例：**顺序由测试主进程持有**，插件逐个请求；主进程运行客户端并回传该用例结果。
+    // 用例彼此独立、单例失败不影响后续；插件侧断言在随后的 finalize 阶段（事件观测）。
+    for (let guard = 0; guard < 64; guard++) {
+      let next;
+      try {
+        next = await clientNext(ep, NAME);
+      } catch (e) {
+        rec.fail('client-next', e);
+        break;
+      }
+      if (!next || next.done) break;
+      const tag = next.ok ? 'ok' : 'FAILED';
+      log.info(`[e2e] client case ${next.case}: ${tag}${next.skipped?.length ? ` (skipped: ${next.skipped.length})` : ''}`);
+    }
+
+    // 协同结束判据：playerQuit 事件（quit 用例已断开客户端）或玩家离线
     const gone = await waitFor(() => {
       if (state.observed.playerQuit) return true;
       try {

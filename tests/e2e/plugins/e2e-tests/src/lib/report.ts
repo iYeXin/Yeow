@@ -11,6 +11,33 @@ export interface E2EConfig {
   mcVersion: string;
   /** 套件 `--suite=<a,b>` 的能力子集（null = 全部）。 */
   suites: string[] | null;
+  /** 协议号（套件按客户端版本解析）。 */
+  protocol: number | null;
+  /** 协议能力（套件单一事实来源的镜像；插件据此判断"该版本不可测"的步骤，不再写版本正则）。 */
+  caps: ProtocolCaps;
+}
+
+/**
+ * 协议能力（见 tests/lib/protocol.mjs 的 `capabilitiesFor`）。插件只消费其中的语义布尔/枚举，
+ * 不感知协议数据来源；字段缺失时按"未知"处理（不误判为可测）。
+ */
+export interface ProtocolCaps {
+  schema?: number;
+  serverVersion?: string;
+  clientVersion?: string;
+  protocol?: number | null;
+  /** 命令上行包形态：<1.19 为 `chat`（带 `/` 前缀），否则 `chat_command`。 */
+  chatKind?: 'chat' | 'chat_command';
+  /** `required` = 命令需已签名会话（假客户端无法提供）⇒ 命令类步骤不可测。 */
+  chatSignature?: 'none' | 'required';
+  positionField?: 'onGround' | 'flags';
+  hasPlayerInput?: boolean;
+  hasPlayerLoaded?: boolean;
+  useItemSequence?: boolean;
+  useItemRotation?: boolean;
+  blockDigSequence?: boolean;
+  dropVia?: string;
+  breakVia?: string;
 }
 
 export interface Endpoint {
@@ -44,6 +71,8 @@ export async function fetchConfig(ep: Endpoint): Promise<E2EConfig> {
     clients: Number(cfg.clients ?? 0),
     mcVersion: String(cfg.mcVersion ?? 'unknown'),
     suites: Array.isArray(cfg.suites) && cfg.suites.length ? cfg.suites.map(String) : null,
+    protocol: typeof cfg.protocol === 'number' ? cfg.protocol : null,
+    caps: cfg.caps && typeof cfg.caps === 'object' ? cfg.caps : {},
   };
 }
 
@@ -54,6 +83,48 @@ export async function postReady(ep: Endpoint, plugin: string, httpServerPort?: n
     body: JSON.stringify({ plugin, httpServerPort: httpServerPort ?? null }),
     timeout: 5000,
   });
+}
+
+/**
+ * 服务端事件 ack：插件在协同事件到达时经 POST /event 通知套件，客户端脚本据此**闭合回路**
+ * （等"服务端确实观测到"再走下一步），把固定 sleep 的开环时间线换成事件驱动的闭环。
+ * fire-and-forget：ack 丢失只削弱时序栅栏，不影响插件逻辑与断言。
+ */
+export function emit(ep: Endpoint | null, name: string, data?: unknown): void {
+  if (!ep) return;
+  void request(`${ep.base}/event`, {
+    method: 'POST',
+    body: JSON.stringify({ name, data: data ?? null }),
+    timeout: 3000,
+  }).catch(() => { /* ignore */ });
+}
+
+export interface ClientNextResult {
+  /** 本次运行的用例名；`done` 为 true 时缺省。 */
+  case?: string;
+  /** 该用例是否全部通过（客户端侧）。 */
+  ok?: boolean;
+  /** 被跳过的步骤（不可测，如签名命令）。 */
+  skipped?: string[];
+  /** 队列耗尽。 */
+  done?: boolean;
+  error?: string;
+}
+
+/**
+ * 请求测试主进程运行**下一个客户端用例**。主进程持有用例顺序并驱动假客户端
+ * （用例独立、单例失败不影响后续）；插件只是"逐用例请求"。
+ * 长超时：单个用例内部有多个有界等待（进食/等待 set_slot 等）。
+ */
+export async function clientNext(ep: Endpoint, plugin: string): Promise<ClientNextResult> {
+  const r = await request(`${ep.base}/client-next`, {
+    method: 'POST',
+    body: JSON.stringify({ plugin }),
+    responseEncoding: 'utf8',
+    timeout: 120000,
+  });
+  if (typeof r.body !== 'string') throw new Error('client-next response is not text');
+  return JSON.parse(r.body) as ClientNextResult;
 }
 
 export interface ReportPayload {

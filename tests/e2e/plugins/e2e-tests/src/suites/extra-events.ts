@@ -21,9 +21,15 @@ export const extraEventsSuite: Suite = {
       state.observed.regain = { entity: e.entity, amount: e.amount, reason: e.reason };
     });
     eventOn('entityTarget', async (e: EntityTargetEvent) => {
-      // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null
+      // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null。
+      // 与 entitySpawn 同理：**我们关心的目标实体不受列表上限约束**——否则附近敌对生物的自主锁定
+      // （僵尸围攻铁傀儡等）会把 30 条上限占满，把断言目标挤掉，表现为"setTarget 没派发事件"。
+      const exp = state.observed.targetExpect as { entity: string } | undefined;
       const seen = (state.observed.targets as Array<{ entity: string; target: string | null }> | undefined) ?? [];
-      if (seen.length < 30) { seen.push({ entity: e.entity, target: e.target }); state.observed.targets = seen; }
+      if ((exp && e.entity === exp.entity) || seen.length < 30) {
+        seen.push({ entity: e.entity, target: e.target });
+        state.observed.targets = seen;
+      }
     });
     eventOn('projectileLaunch', async (e: ProjectileLaunchEvent) => {
       if (state.observed.projLaunch) return;
@@ -126,10 +132,14 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
       // 只调用一次 setTarget 会抖动：铁傀儡 AI 可能已自行锁定那只僵尸 → 目标值没变化 → 引擎不派发事件。
       // 因此先设一个**不同的**目标（zombieA），再设预期目标（zombieB）：第二次必然发生状态变化，
       // 引擎必须派发 EntityTargetLivingEntityEvent（与 AI 的自主行为无关）。
-      const zx = loc.x + 6.5, zz = loc.z + 6.5;
-      const zombieAUuid = await w.spawnEntity('minecraft:zombie', zx, loc.y, zz - 3.5);
-      const zombieUuid = await w.spawnEntity('minecraft:zombie', zx, loc.y, zz);
-      const golemUuid = await w.spawnEntity('minecraft:iron_golem', zx + 2.5, loc.y, zz);
+      // 生成点用 safeStand（**与其它实体一致**）：直接用玩家 y 在随机地形下可能把生物埋进石头/水里，
+      // 生物无法正常 AI/物理 → setTarget 不派发（实测随机种子下 1.18.2 的 entity-target 抖动）。
+      const spotA = await safeStand(w, loc.x + 4.5, loc.z + 3.5);
+      const spotB = await safeStand(w, loc.x + 6.5, loc.z + 6.5);
+      const spotG = await safeStand(w, loc.x + 8.5, loc.z + 6.5);
+      const zombieAUuid = await w.spawnEntity('minecraft:zombie', spotA.x, spotA.y, spotA.z);
+      const zombieUuid = await w.spawnEntity('minecraft:zombie', spotB.x, spotB.y, spotB.z);
+      const golemUuid = await w.spawnEntity('minecraft:iron_golem', spotG.x, spotG.y, spotG.z);
       if (zombieUuid && zombieAUuid && golemUuid) {
         state.observed.targetExpect = { entity: golemUuid, target: zombieUuid };
           const golem = await waitAdaptiveAsync(async () => LivingEntity.getSync(golemUuid), 10000);
