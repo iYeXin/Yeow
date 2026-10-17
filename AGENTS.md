@@ -48,7 +48,8 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - `yeow-api` 依赖 init.js 注入的全局（`$send`、`_registerCallback`、`performance`、`$dev`…），声明在 `yeow-api/src/global.d.ts`。改 init.js 的全局契约必须同步 `global.d.ts` 与 API 实现。
 - **统一消息帧**：上行 `$_send(channel, t, p)`（channel 命名空间 + 操作/类型（可空）+ 参数对象 JSON）；处理器直接接收 `(t, p)`，无中间包装对象。下行 `$hm(t, p, r)`（桥层 `QuickJSContext.callHandleArgs` / 原生 `nativeCallHandleArgs` 多参投递，载体 `yeow.channel.DownMessage`）。改帧契约必须同步 init.js、`PluginThread`/`WorkerThread`/`RuntimeCore`、`yeow-api` 与消息规范文档（`yeow-doc-website/docs/{cn,en}/specifications/**`）。
 - 事件键是 **camelCase**（`playerJoin`/`playerQuit`…），由 `EventBridge.EVENTS`、`FoliaEventBridge` 与 `yeow-api` 的 `EventMap` 三处共同定义，必须一致。
-- 事件处理器必须回 `event.complete` 释放（`yeow-api` 的 `eventOn` 会自动释放；手写插件需自己发），否则事件桥阻塞至超时。
+- **拦截**处理器（`eventIntercept`）必须回 `event.complete` 释放（`yeow-api` 会自动释放；手写插件需自己发），否则事件桥阻塞至超时；**订阅**（`eventWatch`）无需释放，运行时也不等待它。
+- 权限检查**不是事件**：独立的 `permission.subscribeCheck` / `permission.complete` 请求-响应（`yeow-api` 的 `onPermissionCheck`），与事件桥无关（`PermissionBridge` / `FoliaPermissionBridge`）。
 
 **调度器去 JSON 化**
 - `submitGameSync` 返回 `CompletableFuture<Object>`；平台调度器（`PaperScheduler`/`FoliaScheduler`）的 `finish`/`fail`/`purge*` **不得**做 `gson.toJson`——序列化收归通信层。新增平台实现时遵守此约定。
