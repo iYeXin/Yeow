@@ -3,7 +3,7 @@ import type { Suite } from '../lib/suite.js';
 
 /**
  * task 通道：**同步机制基线**（手写 `$send`——它不再是公开 API，但机制仍在，且是唯一的
- * 同步逃生门）、异步 `post`、批量 `postBatch` 与 `debug.payload` 回显。
+ * 规范保证的同步形态）、异步 `post`、批量 `postBatch` 与 `debug.payload` 回显。
  */
 export const taskSuite: Suite = {
   name: 'task',

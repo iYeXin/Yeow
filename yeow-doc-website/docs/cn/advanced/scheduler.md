@@ -1,6 +1,6 @@
 # 调度器与任务
 
-> 三级优先级调度器：时间片预算、自动降级、空闲自旋；全异步 API、手动分片；开始执行游戏任务的时机（onLoad/onInit）。调度器内部机制（三级队列、自动降级算法、空队自旋）见下文「调度器设计」。
+> 三级优先级调度器：时间片预算、自动降级、空闲自旋；全异步 API（`await` 自带让出，无需手动分片）；开始执行游戏任务的时机（onLoad/onInit）。调度器内部机制（三级队列、自动降级算法、空队自旋）见下文「调度器设计」。
 
 ## 任务配置（TaskOptions）
 
@@ -34,7 +34,7 @@ await entity.teleport(loc)
 
 0.8.0 起 **API 层不再有任何同步入口**——没有 `*Sync` 方法、没有同步属性读写。
 底层"同步请求/响应"机制仍保留在运行时内部（框架自身的控制帧使用），但**不暴露**给插件：
-插件能写出的唯一同步形态是手写 `$send(channel, t, p)`（逃生门，不受兼容承诺保护）。
+插件能写出的唯一同步形态是手写 `$send(channel, t, p)`——它同样是**规范定义**的入口（帧契约见平台规范「消息通道」）。
 
 为什么删掉它（哪些等待环无法修复、试过哪些缓解手段）见[为什么移除同步 API](sync-api-removal.md)。
 
@@ -58,22 +58,19 @@ for (let x = minX; x <= maxX; x++) {
 }
 ```
 
-### 手动分片
+### 不需要手动分片
 
-处理大量操作时，把它切成若干批、每批之间主动让出事件循环，避免长时间占用 JS 线程：
+全异步 API 下 **`await` 本身就是让出**：每个 `await world.setBlock(...)` 都会把控制权交回事件循环，
+事件、补全、其它回调在等待期间照常被处理。因此：
+
+- **不要**再写 `await new Promise(r => setTimeout(r, 0))` 之类的"手动让出"——它只会徒增一次定时器往返；
+- 吞吐量不足时用**批量提交**（下一节 `postBatch`）或同 tick 并发（`Promise.all`），而不是"分批 + 让出"。
 
 ```js
-const blocks = [...];  // 大量方块操作
-const CHUNK = 100;
-for (let i = 0; i < blocks.length; i += CHUNK) {
-    // 每批内并发提交（可选）：Promise.all 让同一 tick 的任务一起进队列
-    await Promise.all(
-        blocks.slice(i, i + CHUNK).map(([x, y, z, block]) => world.setBlock(x, y, z, block)),
-    );
-    // 每批之间让出：事件、补全、其它回调都能在间隙被处理
-    await new Promise((r) => setTimeout(r, 0));
+// 大量方块操作：直接 await 即可（每次 await 都会让出）
+for (const [x, y, z, block] of blocks) {
+    await world.setBlock(x, y, z, block);
 }
-console.log('Done!');
 ```
 
 ### 批量任务（2026-08-13）
@@ -217,7 +214,7 @@ $send('task', 'player.getPing', { params, /* 无 cb */ })
 ```
 
 > **不是插件 API**：`*Sync` 方法与同步访问器已移除（见[为什么移除同步 API](sync-api-removal.md)）。
-> 该路径仅由框架自身的控制帧与手写 `$send` 的逃生门使用。
+> 该路径由框架自身的控制帧与手写 `$send` 使用。
 
 ### 异步调用
 

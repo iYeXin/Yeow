@@ -75,7 +75,7 @@ function record(mode: string, pass: string, n: number, totalMs: number): void {
  * 避免长时间占用 JS 线程导致心跳饥饿（plugin.hung）。
  *
  * 这里是**唯一**保留的同步调用点：`*Sync` 已从 API 移除，基线改为手写 `$send`
- * （同步请求/响应机制仍在运行时内部——这行同时验证该逃生门没有被删掉）。
+ * （同步请求/响应机制仍在运行时内部——这行同时验证该规范入口没有被删掉）。
  */
 async function syncSetLoop(world: WorldType, coords: Array<[number, number, number]>, blockType: string): Promise<number> {
   const t0 = performance.now();

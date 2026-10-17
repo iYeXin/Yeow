@@ -18,8 +18,8 @@
 | 运行时警告              | `https://cn.yexin.wiki/yeow/v1/runtime-warning`       | 预警引擎：heartbeat.timeout / event.slow / plugin.hung / budget.congested 等告警的触发条件、含义与解决方案；配置阈值；动态扩容机制                  |
 | 进阶知识                | `https://cn.yexin.wiki/yeow/v1/advanced`              | 进阶索引：架构/调度器/事件/生命周期/通道/服务/Folia/关于；告警与运维指向根级文档                                                                    |
 | 进阶 · 架构与线程模型   | `https://cn.yexin.wiki/yeow/v1/advanced/architecture` | 包结构、启动流程、线程模型、插件实体抽象、Worker（虚拟插件）、定时器资源管理、平台无关性、开发模式错误回显                                          |
-| 进阶 · 调度器与任务     | `https://cn.yexin.wiki/yeow/v1/advanced/scheduler`    | 三级优先级调度器（时间片预算/自动降级/空闲自旋）、任务配置（TaskOptions）、异步 vs 同步、手动分片、调度器设计（队列/降级算法/空队自旋）             |
-| 进阶 · 为什么移除同步 API | `https://cn.yexin.wiki/yeow/v1/advanced/sync-api-removal` | 决定与缘由：① 自旋执行任务解决了什么（事件期间操作游戏、交错死锁）与救不了什么（事件重入，含权限自等）；Folia 的任务回收与 L 方案的收益与代价（交错死锁回归、放弃 L 又要丢并发并多付 `ownedHere` 过滤成本）；② 它如何封死运行时演进空间（V8／调试路径、运行时可替换）；试过的手段与边界、「100ms 看门狗」被否决的原因、代价、逃生门与证据索引 |
+| 进阶 · 调度器与任务     | `https://cn.yexin.wiki/yeow/v1/advanced/scheduler`    | 三级优先级调度器（时间片预算/自动降级/空闲自旋）、任务配置（TaskOptions）、全异步 API（`await` 自带让出）、调度器设计（队列/降级算法/空队自旋）             |
+| 进阶 · 为什么移除同步 API | `https://cn.yexin.wiki/yeow/v1/advanced/sync-api-removal` | 决定与缘由：① 自旋执行任务解决了什么（事件期间操作游戏、交错死锁）与救不了什么（事件重入，含权限自等）；Folia 的任务回收与 L 方案的收益与代价（交错死锁回归、放弃 L 又要丢并发并多付 `ownedHere` 过滤成本）；② 它如何封死运行时演进空间（V8／调试路径、运行时可替换）；试过的手段与边界、「100ms 看门狗」被否决的原因、代价、规范入口与证据索引 |
 | 进阶 · 事件与回调       | `https://cn.yexin.wiki/yeow/v1/advanced/events`       | 事件桥（EventBridge）：并发/串行、事件数据、处理器操作与模式选择、事件重入死锁                                                                      |
 | 进阶 · 生命周期与热重载 | `https://cn.yexin.wiki/yeow/v1/advanced/lifecycle`    | onInit/onLoad/onUnload、统一回调系统、热重载（强杀机制：原生中断 + 实体重建）、生产 /yeow reload/unload                                             |
 | 进阶 · 环境能力与通道   | `https://cn.yexin.wiki/yeow/v1/advanced/channels`     | $send 封装（底层桥 $_send 为内部实现，闭包持有不外露）、各消息通道说明（运行时配置指向 /operations）                                                |

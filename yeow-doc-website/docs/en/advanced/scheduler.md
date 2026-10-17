@@ -1,6 +1,6 @@
 # Scheduler & Tasks
 
-> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; fully async API, manual chunking; when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
+> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; fully async API (`await` yields by itself — no manual chunking); when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
 
 ## Task Configuration (TaskOptions)
 
@@ -35,7 +35,7 @@ await entity.teleport(loc)
 Since 0.8.0 the **API exposes no synchronous entry points** — no `*Sync` methods and no synchronous
 property access. The low-level request/response mechanism still exists inside the runtime (used by
 framework control frames) but is **not exposed** to plugins: the only synchronous form a plugin can
-write is a hand-written `$send(channel, t, p)` (escape hatch, outside the compatibility promise).
+write is a hand-written `$send(channel, t, p)` — also a **specified** entry point (see the platform spec, "message channels").
 
 Why it was removed: [Why the sync API was removed](sync-api-removal.md).
 
@@ -48,22 +48,20 @@ Why it was removed: [Why the sync API was removed](sync-api-removal.md).
 | Work that must finish within one tick | express it as **one** task at a time (`await` per block); there is no "sync block" |
 | Cancel/modify an event inside a handler | assign directly (`e.cancelled = true`) — collected locally, no round trip |
 
-### Manual Chunking
+### No Manual Chunking Needed
 
-When processing a large number of operations, cut it into batches and yield the event loop between them, so the JS thread is never occupied for long:
+With the fully async API, **`await` yields by itself**: every `await world.setBlock(...)` hands control back to
+the event loop, so events, completions and other callbacks keep running while you wait. Therefore:
+
+- **Do not** write "manual yields" such as `await new Promise(r => setTimeout(r, 0))` — they only add a timer round trip;
+- If throughput is the problem, use **batching** (`postBatch`, next section) or same-tick concurrency (`Promise.all`),
+  not "split into batches and yield".
 
 ```js
-const blocks = [...];  // Large number of block operations
-const CHUNK = 100;
-for (let i = 0; i < blocks.length; i += CHUNK) {
-    // Submit one batch (optionally concurrently): Promise.all queues the whole batch in one tick
-    await Promise.all(
-        blocks.slice(i, i + CHUNK).map(([x, y, z, block]) => world.setBlock(x, y, z, block)),
-    );
-    // Yield between batches: events, completions and other callbacks get their turn in the gap
-    await new Promise((r) => setTimeout(r, 0));
+// Bulk block work: just await (every await yields)
+for (const [x, y, z, block] of blocks) {
+    await world.setBlock(x, y, z, block);
 }
-console.log('Done!');
 ```
 
 ### Batch Tasks
@@ -207,7 +205,7 @@ $send('task', 'player.getPing', { params /* no cb */ })
 
 > **Not plugin API**: `*Sync` methods and sync accessors are gone (see
 > [Why the sync API was removed](sync-api-removal.md)). Only framework control frames and the
-> hand-written `$send` escape hatch use this path.
+> hand-written `$send` use this path.
 
 ### Async Call Flow
 

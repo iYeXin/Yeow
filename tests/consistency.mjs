@@ -227,7 +227,7 @@ for (const f of apiTsFiles) {
 sameSet('同步方法（*Sync）只能减少', 'yeow-api', uniq(syncMethodNames), '白名单', SYNC_METHODS_ALLOW);
 sameSet('同步属性访问器只能减少', 'yeow-api', uniq(syncAccessorNames), '白名单', SYNC_ACCESSORS_ALLOW);
 
-// JS 侧不再有同步 `call()` 的调用者（机制只留在运行时；公开逃生门是手写 `$send`）。
+// JS 侧不再有同步 `call()` 的调用者（机制只留在运行时；插件侧可手写规范保证的 `$send`）。
 // 这条与上面两条互补：上面查"声明"，这里查"内部仍在使用同步原语"。
 const callSites = [];
 for (const f of apiTsFiles) {

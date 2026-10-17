@@ -62,7 +62,7 @@ Two independent alerts: slow but completed → `event.slow`; timeout → `event.
 - Large message backlog
 
 **Solutions:**
-1. Check for long synchronous loops → Switch to async operations or manual chunking
+1. Check for long synchronous loops → Switch to async operations (`await` yields by itself; no manual chunking needed)
 2. Check for synchronous network/file IO → Use async API
 
 ### event slow / event timeout

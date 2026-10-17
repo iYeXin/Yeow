@@ -224,7 +224,7 @@ Behavior:
 > synchronous `call()` in the API; no `*Sync` entry points).
 >
 > The runtime's **synchronous request/response mechanism still exists**, but only for the framework's own
-> control frames and the hand-written `$send` escape hatch — it must not be wrapped into plugin-level API.
+> control frames and hand-written `$send`.
 
 Task execution order:
 - `task` channel messages are scheduled in **HIGH → NORMAL → LOW** priority order

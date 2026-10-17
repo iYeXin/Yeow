@@ -21,8 +21,8 @@
    carrying `ready`.)
 2. **Keep** the underlying synchronous request/response *mechanism* as an **internal implementation detail**. Only two
    internal users remain: framework control frames (`event.complete` / `command.tabComplete`, now sent with `noReply`)
-   and the hand-written `$send` escape hatch.
-3. **Escape hatch**: a plugin that genuinely must block can hand-write `$send(channel, t, p)`. That is equivalent to depending on internals: it carries **no compatibility promise** and exactly the same hazards as the sync API (see [section 7](#7-after-removal-scope-and-escape-hatch)).
+   and hand-written `$send`.
+3. **Specified entry point**: `$send(channel, t, p)` and the task channel protocol are **guaranteed by the platform specification** (frame format, `cb` semantics and "no `cb` means synchronous" are all part of it). We merely stopped offering synchronous sugar in the API — because it builds wait cycles, **not** because it is unstable; a hand-written synchronous `$send` carries exactly the same self-deadlock hazards as the old `*Sync` (see [section 7](#7-after-removal-scope-and-specified-entry-point)).
 
 ---
 
@@ -242,12 +242,12 @@ Note the optimisation available here: `getMaterials` / `getBlocks` / `getItems` 
 
 ### 6.3 Breakage and migration cost
 
-- This is a **breaking change** (pre-v1 makes no compatibility promise; see [About Yeow](about.md)).
+- This is a **breaking change**, recorded in `changelog.md` (scope, replacements and migration guidance below).
 - It must be accompanied by updates to the API implementation and docs, the `tests/e2e` scenarios (e.g. `blockbench` uses `getTpsSync`; `scheduler.md` documents `callBatch`), and every statement that "the sync API is fine here".
 
 ---
 
-## 7. After removal: scope and escape hatch
+## 7. After removal: scope and specified entry point
 
 ### What is removed
 
@@ -261,19 +261,22 @@ The underlying synchronous round trip **remains**, and the framework keeps using
 
 **Note that `drainDuringWait` / task reclaim / the L scheme will not disappear when the sync API is removed** - they are first of all the precondition for "operating on the game during event handling" (3.1). After the removal the set of things they must serve is simpler (only the framework's own control frames and the async model), but they **cannot be deleted**.
 
-### Escape hatch: hand-written `$send`
+### Specified entry point: hand-written `$send`
 
 > [!WARNING]
-> **A synchronous `$send` is an internal implementation, not an API.**
+> **A hand-written `$send` is a specified entry point, but the synchronous form's hazards are yours.**
 >
-> If you truly need it, you write `$send(channel, t, p)` yourself and you own every consequence:
+> `$send(channel, t, p)` and the task channel protocol are part of the **platform specification** (see
+> [message channels](../specifications/message/index.md)): channel names, frame format, `cb` semantics and
+> "no `cb` means synchronous" are all specified behaviour, and changing them **is** recorded as a breaking change.
+> We do not offer API-level synchronous sugar because it builds wait cycles — not because it is unstable.
+> If you write it yourself, know that:
 >
 > - It **blocks the plugin's only JS thread**, freezing **everything** in that plugin: events, tab completions, timers and `post()` results all stop being processed.
 > - If the operation fires an event **this plugin subscribes to**, or depends on anything **only that JS thread can produce**, it **will** wait out the timeout (5s for events, 10s for tasks). Meanwhile the **main thread spins**, the **event payload is dropped**, and `heartbeat.timeout` -> `plugin.hung` -> (on by default) **auto-reload** follow.
-> - It may change or disappear in **any** release, and will **not** be listed as a breaking change.
 > - We will not add new fallbacks for its deadlocks. **The whole point of this decision is to stop growing complexity for it.**
 >
-> If a piece of logic "must be synchronous", the correct move is almost always to **redesign it as asynchronous**: prefetch the data, put the result into the event payload, submit in batches with `postBatch`, or chunk a long operation - rather than hunting for a synchronous entry point.
+> If a piece of logic "must be synchronous", the correct move is almost always to **redesign it as asynchronous**: prefetch the data, put the result into the event payload, or submit in batches with `postBatch` - rather than hunting for a synchronous entry point.
 
 ---
 

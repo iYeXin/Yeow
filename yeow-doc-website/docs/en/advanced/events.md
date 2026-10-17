@@ -130,8 +130,8 @@ blockBreak event -> event thread spins
 > [!WARNING]
 > Since 0.8.0 the **API exposes no synchronous entry points** (`*Sync`, synchronous property access,
 > `call`/`callBatch` are all gone), so this deadlock **cannot be written** in normal plugin code. The only
-> exception is a **hand-written `$send(...)` synchronous form** (escape hatch, outside the compatibility
-> promise) — it carries exactly the same risk as the old `*Sync`.
+> exception is a **hand-written `$send(...)` synchronous form** (a specified entry point, but with the same
+> self-deadlock risk as the old `*Sync`).
 >
 > Use the async API inside events (`await xxx()`): async operations do not block the JS thread, so events
 > can complete normally. Full rationale: [Why the sync API was removed](sync-api-removal.md).
