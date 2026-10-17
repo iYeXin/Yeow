@@ -41,7 +41,6 @@
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
   "yeow": { "platform": "paper", "version": "0.5.0" },
-  "timestamp": 1723100000000.123,
   "pluginDir": "plugins/my-plugin"
 }
 ```
@@ -49,7 +48,6 @@
 - `cpus`：CPU 逻辑核心数；`memory`：JVM 总内存（字节）
 - `arch`：系统架构（`<os>-<arch>`，如 `windows-x64`）
 - `minecraftVersion`：Minecraft 版本；`yeow`：运行时信息（platform/version）
-- `timestamp`：epoch 毫秒时间戳（微秒精度）
 - `pluginDir`：**插件数据目录路径**（如 `plugins/<pluginName>`；原 `dir` 通道并入，Worker 中为主插件目录）
 
 ---

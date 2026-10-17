@@ -40,9 +40,12 @@
     请求携带 `_checkId`（原 `_eventId`），回答 `{ checkId, allowed }`；
   - 运行时：新增 `yeow.paper.PermissionBridge` / `yeow.folia.FoliaPermissionBridge`（各自持有订阅表 + 自旋等待），
     `EventBridge` / `FoliaEventBridge` 不再包含权限代码；
-  - API：`onPermissionCheck(handler)`（同步返回 `true`/`false`/`{allowed}`，返回 `undefined` 回退 Bukkit），
-    句柄带 `ready`；`EventMap` 与 `event*` 文档不再出现 `permissionCheck`；
+  - API：`onPermissionCheck(handler)`（返回 `true`/`false`/`{allowed}`，**默认允许 async**——返回 Promise 时运行时
+    等它 settle 再取结果；返回 `undefined` 回退 Bukkit），句柄带 `ready`；`EventMap` 与 `event*` 文档不再出现 `permissionCheck`；
   - e2e 新增 `permission` 套件（检查器覆盖 true/false + 未处理回退 + 载荷 `target`/`permission.node`/`default` 断言）。
+- **`getEnv()` 去掉 `timestamp`**：环境信息是**静态快照**，混入时间字段既无必要也让缓存语义含糊——
+  需要时间请直接用 `Date.now()` / `performance.now()`。`env` 通道与 `__env` 注入同步移除该字段，
+  e2e 断言改为「`timestamp` 不应存在」+ 本地时钟可用。
 - **JS 侧现在是纯消息通道（验收不变量）**：任何公开 API 都**不读取 `$send` 的返回值**——
   - `getEnv()` 改为**纯本地读取**：静态字段由运行时在加载时注入 `globalThis.__env`，`timestamp` 由本地
     高精度时钟每次计算（不再是一个 `env` 通道往返，也不再是"同步 API"）；

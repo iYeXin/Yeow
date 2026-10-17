@@ -797,20 +797,19 @@ public class PluginThread implements Runnable, PluginEntity {
     public Map<String, Object> envStaticPublic() { return envStatic(); }
 
     /**
-     * env 通道（同步）：运行时环境信息 + 微秒时间戳。
+     * env 通道（同步）：运行时环境信息。
      * - cpus：CPU 逻辑核心数
      * - memory：JVM 总内存（字节）
      * - arch：系统架构（如 windows-x64 / linux-x64 / linux-arm64）
      * - minecraftVersion：Minecraft 版本（如 1.21.4）
      * - yeow：运行时信息 { platform, version }
-     * - timestamp：epoch 毫秒时间戳（小数部分为微秒，即微秒精度）
      * - pluginDir：插件数据目录路径（原 dir 通道并入；fs plugin 级 base，如 plugins/<pluginName>）
+     *
+     * <p>不含时间戳：环境信息是**静态快照**（同一份数据同时注入 {@code globalThis.__env}）；
+     * 需要时间用 `Date.now()` / `performance.now()`。</p>
      */
     private String handleEnv() {
-        var m = new java.util.LinkedHashMap<String, Object>(envStatic());
-        var instant = java.time.Instant.now();
-        m.put("timestamp", instant.getEpochSecond() * 1000.0 + instant.getNano() / 1_000_000.0);
-        return gson.toJson(m);
+        return gson.toJson(envStatic());
     }
 
     /**

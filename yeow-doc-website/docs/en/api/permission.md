@@ -79,10 +79,13 @@ const sub = onPermissionCheck((check) => {
 ```
 
 - **Trigger scope (Yeow ecosystem only)**: `player.hasPermission` tasks + execution checks of commands registered by Yeow plugins — other Java plugins' permission checks do not go through it
+- **Async is allowed**: if the handler returns a Promise the runtime **waits for it to settle** before taking
+  the result (game calls made while `await`ing are executed by the waiter draining the scheduler, so DB/service
+  lookups work fine);
 - **Priority**: when a value is returned it overrides the Paper ecosystem; when multiple handlers return conflicting values, **the last one to return wins** (order of execution not guaranteed); a timeout (following the normal event timeout config `profile.callback-timeout-event-ms`, default 5s) is treated as unhandled
 - Event data: `{ target, node, permission }` — `permission` is the permission object (including the node's default value)
 - **⚠ Not recommended for ordinary plugins** (it fires on every permission check, hurting performance) — reserved for Yeow ecosystem permission management plugins
-- **⚠ Infinite loop**: calling `hasPermission` inside a permission checker triggers this check again — **this can cause an infinite loop**, so avoid it (if you need to query, read your own data directly)
+- **⚠ Infinite loop**: calling `hasPermission` inside a permission checker (including after an `await`) triggers this check again — **this can cause an infinite loop**, so avoid it (if you need to query, read your own data directly)
 
 ## Permission management
 

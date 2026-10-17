@@ -406,8 +406,9 @@ Metadata for the current plugin. Read by the runtime from the `yeow.json` file i
 `getEnv()` is a **pure local read** — the plugin API therefore needs no "send a request and take the
 return value" call, and `$send` can keep only its send semantics (see the acceptance invariant above).
 
-`timestamp` is **not** part of it: `getEnv()` computes it locally on every call
-(`performance.timeOrigin + performance.now()`), which keeps microsecond precision without a round trip.
+**No timestamp** is part of the env info (neither `getEnv()` nor the `env` channel): use `Date.now()` /
+`performance.now()` when you need time; implementations **must not** mix a time field into a static snapshot.
+
 Implementations **must** inject this global; when absent, `getEnv()` returns a recognisable `unknown` fallback.
 
 ### `__yeowInitCbs`
@@ -486,7 +487,7 @@ The first parameter of `$send`, `channel`, determines how messages are routed. S
 | `assets`    | Built-in resources      | Direct processing. Uses IO thread for async | Yes | [assets channel](../message/assets.md)          |
 | `lifecycle` | Lifecycle confirmation / Resource reclamation | Direct processing | No | [lifecycle channel](../message/lifecycle.md)    |
 | `log`       | Logging                 | Direct processing                  | No          | [log channel](../message/log.md)                |
-| `env`       | Runtime environment info + millisecond timestamp (microsecond precision) | Direct processing (sync) | No | —                                   |
+| `env`       | Runtime environment info (static snapshot; no timestamp) | Direct processing (sync) | No | —                                   |
 | `debug`     | Debug / Error reporting / Ping | Direct processing             | No          | —                                               |
 | `service`   | Service register/request/subscribe/publish | Direct processing / Cross-thread routing | Yes | [service channel](../message/service.md) |
 | `util`      | gzip + UTF-8 ↔ byte conversion | Direct processing. Uses IO thread for async | Yes | [util channel](../message/util.md) |
@@ -530,7 +531,6 @@ Synchronously returns runtime environment information (JSON, `$send('env', null,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
   "yeow": { "platform": "paper", "version": "0.5.0" },
-  "timestamp": 1723100000000.123,
   "pluginDir": "plugins/my-plugin"
 }
 ```
@@ -542,5 +542,4 @@ Synchronously returns runtime environment information (JSON, `$send('env', null,
 | `arch` | string | System architecture (`<os>-<arch>`, e.g., `windows-x64` / `linux-x64` / `linux-arm64`) |
 | `minecraftVersion` | string | Minecraft version (e.g., `1.21.4`) |
 | `yeow` | object | Runtime information: `{ "platform": "paper", "version": "<runtime version>" }` |
-| `timestamp` | number | Epoch milliseconds (microsecond precision) |
 | `pluginDir` | string | Plugin data directory path (e.g., `plugins/<pluginName>`; merged from former `dir` channel; in Worker, refers to the main plugin directory) |

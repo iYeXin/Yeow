@@ -403,8 +403,10 @@ console.info(...args: any[]): void
 **运行时环境静态快照**，在插件代码执行前注入。它的存在让 `getEnv()` 成为**纯本地读取**——
 插件 API 因此不需要"发请求拿返回值"的调用，`$send` 可以只保留发送语义（见上文验收不变量）。
 
-`timestamp` **不在**其中：它由 `getEnv()` 用本地高精度时钟（`performance.timeOrigin + performance.now()`）每次计算，
-保证精度且无往返。实现方**必须**注入该全局；未注入时 `getEnv()` 返回可辨识的 `unknown` 兜底值。
+**不含时间戳**（`getEnv()` 不返回、`env` 通道也不含）：需要时间请直接用 `Date.now()` / `performance.now()`；
+实现方**不应**在环境快照里混入时间字段（静态快照就是静态的）。
+
+实现方**必须**注入该全局；未注入时 `getEnv()` 返回可辨识的 `unknown` 兜底值。
 
 ### `__yeowInitCbs`
 
@@ -526,7 +528,6 @@ string[]
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
   "yeow": { "platform": "paper", "version": "0.5.0" },
-  "timestamp": 1723100000000.123,
   "pluginDir": "plugins/my-plugin"
 }
 ```
@@ -538,5 +539,4 @@ string[]
 | `arch` | string | 系统架构（`<os>-<arch>`，如 `windows-x64` / `linux-x64` / `linux-arm64`） |
 | `minecraftVersion` | string | Minecraft 版本（如 `1.21.4`） |
 | `yeow` | object | 运行时信息：`{ "platform": "paper", "version": "<运行时版本>" }` |
-| `timestamp` | number | epoch 毫秒时间戳（微秒精度） |
 | `pluginDir` | string | 插件数据目录路径（如 `plugins/<pluginName>`；原 `dir` 通道并入，Worker 中为主插件目录） |

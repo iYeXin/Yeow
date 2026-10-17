@@ -18,11 +18,11 @@ console.log(env.arch, env.minecraftVersion, env.yeow.version);
 | `arch`             | string                | 系统架构（如 `windows-x64` / `linux-x64` / `linux-arm64`）                        |
 | `minecraftVersion` | string                | Minecraft 版本（如 `1.21.4`）                                                     |
 | `yeow`             | { platform, version } | 运行时信息（如 `{ platform: 'paper', version: '0.5.0' }`）                        |
-| `timestamp`        | number                | epoch 毫秒时间戳（小数部分为微秒，微秒精度；**每次调用本地计算**）                |
 | `pluginDir`        | string                | 插件数据目录路径（Paper/Folia 平台如 `plugins/my-plugin`；Worker 中为主插件目录） |
 
-> **为什么它是同步的而别的不是**：静态字段由运行时在加载时注入 `__env`，`timestamp` 由本地高精度时钟
-> 计算——`getEnv()` 不经过任何通道、不阻塞、也没有跨线程往返。它是"纯本地调用"（与 `Player.inventory`
-> 同类），不是被移除的那种同步 API。
+> **为什么它是同步的而别的不是**：字段由运行时在加载时注入 `__env`——`getEnv()` 不经过任何通道、
+> 不阻塞、也没有跨线程往返。它是"纯本地调用"（与 `Player.inventory` 同类），不是被移除的那种同步 API。
+>
+> 不含时间戳：需要时间请直接用 `Date.now()` / `performance.now()`（环境信息是静态快照）。
 >
 > 实现方须在执行插件代码前注入 `__env`（见平台规范「全局变量」）。

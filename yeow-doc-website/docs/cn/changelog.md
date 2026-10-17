@@ -13,9 +13,10 @@
 - **`eventOn` 更名 `eventWatch`**：订阅用 `eventWatch`（只读、不等待），拦截用 `eventIntercept`——名字直说语义
 - **权限检查抽离为独立通道**：`permissionCheck` 不是事件（无事件对象/不可取消/无观察者），已从事件体系移出——
   协议改为 `permission.subscribeCheck` / `permission.unsubscribeCheck` / `permission.complete`（`_checkId`），
-  运行时新增 `PermissionBridge`（Paper）/ `FoliaPermissionBridge`，API 为 `onPermissionCheck(handler)`
+  运行时新增 `PermissionBridge`（Paper）/ `FoliaPermissionBridge`，API 为 `onPermissionCheck(handler)`（**默认允许 async**）
 - **事件注册拆成两种语义**：`eventWatch` = **订阅**（只读、运行时**不等待**，默认用法）；`eventIntercept` = **拦截**（可修改/取消、桥等待 `event.complete`）；协议 `event.subscribe` 增加 `mode: "watch"`；`permissionCheck` 强制走拦截
-- **验证**：Paper `136/0`；Folia `130/6`（6 项均为已知项：`scoreboard`、`player-teleport-event` 平台差异 + 4 个依赖 `/yeow` 管理命令的探针）；12 行矩阵 Paper `135/0`（1.18.2/1.21.1/1.21.4）、`132/1`（1.19.4/1.20.4）、`134/1`（1.21.8/26.1.2），Folia `126/7`–`129/6`
+- **`getEnv()` 去掉 `timestamp`**（静态快照不混时间字段；需要时间用 `Date.now()`/`performance.now()`），`env` 通道与 `__env` 同步移除
+- **验证**：Paper `139/0`（新增 async 权限检查断言）；Folia `133/6`（6 项均为已知项：`scoreboard`、`player-teleport-event` 平台差异 + 4 个依赖 `/yeow` 管理命令的探针）；12 行矩阵 Paper `135/0`（1.18.2/1.21.1/1.21.4）、`132/1`（1.19.4/1.20.4）、`134/1`（1.21.8/26.1.2），Folia `126/7`–`129/6`
 - **文档**：`api/event`（订阅 vs 拦截）、`api/player|entity|world|env`（字段改方法、快照）、`advanced/{scheduler,folia,events}`（同步章节改为历史 + 内部机制）、`specifications/{event,runtime}`（`mode` 字段 / `__env` / 纯消息通道）；`advanced/sync-api-removal` 状态改为**已落地**
 
 - **矩阵并行**：`--matrix-jobs=<N>` 逐 (平台, 版本) 行并行（构建集中在一次串行 `--build-only`，各行以 `--no-build` + 独立端口启动；运行锁按 (平台, 版本) 粒度）——整张矩阵 12 行 **2.1 分钟**

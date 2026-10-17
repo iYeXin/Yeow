@@ -1,5 +1,6 @@
 import { onPermissionCheck, registerPermission } from 'yeow-api';
 import { state } from '../lib/state.js';
+import { sleep } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
@@ -21,6 +22,13 @@ export const permissionSuite: Suite = {
       seen.push({ target: check.target, node: check.node, default: check.permission?.default });
       if (check.node === 'e2e.check.allowed') return { allowed: true };
       if (check.node === 'e2e.check.denied') return false;
+      // **异步检查器**（默认允许）：运行时等 Promise settle 后再取结果
+      if (check.node === 'e2e.check.async') {
+        return (async () => {
+          await sleep(30);
+          return { allowed: true };
+        })();
+      }
       return undefined; // 未处理 → 回退 Bukkit
     });
     await sub.ready;
@@ -37,6 +45,13 @@ export const permissionSuite: Suite = {
       if (!hitAllowed) throw new Error(`checker never saw e2e.check.allowed (saw ${JSON.stringify(seen.map((s) => s.node))})`);
       if (hitAllowed.target !== p.uuid) throw new Error(`target = ${hitAllowed.target}, expected ${p.uuid}`);
       return `allowed=${allowed} denied=${denied} target=ok`;
+    });
+
+    await rec.checkAsync('permission.async-checker', async () => {
+      // handler 返回 Promise：运行时必须等它 settle（而不是立刻按"未处理"回退）
+      const allowed = await p.hasPermission('e2e.check.async');
+      if (allowed !== true) throw new Error(`async checker did not allow: ${JSON.stringify(allowed)}`);
+      return 'async checker allowed (waited for the promise)';
     });
 
     await rec.checkAsync('permission.fallback', async () => {

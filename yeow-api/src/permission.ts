@@ -66,7 +66,9 @@ export interface PermissionCheck {
 /** 检查结果：`true`/`false`、`{ allowed }`，或 `undefined` = 未处理（回退 Bukkit hasPermission）。 */
 export type PermissionCheckResult = boolean | { allowed?: boolean } | void;
 
-export type PermissionCheckHandler = (check: PermissionCheck) => PermissionCheckResult;
+export type PermissionCheckHandler = (
+  check: PermissionCheck,
+) => PermissionCheckResult | Promise<PermissionCheckResult>;
 
 /** 权限检查订阅句柄：调用它退订；`ready` 在运行时登记完成后 resolve。 */
 export type PermissionCheckSubscription = (() => void) & { readonly ready: Promise<void> };
@@ -74,11 +76,11 @@ export type PermissionCheckSubscription = (() => void) & { readonly ready: Promi
 /**
  * 注册**权限检查器**（Yeow 生态权限管理插件用）。
  *
- * 与事件不同，权限检查是**请求/响应**：运行时把 {@link PermissionCheck} 投递过来，
- * **同步等待**回答（默认 5s 超时），handler 的**同步返回值**决定结果。
- * 因此 handler 必须是同步的——返回 Promise 视为"未处理"。
+ * 与事件不同，权限检查是**请求/响应**：运行时把 {@link PermissionCheck} 投递过来并**等待回答**
+ * （默认 5s 超时）。handler **可以是 async**——返回 Promise 时运行时等它 settle 后再取结果
+ *（`await` 期间的游戏调用由等待方排空调度器执行，因此可以正常完成后端查询）。
  *
- * - 返回 `true`/`false` 或 `{ allowed }` 即生效；返回 `undefined` 表示未处理（回退 Bukkit）。
+ * - 返回 `true`/`false` 或 `{ allowed }` 即生效（也可是 Promise）；返回 `undefined` 表示未处理（回退 Bukkit）。
  * - 多个检查器都回答时**以最后一个回答的为准**（不保证顺序）。
  *
  * ⚠ 普通插件不建议注册（每次 Yeow 权限检查都会询问，影响性能）。
@@ -94,25 +96,38 @@ export function onPermissionCheck(handler: PermissionCheckHandler, taskOptions?:
   const pluginName = __plugin?.name || 'unknown';
   const cbId = _registerCallback((data: Record<string, unknown>) => {
     const checkId = data?._checkId as string | undefined;
-    let allowed: boolean | undefined;
+
+    // 只回答一次：同步返回直接回；返回 Promise 时等它 settle 再回（运行时一直等到超时）。
+    const complete = (value: PermissionCheckResult): void => {
+      let allowed: boolean | undefined;
+      if (typeof value === 'boolean') allowed = value;
+      else if (value && typeof value === 'object' && typeof (value as { allowed?: boolean }).allowed === 'boolean') {
+        allowed = (value as { allowed: boolean }).allowed;
+      }
+      if (!checkId) return;
+      try {
+        postNoReply('permission.complete', { checkId, allowed });
+      } catch { /* 运行时已卸载：检查由超时兜底 */ }
+    };
+
     try {
       const r = handler({
         target: data.target as string,
         node: data.node as string,
         permission: data.permission as { node: string; default?: string },
       });
-      if (typeof r === 'boolean') allowed = r;
-      else if (r && typeof r === 'object' && typeof (r as { allowed?: boolean }).allowed === 'boolean') {
-        allowed = (r as { allowed: boolean }).allowed;
+      if (r && typeof (r as Promise<PermissionCheckResult>).then === 'function') {
+        (r as Promise<PermissionCheckResult>).then(complete, (e) => {
+          // 异步 handler 抛错：如实记录并回答"未处理"（回退 Bukkit），而不是让检查等到超时
+          reportError(e);
+          complete(undefined);
+        });
+      } else {
+        complete(r as PermissionCheckResult);
       }
     } catch (e) {
       reportError(e);
-    } finally {
-      if (checkId) {
-        try {
-          postNoReply('permission.complete', { checkId, allowed });
-        } catch { /* 运行时已卸载：检查由超时兜底 */ }
-      }
+      complete(undefined);
     }
   }, { persistent: true });
 
