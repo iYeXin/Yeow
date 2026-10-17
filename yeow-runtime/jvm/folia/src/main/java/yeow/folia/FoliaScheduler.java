@@ -66,11 +66,6 @@ public class FoliaScheduler implements TaskScheduler {
     /** 事件/补全自旋每轮最多执行的任务数：事件响应延迟敏感，其他插件积压不得拖慢 latch 检查。 */
     private static final int SPIN_DRAIN_BUDGET = 64;
 
-    /**
-     * 全局任务 id：提交时分配、单调递增。用途：in-flight 表索引、回收时的次序基准、
-     * 以及日志/profile 中把"谁卡了谁"关联起来（同一 id 贯穿入队 → 投递 → 回收 → 完成）。
-     */
-    private static final java.util.concurrent.atomic.AtomicLong NEXT_TASK_ID = new java.util.concurrent.atomic.AtomicLong();
     /** 投递超时兜底：100 ticks = 5s（低于 JS 侧 task-sync-timeout 10s，兜底错误先于调用方超时浮出）。 */
     private static final long DISPATCH_TIMEOUT_TICKS = 100;
     private static final long DISPATCH_TIMEOUT_NS = DISPATCH_TIMEOUT_TICKS * 50_000_000L;
@@ -122,9 +117,8 @@ public class FoliaScheduler implements TaskScheduler {
     private volatile boolean pendingRestart = false;
     /** 每 tick 重启定时任务句柄（start 注册，shutdown 取消）。 */
     private volatile io.papermc.paper.threadedregions.scheduler.ScheduledTask restartTickTask;
-    /** 在途投递注册表（seq → 投递时刻/任务信息/完成回调；周期任务粗粒度扫描超时，替代每投递一个定时器）。 */
+    /** 在途投递注册表（**core 任务 id** → 投递时刻/任务信息/完成回调；周期任务粗粒度扫描超时，替代每投递一个定时器）。 */
     private final ConcurrentHashMap<Long, InflightEntry> inflights = new ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicLong inflightSeq = new java.util.concurrent.atomic.AtomicLong();
     /** cycle 最近一次活跃时刻（循环顶每轮更新；看门狗判定 cycle 意外消失）。 */
     private volatile long cycleLastActiveNs = System.nanoTime();
     /** 看门狗上次恢复动作时刻（防重复重启风暴）。 */
@@ -168,9 +162,8 @@ public class FoliaScheduler implements TaskScheduler {
         @Override public void accept(Object result) { if (isReclaimed()) return; delegate.accept(result); }
     }
 
-    /** in-flight 条目：任务本体 + 投递守卫 + 幂等的完成/释放开关。 */
+    /** in-flight 条目：任务本体 + 投递守卫 + 幂等的完成/释放开关。表键 = `task.id()`（core 任务 id）。 */
     static final class InflightEntry {
-        final long seq;
         final PendingTask task;
         final long dispatchedAtNs;
         final String taskType;
@@ -185,10 +178,9 @@ public class FoliaScheduler implements TaskScheduler {
         final java.util.function.Consumer<Object> finish;
         volatile Runnable cancel;
 
-        InflightEntry(long seq, PendingTask task, String marker, java.util.concurrent.atomic.AtomicBoolean done,
+        InflightEntry(PendingTask task, String marker, java.util.concurrent.atomic.AtomicBoolean done,
                       java.util.function.Consumer<Object> finish, GuardedFinish guard,
                       java.util.concurrent.atomic.AtomicBoolean releasedRef) {
-            this.seq = seq;
             this.task = task;
             this.dispatchedAtNs = System.nanoTime();
             this.taskType = task.taskType();
@@ -282,19 +274,19 @@ public class FoliaScheduler implements TaskScheduler {
     // ── 提交 ───────────────────────────────────────────────────────
 
     @Override
-    public void submitGameSync(String taskType, JsonObject params, CompletableFuture<Object> future, Priority priority, String pluginName) {
-        submit(taskType, params, future, null, priority, pluginName);
+    public void submitGameSync(long taskId, String taskType, JsonObject params, CompletableFuture<Object> future, Priority priority, String pluginName) {
+        submit(taskId, taskType, params, future, null, priority, pluginName);
     }
 
     @Override
-    public void submitGameAsync(String taskType, JsonObject params, Consumer<Object> callback, Priority priority, String pluginName) {
-        submit(taskType, params, null, callback, priority, pluginName);
+    public void submitGameAsync(long taskId, String taskType, JsonObject params, Consumer<Object> callback, Priority priority, String pluginName) {
+        submit(taskId, taskType, params, null, callback, priority, pluginName);
     }
 
     /** 入队 + 唤醒（驻留标记由 FoliaTasks.getScheduler 计算——纯字符串，任意线程可算）。 */
-    private void submit(String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName) {
+    private void submit(long taskId, String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName) {
         var effective = effectivePriority(priority, pluginName, taskType);
-        pool(effective).add(new PendingTask(NEXT_TASK_ID.incrementAndGet(), taskType, params, future, callback, effective, pluginName, System.nanoTime()));
+        pool(effective).add(new PendingTask(taskId, taskType, params, future, callback, effective, pluginName, System.nanoTime()));
         wake(FoliaTasks.getScheduler(taskType, params).marker());
     }
 
@@ -564,17 +556,17 @@ public class FoliaScheduler implements TaskScheduler {
     private void dispatch(PendingTask t, FoliaTasks.DispatchTarget dt, long startNs) {
         inflight.incrementAndGet();
         var done = new java.util.concurrent.atomic.AtomicBoolean(false);
-        var seq = inflightSeq.incrementAndGet();
+        var id = t.id();                                  // core 任务 id：in-flight 表键（全局唯一、单调）
         var release = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.function.Consumer<Object> finish = result -> {
             if (!done.compareAndSet(false, true)) return; // 兜底与正常完成互斥，只生效一次
-            releaseEntry(seq, release);                   // 释放（回收路径可能已释放 → 幂等）
+            releaseEntry(id, release);                    // 释放（回收路径可能已释放 → 幂等）
             try { onTaskResult(t, startNs, result); } catch (Exception ignored) {}
             wake(dt.marker());
         };
         var guarded = new GuardedFinish(finish);          // 交给投递副本：执行权由它裁决
-        var entry = new InflightEntry(seq, t, dt.marker(), done, finish, guarded, release);
-        inflights.put(seq, entry);
+        var entry = new InflightEntry(t, dt.marker(), done, finish, guarded, release);
+        inflights.put(id, entry);
         // 闭包返回取消动作（各投递函数捕获其 ScheduledTask）；先入注册表再投递，
         // 避免任务同步完成时 finish 先于 put 执行导致 in-flight 计数泄漏。
         // 注意：cancel 仅用于超时/卸载的"尽力而为"防护，**回收不再依赖它**。
@@ -596,9 +588,9 @@ public class FoliaScheduler implements TaskScheduler {
      * <p>按 id 升序回收，保持已投递子序列内部的先后次序。
      */
     /** 释放条目：移出表 + 归还 in-flight 名额，**只生效一次**（回收与完成路径可能并发）。 */
-    private void releaseEntry(long seq, java.util.concurrent.atomic.AtomicBoolean releaseFlag) {
+    private void releaseEntry(long id, java.util.concurrent.atomic.AtomicBoolean releaseFlag) {
         if (!releaseFlag.compareAndSet(false, true)) return;
-        inflights.remove(seq);
+        inflights.remove(id);
         inflight.decrementAndGet();
     }
 
@@ -616,7 +608,7 @@ public class FoliaScheduler implements TaskScheduler {
             if (!e.guard.tryReclaim()) continue;
             budget--;
             n++;
-            releaseEntry(e.seq, e.releasedRef);   // 归还名额并移出表（不再等 Folia，也不依赖 cancel）
+            releaseEntry(e.task.id(), e.releasedRef);   // 归还名额并移出表（不再等 Folia，也不依赖 cancel）
             if (DBG) LOG.info("[sched] reclaim id=" + e.task.id() + " task=" + e.taskType + " marker=" + e.marker);
             processTask(e.task);                  // ★ 走正常执行路径：本区域就地执行，非本区域再次投递
         }
@@ -680,7 +672,7 @@ public class FoliaScheduler implements TaskScheduler {
         var elapsed = System.nanoTime() - startNs;
         ProfileSink s = sink;
         if (s != null && s.taskSampled()) {
-            s.onTask(new TaskMetric(t.pluginName(), t.taskType(),
+            s.onTask(new TaskMetric(t.id(), t.pluginName(), t.taskType(),
                 switch (t.priority()) {
                     case HIGH -> TaskPriority.HIGH;
                     case NORMAL -> TaskPriority.NORMAL;

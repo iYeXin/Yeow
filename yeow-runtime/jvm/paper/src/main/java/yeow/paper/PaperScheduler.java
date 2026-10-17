@@ -54,12 +54,13 @@ public class PaperScheduler implements TaskScheduler {
     private static final long LOW_QUEUE_WARN_INTERVAL_MS = 60_000;
     private static final long LOW_QUEUE_WARN_THRESHOLD = 100_000;
 
-    record PendingTask(String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName) {
+    /** 池内任务：`id` 为 core 分配的全局任务 id（贯穿队列 → 执行 → 回收 → Profile 样本）。 */
+    record PendingTask(long id, String taskType, JsonObject params, CompletableFuture<Object> future, Consumer<Object> callback, Priority priority, String pluginName) {
         boolean isAsync() { return callback != null; }
     }
 
     /** 主线程队列条目：路由方等待 future 完成。 */
-    record Pending(String taskType, JsonObject params, CompletableFuture<Object> future, String pluginName) {}
+    record Pending(long id, String taskType, JsonObject params, CompletableFuture<Object> future, String pluginName) {}
 
     public PaperScheduler(YeowConfig config, YeowRuntime runtime) {
         this.config = config;
@@ -93,15 +94,15 @@ public class PaperScheduler implements TaskScheduler {
     // ── 提交 ───────────────────────────────────────────────────────
 
     @Override
-    public void submitGameSync(String taskType, JsonObject params, CompletableFuture<Object> future, Priority priority, String pluginName) {
+    public void submitGameSync(long taskId, String taskType, JsonObject params, CompletableFuture<Object> future, Priority priority, String pluginName) {
         var effective = effectivePriority(priority, pluginName, taskType);
-        pool(effective).add(new PendingTask(taskType, params, future, null, effective, pluginName));
+        pool(effective).add(new PendingTask(taskId, taskType, params, future, null, effective, pluginName));
     }
 
     @Override
-    public void submitGameAsync(String taskType, JsonObject params, Consumer<Object> callback, Priority priority, String pluginName) {
+    public void submitGameAsync(long taskId, String taskType, JsonObject params, Consumer<Object> callback, Priority priority, String pluginName) {
         var effective = effectivePriority(priority, pluginName, taskType);
-        pool(effective).add(new PendingTask(taskType, params, null, callback, effective, pluginName));
+        pool(effective).add(new PendingTask(taskId, taskType, params, null, callback, effective, pluginName));
     }
 
     private Priority effectivePriority(Priority priority, String pluginName, String taskType) {
@@ -148,7 +149,7 @@ public class PaperScheduler implements TaskScheduler {
             } else {
                 var fut = new CompletableFuture<Object>();
                 var pluginName = t.pluginName();
-                var pending = new Pending(t.taskType(), t.params(), fut, pluginName);
+                var pending = new Pending(t.id(), t.taskType(), t.params(), fut, pluginName);
                 mainQueue.add(pending);
                 result = waitMain(fut, t.taskType());
                 // 幽灵执行防护：同步等待超时（future 未被主线程 pump 完成）时，任务
@@ -178,7 +179,7 @@ public class PaperScheduler implements TaskScheduler {
         var elapsed = System.nanoTime() - startNs;
         ProfileSink s = sink;
         if (s != null && s.taskSampled()) {
-            s.onTask(new TaskMetric(t.pluginName(), t.taskType(),
+            s.onTask(new TaskMetric(t.id(), t.pluginName(), t.taskType(),
                 switch (t.priority()) {
                     case HIGH -> TaskPriority.HIGH;
                     case NORMAL -> TaskPriority.NORMAL;

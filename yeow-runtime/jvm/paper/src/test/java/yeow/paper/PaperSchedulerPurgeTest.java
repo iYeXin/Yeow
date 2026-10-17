@@ -22,11 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PaperSchedulerPurgeTest {
 
     private static PaperScheduler.PendingTask sync(String plugin, String type, CompletableFuture<Object> future) {
-        return new PaperScheduler.PendingTask(type, new JsonObject(), future, null, TaskScheduler.Priority.NORMAL, plugin);
+        return new PaperScheduler.PendingTask(0L, type, new JsonObject(), future, null, TaskScheduler.Priority.NORMAL, plugin);
     }
 
     private static PaperScheduler.PendingTask async(String plugin, String type, Consumer<Object> callback) {
-        return new PaperScheduler.PendingTask(type, new JsonObject(), null, callback, TaskScheduler.Priority.NORMAL, plugin);
+        return new PaperScheduler.PendingTask(0L, type, new JsonObject(), null, callback, TaskScheduler.Priority.NORMAL, plugin);
     }
 
     @Test

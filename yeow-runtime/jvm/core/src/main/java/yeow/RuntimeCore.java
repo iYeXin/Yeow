@@ -410,11 +410,11 @@ public class RuntimeCore {
             var priority = parsePriority(p.has("priority") ? p.get("priority").getAsString() : null);
             if (hasCb) {
                 var cbId = p.get("cb").getAsString();
-                scheduler.submitGameAsync(taskType, params, r -> entity.postMessage(yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, r)), priority, entity.name());
+                scheduler.submitGameAsync(TaskIds.next(), taskType, params, r -> entity.postMessage(yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, r)), priority, entity.name());
                 return null;
             }
             var future = new java.util.concurrent.CompletableFuture<Object>();
-            scheduler.submitGameSync(taskType, params, future, priority, entity.name());
+            scheduler.submitGameSync(TaskIds.next(), taskType, params, future, priority, entity.name());
             try { return future.get(config.taskSyncTimeoutMs(), TimeUnit.MILLISECONDS); }
             catch (Exception e) { return Map.of("err", e.getMessage() != null ? e.getMessage() : e.toString()); }
         } catch (Exception e) {
@@ -454,7 +454,7 @@ public class RuntimeCore {
                 params.addProperty("_plugin", entity.name());
                 var priority = parsePriority(t.has("priority") ? t.get("priority").getAsString() : null);
                 var future = new java.util.concurrent.CompletableFuture<Object>();
-                scheduler.submitGameSync(taskType, params, future, priority, entity.name());
+                scheduler.submitGameSync(TaskIds.next(), taskType, params, future, priority, entity.name());
                 try {
                     item = future.get(config.taskSyncTimeoutMs(), TimeUnit.MILLISECONDS);
                 } catch (Exception e) {
@@ -483,7 +483,7 @@ public class RuntimeCore {
                 var params = t.has("params") ? t.getAsJsonObject("params") : new JsonObject();
                 params.addProperty("_plugin", entity.name());
                 var priority = parsePriority(t.has("priority") ? t.get("priority").getAsString() : null);
-                scheduler.submitGameAsync(taskType, params, r -> {
+                scheduler.submitGameAsync(TaskIds.next(), taskType, params, r -> {
                     results[idx] = r;
                     if (pending.decrementAndGet() == 0) {
                         entity.postMessage(yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, java.util.Arrays.asList(results)));

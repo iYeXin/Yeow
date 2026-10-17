@@ -87,9 +87,9 @@ class WindowCollectorTest {
     void taskSamplingAndPluginBreakdown() {
         var window = new AtomicReference<WindowMetrics>();
         var c = new WindowCollector(cfg(), window::set);
-        c.onTask(new TaskMetric("p", "world.setBlock", TaskPriority.NORMAL, 500_000L));
-        c.onTask(new TaskMetric("p", "world.setBlock", TaskPriority.NORMAL, 700_000L));
-        c.onTask(new TaskMetric("q", "player.get", TaskPriority.HIGH, 300_000L));
+        c.onTask(new TaskMetric(1L, "p", "world.setBlock", TaskPriority.NORMAL, 500_000L));
+        c.onTask(new TaskMetric(2L, "p", "world.setBlock", TaskPriority.NORMAL, 700_000L));
+        c.onTask(new TaskMetric(3L, "q", "player.get", TaskPriority.HIGH, 300_000L));
         for (int i = 0; i < 20; i++) c.onTick(new TickMetric(0, 1_000_000L, 0, 0, 0));
         var w = window.get();
         assertEquals(2, w.plugins().size());
