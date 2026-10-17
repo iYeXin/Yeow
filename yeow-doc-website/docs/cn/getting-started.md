@@ -85,11 +85,11 @@ import type { PlayerDeathEvent } from 'yeow-api';
 onLoad(() => {
   // 记录所有死亡位置，并通知玩家
   eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
-    const loc = e.player.location;
+    const loc = await e.player.getLocation();
     if (!loc) return;
     // PDC 自动 JSON 序列化：直接存取对象（无需手写 JSON.stringify/parse）
     await e.player.setPdc('back.deathLocation', {
-      x: loc.x, y: loc.y, z: loc.z, world: loc.world || e.player.world,
+      x: loc.x, y: loc.y, z: loc.z, world: loc.world,
     });
     await e.player.sendMessage(
       `<red>You died!</red> <gray>Use</gray> <click:run_command:/back><aqua><u>/back</u></aqua></click> <gray>to return</gray>`,
@@ -121,7 +121,7 @@ onUnload(() => {
 
 > **生命周期**：游戏 API 操作需在 `onLoad` 内进行。`onLoad` 外的顶层代码只能注册回调，不能操作游戏。
 
-## 全异步 API
+## 异步 API
 
 所有游戏操作返回 `Promise`——`await` 它，不要阻塞 JS 线程：
 
@@ -144,8 +144,7 @@ log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.
 快照是**某一时刻的副本**，`Object.freeze` 冻结；写操作仍走对应 setter（`await p.setHealth(20)`）。
 见 [Player 快照](api/player.md#只读快照snap) / [Entity](api/entity.md#只读快照snap) / [World](api/world.md#只读快照snap)。
 
-> 大量重复操作请用 `await` 循环或 `postBatch`（异步批量）。拒绝同步的理由见
-> [为什么移除同步 API](advanced/sync-api-removal.md)。
+> 大量重复操作请用 `await` 循环或 `postBatch`（异步批量）。
 
 ## 常用 API 速览
 

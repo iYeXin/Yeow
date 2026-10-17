@@ -86,11 +86,11 @@ import type { PlayerDeathEvent } from 'yeow-api';
 onLoad(() => {
   // Record all death locations and notify player
   eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
-    const loc = e.player.location;
+    const loc = await e.player.getLocation();
     if (!loc) return;
     // PDC auto JSON serialization: directly store/retrieve objects (no need for manual JSON.stringify/parse)
     await e.player.setPdc('back.deathLocation', {
-      x: loc.x, y: loc.y, z: loc.z, world: loc.world || e.player.world,
+      x: loc.x, y: loc.y, z: loc.z, world: loc.world,
     });
     await e.player.sendMessage(
       `<red>You died!</red> <gray>Use</gray> <click:run_command:/back><aqua><u>/back</u></aqua></click> <gray>to return</gray>`,
@@ -122,7 +122,7 @@ onUnload(() => {
 
 > **Lifecycle**: Game API operations must be performed within `onLoad`. Top-level code outside `onLoad` can only register callbacks, not operate on the game.
 
-## Fully Async API
+## Asynchronous API
 
 Every game operation returns a `Promise` — `await` it; never block the JS thread:
 
@@ -146,8 +146,7 @@ A snapshot is a copy at one point in time and is `Object.freeze`-d; writes still
 (`await p.setHealth(20)`). See [Player snapshot](api/player.md#read-only-snapshot-snap) /
 [Entity](api/entity.md#read-only-snapshot-snap) / [World](api/world.md#read-only-snapshot-snap).
 
-> For bulk work use `await` loops or `postBatch`. Why sync is gone:
-> [Why the sync API was removed](advanced/sync-api-removal.md).
+> For bulk work use `await` loops or `postBatch`.
 
 ## Common API Overview
 
