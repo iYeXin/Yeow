@@ -17,9 +17,9 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 | 缺省 | **拦截（intercept）** | 投递后**等待** `event.complete`；`r` 携带 `_eventId`，回写字段（mods）在完成时应用；超时 5s 兜底 |
 | `"watch"` | **订阅（observe）** | 投递后**立即继续**——不生成 `_eventId`、不等待、不应用任何回写；观察者因此不会让游戏线程自旋 |
 
-> **默认给初学者的是订阅**：`yeow-api` 的 `eventOn()` 发送 `mode: "watch"`，`eventIntercept()` 不发送该字段。
-> `permissionCheck` 是**请求/响应**（handler 必须给出 `{ allowed }`），实现方必须把它按拦截路径处理，
-> 即使调用方用的是 `eventOn`。
+> **默认给初学者的是订阅**：`yeow-api` 的 `eventWatch()` 发送 `mode: "watch"`，`eventIntercept()` 不发送该字段。
+> 权限检查已抽离为独立 API（`onPermissionCheck`，handler 必须同步给出 `{ allowed }`），不再属于事件体系
+> （见下文「权限检查（独立通道）」）。
 >
 > 观察者与拦截者可以同时存在于同一事件：实现方应先投递观察者（不等待），再处理拦截者（等待）。
 
@@ -80,9 +80,8 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 | `serverPing`               | 服务器 | 否     | 服务器被 ping    |
 | `serverCommand`            | 服务器 | 是     | 控制台命令       |
 | `playerResourcePackStatus` | 资源包 | 否     | 资源包状态变化   |
-| `permissionCheck`          | 权限   | 否     | Yeow 生态权限检查（非 Paper 系事件，见下） |
 
-## `permissionCheck`（Yeow 生态权限检查）
+## 权限检查（`onPermissionCheck`）（Yeow 生态权限检查）
 
 **Yeow 插件**通过 handler 返回 `{ "allowed": <bool> }` 拦截权限检查；**不返回视为未处理**。多个 handler 返回冲突时以**最后一个返回的为准**（不保证执行顺序）。
 
@@ -90,7 +89,7 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
   - `player.hasPermission` 任务
   - Yeow 插件注册命令的**执行时检查**
   - **其他 Java 插件的 `hasPermission` / 命令执行不会触发**——本检查不捆绑其他生态
-- **优先级**：`permissionCheck` 有结果时**覆盖 Paper 系 `hasPermission`**；无处理时回退 Paper 系
+- **优先级**：权限检查（`onPermissionCheck`） 有结果时**覆盖 Paper 系 `hasPermission`**；无处理时回退 Paper 系
 - **节点融合**：权限节点仍同时注册进 Paper 系权限系统（传统 Java 插件 / 权限插件可管理），只是 Yeow 检查优先级更高
 
 | 字段 | 类型 | 说明 |

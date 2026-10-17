@@ -42,14 +42,14 @@
 
 | 文档 | 说明 |
 |------|------|
-| ⭐ [Event](event.md) | 事件订阅：`eventOn` / `eventOff` |
+| ⭐ [Event](event.md) | 事件订阅：`eventWatch` / `eventOff` |
 | ⭐ [Command](command.md) | 命令注册 + Tab 补全 |
 
 ## 权限
 
 | 文档 | 说明 |
 |------|------|
-| ⭐ [Permission](permission.md) | 权限节点：`registerPermission`、命令权限、`permissionCheck` 生态钩子 |
+| ⭐ [Permission](permission.md) | 权限节点：`registerPermission`、命令权限、权限检查（`onPermissionCheck`） 生态钩子 |
 
 ## 文件与网络
 

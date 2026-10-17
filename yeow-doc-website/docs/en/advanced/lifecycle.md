@@ -37,7 +37,7 @@ All response messages go through the Scheduler's `Tasks.execute()` → `SyncCall
 
 ### Event Registration
 
-`eventOn()` internally calls `_registerCallback(fn, {persistent:true})` to register a callback, and sends the generated `cbId` to the Java side via `$send('task', 'event.subscribe', {params:{callbackId, eventType}})`. Java's `EventBridge.subs` maintains an `eventType → plugin → cbId` mapping:
+`eventWatch()` internally calls `_registerCallback(fn, {persistent:true})` to register a callback, and sends the generated `cbId` to the Java side via `$send('task', 'event.subscribe', {params:{callbackId, eventType}})`. Java's `EventBridge.subs` maintains an `eventType → plugin → cbId` mapping:
 
 ```
 subs = {

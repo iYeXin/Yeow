@@ -35,7 +35,7 @@ Folia 是 Paper 的分支，核心差异是**区域化多线程**（regionized m
 | 玩家            | 属性/位置/传送/消息（MiniMessage）/Title/ActionBar/音效/物品/资源包/权限（含 permissionCheck 生态钩子）等 40+ 操作                                 |
 | 实体            | 属性/自定义名/生命值/发光/无敌/静默/重力/边界盒/乘客/载具/药水效果                                                                                |
 | 数据            | PDC（实体/方块/世界）、Material 注册表查询与静态判断                                                                                             |
-| 事件            | Bukkit 事件全对齐（玩家/实体/方块/库存/服务器类）+ `permissionCheck` 生态钩子                                                                     |
+| 事件            | Bukkit 事件全对齐（玩家/实体/方块/库存/服务器类）+ 权限检查（`onPermissionCheck`） 生态钩子                                                                     |
 | 命令            | 注册/注销/执行/Tab 补全（权限节点注册 PermissionDefault）                                                                                          |
 | Inventory/杂项  | 统一 Inventory（玩家物品栏 / 容器方块 / 自定义箱子界面）、BossBar、Scoreboard（创建受限，见下）、Recipe、Advancement                                 |
 | 运行时          | 热重载（dev WS）、定时器、fs/http/assets/service 通道（core 自带）                                                                                |
@@ -268,7 +268,7 @@ Paper 上同样成立。Paper 主线程的 pump 只能救"**就地可执行的�
 await player.teleport(loc);                  // 异步版：不阻塞线程
 
 // ✅ 正确：事件 handler 里只做必要且快速的异步工作，并及时归还事件
-eventOn('playerTeleport', async (e) => {
+eventWatch('playerTeleport', async (e) => {
   const to = e.to;                           // 需要的信息先取（目标就是本线程，可安全读取）
   await player.teleport(to);                 // 异步：让出线程，事件可被处理
 });

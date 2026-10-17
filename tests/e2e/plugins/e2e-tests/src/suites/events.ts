@@ -1,4 +1,4 @@
-import { eventOn, LivingEntity, Location, World } from 'yeow-api';
+import { eventWatch, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -32,13 +32,13 @@ export const eventsSuite: Suite = {
   name: 'events',
   needsPlayer: true,
   async onJoin({ rec }) {
-    const moveSub = eventOn('playerMove', async (e: PlayerMoveEvent) => {
+    const moveSub = eventWatch('playerMove', async (e: PlayerMoveEvent) => {
       recordMove({ x: e.to.x, y: e.to.y, z: e.to.z, world: (e.to as unknown as { world?: string }).world ?? '' });
     });
 
     // 插件侧 teleport（下方的移动驱动）会触发 PlayerTeleportEvent——它是 PlayerMoveEvent 的子类。
     // 订阅是异步的：**先 await ready 再触发**（Folia 上订阅走全局 region，与传送不同队列）。
-    const tpSub = eventOn('playerTeleport', async (e) => {
+    const tpSub = eventWatch('playerTeleport', async (e) => {
       emit(state.ep, 'playerTeleport', { cause: e.cause });
       if (state.observed.teleport) return;
       state.observed.teleport = { to: { x: e.to?.x, z: e.to?.z }, cause: e.cause };
@@ -69,7 +69,7 @@ export const eventsSuite: Suite = {
       }
     }
 
-    eventOn('playerQuit', async (e) => {
+    eventWatch('playerQuit', async (e) => {
       if (state.observed.playerQuit) return;
       const name = e.player ? await e.player.getName() : '';
       state.observed.playerQuit = { name };
@@ -77,7 +77,7 @@ export const eventsSuite: Suite = {
       emit(state.ep, 'playerQuit', { name });
     });
 
-    eventOn('entitySpawn', async (e) => {
+    eventWatch('entitySpawn', async (e) => {
       const list = (state.observed.entitySpawns as Array<Record<string, unknown>> | undefined) ?? [];
       // 我们生成的那只猪**必须记录**（否则世界里的环境生成——沙砾/苦力怕等——会把 10 条上限占满，
       // 让断言看起来像"根本没生成"）；其它实体只留少量用于诊断。
@@ -88,19 +88,19 @@ export const eventsSuite: Suite = {
       }
     });
 
-    eventOn('entityDamage', async (e) => {
+    eventWatch('entityDamage', async (e) => {
       if (state.observed.entityDamage) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDamage = { entity: e.entity, damage: e.damage, cause: e.cause };
     });
 
-    eventOn('entityDeath', async (e) => {
+    eventWatch('entityDeath', async (e) => {
       if (state.observed.entityDeath) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDeath = { entity: e.entity, entityType: e.entityType };
     });
 
-    eventOn('entityExplode', async (e) => {
+    eventWatch('entityExplode', async (e) => {
       if (state.observed.entityExplode) return;
       state.observed.entityExplode = { entity: e.entity, blockCount: e.blockCount, world: (e as unknown as { location?: { world?: string } }).location?.world ?? null };
     });

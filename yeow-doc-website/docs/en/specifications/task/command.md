@@ -31,7 +31,7 @@ Registers a command.
 | `completerCbId` | No | Tab completion callback ID (`persistent: true`) |
 | `description` | No | Command description |
 | `usage` | No | Usage hint (e.g. `"/cmd <arg1> <arg2>"`) |
-| `permission` | No | Permission node object `{ "node", "default" }` (default: `"all"` all players have by default / `"op"` ops by default / `"none"`; wrapping a string into an object is done on the JS side, Java does no compatible conversion). The node is registered into the Paper permission system (manageable by permission plugins); **checked at execution time**: the `permissionCheck` event takes priority, falling back to `hasPermission` when unhandled |
+| `permission` | No | Permission node object `{ "node", "default" }` (default: `"all"` all players have by default / `"op"` ops by default / `"none"`; wrapping a string into an object is done on the JS side, Java does no compatible conversion). The node is registered into the Paper permission system (manageable by permission plugins); **checked at execution time**: the permission check (`onPermissionCheck`) takes priority, falling back to `hasPermission` when unhandled |
 | `aliases` | No | Alias list |
 
 - **Return**: `boolean`

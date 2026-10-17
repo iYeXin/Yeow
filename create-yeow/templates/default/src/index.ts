@@ -1,5 +1,5 @@
 import {
-  onInit, onLoad, onUnload, registerCommand, eventOn, eventIntercept,
+  onInit, onLoad, onUnload, registerCommand, eventWatch, eventIntercept,
   Location, log,
 } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
@@ -11,7 +11,7 @@ onLoad(() => { log.info('Ready'); });
 // "onLoad 返回时命令已生效"（不 await 也可以——注册会在同一 tick 内落地）。
 onLoad(async () => {
   // ── /back: 返回死亡位置 ──
-  eventOn('playerDeath', async (e: PlayerDeathEvent) => {
+  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
     // 只读快照：一次往返取回位置/世界等常用字段，之后全是本地读取
     const s = await e.player.snap();
     const loc = s.location;
@@ -48,7 +48,7 @@ onLoad(async () => {
   });
 
   // ── 事件 ──
-  eventOn('playerJoin', async (e) => {
+  eventWatch('playerJoin', async (e) => {
     // 事件载荷只有 uuid（协议不内联玩家名）：取名要 await
     log.info(`${await e.player.getName()} joined`);
   });

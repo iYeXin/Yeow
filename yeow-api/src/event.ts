@@ -244,26 +244,6 @@ export interface ServerCommandEvent {
   cancelled?: boolean;
 }
 
-/**
- * Yeow 生态权限检查（仅 `player.hasPermission` 任务与 Yeow 插件注册命令的执行检查触发；
- * 其他 Java 插件的 hasPermission / 命令不会触发）。
- *
- * handler 返回 `{ allowed: <boolean> }` 决定结果；**不返回视为未处理**（回退 Bukkit hasPermission）。
- * 多个 handler 都返回且结果冲突时，以**最后一个返回的为准**（不保证执行顺序）。
- *
- * ⚠ 普通插件不建议监听（每次权限检查都触发，影响性能）——专为 Yeow 生态权限管理插件设计。
- * ⚠ handler 中调用 `hasPermission` 会再次触发本检查——**可能导致无限循环**，请避免。
- */
-export interface PermissionCheckEvent {
-  /** 检查对象：玩家 UUID 或 "CONSOLE"。 */
-  readonly target: string;
-  /** 权限节点（如 "myplugin.home"）。 */
-  readonly node: string;
-  /** 权限对象（含节点默认值，`registerPermission` 或命令声明的权限）。 */
-  readonly permission: { node: string; default?: string };
-  /** handler 返回 `{ allowed }` 决定结果（直接赋值 `e.allowed = …` 同样生效）。 */
-  allowed?: boolean;
-}
 export interface InventoryClickEvent {
   readonly player: Player;
   readonly slot: number;
@@ -324,7 +304,6 @@ type EventMap = {
   inventoryClose: InventoryCloseEvent;
   serverPing: ServerPingEvent;
   serverCommand: ServerCommandEvent;
-  permissionCheck: PermissionCheckEvent;
   playerTeleport: PlayerTeleportEvent;
   playerItemConsume: PlayerItemConsumeEvent;
   inventoryClick: InventoryClickEvent;
@@ -509,18 +488,12 @@ function _registerEvent<K extends keyof EventMap>(
  * - 因此 handler 里可以放心做日志/统计/转发；**不要**指望 `e.cancelled = true` 生效。
  *
  * ```ts
- * eventOn('playerJoin', async (e) => log.info(`${await e.player.getName()} joined`));
+ * eventWatch('playerJoin', async (e) => log.info(`${await e.player.getName()} joined`));
  * ```
  */
-export function eventOn<K extends keyof EventMap>(eventType: K, handler: EventHandler<K>): EventSubscription;
-/** `permissionCheck` 是**请求/响应**语义（必须返回 `{ allowed }`）——强制走拦截路径。 */
-export function eventOn(
-  eventType: 'permissionCheck',
-  handler: InterceptHandler<'permissionCheck'> | ManualHandler<'permissionCheck'> | EventHandler<'permissionCheck'>
-): EventSubscription;
-export function eventOn(eventType: any, handler: any): EventSubscription {
-  // permissionCheck 不是 Bukkit 事件：它是权限检查的请求/响应，必须等 handler 给结果
-  return _registerEvent(eventType, handler, eventType !== 'permissionCheck', false);
+export function eventWatch<K extends keyof EventMap>(eventType: K, handler: EventHandler<K>): EventSubscription;
+export function eventWatch(eventType: any, handler: any): EventSubscription {
+  return _registerEvent(eventType, handler, true, false);
 }
 
 /**

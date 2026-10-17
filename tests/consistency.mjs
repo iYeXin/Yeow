@@ -72,8 +72,9 @@ const foliaEvents = uniq(
 const eventMapBlock = apiEventTs.slice(apiEventTs.indexOf('type EventMap = {'));
 const apiEvents = matchAll(eventMapBlock.slice(0, eventMapBlock.indexOf('\n};') + 3), /^\s{2}([A-Za-z][A-Za-z0-9]*)\??:/gm);
 
-// permissionCheck 是 Yeow 生态权限检查（不是 Bukkit 事件），只存在于 API 侧
-const API_ONLY_EVENTS = ['permissionCheck'];
+// 权限检查（permissionCheck）已从事件体系抽离为独立的请求/响应 API（onPermissionCheck），
+// 不再是 "API 有、Java 没有" 的事件键——白名单因此为空。
+const API_ONLY_EVENTS = [];
 sameSet('事件键 Paper ↔ Folia', 'Paper', paperEvents, 'Folia', foliaEvents);
 sameSet('事件键 Paper ↔ yeow-api EventMap', 'Paper', paperEvents, 'EventMap', apiEvents, { allowOnlyInB: API_ONLY_EVENTS });
 

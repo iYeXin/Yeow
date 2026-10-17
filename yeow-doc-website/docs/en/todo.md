@@ -24,7 +24,7 @@ Yeow runtime has deep adaptation for [Folia](https://github.com/PaperMC/Folia) (
 Refactor task scheduler and event distribution mechanism:
 
 - Partially decouple `task` channel binding with main thread
-- Introduce **async result callback** for some events that don't need current tick decision (e.g., `permissionCheck`)
+- Introduce **async result callback** for some events that don't need current tick decision (e.g., permission check (`onPermissionCheck`))
 - Reduce main thread burden
 
 ### WASM Native Support

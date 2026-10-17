@@ -12,7 +12,7 @@ import { registerCommand } from 'yeow-api';
 | ----------- | ------------------------------------------------ | ------------ |
 | `executor`  | `(p: CommandPayload) => void`                    | Executor     |
 | `description` | `string`                                       | Description  |
-| `permission` | `string \| Permission \| { node, default? }` | Permission node (string compatible / permission node object / `registerPermission` return value); registered into Paper system permission system for management; **checked at execution** — `permissionCheck` event priority, falls back to `hasPermission` when no handler |
+| `permission` | `string \| Permission \| { node, default? }` | Permission node (string compatible / permission node object / `registerPermission` return value); registered into Paper system permission system for management; **checked at execution** — permission check (`onPermissionCheck`) priority, falls back to `hasPermission` when no handler |
 | `aliases`   | `string[]`                                       | Aliases      |
 | `completer` | `(sender, args) => string[] \| Promise<string[]>` / `ManualCompleter` | Tab completer (auto mode: synchronous return array immediately echoed; returning Promise **doesn't wait** (treated as no completion, immediately released); async completion use manual mode `complete(res)`, see below) |
 

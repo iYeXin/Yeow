@@ -1,4 +1,4 @@
-import { eventOn, Inventory, Player } from 'yeow-api';
+import { eventWatch, Inventory, Player } from 'yeow-api';
 import type { PlayerChatEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -46,7 +46,7 @@ export const interactSuite: Suite = {
 
     // 自定义 Inventory：客户端应观测 open_window，并点击槽位 0（事件在 finalize 断言）。
     // 订阅是异步的：先 await ready 再 open（否则打开窗口可能先于订阅被应用）。
-    const openSub = eventOn('inventoryOpen', async (e) => {
+    const openSub = eventWatch('inventoryOpen', async (e) => {
       if (state.observed.inventoryOpen) return;
       state.observed.inventoryOpen = { title: (e as unknown as { title?: string }).title ?? null, inventoryType: e.inventoryType };
       emit(state.ep, 'inventoryOpen', { inventoryType: e.inventoryType });
@@ -61,7 +61,7 @@ export const interactSuite: Suite = {
       return `id=${inv.toString()} slot0=${state.inventoryItemType}`;
     });
 
-    eventOn('inventoryClick', async (e) => {
+    eventWatch('inventoryClick', async (e) => {
       if (state.observed.inventoryClick) return;
       state.observed.inventoryClick = {
         slot: e.slot,
@@ -73,7 +73,7 @@ export const interactSuite: Suite = {
     });
 
     // 关闭自定义 Inventory（**与打开同属 interact 用例**：库存生命周期自包含，不牵连其它用例）
-    eventOn('inventoryClose', async (e) => {
+    eventWatch('inventoryClose', async (e) => {
       if (state.observed.inventoryClose) return;
       state.observed.inventoryClose = {
         inventoryType: e.inventoryType,
@@ -84,7 +84,7 @@ export const interactSuite: Suite = {
 
     // 聊天事件（只读观测）：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 不影响广播
     //（setMessage / 取消均被 Adventure 管线忽略）——协同断言只看"事件是否带正确载荷到达"。
-    eventOn('playerChat', async (e: PlayerChatEvent) => {
+    eventWatch('playerChat', async (e: PlayerChatEvent) => {
       if (!state.observed.chatEvent) {
         state.observed.chatEvent = { message: e.message };
         rec.pass('chat-event', `incoming=${JSON.stringify(e.message)}`);

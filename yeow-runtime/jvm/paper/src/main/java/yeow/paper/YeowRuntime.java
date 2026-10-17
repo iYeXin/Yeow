@@ -34,6 +34,7 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
     private final EventBridge eventBridge = new EventBridge(this);
     private final CommandBridge commandBridge = new CommandBridge(this);
     private final PermissionRegistry permissionRegistry = new PermissionRegistry();
+    private final PermissionBridge permissionBridge = new PermissionBridge(this);
 
     public static YeowRuntime inst() { return instance; }
 
@@ -58,6 +59,7 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
             // 其 JS 线程本就无响应），若仍投递就会让主线程在事件自旋里干等到超时。
             // 先退订使 dispatch 在空订阅处短路。
             eventBridge.unsubscribeAll(pluginName);
+        permissionBridge.unsubscribeAll(pluginName);
             commandBridge.unregisterAll(pluginName);
             InventoryTasks.purgePlugin(pluginName);
             BossBarTasks.purgePlugin(pluginName);
@@ -89,6 +91,7 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
     public EventBridge getEventBridge() { return eventBridge; }
     public CommandBridge getCommandBridge() { return commandBridge; }
     public PermissionRegistry getPermissionRegistry() { return permissionRegistry; }
+    public PermissionBridge getPermissionBridge() { return permissionBridge; }
     public PluginEntity getPlugin(String name) { return core.getPlugin(name); }
 
     // ── JavaPlugin 生命周期 ─────────────────────────────────────────

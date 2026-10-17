@@ -1,10 +1,10 @@
 # Event API
 
 ```js
-import { eventOn, eventIntercept, eventOff } from 'yeow-api';
+import { eventWatch, eventIntercept, eventOff } from 'yeow-api';
 ```
 
-## Subscribe: `eventOn(eventType, handler)` (the default)
+## Subscribe: `eventWatch(eventType, handler)` (the default)
 
 **Read-only observation**: it does not modify the event, and the runtime **does not wait** for it.
 Use it for almost everything (logging, metrics, forwarding, syncing state).
@@ -17,7 +17,7 @@ Use it for almost everything (logging, metrics, forwarding, syncing state).
 Returns a subscription handle: call it to unsubscribe; `await sub.ready` waits until the runtime has applied it.
 
 ```js
-const sub = eventOn('playerJoin', async (e) => {
+const sub = eventWatch('playerJoin', async (e) => {
   log.info(`${await e.player.getName()} joined`);
 });
 sub();            // unsubscribe
@@ -58,15 +58,12 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 
 ## The two modes
 
-| | Subscribe `eventOn` | Intercept `eventIntercept` |
+| | Subscribe `eventWatch` | Intercept `eventIntercept` |
 |---|---|---|
 | Can modify the event | No (read-only type) | Yes |
 | Does the runtime wait | No — delivery continues | Yes — waits for `event.complete` |
 | Can spin the game thread | No | Yes (5s timeout as backstop) |
 | Use for | logging / metrics / forwarding / state sync | cancel, change messages, MOTD, permission checks |
-
-> `permissionCheck` is the single exception: it is a **request/response** (the handler must return
-> `{ allowed }`), so `eventOn('permissionCheck', …)` still takes the intercept path internally.
 
 ## eventOff(eventType, handler)
 
@@ -74,7 +71,7 @@ Unsubscribe/intercept removal (works for both modes). Pass the same handler refe
 
 ```js
 const handler = (e) => { ... };
-eventOn('playerJoin', handler);
+eventWatch('playerJoin', handler);
 eventOff('playerJoin', handler);
 ```
 
@@ -85,7 +82,7 @@ In TS mode there are complete type definitions:
 ```ts
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
-eventOn('playerJoin', (e: PlayerJoinEvent) => {
+eventWatch('playerJoin', (e: PlayerJoinEvent) => {
     console.log(e.player.name);   // Player object
     console.log(e.joinMessage);
 });
@@ -165,29 +162,13 @@ In JS mode event object field names match type table, `player` field automatical
 | `serverCommand`            | command, sender                       |      ✔      |
 | `playerResourcePackStatus` | player, status, hash                  |             |
 
-### Permission Check (Yeow Specification)
-
-| Type              | Fields       | Cancellable |
-| ----------------- | ------------ | :---------: |
-| `permissionCheck` | target, node |             |
-
-`permissionCheck` is for **Yeow ecosystem** permission interception (only triggered by `player.hasPermission` task and Yeow command execution check; other Java plugins' permission checks don't pass through). Handler returns `{ allowed }` to determine result (overrides Paper system); not returning means untreated; multiple handler return conflicts take last returned. Event contains `permission` object (`{ node, default }`). **⚠ Regular plugins not recommended to listen (performance); calling `hasPermission` in handler causes infinite loop**. See [Permission](permission.md) for details:
-
-```js
-eventOn('permissionCheck', (e) => {
-    const { target, node, permission } = e;
-    if (node === 'myplugin.home' && isVip(target)) {
-        return { allowed: true };   // Override Paper system result
-    }
-    // Not returning → Falls back to Paper system hasPermission
-});
-```
-
-> `player` field on JS side automatically converts to `new Player(uuid)` (direct construction, zero roundtrip; `name` lazily obtained and cached on first access). `block` is namespace ID (e.g., `minecraft:stone`).
+> **Permission checks are not events**: `permissionCheck` was extracted from the event system into a
+> dedicated request/response API, [`onPermissionCheck`](permission.md) (no event object, nothing to cancel,
+> and no observer mode).
 
 ## Event Writeback
 
-> **Write-back only applies to intercept (`eventIntercept`)**. Subscribe (`eventOn`) is read-only observation: field writes and return values are ignored.
+> **Write-back only applies to intercept (`eventIntercept`)**. Subscribe (`eventWatch`) is read-only observation: field writes and return values are ignored.
 
 Event results write back through **three methods**. Writeback only effective in handler's **synchronous segment** — returning Promise immediately releases event, modifications after `await` are all invalid (see constraints of each method below).
 

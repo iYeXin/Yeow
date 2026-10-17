@@ -105,7 +105,7 @@ player.giveExp(amount)              // Promise
 ### 权限、命令与传送
 
 ```js
-player.hasPermission(node)          // Promise<boolean> —— 经 Yeow 权限检查（permissionCheck 事件优先，无处理时回退 Paper 系）
+player.hasPermission(node)          // Promise<boolean> —— 经 Yeow 权限检查（权限检查（`onPermissionCheck`）优先，无处理时回退 Paper 系）
 player.performCommand(cmd)          // Promise<boolean> —— 以玩家身份执行命令（不含 / 前缀，如 'say hi'）
 player.teleport(loc)                // Promise
 ```

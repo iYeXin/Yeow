@@ -42,14 +42,14 @@ Complete API index grouped by module. Marked ⭐ are **common APIs** (core capab
 
 | Documentation | Description |
 | ------------- | ----------- |
-| ⭐ [Event](event.md) | Event subscription: `eventOn` / `eventOff` |
+| ⭐ [Event](event.md) | Event subscription: `eventWatch` / `eventOff` |
 | ⭐ [Command](command.md) | Command registration + Tab completion |
 
 ## Permissions
 
 | Documentation | Description |
 | ------------- | ----------- |
-| ⭐ [Permission](permission.md) | Permission nodes: `registerPermission`, command permissions, `permissionCheck` ecosystem hook |
+| ⭐ [Permission](permission.md) | Permission nodes: `registerPermission`, command permissions, permission check (`onPermissionCheck`) ecosystem hook |
 
 ## Files & Network
 

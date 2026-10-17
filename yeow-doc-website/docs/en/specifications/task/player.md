@@ -94,7 +94,7 @@ In the following tasks, `uuid` is the player UUID string.
 | `player.stopAllSounds` | `{ "uuid": "<uuid>" }` | `true` | Stops all sounds |
 | `player.kick` | `{ "uuid": "<uuid>", "reason": "<text>" }` | `true` | Kicks the player |
 | `player.giveExp` | `{ "uuid": "<uuid>", "amount": <int> }` | `true` | Grants experience points |
-| `player.hasPermission` | `{ "uuid": "<uuid>", "permission": "<node>" }` | `boolean` | Checks a permission. `permission` is a node string; also accepts an object `{ "node": "<node>" }` (consistent with the permission object format used in command registration); goes through the `permissionCheck` ecosystem event first, falls back to Bukkit if unhandled |
+| `player.hasPermission` | `{ "uuid": "<uuid>", "permission": "<node>" }` | `boolean` | Checks a permission. `permission` is a node string; also accepts an object `{ "node": "<node>" }` (consistent with the permission object format used in command registration); goes through the permission check (`onPermissionCheck`) ecosystem event first, falls back to Bukkit if unhandled |
 | `player.performCommand` | `{ "uuid": "<uuid>", "command": "<cmd>" }` | `boolean` | Executes a command as the player (**without the `/` prefix**, e.g. `say hi`; counterpart to the server `command.dispatch` (console)) |
 
 ### Message Object (Translatable Component)

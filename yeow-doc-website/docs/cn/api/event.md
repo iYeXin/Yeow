@@ -1,10 +1,10 @@
 # Event API
 
 ```js
-import { eventOn, eventIntercept, eventOff } from 'yeow-api';
+import { eventWatch, eventIntercept, eventOff } from 'yeow-api';
 ```
 
-## 订阅：`eventOn(eventType, handler)`（默认用法）
+## 订阅：`eventWatch(eventType, handler)`（默认用法）
 
 **只读观察**：不改事件、运行时也**不等待**它。绝大多数场景（日志、统计、转发、同步状态）都用它。
 
@@ -16,7 +16,7 @@ import { eventOn, eventIntercept, eventOff } from 'yeow-api';
 返回订阅句柄：调用它退订；`await sub.ready` 可等待订阅在运行时落地。
 
 ```js
-const sub = eventOn('playerJoin', async (e) => {
+const sub = eventWatch('playerJoin', async (e) => {
   log.info(`${await e.player.getName()} joined`);
 });
 sub();            // 退订
@@ -56,15 +56,14 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 
 ## 两种模式的对比
 
-| | 订阅 `eventOn` | 拦截 `eventIntercept` |
+| | 订阅 `eventWatch` | 拦截 `eventIntercept` |
 |---|---|---|
 | 能否修改事件 | ❌（类型只读） | ✅ |
 | 运行时是否等待 | ❌ 投递即继续 | ✅ 等 `event.complete` |
 | 会不会让游戏线程自旋 | ❌ | ✅（超时 5s 兜底） |
 | 适用场景 | 日志/统计/转发/同步状态 | 取消、改消息、改 MOTD、权限判定 |
 
-> `permissionCheck` 是唯一例外：它是**请求/响应**（handler 必须给出 `{ allowed }`），
-> 因此 `eventOn('permissionCheck', …)` 内部仍走拦截路径。
+> 权限检查（`permissionCheck`）**不是事件**：它已抽离为独立 API `onPermissionCheck`（见 [Permission](permission.md)）。
 
 ## eventOff(eventType, handler)
 
@@ -72,7 +71,7 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 
 ```js
 const handler = (e) => { ... };
-eventOn('playerJoin', handler);
+eventWatch('playerJoin', handler);
 eventOff('playerJoin', handler);
 ```
 
@@ -83,7 +82,7 @@ TS 模式下有完整类型定义：
 ```ts
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
-eventOn('playerJoin', (e: PlayerJoinEvent) => {
+eventWatch('playerJoin', (e: PlayerJoinEvent) => {
     console.log(e.player.name);   // Player 对象
     console.log(e.joinMessage);
 });
@@ -163,29 +162,14 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 | `serverCommand`            | command, sender                       |   ✔    |
 | `playerResourcePackStatus` | player, status, hash                  |        |
 
-### 权限检查（Yeow 规范）
-
-| 类型              | 字段         | 可取消 |
-| ----------------- | ------------ | :----: |
-| `permissionCheck` | target, node |        |
-
-`permissionCheck` 用于 **Yeow 生态**权限拦截（仅 `player.hasPermission` 任务与 Yeow 命令执行检查触发；其他 Java 插件的权限检查不经过）。handler 返回 `{ allowed }` 决定结果（覆盖 Paper 系）；不返回视为未处理；多 handler 返回冲突以最后返回的为准。事件含 `permission` 对象（`{ node, default }`）。**⚠ 普通插件不建议监听（性能）；handler 中调用 `hasPermission` 会无限循环**。详见 [Permission](permission.md)：
-
-```js
-eventOn('permissionCheck', (e) => {
-    const { target, node, permission } = e;
-    if (node === 'myplugin.home' && isVip(target)) {
-        return { allowed: true };   // 覆盖 Paper 系 结果
-    }
-    // 不返回 → 回退 Paper 系 hasPermission
-});
-```
+> **权限检查不是事件**：`permissionCheck` 已从事件体系抽离为独立的请求/响应 API
+> [`onPermissionCheck`](permission.md)（没有事件对象、不可取消、也没有观察者模式）。
 
 > `player` 字段在 JS 侧自动转为 `new Player(uuid)`（直接构造，零往返；`name` 首次访问时惰性获取并缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
 
 ## 事件回写
 
-> **回写只对拦截（`eventIntercept`）生效**：订阅（`eventOn`）是只读观察，写字段与返回值都不会被应用。
+> **回写只对拦截（`eventIntercept`）生效**：订阅（`eventWatch`）是只读观察，写字段与返回值都不会被应用。
 
 事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
 

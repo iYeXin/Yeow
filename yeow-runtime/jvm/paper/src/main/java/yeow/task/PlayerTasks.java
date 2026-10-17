@@ -114,7 +114,7 @@ public class PlayerTasks {
         var perm = p.get("permission");
         var node = perm != null && perm.isJsonObject() ? perm.getAsJsonObject().get("node").getAsString() : perm.getAsString();
         // Yeow 生态权限检查：permissionCheck 事件结果优先，无处理时回退 Bukkit
-        var r = YeowRuntime.inst().getEventBridge().checkPermission(pl.getUniqueId().toString(), node);
+        var r = YeowRuntime.inst().getPermissionBridge().check(pl.getUniqueId().toString(), node);
         return r != null ? r : pl.hasPermission(node);
     }
     public static Object teleport(JsonObject p) { player(p).teleport(new Location(Bukkit.getWorld(p.get("world").getAsString()),p.get("x").getAsDouble(),p.get("y").getAsDouble(),p.get("z").getAsDouble(),(float)p.get("yaw").getAsDouble(),(float)p.get("pitch").getAsDouble())); return true; }

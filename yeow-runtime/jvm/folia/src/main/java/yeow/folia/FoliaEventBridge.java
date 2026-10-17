@@ -89,9 +89,6 @@ public class FoliaEventBridge implements Listener {
     private static FoliaScheduler scheduler;
     /** eventType → 插件 → 回调集合（同一插件可对同一事件注册多个回调，全部生效）。 */
     private static final Map<String, Map<String, Set<String>>> subs = new ConcurrentHashMap<>();
-    /** permissionCheck 订阅：插件 → 回调集合（Yeow 生态权限检查拦截，非 Bukkit 事件）。 */
-    private static final Map<String, Set<String>> permSubs = new ConcurrentHashMap<>();
-    private static final java.util.concurrent.atomic.AtomicLong permSeq = new java.util.concurrent.atomic.AtomicLong();
     /** eventId → 路由目标（event.complete 路由用；dispatch 结束后清理）。 */
     private static final Map<String, String> eventTargets = new ConcurrentHashMap<>();
     /** 事件类型 → 是否已注册 Bukkit 监听器（一经注册永久保留，unsubscribe 不移除）。 */
@@ -139,72 +136,6 @@ public class FoliaEventBridge implements Listener {
     public static void unsubscribeAll(String plugin) {
         subs.forEach((et, m) -> m.remove(plugin));
         watchSubs.forEach((et, m) -> m.remove(plugin));
-        permSubs.remove(plugin);
-    }
-
-    public static void subscribePermissionCheck(String plugin, String cbId) {
-        permSubs.computeIfAbsent(plugin, k -> ConcurrentHashMap.newKeySet()).add(cbId);
-    }
-
-    public static void unsubscribePermissionCheck(String plugin) {
-        permSubs.remove(plugin);
-    }
-
-    /**
-     * Yeow 生态权限检查：触发 `permissionCheck` 事件——**仅 Yeow 生态内**（
-     * `player.hasPermission` 任务与 Yeow 插件注册命令的执行检查）触发；
-     * 其他 Java 插件的 hasPermission / 命令执行不会经过此检查。
-     *
-     * handler 返回 `{ "allowed": <bool> }` 决定结果；不返回视为未处理。
-     * 多个 handler 返回结果冲突时**以最后一个返回的为准**（不保证执行顺序）。
-     *
-     * @return null = 无 Yeow 插件处理（调用方回退 Bukkit hasPermission）；否则为最终结果
-     */
-    public static Boolean checkPermission(String target, String node) {
-        if (permSubs.isEmpty()) return null;
-        var active = new java.util.HashMap<String, Set<String>>();
-        for (var e : permSubs.entrySet()) {
-            if (e.getValue() != null && !e.getValue().isEmpty()) active.put(e.getKey(), e.getValue());
-        }
-        if (active.isEmpty()) return null;
-        int total = 0;
-        for (var s : active.values()) total += s.size();
-        var latch = new CountDownLatch(total);
-        // permission 对象（含节点默认值）随事件投递（对齐 Paper EventBridge.checkPermission）
-        var permObj = new java.util.LinkedHashMap<String, Object>();
-        permObj.put("node", node);
-        var def = FoliaPermissionRegistry.defaultOf(node);
-        if (def != null) permObj.put("default", def);
-        var data = Map.of("target", target, "node", node, "permission", permObj);
-        var cbToEvent = new HashMap<String, String>();
-        for (var entry : active.entrySet()) {
-            var pt = runtime.core().getPlugin(entry.getKey());
-            if (pt == null) { for (var cb : entry.getValue()) latch.countDown(); continue; }
-            for (var cb : entry.getValue()) {
-                var eventId = "perm#" + permSeq.incrementAndGet();
-                cbToEvent.put(entry.getKey() + "\u0000" + cb, eventId);
-                SyncCallbackHelper.register(eventId, latch::countDown);
-                // 事件数据携带 _eventId（_eventId 契约）：JS 侧 event.complete 原样回传精确匹配
-                var r = new java.util.HashMap<>(data);
-                r.put("_eventId", eventId);
-                pt.postMessage(eventEnvelope(cb, r));
-            }
-        }
-        // 与事件派发同机制：进入事件模式自旋，只取订阅插件的任务（handler 的
-        // event.complete 才能执行）；超时遵循普通事件配置（默认 5s）
-        SpinPump.spin(scheduler, active.keySet(), () -> latch.getCount() == 0, runtime.core().config().profileCallbackTimeoutEventMs());
-        Boolean result = null;
-        for (var entry : active.entrySet()) {
-            for (var cb : entry.getValue()) {
-                var eventId = cbToEvent.get(entry.getKey() + "\u0000" + cb);
-                var r = SyncCallbackHelper.waitFor(eventId, 0);
-                if (r instanceof Map<?, ?> m && m.get("allowed") instanceof Boolean b) {
-                    result = b; // 最后返回的为准
-                }
-                SyncCallbackHelper.remove(eventId);
-            }
-        }
-        return result;
     }
 
     /**

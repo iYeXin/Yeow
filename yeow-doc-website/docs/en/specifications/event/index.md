@@ -17,9 +17,9 @@ Plugins manage event subscriptions through the `event.subscribe` and `event.unsu
 | absent | **intercept** | After delivery it **waits** for `event.complete`; `r` carries `_eventId`, write-back fields (mods) are applied on completion; 5s timeout as backstop |
 | `"watch"` | **observe** | Delivery **continues immediately** — no `_eventId`, no waiting, no write-back applied; observers never spin the game thread |
 
-> **Observers are the default offered to beginners**: `yeow-api`'s `eventOn()` sends `mode: "watch"`, while
-> `eventIntercept()` omits the field. `permissionCheck` is a **request/response** (the handler must return
-> `{ allowed }`), so implementations must route it through the intercept path even when the caller used `eventOn`.
+> **Observers are the default offered to beginners**: `yeow-api`'s `eventWatch()` sends `mode: "watch"`, while
+> `eventIntercept()` omits the field. `permissionCheck` was extracted into its own request/response API (the handler must return
+> `{ allowed }`), so implementations must route it through the intercept path even when the caller used `eventWatch`.
 >
 > Observers and interceptors may coexist for the same event: implementations should deliver observers first
 > (without waiting) and then process interceptors (waiting).
@@ -81,31 +81,43 @@ All event names use `camelCase` format. Complete list:
 | `serverPing`              | Server    | No          | Server pinged           |
 | `serverCommand`           | Server    | Yes         | Console command         |
 | `playerResourcePackStatus`| Resource Pack | No      | Resource pack status changed |
-| `permissionCheck`         | Permission| No          | Yeow ecosystem permission check (not a Paper-based event; see below) |
 
-## `permissionCheck` (Yeow ecosystem permission check)
+## Permission Check (separate channel, **not an event**)
 
-**Yeow plugins** intercept permission checks by returning `{ "allowed": <bool> }` from the handler; **not returning a value is treated as unhandled**. When multiple handlers return conflicting results, the **last one returned wins** (execution order is not guaranteed).
+The Yeow ecosystem permission check is **request/response**: no event object, nothing to cancel, no observer
+mode — so it does not belong to the event system. It uses **dedicated task types** on the task channel:
 
-- **Trigger scope (Yeow ecosystem only)**:
-  - The `player.hasPermission` task
-  - **Execution-time checks** for commands registered by Yeow plugins
-  - **`hasPermission` / command execution from other Java plugins does not trigger this** — this check is not bound to other ecosystems
-- **Priority**: when `permissionCheck` produces a result, it **overrides the Paper-based `hasPermission`**; when unhandled, it falls back to the Paper-based one
-- **Node merge**: permission nodes are still registered into the Paper permission system at the same time (so traditional Java plugins / permission plugins can manage them); Yeow's check just has higher priority
+| Task type | Payload | Meaning |
+|-----------|---------|---------|
+| `permission.subscribeCheck` | `{ pluginName, callbackId }` | Register a checker (results are delivered to `callbackId` as a `cb` frame) |
+| `permission.unsubscribeCheck` | `{ pluginName }` | Remove every checker of that plugin |
+| `permission.complete` | `{ checkId, allowed }` | Answer one check (no reply; omitting `allowed` means "not handled") |
 
-| Field        | Type   | Description |
-|--------------|--------|-------------|
-| `target`     | string | The check target: a player UUID or `"CONSOLE"` |
-| `node`       | string | The permission node (e.g. `myplugin.home`) |
-| `permission` | object | The permission object: `{ "node": "<node>", "default": "all" \| "op" \| "none" }` (`default` is the registered default for that node, omitted when not registered) |
-
-Example:
+The runtime delivers:
 
 ```json
-$hm(t="cb", p="<cbId>", r={ "target": "<uuid>", "node": "myplugin.home", "permission": { "node": "myplugin.home", "default": "all" } })
-// handler returns: { "allowed": true } or { "allowed": false }; or returns nothing (unhandled)
+$hm(t="cb", p="<callbackId>", r={ "target": "<uuid|CONSOLE>", "node": "myplugin.home",
+    "permission": { "node": "myplugin.home", "default": "all" }, "_checkId": "perm#1" })
 ```
+
+`_checkId` must be passed back to `permission.complete`. While waiting, the implementation must **drain the
+scheduler** (same spin as event dispatch); the timeout follows `profile.callback-timeout-event-ms` (5s default,
+treated as "not handled").
+
+- **Trigger scope (Yeow ecosystem only)**: the `player.hasPermission` task and the execution-time check of
+  Yeow-registered commands; other Java plugins' `hasPermission` / command execution never triggers it
+- **Priority**: an answer **overrides Paper-side `hasPermission`**; otherwise it falls back to Paper; with
+  several checkers the **last answer wins**
+- **Node fusion**: nodes are still registered into the Paper permission system (classic plugins / permission
+  plugins can manage them)
+- API wrapper: `onPermissionCheck(handler)` (`yeow-api`, see [Permission](../../api/permission.md))
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `target` | string | Subject: a player UUID or `"CONSOLE"` |
+| `node` | string | Permission node (e.g. `myplugin.home`) |
+| `permission` | object | `{ node, default? }` (`default` is the registered default, omitted when unregistered) |
+| `_checkId` | string | Unique id of this check; pass it back in the answer |
 
 ---
 

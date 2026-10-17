@@ -94,7 +94,7 @@
 | `player.stopAllSounds` | `{ "uuid": "<uuid>" }` | `true` | 停止所有音效 |
 | `player.kick` | `{ "uuid": "<uuid>", "reason": "<text>" }` | `true` | 踢出玩家 |
 | `player.giveExp` | `{ "uuid": "<uuid>", "amount": <int> }` | `true` | 给予经验值 |
-| `player.hasPermission` | `{ "uuid": "<uuid>", "permission": "<node>" }` | `boolean` | 检查权限。`permission` 为节点字符串，也接受对象 `{ "node": "<node>" }`（与命令注册的权限对象格式一致）；经 `permissionCheck` 生态事件优先，无处理时回退 Bukkit |
+| `player.hasPermission` | `{ "uuid": "<uuid>", "permission": "<node>" }` | `boolean` | 检查权限。`permission` 为节点字符串，也接受对象 `{ "node": "<node>" }`（与命令注册的权限对象格式一致）；经 权限检查（`onPermissionCheck`） 生态事件优先，无处理时回退 Bukkit |
 | `player.performCommand` | `{ "uuid": "<uuid>", "command": "<cmd>" }` | `boolean` | 以玩家身份执行命令（**不含 `/` 前缀**，如 `say hi`；与服务器 `command.dispatch`（控制台）相对） |
 
 ### Message 对象（可翻译组件）

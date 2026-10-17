@@ -517,7 +517,7 @@ public class FoliaTasks {
                 var perm = p.get("permission");
                 var node = perm != null && perm.isJsonObject() ? perm.getAsJsonObject().get("node").getAsString() : perm.getAsString();
                 // Yeow 生态权限检查：permissionCheck 事件结果优先，无处理时回退 Bukkit
-                var r = FoliaEventBridge.checkPermission(pl.getUniqueId().toString(), node);
+                var r = FoliaPermissionBridge.check(pl.getUniqueId().toString(), node);
                 yield r != null ? r : pl.hasPermission(node);
             }
             case "player.performCommand" -> player(p).performCommand(p.get("command").getAsString());
@@ -1349,23 +1349,26 @@ public class FoliaTasks {
                 tps.add("tps15m", com.google.gson.JsonNull.INSTANCE);
                 yield tps;
             }
-            case "event.subscribe" -> {
-                if ("permissionCheck".equals(p.get("eventType").getAsString())) {
-                    FoliaEventBridge.subscribePermissionCheck(p.get("pluginName").getAsString(), p.get("callbackId").getAsString());
-                } else {
-                    FoliaEventBridge.subscribe(p);
-                }
-                yield true;
-            }
-            case "event.unsubscribe" -> {
-                if ("permissionCheck".equals(p.get("eventType").getAsString())) {
-                    FoliaEventBridge.unsubscribePermissionCheck(p.get("pluginName").getAsString());
-                } else {
-                    FoliaEventBridge.unsubscribe(p);
-                }
-                yield true;
-            }
+            case "event.subscribe" -> { FoliaEventBridge.subscribe(p); yield true; }
+            case "event.unsubscribe" -> { FoliaEventBridge.unsubscribe(p); yield true; }
             case "event.complete" -> { FoliaEventBridge.complete(p); yield true; }
+            // Permission check（请求/响应，独立于事件桥）
+            case "permission.subscribeCheck" -> {
+                FoliaPermissionBridge.subscribe(p.get("pluginName").getAsString(), p.get("callbackId").getAsString());
+                yield true;
+            }
+            case "permission.unsubscribeCheck" -> {
+                FoliaPermissionBridge.unsubscribe(p.get("pluginName").getAsString());
+                yield true;
+            }
+            case "permission.complete" -> {
+                var checkId = p.get("checkId").getAsString();
+                Object payload = p.has("allowed") && !p.get("allowed").isJsonNull()
+                    ? new java.util.LinkedHashMap<String, Object>(java.util.Map.of("allowed", p.get("allowed").getAsBoolean()))
+                    : new java.util.LinkedHashMap<String, Object>();
+                yeow.channel.SyncCallbackHelper.complete(checkId, payload);
+                yield true;
+            }
             case "command.register" -> { FoliaCommandBridge.register(p); yield true; }
             case "command.dispatch" -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), p.get("command").getAsString());
             case "command.unregisterAll" -> { FoliaCommandBridge.unregisterAll(p.get("pluginName").getAsString()); yield true; }

@@ -76,7 +76,7 @@ eventIntercept('playerDeath', (e) => {
 });
 
 // Advancement completion notices (title/description may be translatable components)
-eventOn('playerAdvancementDone', (e) => {
+eventWatch('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```

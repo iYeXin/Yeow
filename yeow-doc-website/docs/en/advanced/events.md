@@ -10,7 +10,7 @@ Paper-based event triggered
   → eventData() extract fields (primitive types, no platform object references)
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={event data})) → JS thread
-  → **Observer (eventOn)**: delivery returns immediately; the runtime does not wait — no _eventId, no write-back
+  → **Observer (eventWatch)**: delivery returns immediately; the runtime does not wait — no _eventId, no write-back
   → **Interceptor (eventIntercept)**: main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
       while (not completed && not timed out) {
           runtime.getScheduler().drainAll();
@@ -30,11 +30,11 @@ Paper-based event triggered
 
 ## Observe vs Intercept (two registrations)
 
-**Observers are the default offered to beginners**: `eventOn` is read-only observation — the runtime delivers
+**Observers are the default offered to beginners**: `eventWatch` is read-only observation — the runtime delivers
 and immediately continues, with no pend and no spin. Use `eventIntercept` only when you really need to change
 the event.
 
-| | Subscribe `eventOn` | Intercept `eventIntercept` |
+| | Subscribe `eventWatch` | Intercept `eventIntercept` |
 |---|---|---|
 | Semantics | read-only observation | modify / cancel |
 | Runtime | delivery **continues immediately** (no pend, no wait) | registers a pend and spin-waits for `event.complete` |
@@ -44,8 +44,8 @@ the event.
 | Typical use | logging, metrics, forwarding, state sync | cancel, change messages, MOTD, permission checks |
 
 > One event can have both observers and interceptors: **deliver observers first (without waiting), then handle
-> interceptors (waiting)**. `permissionCheck` is a request/response (the handler must return `{ allowed }`), so
-> `eventOn('permissionCheck', …)` still takes the intercept path.
+> interceptors (waiting)**. Permission checks were extracted into a separate request/response API
+> (`onPermissionCheck`; the handler must return `{ allowed }` synchronously) and are no longer part of the event system.
 
 ## Concurrent Event Handling
 
@@ -143,7 +143,7 @@ In auto mode, returning a Promise from an event handler immediately releases the
 **But this does not mean async handlers have no value.** The vast majority of events are used to **trigger logic** rather than **modify results**:
 
 ```
-eventOn('playerJoin', async (e) => {
+eventWatch('playerJoin', async (e) => {
     // Query database → send welcome message → log the event
     // These operations don't need to block the main thread waiting
     const msg = await db.getWelcome(e.player.uuid);

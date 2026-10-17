@@ -39,10 +39,10 @@ Coverage:
 | Area | Coverage |
 | --- | --- |
 | World | block read/write (including BlockData states), time/weather/difficulty/gamerules (global-state writes are routed to the global thread automatically), spawn point, biome, light, entity query/spawn, drops/lightning/explosion/sound/particles/chunk snapshots |
-| Player | attributes/position/teleport/messages (MiniMessage)/Title/ActionBar/sound/item/resource pack/permissions (including the `permissionCheck` hook) - 40+ operations |
+| Player | attributes/position/teleport/messages (MiniMessage)/Title/ActionBar/sound/item/resource pack/permissions (including the permission check (`onPermissionCheck`) hook) - 40+ operations |
 | Entity | attributes/custom name/health/glowing/invulnerable/silent/gravity/bounding box/passengers/vehicle/potion effects |
 | Data | PDC (entity/block/world), Material registry queries and static checks |
-| Events | Bukkit events aligned (player/entity/block/inventory/server) + the `permissionCheck` hook |
+| Events | Bukkit events aligned (player/entity/block/inventory/server) + the permission check (`onPermissionCheck`) hook |
 | Commands | register/unregister/execute/tab completion (permission nodes with PermissionDefault) |
 | Inventory/misc | unified Inventory (player inventory / container blocks / custom chest GUIs), BossBar, Scoreboard (creation is restricted, see below), Recipe, Advancement |
 | Runtime | hot reload (dev WS), timers, fs/http/assets/service channels (in core) |
@@ -308,7 +308,7 @@ of task: one that is **already dispatched and legally executable by the current 
 await player.teleport(loc);                  // async: does not block the thread
 
 // GOOD: inside a handler do only the necessary, quick async work and complete the event
-eventOn('playerTeleport', async (e) => {
+eventWatch('playerTeleport', async (e) => {
   const to = e.to;                           // take what you need first (owned by this thread)
   await player.teleport(to);                 // async: yields the thread, event can be handled
 });

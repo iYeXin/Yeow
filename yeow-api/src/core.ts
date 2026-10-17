@@ -18,7 +18,7 @@ export type { BlockState } from './block.js';
 export { Inventory } from './inventory.js';
 export { registerCommand } from './command.js';
 export type { CommandOptions, CommandPayload, CommandSender, ManualCompleter } from './command.js';
-export { eventOn, eventIntercept, eventOff } from './event.js';
+export { eventWatch, eventIntercept, eventOff } from './event.js';
 export type { EventSubscription, EventHandler, InterceptHandler } from './event.js';
 export type {
     PlayerJoinEvent, PlayerQuitEvent, PlayerChatEvent, PlayerMoveEvent,
@@ -33,7 +33,6 @@ export type {
     BlockBreakEvent, BlockPlaceEvent, BlockFadeEvent, BlockGrowEvent, BlockSpreadEvent, BlockExplodeEvent,
     InventoryOpenEvent, InventoryCloseEvent, InventoryClickEvent,
     ServerPingEvent, ServerCommandEvent,
-    PermissionCheckEvent,
     PlayerResourcePackStatusEvent,
 } from './event.js';
 export { onInit, onLoad, onUnload } from './lifecycle.js';
@@ -89,8 +88,11 @@ export { log, Logger } from './log.js';
 export type { Message } from './message.js';
 export { getEnv } from './env.js';
 export type { EnvInfo } from './env.js';
-export { registerPermission } from './permission.js';
-export type { Permission, PermissionOptions, PermissionDefault } from './permission.js';
+export { registerPermission, onPermissionCheck } from './permission.js';
+export type {
+    Permission, PermissionOptions, PermissionDefault,
+    PermissionCheck, PermissionCheckHandler, PermissionCheckResult, PermissionCheckSubscription,
+} from './permission.js';
 export { createWorker, Worker, onMessage, postMessage } from './worker.js';
 export type { WorkerOptions } from './worker.js';
 export {

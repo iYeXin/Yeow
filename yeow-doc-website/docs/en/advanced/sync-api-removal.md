@@ -17,7 +17,7 @@
 
 1. **Remove** every synchronous entry point in the API surface: `*Sync` methods, synchronous property access (getters / setters), and the synchronous batch `callBatch`.
    (Done in 0.8.0: 127 distinct `*Sync` names / 140 declarations, 81 accessors, `callBatch` and the `call()` export
-   are gone; `registerCommand` / `registerPermission` return a `Promise`, and `eventOn` returns a subscription handle
+   are gone; `registerCommand` / `registerPermission` return a `Promise`, and `eventWatch` returns a subscription handle
    carrying `ready`.)
 2. **Keep** the underlying synchronous request/response *mechanism* as an **internal implementation detail**. Only two
    internal users remain: framework control frames (`event.complete` / `command.tabComplete`, now sent with `noReply`)
@@ -71,7 +71,7 @@ When the dependency lands on **the blocked JS thread itself**, draining the queu
 **(1) Mutually waiting with "the event it triggers"** (the most intuitive case)
 
 ```js
-eventOn('playerTeleport', (e) => {
+eventWatch('playerTeleport', (e) => {
   player.teleportSync(somewhere);   // 5 seconds of deadlock, immediately
 });
 ```
@@ -85,12 +85,12 @@ Note that the outer, original event does eventually finish - **the casualty is t
 Permission checks are a ready-made counter-example (`PlayerTasks.hasPermission` -> `EventBridge.checkPermission`):
 
 ```js
-eventOn('permissionCheck', (e) => { /* ... */ });
+onPermissionCheck((check) => { /* ... */ });
 
 player.hasPermissionSync('myplugin.use');   // same plugin, any location
 ```
 
-`hasPermissionSync` blocks the JS thread -> the game thread executes it -> it fires `permissionCheck` -> the event is dispatched to its subscribers, **including the caller** -> and waits for that JS thread to return => **the full 5s timeout is guaranteed**.
+`hasPermissionSync` blocks the JS thread -> the game thread executes it -> it fires permission check (`onPermissionCheck`) -> the event is dispatched to its subscribers, **including the caller** -> and waits for that JS thread to return => **the full 5s timeout is guaranteed**.
 
 Here "execute tasks while spinning" cannot help at all: the event is waiting for **the blocked thread itself**, not for some pending task. This class cannot be fixed by a cleverer scheduler - it follows directly from "**a synchronous JS section cannot be split**".
 
@@ -155,7 +155,7 @@ Two consequences: **(i)** every event callback ends with the JS thread blocking 
 | Still unresponsive | `auto-reload-hung-seconds` 120s | **the plugin is auto-reloaded** |
 
 The remediation text those detectors print literally says "**avoid long synchronous operations; switch to async APIs or chunk the work**". In other words: **the runtime tells plugins not to use the sync API, while half the API surface is synchronous** - including the parts that **cannot** be written asynchronously: the 81 property accessors. None of the 65 `@yeow-sync-warning` sites covers them, yet `bar.progress = 0.5` is a blocking game-thread call.
-One of them is easy to miss: event payloads carry no player name, so `Player.name` performs a **lazy synchronous fetch** - `eventOn('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
+One of them is easy to miss: event payloads carry no player name, so `Player.name` performs a **lazy synchronous fetch** - `eventWatch('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
 
 ---
 

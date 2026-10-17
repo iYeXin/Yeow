@@ -10,7 +10,7 @@ Paper 系事件触发
   → eventData() 提取字段（基本类型，无平台对象引用）
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={事件数据})) → JS 线程
-  → **观察者（eventOn）**：投递后立即返回，运行时不等它；不产生 _eventId、不应用回写
+  → **观察者（eventWatch）**：投递后立即返回，运行时不等它；不产生 _eventId、不应用回写
   → **拦截者（eventIntercept）**：主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
       while (未完成 && 未超时) {
           runtime.getScheduler().drainAll();
@@ -30,10 +30,10 @@ Paper 系事件触发
 
 ## 观察 vs 拦截（两种注册）
 
-**默认给初学者的是订阅**：`eventOn` 只读观察——运行时投递后立即继续，不注册 pend、不自旋。
+**默认给初学者的是订阅**：`eventWatch` 只读观察——运行时投递后立即继续，不注册 pend、不自旋。
 只有确实要改事件时才用 `eventIntercept`。
 
-| | 订阅 `eventOn` | 拦截 `eventIntercept` |
+| | 订阅 `eventWatch` | 拦截 `eventIntercept` |
 |---|---|---|
 | 语义 | 只读观察 | 修改 / 取消 |
 | 运行时 | 投递后**立即继续**（无 pend、无等待） | 注册 pend + 自旋等待 `event.complete` |
@@ -43,7 +43,7 @@ Paper 系事件触发
 | 典型场景 | 日志、统计、转发、状态同步 | 取消、改消息、MOTD、权限判定 |
 
 > 同一事件可以同时有观察者与拦截者：**先投观察者（不等待），再处理拦截者（等待）**。
-> `permissionCheck` 是请求/响应（handler 必须给出 `{ allowed }`），`eventOn('permissionCheck', …)` 仍走拦截路径。
+> 权限检查已抽离为独立的请求/响应 API（`onPermissionCheck`，handler 必须同步给出 `{ allowed }`），不再属于事件体系。
 
 ## 并发事件处理
 
@@ -138,7 +138,7 @@ blockBreak 事件 → 事件线程自旋
 **但这不意味着 async handler 没有价值。** 绝大多数事件的用途是**触发逻辑**而非**修改结果**：
 
 ```
-eventOn('playerJoin', async (e) => {
+eventWatch('playerJoin', async (e) => {
     // 查询数据库 → 发送欢迎消息 → 记录日志
     // 这些操作不需要阻塞主线程等待
     const msg = await db.getWelcome(e.player.uuid);

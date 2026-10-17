@@ -25,6 +25,7 @@ import { entityExtraSuite } from './entity-extra.js';
 import { worldExtraSuite } from './world-extra.js';
 import { bossbarSuite } from './bossbar.js';
 import { scoreboardSuite } from './scoreboard.js';
+import { permissionSuite } from './permission.js';
 
 /**
  * 套件注册表：新增一项能力 = 新增一个 suites/<capability>.ts 并在此登记。
@@ -51,6 +52,7 @@ export const SUITES: Suite[] = [
   serviceSuite,
   bossbarSuite,
   scoreboardSuite,
+  permissionSuite,
   entityExtraSuite,
   eventsSuite,   // run 阶段无工作；onJoin 注册处理器并自触发
   extraEventsSuite,

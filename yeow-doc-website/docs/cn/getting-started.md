@@ -83,12 +83,12 @@ my-plugin/
 实现 `/back`：记录玩家死亡位置，输入 `/back` 传送回去。
 
 ```ts
-import { onLoad, onUnload, registerCommand, eventOn, Location, log } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, eventWatch, Location, log } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
 
 onLoad(() => {
   // 记录所有死亡位置，并通知玩家
-  eventOn('playerDeath', async (e: PlayerDeathEvent) => {
+  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
     const loc = e.player.location;
     if (!loc) return;
     // PDC 自动 JSON 序列化：直接存取对象（无需手写 JSON.stringify/parse）
@@ -158,7 +158,7 @@ log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.
 | 玩家发消息 / 传送 / 属性 | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
 | 一次读多个玩家字段       | `await player.snap()`                                        | [Player](api/player.md#只读快照snap) |
 | 设置方块 / 时间 / 天气   | `await world.setBlock()` / `await world.setTime()`           | [World](api/world.md)     |
-| 订阅事件                 | `eventOn('playerJoin', handler)`                             | [Event](api/event.md)     |
+| 订阅事件                 | `eventWatch('playerJoin', handler)`                             | [Event](api/event.md)     |
 | 注册命令 + Tab 补全      | `await registerCommand()`                                    | [Command](api/command.md) |
 | 读写插件数据文件         | `await fs.readFile()` / `await fs.writeFile()`               | [FS](api/fs.md)           |
 | 读取打包资源             | `getAssetsPath()`（`yeow-dev`）+ `await assetsRead()`        | [Assets](api/assets.md)   |

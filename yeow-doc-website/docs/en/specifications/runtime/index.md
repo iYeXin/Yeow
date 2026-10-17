@@ -36,7 +36,7 @@ _unregisterCallback(id)                      // Unregisters callback
 | Value           | Behavior                                              | Typical Use Cases                                        |
 | --------------- | ----------------------------------------------------- | -------------------------------------------------------- |
 | `false` (default) | Callback is automatically unregistered after first invocation | `post()` Promise resolve, `fetch()` request callbacks   |
-| `true`          | Callback can be invoked multiple times until explicitly `_unregisterCallback` | Event handlers (`eventOn`), timer loops (`setInterval`) |
+| `true`          | Callback can be invoked multiple times until explicitly `_unregisterCallback` | Event handlers (`eventWatch`), timer loops (`setInterval`) |
 
 ### Callback ID Format
 
@@ -446,7 +446,7 @@ After all `onUnload` callbacks complete execution, the runtime receives the `unl
 Record<string, Array<{ cbId: string; handler: Function; manualRelease?: boolean }>>
 ```
 
-Event handler registry. **Maintained by yeow-api `event.ts` (not runtime-injected; lazily created on the JS side when `eventOn` is first called)**. Application code registers event handlers via `_registerCallback` (persistent: true) and submits the callback ID to the runtime via the `event.subscribe` task. The runtime does not directly operate this table when delivering events.
+Event handler registry. **Maintained by yeow-api `event.ts` (not runtime-injected; lazily created on the JS side when `eventWatch` is first called)**. Application code registers event handlers via `_registerCallback` (persistent: true) and submits the callback ID to the runtime via the `event.subscribe` task. The runtime does not directly operate this table when delivering events.
 
 Each entry stores the callback ID (used for sending `event.complete` when an event completes), the handler function reference (used for reference comparison in `eventOff`), and whether manual complete mode is enabled.
 

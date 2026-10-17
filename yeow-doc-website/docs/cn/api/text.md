@@ -76,7 +76,7 @@ eventIntercept('playerDeath', (e) => {
 });
 
 // 进度达成提示（title/description 可能为可翻译组件）
-eventOn('playerAdvancementDone', (e) => {
+eventWatch('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```

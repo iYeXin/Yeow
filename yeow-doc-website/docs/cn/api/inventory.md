@@ -82,7 +82,7 @@ eventIntercept('inventoryClick', (e) => {
     }
 });
 
-eventOn('inventoryClose', (e) => {
+eventWatch('inventoryClose', (e) => {
     if (e.inventoryId === shop.toString()) {
         // Inventory 被玩家关闭
     }

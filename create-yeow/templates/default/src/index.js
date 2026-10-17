@@ -1,5 +1,5 @@
 import {
-  onInit, onLoad, onUnload, registerCommand, eventOn,
+  onInit, onLoad, onUnload, registerCommand, eventWatch,
   Location, log,
 } from 'yeow-api';
 
@@ -8,7 +8,7 @@ onLoad(() => { log.info('Ready'); });
 
 onLoad(() => {
   // ── /back: 返回死亡位置 ──
-  eventOn('playerDeath', async (e) => {
+  eventWatch('playerDeath', async (e) => {
     const loc = e.player.location;
     if (!loc) return;
     // PDC 自动 JSON 序列化：直接存取对象（无需手写 JSON.stringify/parse）
@@ -43,11 +43,11 @@ onLoad(() => {
   });
 
   // ── 事件 ──
-  eventOn('playerJoin', (e) => {
+  eventWatch('playerJoin', (e) => {
     log.info(`${e.player.name} joined`);
   });
 
-  eventOn('blockBreak', (e) => {
+  eventWatch('blockBreak', (e) => {
     if (e.block === 'minecraft:bedrock') e.cancelled = true;
   });
 });

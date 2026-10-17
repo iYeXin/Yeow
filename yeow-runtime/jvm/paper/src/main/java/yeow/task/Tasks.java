@@ -194,12 +194,19 @@ public class Tasks {
             // Event
             case "event.subscribe"   -> { var rt = YeowRuntime.inst(); var et = p.get("eventType").getAsString();
                 var mode = p.has("mode") ? p.get("mode").getAsString() : "";
-                if ("permissionCheck".equals(et)) rt.getEventBridge().subscribePermissionCheck(p.get("pluginName").getAsString(), p.get("callbackId").getAsString());
-                else if ("watch".equals(mode)) rt.getEventBridge().subscribeWatch(p.get("pluginName").getAsString(), et, p.get("callbackId").getAsString());
+                if ("watch".equals(mode)) rt.getEventBridge().subscribeWatch(p.get("pluginName").getAsString(), et, p.get("callbackId").getAsString());
                 else rt.getEventBridge().subscribe(p.get("pluginName").getAsString(), et, p.get("callbackId").getAsString()); yield true; }
             case "event.unsubscribe" -> { var rt = YeowRuntime.inst(); var et = p.get("eventType").getAsString();
-                if ("permissionCheck".equals(et)) rt.getEventBridge().unsubscribePermissionCheck(p.get("pluginName").getAsString());
-                else rt.getEventBridge().unsubscribe(p.get("pluginName").getAsString(), et); yield true; }
+                rt.getEventBridge().unsubscribe(p.get("pluginName").getAsString(), et); yield true; }
+            // Permission check（请求/响应，独立于事件桥）
+            case "permission.subscribeCheck" -> { YeowRuntime.inst().getPermissionBridge().subscribe(p.get("pluginName").getAsString(), p.get("callbackId").getAsString()); yield true; }
+            case "permission.unsubscribeCheck" -> { YeowRuntime.inst().getPermissionBridge().unsubscribe(p.get("pluginName").getAsString()); yield true; }
+            case "permission.complete" -> {
+                var checkId = p.get("checkId").getAsString();
+                Object payload = p.has("allowed") && !p.get("allowed").isJsonNull()
+                    ? new java.util.LinkedHashMap<String, Object>(Map.of("allowed", p.get("allowed").getAsBoolean()))
+                    : new java.util.LinkedHashMap<String, Object>();
+                yeow.channel.SyncCallbackHelper.complete(checkId, payload); yield true; }
             case "event.complete"    -> { var key = p.get("eventId").getAsString();
                 // key = eventId（每次 dispatch 唯一）：同一 cbId 并发/连续触发多次事件时，
                 // register(cbId) 会互相覆盖；eventId 保证精确匹配本次等待。

@@ -17,7 +17,7 @@
 
 1. **移除**：API 层面的**全部同步入口**——`*Sync` 方法、同步属性读写（getter / setter）、同步批量 `callBatch`。
    （0.8.0 已执行：127 个 `*Sync` 名字 / 140 处声明、81 个访问器、`callBatch` 与 `call()` 导出全部删除；
-   `registerCommand` / `registerPermission` 改为返回 `Promise`，`eventOn` 返回带 `ready` 的订阅句柄。）
+   `registerCommand` / `registerPermission` 改为返回 `Promise`，`eventWatch` 返回带 `ready` 的订阅句柄。）
 2. **保留**：底层"同步请求 / 同步响应"**机制**仍作为**内部实现细节**存在。移除的是公开入口，不是机制。
    内部仅剩两类使用者：框架自身的控制帧（`event.complete` / `command.tabComplete`，已改用 `noReply`）与
    手写 `$send` 的逃生门。
@@ -70,7 +70,7 @@ Paper 的实现是 `PaperScheduler.drainDuringWait()`：按优先级排空 **HIG
 **（1）与"自己触发的事件"互等**（最直觉）
 
 ```js
-eventOn('playerTeleport', (e) => {
+eventWatch('playerTeleport', (e) => {
   player.teleportSync(somewhere);   // 立刻死锁 5 秒
 });
 ```
@@ -84,12 +84,12 @@ eventOn('playerTeleport', (e) => {
 权限检查是现成反例（`PlayerTasks.hasPermission` → `EventBridge.checkPermission`）：
 
 ```js
-eventOn('permissionCheck', (e) => { /* ... */ });
+onPermissionCheck((check) => { /* ... */ });
 
 player.hasPermissionSync('myplugin.use');   // 同插件、任意位置
 ```
 
-`hasPermissionSync` 阻塞 JS 线程 → 游戏线程执行它 → 触发 `permissionCheck` 事件 → **派发给订阅者，包括调用者自己** → 等那条 JS 线程归还 ⇒ **必然 5s 超时**。
+`hasPermissionSync` 阻塞 JS 线程 → 游戏线程执行它 → 触发 权限检查（`onPermissionCheck`） → **派发给订阅者，包括调用者自己** → 等那条 JS 线程归还 ⇒ **必然 5s 超时**。
 
 这里"自旋执行任务"完全帮不上忙：事件等的是**被阻塞的线程本身**，而不是某个待执行任务。这类情形无法靠更聪明的调度修复——它是"**同步段不可分割**"的直接推论。
 
@@ -154,7 +154,7 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | 仍无响应 | `auto-reload-hung-seconds` 120s | **自动重载该插件** |
 
 检测器给出的处置建议原文就是"**避免长时间同步操作，改用异步 API 或分片执行**"。也就是说：**运行时在劝插件别用同步 API，而 API 表面有一半是同步的**——包括**无法写成异步的属性读写**（共 81 个访问器；65 处 `@yeow-sync-warning` 一个都没覆盖它们，`bar.progress = 0.5` 就是一次阻塞的游戏线程调用）。
-顺带一个隐蔽的：事件载荷不带玩家名，`Player.name` 是**惰性同步获取**——`eventOn('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**
+顺带一个隐蔽的：事件载荷不带玩家名，`Player.name` 是**惰性同步获取**——`eventWatch('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**
 
 ---
 

@@ -84,12 +84,12 @@ my-plugin/
 Implement `/back`: Record player death location, type `/back` to teleport back.
 
 ```ts
-import { onLoad, onUnload, registerCommand, eventOn, Location, log } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, eventWatch, Location, log } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
 
 onLoad(() => {
   // Record all death locations and notify player
-  eventOn('playerDeath', async (e: PlayerDeathEvent) => {
+  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
     const loc = e.player.location;
     if (!loc) return;
     // PDC auto JSON serialization: directly store/retrieve objects (no need for manual JSON.stringify/parse)
@@ -160,7 +160,7 @@ A snapshot is a copy at one point in time and is `Object.freeze`-d; writes still
 | Player send message / teleport / properties | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
 | Read several player fields at once | `await player.snap()`                                        | [Player](api/player.md#read-only-snapshot-snap) |
 | Set block / time / weather       | `await world.setBlock()` / `await world.setTime()`             | [World](api/world.md)     |
-| Subscribe to events              | `eventOn('playerJoin', handler)`                               | [Event](api/event.md)     |
+| Subscribe to events              | `eventWatch('playerJoin', handler)`                               | [Event](api/event.md)     |
 | Register command + Tab completion | `await registerCommand()`                                     | [Command](api/command.md) |
 | Read/write plugin data files     | `await fs.readFile()` / `await fs.writeFile()`                 | [FS](api/fs.md)           |
 | Read packaged resources          | `getAssetsPath()` (`yeow-dev`) + `await assetsRead()`          | [Assets](api/assets.md)   |

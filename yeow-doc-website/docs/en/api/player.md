@@ -105,7 +105,7 @@ player.giveExp(amount)              // Promise
 ### Permissions, Commands & Teleport
 
 ```js
-player.hasPermission(node)          // Promise<boolean> — Via Yeow permission check (permissionCheck event priority, falls back to Paper system if no handler)
+player.hasPermission(node)          // Promise<boolean> — Via Yeow permission check (permission check (`onPermissionCheck`) priority, falls back to Paper system if no handler)
 player.performCommand(cmd)          // Promise<boolean> — Execute command as player (without / prefix, e.g., 'say hi')
 player.teleport(loc)                // Promise
 ```

@@ -24,7 +24,7 @@ Registers a permission node (idempotent) and returns a `Permission` object (`{ n
 | `'none'` | No one by default (requires authorization via a permission plugin / permissions.yml) |
 
 - The node is **registered into the Paper permission system** (`PermissionDefault` mapping) — on the Paper platform it can be statically declared via `permissions.yml` or managed by permission management plugins such as LuckPerms
-- Coarse-grained: it only declares the default; fine-grained management is delegated to permission plugins (Paper ecosystem) or `permissionCheck` (Yeow ecosystem)
+- Coarse-grained: it only declares the default; fine-grained management is delegated to permission plugins (Paper ecosystem) or `onPermissionCheck` (Yeow ecosystem)
 
 ## Command permissions
 
@@ -53,23 +53,23 @@ const ok = await player.hasPermission('myplugin.home');   // string
 const ok2 = await player.hasPermission(homePerm);         // permission node object
 ```
 
-Check flow (`permissionCheck` is triggered **only in the Yeow ecosystem**; other Java plugins' hasPermission / command execution do not go through it):
+Check flow (the check is triggered **only in the Yeow ecosystem**; other Java plugins' hasPermission / command execution do not go through it):
 
 ```
 player.hasPermission / Yeow command execution check
-  → permissionCheck event (any Yeow plugin handling it?)
+  → permission checker (any Yeow plugin handling it?)
       → returns { allowed }  → adopted (overrides Paper ecosystem)
       → returns nothing      → falls back to Paper-side hasPermission
 ```
 
-## permissionCheck (Yeow ecosystem permission check)
+## onPermissionCheck (Yeow ecosystem permission check)
 
 Designed for **Yeow ecosystem permission management plugins** (cross-platform, depending only on the Yeow specification), and in the Yeow ecosystem it takes **priority over the Paper permission system**:
 
 ```js
-import { eventOn } from 'yeow-api';
+import { onPermissionCheck } from 'yeow-api';
 
-eventOn('permissionCheck', (e) => {
+const sub = onPermissionCheck((check) => {
     const { target, node, permission } = e;   // permission: { node, default }
     if (node === 'myplugin.home' && isVip(target)) {
         return { allowed: true };   // overrides the Paper ecosystem result
@@ -82,11 +82,11 @@ eventOn('permissionCheck', (e) => {
 - **Priority**: when a value is returned it overrides the Paper ecosystem; when multiple handlers return conflicting values, **the last one to return wins** (order of execution not guaranteed); a timeout (following the normal event timeout config `profile.callback-timeout-event-ms`, default 5s) is treated as unhandled
 - Event data: `{ target, node, permission }` — `permission` is the permission object (including the node's default value)
 - **⚠ Not recommended for ordinary plugins** (it fires on every permission check, hurting performance) — reserved for Yeow ecosystem permission management plugins
-- **⚠ Infinite loop**: calling `hasPermission` inside a `permissionCheck` handler triggers this check again — **this can cause an infinite loop**, so avoid it (if you need to query, read your own data directly)
+- **⚠ Infinite loop**: calling `hasPermission` inside a permission checker triggers this check again — **this can cause an infinite loop**, so avoid it (if you need to query, read your own data directly)
 
 ## Permission management
 
 | Method | Applies to | Description |
 |------|------|------|
 | Paper ecosystem permission plugins (LuckPerms, etc.) / permissions.yml | Server owners (Paper ecosystem) | Nodes are registered into the Paper permission system and can be granted/revoked finely |
-| `permissionCheck` event | Yeow ecosystem permission management plugins | Arbitrary logic (allowlist/time-limited/VIP, etc.), cross-platform, higher priority |
+| `onPermissionCheck` checker | Yeow ecosystem permission management plugins | Arbitrary logic (allowlist/time-limited/VIP, etc.), cross-platform, higher priority |

@@ -8,9 +8,13 @@
 
 > 测试套件：多版本矩阵并行 + 假客户端载荷。**审计修复**：运行时缺陷、跨语言一致性校验与仓库级 CI、工具链健壮性（详见仓库根 `changelog.md`）。
 
-- **移除同步 API（0.8.0，破坏性）**：API 层不再有任何同步入口——删除 **127 个 `*Sync` 名字 / 140 处声明**、**81 个访问器**（仅留 `Player.inventory`、`BossBar.handle`）、`callBatch` 与 `call` 导出；补齐异步 API（`world` 的时间/天气/雷暴/难度/出生点共 10 项、`Player.getName()`、`isOp()`/`isFlying()` 等去掉 `Async` 后缀）；新增只读快照 `player.snap()` / `entity.snap()` / `world.snap()`；控制面可等待（`registerCommand`/`registerPermission` 返回 `Promise`、`eventOn` 返回带 `ready` 的订阅句柄）；`http.listen` 改 `Promise`
+- **移除同步 API（0.8.0，破坏性）**：API 层不再有任何同步入口——删除 **127 个 `*Sync` 名字 / 140 处声明**、**81 个访问器**（仅留 `Player.inventory`、`BossBar.handle`）、`callBatch` 与 `call` 导出；补齐异步 API（`world` 的时间/天气/雷暴/难度/出生点共 10 项、`Player.getName()`、`isOp()`/`isFlying()` 等去掉 `Async` 后缀）；新增只读快照 `player.snap()` / `entity.snap()` / `world.snap()`；控制面可等待（`registerCommand`/`registerPermission` 返回 `Promise`、`eventWatch` 返回带 `ready` 的订阅句柄）；`http.listen` 改 `Promise`
 - **JS 侧成为纯消息通道（验收不变量）**：任何公开 API 都不读取 `$send` 的返回值——`getEnv()` 改为本地读取（运行时注入 `__env`）、`service` 的注册/查询改 `cb` 回投、`worker`/`http` 发送不再取返回值；`consistency` 静态守护「`$send` 只能作为语句出现」。因此把 `$send` 换成异步网络发送不改变任何 API 语义
-- **事件注册拆成两种语义**：`eventOn` = **订阅**（只读、运行时**不等待**，默认用法）；`eventIntercept` = **拦截**（可修改/取消、桥等待 `event.complete`）；协议 `event.subscribe` 增加 `mode: "watch"`；`permissionCheck` 强制走拦截
+- **`eventOn` 更名 `eventWatch`**：订阅用 `eventWatch`（只读、不等待），拦截用 `eventIntercept`——名字直说语义
+- **权限检查抽离为独立通道**：`permissionCheck` 不是事件（无事件对象/不可取消/无观察者），已从事件体系移出——
+  协议改为 `permission.subscribeCheck` / `permission.unsubscribeCheck` / `permission.complete`（`_checkId`），
+  运行时新增 `PermissionBridge`（Paper）/ `FoliaPermissionBridge`，API 为 `onPermissionCheck(handler)`
+- **事件注册拆成两种语义**：`eventWatch` = **订阅**（只读、运行时**不等待**，默认用法）；`eventIntercept` = **拦截**（可修改/取消、桥等待 `event.complete`）；协议 `event.subscribe` 增加 `mode: "watch"`；`permissionCheck` 强制走拦截
 - **验证**：Paper `136/0`；Folia `130/6`（6 项均为已知项：`scoreboard`、`player-teleport-event` 平台差异 + 4 个依赖 `/yeow` 管理命令的探针）；12 行矩阵 Paper `135/0`（1.18.2/1.21.1/1.21.4）、`132/1`（1.19.4/1.20.4）、`134/1`（1.21.8/26.1.2），Folia `126/7`–`129/6`
 - **文档**：`api/event`（订阅 vs 拦截）、`api/player|entity|world|env`（字段改方法、快照）、`advanced/{scheduler,folia,events}`（同步章节改为历史 + 内部机制）、`specifications/{event,runtime}`（`mode` 字段 / `__env` / 纯消息通道）；`advanced/sync-api-removal` 状态改为**已落地**
 

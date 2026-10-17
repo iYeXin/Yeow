@@ -40,7 +40,7 @@
 | Player      | `https://cn.yexin.wiki/yeow/v1/api/player`      | 玩家：属性（血量/饥饿/经验/飞行等）、位置、消息（Message 对象）、Title/ActionBar、音效、资源包、传送、权限、`performCommand`、手持物品（ItemStack 快照）                         |
 | Server      | `https://cn.yexin.wiki/yeow/v1/api/server`      | 服务器级：广播、MOTD（setMotd 全局默认，⚠ 写入 server.properties 持久化）、serverPing 事件回写（按次覆盖 motd/icon/人数，不持久化）、版本、TPS、最大玩家数                                                                  |
 | Env         | `https://cn.yexin.wiki/yeow/v1/api/env`         | 运行时环境信息（同步）：CPU 核心数、内存、系统架构、Minecraft 版本、Yeow 运行时信息、epoch 毫秒时间戳（微秒精度）                                                                            |
-| Permission  | `https://cn.yexin.wiki/yeow/v1/api/permission`  | 权限：`registerPermission`（default: all/op/none）、命令权限、检查流程、`permissionCheck` Yeow 生态钩子（优先级/触发范围/无限循环提醒）、Paper 兼容（permissions.yml/LuckPerms） |
+| Permission  | `https://cn.yexin.wiki/yeow/v1/api/permission`  | 权限：`registerPermission`（default: all/op/none）、命令权限、检查流程、`onPermissionCheck` Yeow 生态权限检查器（请求/响应，独立于事件；优先级/触发范围/无限循环提醒）、Paper 兼容（permissions.yml/LuckPerms） |
 | World       | `https://cn.yexin.wiki/yeow/v1/api/world`       | 世界：时间/天气/难度/规则、方块（getBlock/setBlock，Block 对象）、区块、光照、生物群系、实体查询、掉落/闪电/爆炸/生成                                                            |
 | Chunk       | `https://cn.yexin.wiki/yeow/v1/api/chunk`       | 区块快照（进阶性能工具）：3D 完整快照与 2D 顶部快照（short[] base64 零拷贝视图 + 方块索引映射）                                                                                  |
 | Location    | `https://cn.yexin.wiki/yeow/v1/api/location`    | 坐标与朝向：x/y/z/yaw/pitch/world                                                                                                                                                |
@@ -54,7 +54,7 @@
 | Scoreboard  | `https://cn.yexin.wiki/yeow/v1/api/scoreboard`  | 计分板：Board、目标（显示槽位/分数）、队伍（前后缀/颜色/选项/成员）                                                                                                              |
 | Advancement | `https://cn.yexin.wiki/yeow/v1/api/advancement` | 进度：授予/撤销、进度查询、判据授予/撤销                                                                                                                                         |
 | Recipe      | `https://cn.yexin.wiki/yeow/v1/api/recipe`      | 配方：有序/无序合成、熔炉/高炉/烟熏/营火；添加/移除/按产物查询                                                                                                                   |
-| Event       | `https://cn.yexin.wiki/yeow/v1/api/event`       | 事件订阅：`eventOn`/`eventOff`、自动/手动模式（取消、回写）、全事件字段表、消息（Message 对象）                                                                                  |
+| Event       | `https://cn.yexin.wiki/yeow/v1/api/event`       | 事件订阅：`eventWatch`（订阅，默认）/`eventIntercept`（拦截）/`eventOff`、回写机制、全事件字段表、消息（Message 对象）                                                                                  |
 | Command     | `https://cn.yexin.wiki/yeow/v1/api/command`     | 命令注册 + Tab 补全（含 yeow-command 重载式命令 Command.create 与模式化参数）                                                                                                    |
 | ItemStack   | `https://cn.yexin.wiki/yeow/v1/api/item`        | 物品纯数据描述符：type/amount/meta（显示名/附魔/耐久/染色/药水/头颅/属性修饰符）；构造工具（create/clone/equals）；值语义（快照，不绑定真实物品）                                |
 | Service     | `https://cn.yexin.wiki/yeow/v1/api/service`     | 插件间服务（OOP Service 对象：registerService/getService/hasService/request/subscribe/publish/unregister）与原生服务（registerNativeService，spawn 子进程 + TCP 通信）                                                              |

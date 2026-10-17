@@ -77,13 +77,13 @@ Two independent alerts: slow but completed → `event.slow`; timeout → `event.
 
 ```js
 // ❌ Long synchronous operation blocks main thread
-eventOn('playerJoin', (e) => {
+eventWatch('playerJoin', (e) => {
     const data = heavySyncCalculation(); // Takes 3s → event.slow
     e.player.sendMessage(data);
 });
 
 // ✅ Returns Promise, immediately releases event
-eventOn('playerJoin', (e) => {
+eventWatch('playerJoin', (e) => {
     return Promise.resolve().then(() => {
         const data = heavySyncCalculation();
         e.player.sendMessage(data);

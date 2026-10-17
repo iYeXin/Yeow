@@ -20,19 +20,29 @@
   返回**冻结**对象（`PlayerSnapshot` / `EntitySnapshot` / `WorldSnapshot`，`PlayerSnapshot extends
   EntitySnapshot`）；本地辅助 `isAlive`/`isLiving`/`distanceTo`/`isWithin`/`gameRule`/`isRaining`/
   `toObject`/`toJSON`。这是"删掉属性访问器"之后读取多个字段的推荐姿势。
-- **控制面改为可等待**：`registerCommand` / `registerPermission` 返回 `Promise`；`eventOn` 返回带
+- **控制面改为可等待**：`registerCommand` / `registerPermission` 返回 `Promise`；`eventWatch` 返回带
   `ready` 的订阅句柄——**同一段代码里"订阅后立刻触发"必须 `await sub.ready`**（Folia 上订阅走全局 region、
   游戏操作走目标 region，两者没有 FIFO 保证；实测 `playerLevelChange`/`playerGameModeChange` 因此丢事件）。
 - **事件注册拆成两种语义（默认给初学者的是"订阅"）**：
-  - `eventOn(type, handler)` = **订阅/观察**：只读（类型上是 `Readonly<Event>`）、**不让事件桥等待**
+  - `eventWatch(type, handler)` = **订阅/观察**：只读（类型上是 `Readonly<Event>`）、**不让事件桥等待**
     ——运行时投递后立即继续，不生成 `_eventId`、不注册 pend、不应用回写。观察者因此绝不会把事件拖到超时。
   - `eventIntercept(type, handler)` / `eventIntercept(type, { manualRelease: true }, handler)` = **拦截**：
     可修改/取消事件，桥等待 `event.complete`（仍是 5s 兜底）。
   - 协议：`event.subscribe` 增加 `mode: "watch"`（缺省 = 拦截）；Paper/Folia 的事件桥各拆出
     `watchSubs` 表，先投观察者（不等待）、再处理拦截者（等待）。
-  - `permissionCheck` 是请求/响应（必须给出 `{ allowed }`），`eventOn` 对它**强制**走拦截路径。
+  - 权限检查（`permissionCheck`）是请求/响应，已**抽离为独立 API `onPermissionCheck`**（见下一条），不再经过事件体系。
   - e2e 新增 `watch-does-not-modify`：观察者里写 `e.cancelled = true`，断言方块**仍然被破坏**
     （写回未生效）；同套件用 `BlockBreakEvent` 的实际坐标有界轮询确认（Paper 136/0）。
+- **`eventOn` 更名为 `eventWatch`**：语义直白（观察而非"挂上去"）——订阅 `eventWatch`，拦截 `eventIntercept`。
+- **权限检查抽离为独立通道（不再是事件）**：`permissionCheck` 没有事件对象、不可取消、也没有观察者模式，
+  因此从 `EventMap`/事件桥移出：
+  - 协议：task 通道新增 `permission.subscribeCheck` / `permission.unsubscribeCheck` / `permission.complete`，
+    请求携带 `_checkId`（原 `_eventId`），回答 `{ checkId, allowed }`；
+  - 运行时：新增 `yeow.paper.PermissionBridge` / `yeow.folia.FoliaPermissionBridge`（各自持有订阅表 + 自旋等待），
+    `EventBridge` / `FoliaEventBridge` 不再包含权限代码；
+  - API：`onPermissionCheck(handler)`（同步返回 `true`/`false`/`{allowed}`，返回 `undefined` 回退 Bukkit），
+    句柄带 `ready`；`EventMap` 与 `event*` 文档不再出现 `permissionCheck`；
+  - e2e 新增 `permission` 套件（检查器覆盖 true/false + 未处理回退 + 载荷 `target`/`permission.node`/`default` 断言）。
 - **JS 侧现在是纯消息通道（验收不变量）**：任何公开 API 都**不读取 `$send` 的返回值**——
   - `getEnv()` 改为**纯本地读取**：静态字段由运行时在加载时注入 `globalThis.__env`，`timestamp` 由本地
     高精度时钟每次计算（不再是一个 `env` 通道往返，也不再是"同步 API"）；

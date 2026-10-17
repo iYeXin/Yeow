@@ -1,0 +1,54 @@
+import { onPermissionCheck, registerPermission } from 'yeow-api';
+import { state } from '../lib/state.js';
+import type { Suite } from '../lib/suite.js';
+
+/**
+ * 权限：节点注册 + **Yeow 生态权限检查器**（`onPermissionCheck`，请求/响应，不是事件）。
+ *
+ * 断言三件事：
+ * 1. 检查器能覆盖结果（allowed=true / false）；
+ * 2. 检查器不处理时回退 Bukkit hasPermission（未注册节点 → false，已注册默认 none → false）；
+ * 3. 请求载荷正确（`target` 是玩家 UUID、`permission.node` 与请求节点一致）。
+ */
+export const permissionSuite: Suite = {
+  name: 'permission',
+  needsPlayer: true,
+  async onJoin({ rec }) {
+    await registerPermission({ node: 'e2e.check.declared', default: 'none' });
+
+    const seen: Array<{ target: string; node: string; default?: string }> = [];
+    const sub = onPermissionCheck((check) => {
+      seen.push({ target: check.target, node: check.node, default: check.permission?.default });
+      if (check.node === 'e2e.check.allowed') return { allowed: true };
+      if (check.node === 'e2e.check.denied') return false;
+      return undefined; // 未处理 → 回退 Bukkit
+    });
+    await sub.ready;
+
+    const p = state.player;
+    if (!p) throw new Error('player missing');
+
+    await rec.checkAsync('permission.checker', async () => {
+      const allowed = await p.hasPermission('e2e.check.allowed');
+      const denied = await p.hasPermission('e2e.check.denied');
+      if (allowed !== true) throw new Error(`checker did not allow: ${JSON.stringify(allowed)}`);
+      if (denied !== false) throw new Error(`checker did not deny: ${JSON.stringify(denied)}`);
+      const hitAllowed = seen.find((s) => s.node === 'e2e.check.allowed');
+      if (!hitAllowed) throw new Error(`checker never saw e2e.check.allowed (saw ${JSON.stringify(seen.map((s) => s.node))})`);
+      if (hitAllowed.target !== p.uuid) throw new Error(`target = ${hitAllowed.target}, expected ${p.uuid}`);
+      return `allowed=${allowed} denied=${denied} target=ok`;
+    });
+
+    await rec.checkAsync('permission.fallback', async () => {
+      // 未处理节点 + 已注册但默认 none 的节点 → 回退 Bukkit（false）
+      const unhandled = await p.hasPermission('e2e.check.unhandled');
+      const declared = await p.hasPermission('e2e.check.declared');
+      if (unhandled !== false) throw new Error(`unhandled node returned ${JSON.stringify(unhandled)}`);
+      if (declared !== false) throw new Error(`declared node (default none) returned ${JSON.stringify(declared)}`);
+      const declaredSeen = seen.find((s) => s.node === 'e2e.check.declared');
+      if (!declaredSeen) throw new Error('checker never saw e2e.check.declared');
+      if (declaredSeen.default !== 'none') throw new Error(`permission.default = ${JSON.stringify(declaredSeen.default)}`);
+      return `unhandled=${unhandled} declared=${declared} default=${declaredSeen.default}`;
+    });
+  },
+};

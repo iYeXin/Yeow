@@ -1,4 +1,4 @@
-import { eventOn, World } from 'yeow-api';
+import { eventWatch, World } from 'yeow-api';
 import type { PlayerToggleSneakEvent, BlockBreakEvent, PlayerCommandEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -21,21 +21,21 @@ export const clientExtraSuite: Suite = {
   name: 'client-extra',
   needsPlayer: true,
   async onJoin() {
-    eventOn('playerToggleSneak', async (e: PlayerToggleSneakEvent) => {
+    eventWatch('playerToggleSneak', async (e: PlayerToggleSneakEvent) => {
       const seen = (state.observed.sneak as Array<{ sneaking: boolean }> | undefined) ?? [];
       if (seen.length < 4) { seen.push({ sneaking: e.sneaking }); state.observed.sneak = seen; }
       emit(state.ep, 'playerToggleSneak', { sneaking: e.sneaking });
     });
-    eventOn('playerDropItem', async (e) => {
+    eventWatch('playerDropItem', async (e) => {
       emit(state.ep, 'playerDropItem', { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null });
       if (state.observed.drop) return;
       state.observed.drop = { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
     });
-    eventOn('blockBreak', async (e: BlockBreakEvent) => {
+    eventWatch('blockBreak', async (e: BlockBreakEvent) => {
       emit(state.ep, 'blockBreak', { block: e.block });
       // **观察者不能修改事件**：这里故意写 cancelled（类型上是 Readonly，用 any 绕过），
       // 断言"方块确实被破坏"——若观察者的写回被应用，方块会留下。这同时验证了
-      // "eventOn 不阻塞事件桥、也不应用回写"。
+      // "eventWatch 不阻塞事件桥、也不应用回写"。
       (e as unknown as { cancelled?: boolean }).cancelled = true;
       state.observed.watchWrote = true;
       if (state.observed.blockBreak) return;
@@ -68,11 +68,11 @@ export const clientExtraSuite: Suite = {
         })();
       }
     });
-    eventOn('playerCommand', async (e: PlayerCommandEvent) => {
+    eventWatch('playerCommand', async (e: PlayerCommandEvent) => {
       emit(state.ep, 'playerCommand', { message: e.message });
       state.observed.playerCommand = { message: e.message };
     });
-    eventOn('playerInteract', async (e) => {
+    eventWatch('playerInteract', async (e) => {
       emit(state.ep, 'playerInteract', { action: (e as unknown as { action?: string }).action ?? null });
       if (!state.observed.interact) {
         state.observed.interact = { action: (e as unknown as { action?: string }).action ?? null, item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
@@ -85,7 +85,7 @@ export const clientExtraSuite: Suite = {
         void state.player?.setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
       }
     });
-    eventOn('playerItemConsume', async (e) => {
+    eventWatch('playerItemConsume', async (e) => {
       emit(state.ep, 'playerItemConsume', { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null });
       // 丢弃的**服务端侧前置**（幂等，且**只依赖本用例自己的 eat 步骤**）：进食后重新装备一堆可丢物品
       //（进食已把手持物吃掉）；`window_click` 丢弃用玩家背包窗口(0)的最新 stateId，这次装备会刷新它。
@@ -96,7 +96,7 @@ export const clientExtraSuite: Suite = {
       if (state.observed.consume) return;
       state.observed.consume = { item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
     });
-    eventOn('foodLevelChange', async (e) => {
+    eventWatch('foodLevelChange', async (e) => {
       emit(state.ep, 'foodLevelChange', { to: e.newFoodLevel });
       state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel };
     });
@@ -130,7 +130,7 @@ export const clientExtraSuite: Suite = {
     });
 
     rec.check('watch-does-not-modify', () => {
-      // 观察者（eventOn）写 cancelled 必须**无效**：可挖的方块应已被破坏（若写回被应用则会留下）。
+      // 观察者（eventWatch）写 cancelled 必须**无效**：可挖的方块应已被破坏（若写回被应用则会留下）。
       if (!state.observed.watchWrote) throw new Error('blockBreak watcher did not run');
       const got = String(state.observed.brokenBlockType ?? '');
       // 地形兜底：某些版本/种子下玩家脚下是水（挖水不会变成空气，也不该被"取消"语义牵连）——
@@ -144,7 +144,7 @@ export const clientExtraSuite: Suite = {
             ' (expected air within 3s)',
         );
       }
-      return 'eventOn 写 cancelled 未生效（方块已破坏）';
+      return 'eventWatch 写 cancelled 未生效（方块已破坏）';
     });
 
     rec.check('client-sneak-event', () => {

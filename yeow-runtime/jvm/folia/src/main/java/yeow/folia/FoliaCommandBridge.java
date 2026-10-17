@@ -65,7 +65,7 @@ public class FoliaCommandBridge {
                 // 命令不设 Bukkit setPermission（不拦截）--执行时检查，保证 permissionCheck 可拦截。
                 if (perm != null && !perm.isEmpty()) {
                     String target = s instanceof Player pl ? pl.getUniqueId().toString() : "CONSOLE";
-                    var r = FoliaEventBridge.checkPermission(target, perm);
+                    var r = FoliaPermissionBridge.check(target, perm);
                     boolean ok = r != null ? r : s.hasPermission(perm);
                     if (!ok) { s.sendMessage("No permission."); return true; }
                 }
