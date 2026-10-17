@@ -112,6 +112,24 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 
 然后由用户发布至 npm（`yeow-api`/`create-yeow`/`yeow-dev`）与 Hangar（运行时）。
 
+### 运行时发布到 Hangar
+
+脚本：`yeow-runtime/release.mjs`（Node.js，无第三方依赖）。凭证写在 `yeow-runtime/.env`
+（`HANGAR_API_KEY`，已 ignore；模板见 `yeow-runtime/.env.example`）。
+
+```
+node yeow-runtime/release.mjs --check    # 鉴权 + 打印发布计划（不上传）
+node yeow-runtime/release.mjs --dry-run  # 校验产物与载荷，不发网络请求
+node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Paper 平台，Beta 通道）
+```
+
+- 一次发布两个版本，均挂在 **Paper** 平台：`paper-<v>`（Paper jar）、`folia-<v>`（Folia jar）。
+- 版本号默认读 `yeow-runtime/jvm/pom.xml`；上传前校验 jar 内 `plugin.yml` 的 `version` 与 `main`
+  （Paper：`yeow.paper.YeowRuntime`，Folia：`yeow.folia.FoliaRuntime`）。
+- 平台版本列表默认**沿用项目最新版本**的 `platformDependencies.PAPER`；
+  需要指定时用 `--platform-versions=1.18.2,1.19.4,…` 或 `HANGAR_PLATFORM_VERSIONS`。
+- 同名版本已存在时跳过（`--require-new` 改为报错）。
+
 ---
 
 ## 5. 测试
