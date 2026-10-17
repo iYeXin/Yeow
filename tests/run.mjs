@@ -7,11 +7,13 @@
 //
 // 报告由**模型**驱动：本进程产出前言与尾声，子进程（harness）产出 e2e 段（JSON），
 // 退出时合并模型并一次性渲染；终端始终实时输出。
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer as createNetServer } from 'node:net';
+import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectSystemInfo } from './lib/systeminfo.mjs';
-import { clientDataAvailable, hasBuild, resolveJavaHome, selectVersions, versionInfo } from './e2e/versions.mjs';
+import { clientDataAvailable, clientVersionFor, hasBuild, resolveJavaHome, selectVersions, versionInfo } from './e2e/versions.mjs';
 import { createReport } from './lib/report.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,6 +24,34 @@ const arg = (name, dflt = null) => {
   return a ? a.substring(name.length + 3) : dflt;
 };
 const WIN = process.platform === 'win32';
+
+/**
+ * 矩阵默认并行度：按 **CPU 与内存**推导，上限 8。
+ * 每个服务器进程约 4G 堆（`-Xmx4G`）+ JVM 开销，所以不能只看核数——本机 20 核 /
+ * 47.7G 内存时默认取 6 左右，避免并行把内存打爆反而更慢。
+ */
+function defaultMatrixJobs() {
+  const cpus = os.cpus()?.length ?? 4;
+  const freeGB = os.freemem() / 1024 ** 3;
+  const byMem = Math.max(1, Math.floor(freeGB / 5));
+  return Math.max(1, Math.min(cpus - 1, byMem, 8));
+}
+
+/** 预留一个互不相同的空闲端口（父进程一次性分配，避免并发子进程各自挑选时撞车）。 */
+const reservedPorts = new Set();
+async function reservePort() {
+  for (;;) {
+    const p = await new Promise((res, rej) => {
+      const srv = createNetServer();
+      srv.once('error', rej);
+      srv.listen(0, '127.0.0.1', () => {
+        const port = srv.address().port;
+        srv.close(() => res(port));
+      });
+    });
+    if (!reservedPorts.has(p)) { reservedPorts.add(p); return p; }
+  }
+}
 
 const reportPath = (arg('report') ?? arg('markdown')) ? resolve(arg('report') ?? arg('markdown')) : null;
 const childJson = reportPath ? reportPath + '.json' : null;
@@ -79,6 +109,7 @@ function sh(cmd, args, cwd) {
 
 /** quickjs 层：桥测试组件 + runtime JUnit（+ 可选 yeow-api 类型检查）。 */
 async function runQuickjs(args) {
+  step('protocol capability self-test', () => nodeScript('tests/e2e/protocol-selftest.mjs', []));
   step('quickjs bridge tests', () => nodeScript('tests/quickjs/build.mjs', args.filter((a) => a !== '--api')));
   step('runtime JUnit (maven)', () => sh('mvn', ['-q', 'test'], join(ROOT, 'yeow-runtime', 'jvm')));
   if (has('--api')) step('yeow-api typecheck (tsc)', () => sh('npx', ['--yes', 'typescript@5', 'tsc', '-p', 'yeow-api'], ROOT));
@@ -131,42 +162,94 @@ if (mcVersionsSpec) {
   const rows = [];
   let firstCode = 0;
   const bump = (c) => { if (c && !firstCode) firstCode = c; };
+
+  // 先把"跑什么"规划出来（n/a、缺 JDK 的行立即定稿），再按并行度执行。
+  const plan = [];
   for (const mc of wanted) {
     const info = versionInfo(mc) ?? { mc, java: 21, platforms: ['paper'] };
     const jdk = resolveJavaHome(mc);
-    const hasClientData = clientDataAvailable(mc);
+    // 客户端协议数据按**假客户端版本**判断（服务端补丁号可能不被 minecraft-protocol 支持，如 26.1.2 → 26.1）
+    const clientMc = clientVersionFor(mc);
+    const hasClientData = clientDataAvailable(clientMc);
     for (const platform of info.platforms) {
       if (platformFilter !== 'all' && platformFilter !== platform) continue;
       if (!hasClientData) {
-        rows.push([mc, platform, `未运行：minecraft-data 无 ${mc} 协议数据（假客户端不可用）`, '-']);
-        bump(3);
+        plan.push({ row: [mc, platform, `未运行：minecraft-data 无 ${clientMc} 协议数据（假客户端不可用）`, '-'], code: 3 });
         continue;
       }
       // 上游是否提供该版本构建（旧版本/新命名版本可能尚未发布）：没有就如实标 n/a，不静默跳过
       const build = await hasBuild(platform, mc);
       if (build.known && !build.has) {
-        rows.push([mc, platform, `未运行：${platform} 无 ${mc} 构建（n/a，上游未提供）`, '-']);
+        plan.push({ row: [mc, platform, `未运行：${platform} 无 ${mc} 构建（n/a，上游未提供）`, '-'] });
         continue;
       }
       if (!build.known) report.hint(`${mc} ${platform}：构建可用性无法确认（网络/限流），照常运行`);
       if (!jdk) {
-        rows.push([mc, platform, `未运行：缺 JDK ${info.java}（--java-home 或便携安装后可跑）`, '-']);
-        bump(3);
+        plan.push({ row: [mc, platform, `未运行：缺 JDK ${info.java}（--java-home 或便携安装后可跑）`, '-'], code: 3 });
         continue;
       }
       const childTier = platform === 'folia' ? 'full-folia' : tier;
       const childReport = reportPath ? `${reportPath.replace(/\.md$/, '')}.${mc}.${platform}.md` : null;
-      const childRest = rest.filter((a) => !a.startsWith('--mc-versions') && !a.startsWith('--report=') && !a.startsWith('--markdown=') && a !== '--matrix');
-      const args = [childTier, ...childRest, `--mc-version=${mc}`, `--java-home=${jdk}`, ...(childReport ? [`--report=${childReport}`] : [])];
-      const code = runChild(process.execPath, [fileURLToPath(import.meta.url), ...args], ROOT, false);
-      rows.push([
-        mc,
-        platform,
-        code === 0 ? '全绿' : code === 1 ? '跑完，部分断言未通过' : `运行失败 (exit ${code})`,
-        childReport ? childReport.replace(ROOT + '\\', '') : '-',
-      ]);
-      bump(code);
+      // 并行相关参数由父进程掌控（--port / --no-build），不向下透传
+      const childRest = rest.filter((a) =>
+        !a.startsWith('--mc-versions') && !a.startsWith('--report=') && !a.startsWith('--markdown=') &&
+        !a.startsWith('--matrix-jobs') && !a.startsWith('--port=') && a !== '--matrix' && a !== '--no-build');
+      plan.push({
+        mc, platform, childReport, row: null, code: null,
+        args: [childTier, ...childRest, `--mc-version=${mc}`, `--java-home=${jdk}`, ...(childReport ? [`--report=${childReport}`] : [])],
+      });
     }
+  }
+
+  const runnable = plan.filter((p) => p.row === null);
+  const jobs = Math.max(1, Math.min(parseInt(arg('matrix-jobs', '0'), 10) || defaultMatrixJobs(), 8));
+  if (jobs > 1 && runnable.length > 1) {
+    // 多个子进程同时构建同一份测试插件产物会互相覆盖 ⇒ 父进程**先串行构建一次**，子进程复用之（--no-build）。
+    const buildArgs = [tier, '--build-only', ...(arg('only') ? [`--only=${arg('only')}`] : [])];
+    const buildCode = runChild(process.execPath, [fileURLToPath(import.meta.url), ...buildArgs], ROOT, false);
+    if (buildCode !== 0) report.hint(`构建步骤返回 ${buildCode}：并行子进程可能缺少产物（可用 --matrix-jobs=1 回退串行）`);
+    // 端口在父进程一次性预留并去重，避免并发子进程各自挑选时撞车
+    for (const p of runnable) p.args.push('--no-build', `--port=${await reservePort()}`);
+  }
+  if (runnable.length > 0) {
+    const batches = Math.ceil(runnable.length / jobs);
+    report.hint(`并行度 ${jobs}${runnable.length > jobs ? `（${runnable.length} 个版本行，分 ${batches} 批）` : ''}`);
+  }
+
+  // 并发池：每个子进程有独立服务器目录/端口/锁（锁粒度 = 平台 + 版本），输出加 `[mc platform]` 前缀避免互相插行。
+  let nextRow = 0;
+  const runner = async () => {
+    for (;;) {
+      const i = nextRow++;
+      if (i >= runnable.length) return;
+      const p = runnable[i];
+      const tag = `[${p.mc} ${p.platform}]`;
+      p.code = await new Promise((res) => {
+        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...p.args], { cwd: ROOT, shell: false });
+        const pipe = (stream) => {
+          let buf = '';
+          stream.setEncoding('utf8');
+          stream.on('data', (chunk) => {
+            buf += chunk;
+            const lines = buf.split('\n');
+            buf = lines.pop();
+            for (const l of lines) report.raw(`${tag} ${l}`);
+          });
+          stream.on('end', () => { if (buf) report.raw(`${tag} ${buf}`); });
+        };
+        pipe(child.stdout); pipe(child.stderr);
+        child.on('error', (e) => { report.raw(`✘ ${tag} spawn failed: ${e.message}`); res(2); });
+        child.on('close', (c) => res(c ?? 1));
+      });
+      p.row = [p.mc, p.platform, p.code === 0 ? '全绿' : p.code === 1 ? '跑完，部分断言未通过' : `运行失败 (exit ${p.code})`,
+        p.childReport ? p.childReport.replace(ROOT + '\\', '') : '-'];
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, Math.max(runnable.length, 1)) }, runner));
+
+  for (const p of plan) {
+    if (p.code != null) bump(p.code);
+    if (p.row) rows.push(p.row);
   }
   report.table(['mc', '平台', '结果', '报告'], rows, { indent: 2, max: 52 });
   report.flush();

@@ -21,10 +21,12 @@ import { existsSync, readFileSync, readdirSync, appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { connectFake } from '../lib/mc.mjs';
+import { resolveProtocol } from '../lib/protocol.mjs';
 import * as ui from '../lib/theme.mjs';
 import { createReport } from '../lib/report.mjs';
 import { buildPlugin } from './build-plugin.mjs';
-import { runClientScript } from './client-script.mjs';
+import { runClientCase } from './client-script.mjs';
+import { CLIENT_CASE_ORDER } from './interactions.mjs';
 
 const MAX_TAIL = 100;
 /** 插件经 log 通道输出的标记行（套件据插件上报的 logMarkers 校验其可见性）。 */
@@ -41,7 +43,7 @@ export async function runSuite(adapter, opts) {
   const report = opts.report ?? createReport({});
   const notes = opts.notes ?? []; // 平台已知差异（核心不判断平台，只展示）
   const op = (msg) => log(`${ui.color.dim('[e2e]')} ${msg}`);   // 运维行：着色但保留 [e2e] 前缀便于检索
-  const { packages, expected } = buildPackages(opts.pluginsSrc, log, opts.only);
+  const { packages, expected } = buildPackages(opts.pluginsSrc, log, opts.only, opts.noBuild);
 
   if (opts.buildOnly) {
     report.check(true, 'packaging', 'build-only: plugins built, server not started');
@@ -50,13 +52,52 @@ export async function runSuite(adapter, opts) {
   opts.platformName = adapter.name;
   opts.startedAt = Date.now();
   const clientCount = opts.clientsArg != null ? parseInt(opts.clientsArg, 10) : 1;
+
+  // 协议能力（单一事实来源，见 lib/protocol.mjs）：解析一次，随 /config 下发给插件，
+  // 客户端脚本的 skip 判断与插件侧的"不可测"判定共用同一份结果，杜绝版本知识重复。
+  const proto = resolveProtocol({ serverVersion: opts.mcVersion, clientVersion: opts.clientVersion ?? opts.mcVersion });
+  opts.caps = proto.caps;
+  opts.protocol = proto.protocol;
+
+  // 协同栅栏（闭合回路）：插件在事件到达时经 POST /event 上报；客户端脚本**发送动作前**登记
+  // 等待器（无竞态窗口），发送后等待其到达——把"固定 sleep 的开环时间线"换成"事件驱动的闭环"。
+  const ackWaiters = new Set();
+  const recordEvent = (name, plugin, data) => {
+    for (const w of [...ackWaiters]) {
+      if (w.name !== name) continue;
+      if (w.pred && !w.pred(data)) continue;
+      clearTimeout(w.timer);
+      ackWaiters.delete(w);
+      w.resolve({ ok: true, data });
+    }
+  };
+  /** @param {'strict'|'advisory'} mode strict 超时即失败；advisory 仅作时序栅栏（超时不失败）。 */
+  const makeAck = () => (name, pred, timeoutMs = 6000, mode = 'advisory') => {
+    let resolveFn, rejectFn;
+    const p = new Promise((res, rej) => { resolveFn = res; rejectFn = rej; });
+    const w = { name, pred, resolve: resolveFn, timer: null };
+    w.timer = setTimeout(() => {
+      ackWaiters.delete(w);
+      const error = `server did not observe '${name}' within ${timeoutMs}ms (client action not applied on this version?)`;
+      if (mode === 'strict') rejectFn(new Error(error)); else resolveFn({ ok: false, error });
+    }, timeoutMs);
+    ackWaiters.add(w);
+    p.catch(() => {}); // strict 且在 await 前超时时，避免未处理 rejection
+    return p;
+  };
+
   const reports = new Map();       // plugin -> report
   const clientResults = new Map(); // plugin -> [{name, ok, ...}]（套件侧断言：假客户端协同 / 日志标记 / httpServer 可达性）
   const clients = [];
   const tail = [];
   const logMarkers = new Set();    // "<LEVEL>:<payload>"
   let ready = false;               // 服务器就绪 → 连接假玩家
-  let interactiveStarted = false;  // 协同脚本只跑一次
+  // 客户端用例队列：**顺序由测试主进程持有**，插件逐用例"请求下一个"（/client-next）——
+  // 用例彼此独立、单例失败不影响后续；`quit`（断开）永远排在最后且不受 --suite 过滤。
+  const clientCaseQueue = clientCount > 0
+    ? CLIENT_CASE_ORDER.filter((c) => !opts.suites || opts.suites.includes(c) || c === 'quit')
+    : [];
+  let clientCaseIndex = 0;
   let settleTimer = null;
   let resolveDone;
   const done = new Promise((r) => { resolveDone = r; });
@@ -67,6 +108,22 @@ export async function runSuite(adapter, opts) {
     const arr = clientResults.get(plugin) || [];
     arr.push(...results);
     clientResults.set(plugin, arr);
+  };
+
+  const clientCfg = () => ({ clients: clientCount, suites: opts.suites ?? null, mcVersion: opts.mcVersion, caps: opts.caps, protocol: opts.protocol });
+
+  /**
+   * 运行**下一个**客户端用例（**测试主进程为驱动核心**）：插件经 `/client-next` 逐用例请求。
+   * 单例失败只记录结果、不抛给插件（用例隔离）；`quit` 断开后队列耗尽返回 `{ done: true }`。
+   */
+  const nextClientCase = async (plugin) => {
+    if (clientCaseIndex >= clientCaseQueue.length) return { done: true };
+    const caseId = clientCaseQueue[clientCaseIndex++];
+    op(`client  ${ui.color.bold(caseId)} ${ui.color.dim(`(${clientCaseIndex}/${clientCaseQueue.length})`)}`);
+    const { results, skipped } = await runClientCase(caseId, { client: clients[0], cfg: clientCfg(), log, ack: makeAck() });
+    addClientResults(plugin, results);
+    if (caseId === 'quit') { for (const c of clients) { try { c.disconnect(); } catch { /* ignore */ } } }
+    return { case: caseId, ok: !results.some((r) => !r.ok), skipped, done: false };
   };
 
   const maybeSettle = () => {
@@ -98,7 +155,24 @@ export async function runSuite(adapter, opts) {
           clients: clientCount,
           mcVersion: opts.mcVersion,
           suites: opts.suites ?? null,
+          protocol: opts.protocol ?? null,
+          caps: opts.caps ?? null,
         });
+      }
+      if (req.method === 'POST' && url.startsWith('/event')) {
+        const body = JSON.parse((await readBody(req)) || '{}');
+        json(res, 200, { ok: true });
+        if (body && body.name) recordEvent(String(body.name), String(body.plugin || ''), body.data);
+        return undefined;
+      }
+      if (req.method === 'POST' && url.startsWith('/client-next')) {
+        // 插件逐用例"请求下一个"；主进程驱动客户端并返回该用例结果（间隔可能数秒，插件需长超时）。
+        const body = JSON.parse((await readBody(req)) || '{}');
+        try {
+          return json(res, 200, await nextClientCase(String(body.plugin || '')));
+        } catch (e) {
+          return json(res, 200, { done: false, error: String(e?.message ?? e) });
+        }
       }
       if (req.method === 'POST' && url.startsWith('/ready')) {
         const body = JSON.parse((await readBody(req)) || '{}');
@@ -144,13 +218,8 @@ export async function runSuite(adapter, opts) {
     if (body.httpServerPort) {
       addClientResults(plugin, [await checkHttpReachable(body.httpServerPort)]);
     }
-
-    if (interactiveStarted || clientCount <= 0 || clients.length === 0) return;
-    interactiveStarted = true;
-    const { results } = await runClientScript({ client: clients[0], cfg: { clients: clientCount, suites: opts.suites ?? null }, log });
-    addClientResults(plugin, results);
-    // 协同完成后断开 → 插件收到 playerQuit 再上报最终结果
-    for (const c of clients) { try { c.disconnect(); } catch { /* ignore */ } }
+    // 客户端用例不再在这里一次性跑完：插件就绪后经 /client-next **逐用例请求**，
+    // 由 nextClientCase()（测试主进程）驱动——用例独立、单例失败不影响后续。
   };
 
   const onLine = (line) => {
@@ -230,8 +299,9 @@ function listPluginDirs(pluginsSrc) {
     .sort();
 }
 
-/** 构建全部测试插件项目为 `.yeow.zip`，返回 [{name, path}] 与期望插件名列表。 */
-function buildPackages(pluginsSrc, log, only) {
+/** 构建全部测试插件项目为 `.yeow.zip`，返回 [{name, path}] 与期望插件名列表。
+ *  `noBuild=true` 时**复用**已有产物（矩阵并行：多个子进程同时构建同一 dist 目录会互相覆盖）。 */
+function buildPackages(pluginsSrc, log, only, noBuild = false) {
   let dirs = listPluginDirs(pluginsSrc);
   if (only && only.length) {
     dirs = dirs.filter((dir) => only.includes(JSON.parse(readFileSync(join(dir, 'yeow.config.json'), 'utf8')).name));
@@ -242,7 +312,13 @@ function buildPackages(pluginsSrc, log, only) {
   for (const dir of dirs) {
     const cfg = JSON.parse(readFileSync(join(dir, 'yeow.config.json'), 'utf8'));
     expected.push(cfg.name);
-    packages.push({ name: cfg.name, path: buildPlugin(dir, log) });
+    if (noBuild) {
+      const zip = join(dir, 'dist', `${cfg.name}-${cfg.version}.yeow.zip`);
+      if (!existsSync(zip)) throw new Error(`--no-build 但缺少已构建产物：${zip}（应先运行一次构建，例如 --build-only）`);
+      packages.push({ name: cfg.name, path: zip });
+    } else {
+      packages.push({ name: cfg.name, path: buildPlugin(dir, log) });
+    }
   }
   return { packages, expected };
 }

@@ -1,7 +1,7 @@
 // Minecraft（JVM 系）服务器的共享适配实现：Paper / Folia 组合本工厂 + 各自的 jar 解析。
 // 契约见 suite.mjs：start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), kill() }。
 // 假玩家由套件核心默认提供（minecraft-protocol / 1.21.4）；平台不兼容时适配器可实现 connectClients 覆盖。
-import { existsSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -10,6 +10,27 @@ export function newestJar(dir, matches) {
   if (!existsSync(dir)) return null;
   const jars = readdirSync(dir).filter((n) => n.endsWith('.jar') && matches(n)).sort();
   return jars.length ? join(dir, jars[jars.length - 1]) : null;
+}
+
+/**
+ * 在 server.properties 中 upsert 若干键（保留其它用户设置；文件不存在则创建）。
+ * 用于注入**确定性世界**参数（固定种子 / 关闭结构），使前后两次运行的对比有意义。
+ */
+export function patchServerProperties(file, kv) {
+  let text = '';
+  try { if (existsSync(file)) text = readFileSync(file, 'utf8'); } catch { /* 视为空 */ }
+  const seen = new Set();
+  const out = text.split(/\r?\n/).map((line) => {
+    const m = /^([^#=\s][^=]*)=/.exec(line);
+    if (m && Object.prototype.hasOwnProperty.call(kv, m[1])) {
+      seen.add(m[1]);
+      return `${m[1]}=${kv[m[1]]}`;
+    }
+    return line;
+  });
+  for (const [k, v] of Object.entries(kv)) if (!seen.has(k)) out.push(`${k}=${v}`);
+  while (out.length && out[out.length - 1] === '') out.pop();
+  writeFileSync(file, out.join('\n') + '\n');
 }
 
 /**
@@ -39,9 +60,25 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
 
       // 服务器基础文件
       if (!existsSync(join(serverDir, 'eula.txt'))) writeFileSync(join(serverDir, 'eula.txt'), 'eula=true\n');
-      if (!existsSync(join(serverDir, 'server.properties'))) {
-        writeFileSync(join(serverDir, 'server.properties'),
+      const propsFile = join(serverDir, 'server.properties');
+      if (!existsSync(propsFile)) {
+        writeFileSync(propsFile,
           `online-mode=false\nserver-port=${options.port}\nspawn-protection=0\nmax-players=20\ndifficulty=easy\n`);
+      }
+      // **端口每次都必须改写**：端口现在是动态分配的（并行矩阵为每条版本行预留不同端口），
+      // 沿用旧 `server.properties` 会让服务器监听旧端口、而套件/客户端连新端口 ⇒ ECONNREFUSED，
+      // 表现为"假客户端没连上 → player.join 失败 → 一连串客户端断言红"。
+      patchServerProperties(propsFile, { 'server-port': String(options.port) });
+      // **确定性世界（默认开启）**：测试世界每次运行都会重建；随机种子会让地形（海洋/树冠/虚空/冰面）
+      // 在两次运行间不同，从而把实体/方块/事件类断言变成"看运气"、让多版本矩阵结果不可复现。
+      // 固定种子 + 关闭结构生成后，同一次改动的前后对比才有意义。
+      //   · `E2E_SEED=<值>` 指定种子；`E2E_RANDOM_SEED=1` 关闭（回到随机种子，用于模糊/复现地形相关 bug）。
+      //   · `--keep-world` 复用旧世界时种子不生效（属预期）。
+      if (process.env.E2E_RANDOM_SEED !== '1') {
+        patchServerProperties(propsFile, {
+          'level-seed': process.env.E2E_SEED || 'yeow-e2e',
+          'generate-structures': 'false',
+        });
       }
 
       // 部署 runtime 与服务器 jar

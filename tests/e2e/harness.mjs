@@ -19,13 +19,30 @@ import { createReport } from '../lib/report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
-const PORT = 17367;
+// Minecraft 服务器端口在下面 `pickFreePort()` 处解析：默认向 OS 申请空闲端口，`--port=<n>` 可显式指定
+//（矩阵父进程会为每个并行子进程预留互不相同的端口）。写死端口的旧实现无法并行——第二个服务器会
+// 因端口占用而起不来，表现为"插件不上报"的幽灵失败。
 
 function arg(name, def) {
   const a = process.argv.find((x) => x.startsWith(`--${name}=`));
   return a ? a.slice(name.length + 3) : def;
 }
 const has = (n) => process.argv.includes(`--${n}`) || process.argv.some((x) => x.startsWith(`--${n}=`));
+
+/** 向 OS 申请一个空闲端口（listen(0) 后取实际端口再关闭）。 */
+async function pickFreePort() {
+  const { createServer } = await import('node:net');
+  return await new Promise((res, rej) => {
+    const srv = createServer();
+    srv.once('error', rej);
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => res(p));
+    });
+  });
+}
+/** 服务器端口：`--port=<n>` 优先（矩阵父进程为每个子进程预留不同端口），否则自动申请空闲端口。 */
+const PORT = Number(arg('port', '0')) || (await pickFreePort());
 
 const PLATFORM = arg('platform', 'paper').toLowerCase();
 const OUT = arg('outfile', null) ? resolve(arg('outfile')) : null;
@@ -36,13 +53,16 @@ function log(line) { report.raw(line); if (OUT) appendFileSync(OUT, stripAnsi(li
 
 const MC_VERSION = arg('mc-version', '1.21.4');
 
-// ── 串行运行锁：同一棵树同一时间只允许一个 e2e run ──────────────────────────────
-// 为什么需要：同版本并发运行会共用 `server-<mc>` 目录与端口，彼此干扰并产生**幽灵失败**
-//（本会话多次把并发干扰误判成"实体回归"）。锁文件写入 pid 与起始时间：
+// ── 运行锁：**按 (平台, 版本) 粒度** ──────────────────────────────────────────
+// 为什么需要：同一版本 + 同一平台并发会共用 `server-<mc>` 目录与端口，互相干扰并产生**幽灵失败**
+//（本会话多次把并发干扰误判成"实体回归"）。
+// 为什么不再全局：不同版本各有自己的服务器目录与（现在动态分配的）端口，**可以安全并行**——
+// 矩阵据此用 `--matrix-jobs` 并行跑多个版本。
+// 锁文件写入 pid 与起始时间：
 //   · 锁存在且 pid **仍存活** → 直接拒绝（退出码 2），提示明确；
 //   · 锁存在但 pid 已不存在（陈旧锁，例如上次被强杀）→ 覆盖继续；
 //   · 正常/异常退出都会删除锁；`--force-run` 供人工强制忽略存活的锁。
-const LOCK_FILE = join(HERE, '.work', '.run.lock');
+const LOCK_FILE = join(HERE, '.work', `.run-${PLATFORM}-${MC_VERSION}.lock`);
 (function acquireRunLock() {
   mkdirSync(join(HERE, '.work'), { recursive: true });
   const force = has('force-run');
@@ -54,7 +74,8 @@ const LOCK_FILE = join(HERE, '.work', '.run.lock');
     if (Number.isFinite(pid) && pid > 0) { try { process.kill(pid, 0); alive = true; } catch { alive = false; } }
     if (alive && !force) {
       log(`${color.red('✘')} another e2e run is active (pid=${pid}, started=${info.started ?? '?'}, platform=${info.platform ?? '?'})`);
-      log('   同一棵树同一时间只允许一个 e2e run：同版本并发会共用 server-<mc> 目录与端口并互相干扰（幽灵失败）。');
+      log('   同一版本 + 同一平台同时只允许一个 e2e run：并发会共用 server-<mc> 目录与端口并互相干扰（幽灵失败）。');
+      log(`   不同版本可以并行（矩阵用 --matrix-jobs=<n>）；本次锁 = ${PLATFORM} ${MC_VERSION}。`);
       log('   确认没有其它 run 后可加 --force-run 强制继续。');
       process.exit(2);
     }
@@ -87,6 +108,7 @@ const opts = {
   serverArg: arg('server-jar', arg('paper', null)), // --paper 为历史别名
   runtimeArg: arg('runtime', null),
   port: PORT,
+  noBuild: has('no-build'), // 复用已有构建产物（矩阵父进程先串行构建一次，随后并行子进程不再各自构建）
   timeout: parseInt(arg('timeout', '240'), 10),
   buildOnly: has('build-only'),
   keep: has('keep'),
