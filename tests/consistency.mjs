@@ -141,6 +141,146 @@ for (const [label, rel] of [['cn', 'yeow-doc-website/docs/cn/api/event.md'], ['e
 }
 
 // ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · sync surface (migration guard)');
+// ─────────────────────────────────────────────────────────────────────
+// 重构目标（0.8.0，见 docs/.../advanced/sync-api-removal.md）：yeow-api **不再暴露任何
+// 同步入口**——`*Sync` 方法、同步属性读写、`callBatch` 全部移除；同步机制只留内部。
+//
+// 迁移期内用**精确白名单**承载现存条目：白名单只能缩小，不能新增；条目消失却未从白名单
+// 移除同样会失败（避免白名单长期掩盖漂移）。重构完成后应缩到
+//   方法 0 / 访问器 2（`Player.inventory`、`BossBar.handle`）/ e2e 0。
+const SYNC_METHODS_ALLOW = [
+  'addFlagSync', 'addItemSync', 'addPlayerSync', 'addPotionEffectSync', 'addSync', 'attachSync',
+  'awardCriteriaSync', 'breakNaturallySync', 'broadcastSync', 'bytesToStringSync', 'clearPotionEffectsSync', 'clearSync',
+  'compressSync', 'createExplosionSync', 'createObjectiveSync', 'createSync', 'createTeamSync', 'damageSync',
+  'decompressSync', 'deleteFileSync', 'deleteSync', 'destroySync', 'dispatchCommandSync', 'dropItemSync',
+  'ensureBlocksSync', 'existsSync', 'extractDirSync', 'extractSync', 'fromRawSync', 'getActivePotionEffectsSync',
+  'getAdvancementProgressSync', 'getAllSync', 'getBiomeSync', 'getBlockLightLevelSync', 'getBlockSync', 'getChunkAtSync',
+  'getContentsSync', 'getEntitiesSync', 'getEntriesSync', 'getGameRuleSync', 'getHighestBlockYSync', 'getItemInMainHandSync',
+  'getItemInOffHandSync', 'getItemSync', 'getMaxDurabilitySync', 'getMaxPlayersSync', 'getMotdSync', 'getNearbyEntitiesSync',
+  'getObjectivesSync', 'getPlayersSync', 'getScoreSync', 'getServerPathSync', 'getSkyLightLevelSync', 'getSnapshotSync',
+  'getSync', 'getTeamSync', 'getTeamsSync', 'getTopSnapshotSync', 'getTpsSync', 'getVersionSync',
+  'giveExpSync', 'grantAdvancementSync', 'hasPermissionSync', 'isAirSync', 'isChunkGeneratedSync', 'isChunkLoadedSync',
+  'isDirectorySync', 'isSolidSync', 'kickSync', 'listSync', 'loadChunkSync', 'mkdirSync',
+  'performCommandSync', 'playSoundSync', 'removeAllPlayersSync', 'removeFlagSync', 'removeItemSync', 'removePlayerSync',
+  'removePotionEffectSync', 'removeSync', 'resetScoreSync', 'revokeAdvancementSync', 'revokeCriteriaSync', 'sendActionBarSync',
+  'sendBlockChangeSync', 'sendMessageSync', 'sendResourcePackSync', 'sendTabHeaderSync', 'sendTitleSync', 'setBlockSync',
+  'setBorderCenterSync', 'setBorderDamageSync', 'setBorderMovingSync', 'setBorderSizeSync', 'setBorderWarningSync', 'setColorSync',
+  'setContentsSync', 'setCustomNameVisibleSync', 'setDisplayNameSync', 'setDisplaySync', 'setFriendlyFireSync', 'setGameRuleSync',
+  'setItemInMainHandSync', 'setItemInOffHandSync', 'setItemSync', 'setMotdSync', 'setOptionSync', 'setPlayerListNameSync',
+  'setPrefixSync', 'setProgressSync', 'setScoreSync', 'setSeeInvisibleSync', 'setStyleSync', 'setSuffixSync',
+  'setTargetSync', 'setTitleSync', 'setVisibleSync', 'spawnEntitySync', 'statSync', 'stopAllSoundsSync',
+  'stopSoundSync', 'strikeLightningEffectSync', 'strikeLightningSync', 'stringToBytesSync', 'systemPathsSync', 'teleportSync',
+  'unloadChunkSync',
+];
+const SYNC_ACCESSORS_ALLOW = [
+  'BossBar.color', 'BossBar.handle', 'BossBar.progress', 'BossBar.style', 'BossBar.title',
+  'BossBar.visible', 'Entity.boundingBox', 'Entity.customName', 'Entity.fireTicks', 'Entity.hasGravity',
+  'Entity.isGlowing', 'Entity.isInvulnerable', 'Entity.isOnGround', 'Entity.isSilent', 'Entity.location',
+  'Entity.name', 'Entity.passengers', 'Entity.ticksLived', 'Entity.type', 'Entity.vehicle',
+  'Entity.velocity', 'Entity.world', 'LivingEntity.health', 'LivingEntity.isDead', 'LivingEntity.maxHealth',
+  'Player.allowFlight', 'Player.bedLocation', 'Player.displayName', 'Player.exp', 'Player.flySpeed',
+  'Player.food', 'Player.gamemode', 'Player.health', 'Player.inventory', 'Player.isFlying',
+  'Player.isOp', 'Player.isSneaking', 'Player.isSprinting', 'Player.level', 'Player.location',
+  'Player.name', 'Player.online', 'Player.ping', 'Player.saturation', 'Player.totalExperience',
+  'Player.walkSpeed', 'Player.world', 'World.border', 'World.difficulty', 'World.environment',
+  'World.gameRules', 'World.seed', 'World.spawnLocation', 'World.storm', 'World.thundering',
+  'World.time', 'World.worldType',
+];
+const E2E_SYNC_ALLOW = [
+  'appendFileSync', 'assetsExtractSync', 'assetsReadSync', 'broadcastSync', 'bytesToStringSync', 'compressSync',
+  'decompressSync', 'deleteFileSync', 'dispatchCommandSync', 'existsSync', 'getBlockSync', 'getMaxPlayersSync',
+  'getMotdSync', 'getSync', 'getTopSnapshotSync', 'getTpsSync', 'getVersionSync', 'isDirectorySync',
+  'listSync', 'mkdirSync', 'readFileSync', 'sendMessageSync', 'setBlockSync', 'setItemSync',
+  'statSync', 'stringToBytesSync', 'writeFileSync',
+];
+
+/**
+ * 去掉注释与字符串/模板字面量，只留可执行代码。
+ * 目的：JSDoc 里的示例（`teleportSync()`）不能算作"公开面里存在同步入口"。
+ */
+function stripNonCode(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const c = src[i];
+    const d = src[i + 1];
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++; i += 2; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      const q = c;
+      i++;
+      while (i < n) {
+        if (src[i] === '\\') { i += 2; continue; }
+        if (src[i] === q) { i++; break; }
+        i++;
+      }
+      out += '""';
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
+/**
+ * 行级声明解析（这类代码风格稳定：一个成员一行）：
+ * 返回 `{ methods: string[], accessors: 'Class.member'[] }`。
+ * 访问器必须先于方法匹配——否则 `get isGlowing(): boolean {` 会被当成方法 `isGlowing(`。
+ */
+function parseApiDecls(code) {
+  const methods = [];
+  const accessors = [];
+  let cls = null;
+  for (const line of code.split('\n')) {
+    const cm = line.match(/^\s*export\s+(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/);
+    if (cm) cls = cm[1];
+    let m;
+    if ((m = line.match(/^\s*(?:static\s+)?get\s+([A-Za-z_$][\w$]*)\s*\(/))) accessors.push(`${cls}.${m[1]}`);
+    else if ((m = line.match(/^\s*(?:static\s+)?set\s+([A-Za-z_$][\w$]*)\s*\(/))) accessors.push(`${cls}.${m[1]}`);
+    else if ((m = line.match(/^\s*(?:export\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/))) methods.push(m[1]);
+    else if ((m = line.match(/^\s*(?:(?:public|private|protected|static|async|readonly|override)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(/))) {
+      const name = m[1];
+      if (!['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'constructor', 'new', 'typeof'].includes(name)) {
+        methods.push(name);
+      }
+    }
+  }
+  return { methods, accessors };
+}
+
+const apiSrcDir = join(ROOT, 'yeow-api', 'src');
+const apiTsFiles = readdirSync(apiSrcDir).filter((n) => n.endsWith('.ts'));
+const syncMethodNames = [];
+const syncAccessorNames = [];
+for (const f of apiTsFiles) {
+  const decls = parseApiDecls(stripNonCode(read(join('yeow-api', 'src', f))));
+  for (const name of decls.methods) if (name.endsWith('Sync')) syncMethodNames.push(name);
+  syncAccessorNames.push(...decls.accessors);
+}
+sameSet('同步方法（*Sync）只能减少', 'yeow-api', uniq(syncMethodNames), '白名单', SYNC_METHODS_ALLOW);
+sameSet('同步属性访问器只能减少', 'yeow-api', uniq(syncAccessorNames), '白名单', SYNC_ACCESSORS_ALLOW);
+
+// e2e 测试插件：插件跑在 QuickJS 里，不可能引入 node:fs——所以这里的 `*Sync` 全是 Yeow API。
+const e2ePluginFiles = [];
+(function walkPlugins(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'dist', '.yeow'].includes(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walkPlugins(p);
+    else if (/\.(ts|js|mjs)$/.test(p)) e2ePluginFiles.push(p);
+  }
+})(join(ROOT, 'tests', 'e2e', 'plugins'));
+const e2eSyncNames = [];
+for (const f of e2ePluginFiles) {
+  const code = stripNonCode(readFileSync(f, 'utf8'));
+  for (const m of code.matchAll(/(?<![\w$])(?:[A-Za-z_$][\w$]*\.)?([A-Za-z_$][\w$]*Sync)\s*\(/g)) e2eSyncNames.push(m[1]);
+}
+sameSet('e2e 插件的同步调用只能减少', 'plugins', uniq(e2eSyncNames), '白名单', E2E_SYNC_ALLOW);
+
+// ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · version identity');
 // ─────────────────────────────────────────────────────────────────────
 const one = (re, text, label) => {
@@ -150,6 +290,7 @@ const one = (re, text, label) => {
 };
 
 const runtimePom = read('yeow-runtime/jvm/pom.xml');
+const corePom = read('yeow-runtime/jvm/core/pom.xml');
 const templatePom = read('yeow-template/pom.xml');
 const paperPom = read('yeow-runtime/jvm/paper/pom.xml');
 const foliaPom = read('yeow-runtime/jvm/folia/pom.xml');
@@ -162,6 +303,8 @@ const parentArtifact = /<artifactId>yeow-runtime-parent<\/artifactId>\s*<version
 const found = {
   'runtime parent pom': one(parentArtifact, runtimePom, 'yeow-runtime/jvm/pom.xml'),
   'pom <quickjs.version>': one(/<quickjs\.version>([^<]+)<\/quickjs\.version>/, runtimePom, 'quickjs.version'),
+  // core 的 parent 版本此前没有被覆盖：只改 core 会静默漂移（Maven 只有在父 POM 解析失败时才兜住）
+  'core module parent': one(parentArtifact, corePom, 'core/pom.xml parent'),
   'paper module parent': one(parentArtifact, paperPom, 'paper/pom.xml parent'),
   'folia module parent': one(parentArtifact, foliaPom, 'folia/pom.xml parent'),
   'template pom': one(/<artifactId>yeow-template<\/artifactId>\s*<version>([^<]+)<\/version>/, templatePom, 'yeow-template/pom.xml'),
