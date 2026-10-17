@@ -1,6 +1,6 @@
 # 文件系统 API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```js
 import { fs } from 'yeow-api';
@@ -21,9 +21,6 @@ plugin 段自动阻止 `../` 穿越；server 段同样阻止逃逸出服务器�
 ```js
 import { fs } from 'yeow-api';
 
-fs.readFileSync('config.json', 'utf8');   // fs:plugin.readFile：plugins/<插件名>/config.json
-fs.server.readFileSync('eula.txt', 'utf8'); // fs:server.readFile：服务器根/eula.txt
-fs.outer.readFileSync('/etc/hosts', 'utf8'); // fs:outer.readFile：任意路径
 ```
 
 > **权限**：plugin 段节点（`fs.*`）默认允许。`fs.server.*` / `fs.outer.*` 默认拒绝，须在 `yeow.config.json` 的 `permissions` 中声明（构建后自动计算进 `computedPermissions`）：`"fs:server.*"`（整组）或节点级（如 `"fs:server.readFile"`）。`"fs:*"` 通配整个 fs 通道（含 server/outer）。未声明调用返回错误 `Permission denied: fs:server.<op>`（异步 API 以 Promise reject 呈现）。详见 [权限与原生服务可信性](../permissions.md)。
@@ -36,13 +33,12 @@ fs.outer.readFileSync('/etc/hosts', 'utf8'); // fs:outer.readFile：任意路径
   - `Uint8Array` 始终按原始字节写入（encoding 选项被忽略）。
 - 底层协议仍以 Base64 承载二进制数据（`readBase64` / `writeBase64` / `appendBase64` 节点），公共 API 不暴露 Base64 专用方法。
 
-## fs.stat(path) / fs.statSync(path)
+## fs.stat(path)
 
 获取文件状态（类型/大小/时间戳）。路径不存在报错。
 
 ```ts
 fs.stat('config.json'): Promise<FileStat>
-fs.statSync('config.json'): FileStat
 
 interface FileStat {
   isFile: boolean       // 常规文件
@@ -54,61 +50,49 @@ interface FileStat {
 ```
 
 ```ts
-const s = fs.statSync('big.bin');
+const s = await fs.stat('big.bin');
 console.log(s.size, s.mtimeMs);
 ```
 
-## fs.readFile(path, options?) / fs.readFileSync(path, options?)
+## fs.readFile(path, options?)
 
 读取文件。`options` 可为 `'utf8' | 'base64'` 或 `{ encoding: 'utf8' | 'base64' }`。
 
 ```ts
 fs.readFile('image.png'): Promise<Uint8Array>               // 默认：二进制
-fs.readFileSync('image.png'): Uint8Array
 fs.readFile('config.json', 'utf8'): Promise<string>         // UTF-8 文本
-fs.readFileSync('config.json', { encoding: 'utf8' }): string
 fs.readFile('blob.bin', 'base64'): Promise<string>          // Base64 字符串
-fs.readFileSync('blob.bin', 'base64'): string
 ```
 
-## fs.writeFile(path, data, options?) / fs.writeFileSync(path, data, options?)
+## fs.writeFile(path, data, options?)
 
 写入文件（覆盖）。`data: string | Uint8Array`；`options` 可为 `'utf8' | 'base64'` 或 `{ encoding }`。
 
 ```ts
 fs.writeFile('log.txt', 'hello'): Promise<void>             // 字符串默认 UTF-8
-fs.writeFileSync('log.txt', 'hello'): void
 fs.writeFile('out.bin', bytes): Promise<void>               // Uint8Array 原始字节
-fs.writeFileSync('out.bin', bytes): void
 fs.writeFile('from.b64', base64str, 'base64'): Promise<void> // base64 解码后写入
 ```
 
-## fs.appendFile(path, data, options?) / fs.appendFileSync(path, data, options?)
+## fs.appendFile(path, data, options?)
 
 追加写入，文件不存在时自动创建。数据与编码语义和 `writeFile` 完全一致：
 
 ```ts
 fs.appendFile('log.txt', 'new line\n'): Promise<void>
-fs.appendFileSync('log.txt', 'new line\n'): void
 fs.appendFile('out.bin', bytes): Promise<void>
 fs.appendFile('from.b64', base64str, 'base64'): Promise<void>
 ```
 
 ## 其他
 
-默认为异步（`Promise`），同步版本加 `Sync` 后缀。
-
+全部异步（返回 `Promise`）。
 ```ts
 fs.exists(path): Promise<boolean>
-fs.existsSync(path): boolean
 fs.isDirectory(path): Promise<boolean>
-fs.isDirectorySync(path): boolean
 fs.deleteFile(path): Promise<boolean>
-fs.deleteFileSync(path): boolean
 fs.mkdir(path): Promise<void>
-fs.mkdirSync(path): void
 fs.list(path): Promise<string[]>
-fs.listSync(path): string[]
 ```
 
 `list` 返回目录条目名（不含路径前缀，与 Node `fs.readdir` 一致）；`path` 为目录路径（不存在或非目录时抛错）。
@@ -120,8 +104,6 @@ fs.listSync(path): string[]
 `fs.server` 与 `fs.outer` 暴露与 `fs` 完全相同的操作集合，仅访问范围与权限不同：
 
 ```ts
-fs.server.readFileSync('server.properties', 'utf8') // fs:server.readFile（服务器根）
-fs.outer.writeFileSync('/tmp/data.txt', 'x')        // fs:outer.writeFile（任意路径）
 ```
 
 ### 系统路径（outer 段）
@@ -130,7 +112,6 @@ fs.outer.writeFileSync('/tmp/data.txt', 'x')        // fs:outer.writeFile（任�
 
 ```ts
 fs.outer.systemPaths(): Promise<{ home: string; desktop: string; temp: string }>
-fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 // → { home: "C:\\Users\\YeXin", desktop: "C:\\Users\\YeXin\\Desktop", temp: "C:\\Users\\YeXin\\AppData\\Local\\Temp" }
 ```
 
@@ -140,7 +121,7 @@ fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 | `desktop` | 桌面目录（`<home>/Desktop`，可能不存在） |
 | `temp`    | 系统临时目录                             |
 
-`desktop` / `temp` 返回的路径可直接传给 outer 段操作（如 `fs.outer.writeFileSync(path.join(p.temp, 'x.txt'), ...)`）。`systemPaths` 属于 outer 段节点（`fs:outer.systemPaths`），需要 `fs:outer.*` 或 `fs:outer.systemPaths` 权限。
+`desktop` / `temp` 返回的路径可直接传给 outer 段操作（如 `await fs.outer.writeFile(path.join(p.temp, 'x.txt'), ...)`）。`systemPaths` 属于 outer 段节点（`fs:outer.systemPaths`），需要 `fs:outer.*` 或 `fs:outer.systemPaths` 权限。
 
 ### 服务器根目录（outer 段）
 
@@ -148,7 +129,6 @@ fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 
 ```ts
 fs.outer.getServerPath(): Promise<string>
-fs.outer.getServerPathSync(): string
 // → "C:\\Users\\YeXin\\server"
 ```
 
@@ -290,7 +270,7 @@ cfg.version = 2;
 await fs.writeFile('config.json', JSON.stringify(cfg, null, 2)); // string 默认 utf8
 
 // 服务器级文件（需 fs:server.*）
-const props = fs.server.readFileSync('server.properties', 'utf8');
+const props = await fs.server.readFile('server.properties', 'utf8');
 
 // 二进制图片：默认 Uint8Array，直接读写
 const icon = await fs.readFile('icon.png');        // Uint8Array

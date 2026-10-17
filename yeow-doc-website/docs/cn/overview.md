@@ -38,7 +38,7 @@ API 参考      api/README.md           按模块分组的完整索引（Player 
 ## 关键概念速览
 
 - **生命周期**：游戏 API 操作需在 `onLoad` 内进行；`onInit` 前仅注册回调
-- **异步优先**：API 默认返回 `Promise`，同步操作加 `Sync` 后缀；大量操作用 `await` 循环而非同步阻塞
+- **全异步**：API 全部返回 `Promise`（没有 `*Sync` 入口）；大量操作用 `await` 循环，读多个字段用 `await x.snap()`
 - **权限声明**：`fs` / `http` / 原生服务 / 资源解压等敏感操作需在 `yeow.config.json` 中声明，未声明调用返回错误
 - **插件包**：`.yeow.zip` 平台无关，放入 `plugins/Yeow/` 自动加载，或 `/yeow install <url>` 一键安装
 

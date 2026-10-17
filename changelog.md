@@ -6,18 +6,80 @@
 
 ## 2026-10-17
 
+### 移除同步 API（0.8.0，破坏性）
+
+- **API 层不再有任何同步入口**：删除 **127 个 `*Sync` 名字 / 140 处声明**、**81 个同步属性访问器**（仅保留
+  `Player.inventory`、`BossBar.handle` 两个纯本地 getter）、`callBatch` 与 `call` 导出；65 段
+  `@yeow-sync-warning` 注释一并移除（约 650 行）。缘由与"试过哪些缓解手段仍不管用"见
+  `yeow-doc-website/docs/cn/advanced/sync-api-removal.md`（状态已改为**已落地**）。
+- **补齐异步 API**：`world.getTime/setTime/getStorm/setStorm/getThundering/setThundering/getDifficulty/
+  setDifficulty/getSpawnLocation/setSpawnLocation`；`Player.getName()`；`isOp`/`isOnline`/`isFlying`/
+  `isSneaking`/`isSprinting`/`isGlowing`/`isInvulnerable`/`isSilent`/`hasGravity`/`isOnGround`/`isDead`
+  去掉 `Async` 后缀（属性名即方法名）。
+- **新增只读快照 `snap`（任务族）**：`player.snap` / `entity.snap` / `world.snap` —— 一次往返取回常用状态，
+  返回**冻结**对象（`PlayerSnapshot` / `EntitySnapshot` / `WorldSnapshot`，`PlayerSnapshot extends
+  EntitySnapshot`）；本地辅助 `isAlive`/`isLiving`/`distanceTo`/`isWithin`/`gameRule`/`isRaining`/
+  `toObject`/`toJSON`。这是"删掉属性访问器"之后读取多个字段的推荐姿势。
+- **控制面改为可等待**：`registerCommand` / `registerPermission` 返回 `Promise`；`eventOn` 返回带
+  `ready` 的订阅句柄——**同一段代码里"订阅后立刻触发"必须 `await sub.ready`**（Folia 上订阅走全局 region、
+  游戏操作走目标 region，两者没有 FIFO 保证；实测 `playerLevelChange`/`playerGameModeChange` 因此丢事件）。
+- **事件注册拆成两种语义（默认给初学者的是"订阅"）**：
+  - `eventOn(type, handler)` = **订阅/观察**：只读（类型上是 `Readonly<Event>`）、**不让事件桥等待**
+    ——运行时投递后立即继续，不生成 `_eventId`、不注册 pend、不应用回写。观察者因此绝不会把事件拖到超时。
+  - `eventIntercept(type, handler)` / `eventIntercept(type, { manualRelease: true }, handler)` = **拦截**：
+    可修改/取消事件，桥等待 `event.complete`（仍是 5s 兜底）。
+  - 协议：`event.subscribe` 增加 `mode: "watch"`（缺省 = 拦截）；Paper/Folia 的事件桥各拆出
+    `watchSubs` 表，先投观察者（不等待）、再处理拦截者（等待）。
+  - `permissionCheck` 是请求/响应（必须给出 `{ allowed }`），`eventOn` 对它**强制**走拦截路径。
+  - e2e 新增 `watch-does-not-modify`：观察者里写 `e.cancelled = true`，断言方块**仍然被破坏**
+    （写回未生效）；同套件用 `BlockBreakEvent` 的实际坐标有界轮询确认（Paper 136/0）。
+- **JS 侧现在是纯消息通道（验收不变量）**：任何公开 API 都**不读取 `$send` 的返回值**——
+  - `getEnv()` 改为**纯本地读取**：静态字段由运行时在加载时注入 `globalThis.__env`，`timestamp` 由本地
+    高精度时钟每次计算（不再是一个 `env` 通道往返，也不再是"同步 API"）；
+  - `service` 的 `register` / `registerNative` / `info` / `unregister` 改为 **cb 回投**（运行时新增对应分支），
+    注册结果（serviceId / token / exists）从回调取得；
+  - `worker` / `http` 的发送 helper 不再接收/检查返回值（`create` / `postToMain` 的问题在随后的
+    `load()` 或运行时日志里暴露）；
+  - 判据：把 `$send` 换成"异步网络发送"不改变任何 API 语义。`tests/consistency.mjs` 增加静态守护
+    ——**`$send` 只能作为语句出现**（`= $send(` / `return $send(` 一律报错）。
+- **控制帧去阻塞**：`event.complete` / `command.tabComplete` 改用 task 帧内部字段 `noReply`（异步执行、不回投），
+  JS 线程不再为**每个事件**阻塞一次跨线程往返；空 `cb` 仍是同步语义（独立契约，JUnit 守护）。
+- **`http.listen` 改 `Promise<HttpResult>`**：运行时为 `http:listen` 增加 `cb` 分支（IO 线程起服务并回投）。
+- **`util` / `fs` 的异步路径不再偷偷同步**：`toB64` 与流式 UTF-8 编解码改用本地 `TextEncoder`/`TextDecoder`
+  （此前 `util.toB64` 会在异步 gzip 内部做一次同步往返）。`TextDecoder` 的 `{stream:true}` 在桥上未实现，
+  `fs` 自带的跨块分帧逻辑保留。
+- **守护**：`tests/consistency.mjs` 新增四条——`*Sync` 名字白名单（现为 0）、访问器白名单（现为 2）、
+  `yeow-api` 内不得出现同步 `call()`、API 文档（cn+en）不得出现 `xxxSync(`；负向验证均通过。
+- **验证**：`quickjs` 4/4；Paper **135 passed / 0 failed**（含方块基准）；Folia **129 / 6**（6 项 = 平台差异 2 项
+  `scoreboard`/`player-teleport-event` + 依赖 `/yeow` 管理命令的四个探针，见下）。
+  12 行矩阵：Paper `134/0`（1.18.2、1.21.1、1.21.4）、`131/1`（1.19.4/1.20.4，仅不可测的 `client-player-command`）、
+  `133/1`（1.21.8/26.1.2，仅 `client-sneak-event`）；Folia `128/6`（1.21.4）等，明细见 `tests/README.md`。
+- e2e 插件 75 处同步调用全部迁移；`task` 套件保留一处**手写 `$send`** 作为同步机制基线（同时验证逃生门未被删掉）。
+- **Folia 跨 region 一致性**：`world.set*` 走全局 region、`world.get*` 走目标区块 region，两者**没有先后保证**
+  （以前靠"同步阻塞"串行化）。全异步后，测试改为**有界等待**写入可见（不再放宽断言）；插件侧同理——
+  "写完立刻读"在 Folia 上应视为最终一致。
+
+### 已知项：Folia 缺少 `/yeow` 管理命令（非本次引入）
+
+- 审计批次新增的四个探针（`reload:re-ready` ×2、`cmd:shared-survives-unload`、`http:sweep-after-reload`）
+  依赖 `/yeow reload|unload`；Folia 运行时**尚未移植管理命令**，因此这四项在 Folia 上必然失败。
+  它们在 Paper 上全绿；Folia 的"真实能力断言"（含 `snap`、事件、任务、命令）全部通过。
+- 待办：移植 `/yeow`（约 200 行）后这四项应自动转绿；在此之前矩阵报告中按"已知项"标注，不伪装成平台差异。
+
 ### 测试套件（矩阵并行 + 假客户端）
 
 - **多版本矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`）逐 **(平台, 版本)** 行并行。构建集中在一次串行 `--build-only` 中完成，各行以 `--no-build` + 独立端口启动；端口由父进程预留，运行锁按 (平台, 版本) 粒度（`.run-<platform>-<mc>.lock`）。输出带 `[<mc> <platform>]` 前缀、行序按矩阵表、退出码语义不变。整张矩阵 12 行耗时 **2.1 分钟**。
 - **适配器始终写入 `server-port`**：矩阵各行使用预留端口，缓存的世界目录不再让服务器滞留在旧端口。
 - **聊天 / 命令载荷按版本协议构造**（`tests/lib/protocol.mjs`）：该库不提供 `client.chat`；`chat_message.acknowledged` 为 3 字节 buffer（类型不符会导致序列化失败并中断库的收发循环，服务端随后 `Timed out`）。
 
-### 矩阵结果（2026-10-17，统一口径 通过 / 未通过）
+### 矩阵结果（2026-10-17 最终，统一口径 通过 / 未通过）
 
-Paper —— 1.18.2 `120/0`；1.19.4 `116/2`；1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`（需 JDK 25，假客户端用 26.1）。
-Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`（1.21.1 / 26.1.2 上游无构建）。
+> 口径：`--no-block-bench`（矩阵跳过方块基准）⇒ 每行少 1 项，故总数为 **134**；单独跑 `full` 为 **135**。
 
-未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）。
+Paper —— 1.18.2 `134/0`；1.19.4 `131/1`；1.20.4 `131/1`；1.21.1 `134/0`；1.21.4 `134/0`；1.21.8 `133/1`；26.1.2 `133/1`（需 JDK 25，假客户端用 26.1）。
+Folia —— 1.19.4 `124/8`；1.20.4 `125/7`；1.21.4 `128/6`；1.21.8 `127/7`（1.21.1 / 26.1.2 上游无构建）。
+
+未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（本轮仅 1.19.4）、`client-sneak-event`（1.21.8 / 26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）；**Folia 缺 `/yeow` 管理命令导致的探针 4 项**（见「已知项」）。`world-query`（26.1.2）本轮未复现（此前记录为已知项，保留观察）。
 
 ### 审计修复：运行时缺陷（P0/P1）
 

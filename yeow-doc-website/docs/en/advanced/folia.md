@@ -230,12 +230,14 @@ the event (already dispatched, waiting for the target region's tick) belong to t
 the event thread, so "JS is busy with the event" and "the dispatched task has nobody to run it" can no longer block
 each other.
 
-### ⚠️ Synchronous-API warning: never use sync APIs (they self-deadlock with the events they trigger)
+### ⚠️ Synchronous-API warning (historical: the sync API was removed in 0.8.0)
 
 <a id="sync-api-warning"></a>
 
-> **Rule (quotable as-is): no serious project should use the synchronous API in a Yeow plugin** (`xxxSync()`, synchronous
-> setters, synchronous property writes).
+> **Since 0.8.0 the API exposes no synchronous entry points at all** (`*Sync`, synchronous setters and
+> synchronous property writes are all gone), so the deadlock below **cannot be written** in normal plugin code.
+> This section is kept as a **mechanism explanation**: it explains why the removal was necessary, and why the only
+> remaining synchronous form (a hand-written `$send`) is just as dangerous.
 >
 > The reason is not "slowness" but a **self-deadlock**: a plugin owns exactly **one JS thread**, a synchronous call makes
 > that thread **block until the call completes**, and many game operations **fire a server event** while completing
@@ -244,9 +246,8 @@ each other.
 > handled => self-deadlock** until the **5s timeout** (plus a watchdog report on Folia). **This is independent of the call
 > site and of the platform (Paper behaves the same way).**
 >
-> **The sync API is being removed** (at the API level; the underlying mechanism stays). For the full reasoning - why warnings are
-> not enough, which mitigations we tried and why none suffices, and the costs we accept - see
-> [Why the Sync API Is Going Away](sync-api-removal.md).
+> For the full reasoning — why warnings are not enough, which mitigations we tried and why none suffices, and the
+> costs we accept — see [Why the Sync API Is Going Away](sync-api-removal.md).
 
 #### The mechanism: one JS thread + a blocking call + the event it triggers
 
@@ -291,7 +292,6 @@ of task: one that is **already dispatched and legally executable by the current 
 
 | Anti-pattern | Consequence |
 | --- | --- |
-| Calling `teleportSync()` anywhere (when the plugin subscribes to `playerTeleport`) | **guaranteed** 5s self-deadlock; watchdog on Folia |
 | Executing a command synchronously anywhere (when subscribed to `playerCommand` / `serverCommand`) | same |
 | Synchronous property writes that fire events (`player.health = x`, `world.time = x`, ...) | same |
 | Long synchronous batch work inside a callback (thousands of synchronous block writes) | blocks every message of the plugin -> event and heartbeat timeouts |
@@ -303,7 +303,6 @@ of task: one that is **already dispatched and legally executable by the current 
 ```ts
 // BAD: the sync call fires an event this plugin subscribes to,
 //      while the only thread able to handle it is blocked on this very line
-player.teleportSync(loc);                    // -> PlayerTeleportEvent -> 5s self-deadlock
 
 // GOOD: use the async API; await yields the JS thread so the event can be handled
 await player.teleport(loc);                  // async: does not block the thread

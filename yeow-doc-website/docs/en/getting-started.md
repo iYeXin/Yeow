@@ -6,12 +6,13 @@
 > **AI-Assisted Programming**: This page is for human reading. If you're using an AI programming assistant (Codex, OpenCode, DSH and other Harness products), it's recommended to first have the AI read the [AI-Assisted Startup Guide](/ai-agent) — in any Harness product, **copy this link or page content to the AI**, and describe your needs (e.g., "create a plugin with a /back command"), the AI will guide you through project creation, development, and debugging. Complete documentation can also be downloaded as a package ([docs.zip](/docs.zip)) to feed to the AI.
 
 > [!WARNING]
-> **Never use the synchronous API (anywhere, not just inside callbacks).** A plugin owns exactly **one JS thread**: a sync
-> call blocks it, and many game operations **fire an event while completing** (e.g. `player.teleportSync()` ->
-> `PlayerTeleportEvent`). If this plugin subscribes to that event, the event must be handled by **the very thread that is
-> blocked** => **self-deadlock** until the **5s timeout** (plus a watchdog report on Folia).
-> **Always use the asynchronous API** (`await` / callbacks / batch APIs). Independent of the call site and of the platform
-> (Paper included). Full mechanism: [Folia guide - Synchronous-API warning](advanced/folia.md#sync-api-warning).
+> **The API is fully asynchronous**: there are no `*Sync` methods and no synchronous property access
+> (`p.health`, `world.time` and friends are gone). A plugin owns exactly **one JS thread**; a sync call
+> blocks it, and many game operations **fire an event while completing** — an event that must be handled
+> by that same blocked thread ⇒ **self-deadlock**. Always `await`.
+>
+> When reading several fields use a **read-only snapshot**: `const s = await player.snap()` (one round
+> trip, then everything is local). Full rationale: [Why the sync API was removed](advanced/sync-api-removal.md).
 
 ## Create Project
 
@@ -125,44 +126,45 @@ onUnload(() => {
 
 > **Lifecycle**: Game API operations must be performed within `onLoad`. Top-level code outside `onLoad` can only register callbacks, not operate on the game.
 
-## Async-First
+## Fully Async API
 
-Yeow API is async by default (`Promise`), synchronous operations add `Sync` suffix:
+Every game operation returns a `Promise` — `await` it; never block the JS thread:
 
 ```ts
-// Async — Does not block JS thread
 await player.sendMessage('<green>Hello</green>');
 await world.setBlock(0, 65, 0, 'minecraft:stone');
 await broadcast('Hello!');
 const p = await Player.get('Notch');
-
-// Synchronous — Blocks until complete
-player.sendMessageSync('<red>Urgent!</red>');
-const q = Player.getSync('Notch');
+const ping = await p.getPing();
+const time = await world.getTime();
 ```
 
-Property access (`player.ping`, `world.time`) is always synchronous.
+**Use a snapshot when reading several fields** (one round trip, then everything is local):
 
-> For large numbers of repetitive operations, use async API (`await` loops) to avoid blocking the JS thread. See [Advanced Knowledge](advanced.md).
+```ts
+const s = await player.snap();
+log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.y},${s.location.z}`);
+```
 
-> [!WARNING]
-> **Do not use synchronous operations** (`*Sync` methods, synchronous property access) - **nowhere at all**. A sync call
-> blocks the plugin's only JS thread, while the events it **itself triggers** (e.g. `teleportSync()` ->
-> `PlayerTeleportEvent`) must be handled by that same thread => **a guaranteed self-deadlock until the 5s timeout**.
-> See [Events & Callbacks - Event Reentrant Deadlock](advanced/events.md#event-reentrant-deadlock) and the
-> [Folia guide - Synchronous-API warning](advanced/folia.md#sync-api-warning).
+A snapshot is a copy at one point in time and is `Object.freeze`-d; writes still go through setters
+(`await p.setHealth(20)`). See [Player snapshot](api/player.md#read-only-snapshot-snap) /
+[Entity](api/entity.md#read-only-snapshot-snap) / [World](api/world.md#read-only-snapshot-snap).
+
+> For bulk work use `await` loops or `postBatch`. Why sync is gone:
+> [Why the sync API was removed](advanced/sync-api-removal.md).
 
 ## Common API Overview
 
 | What You Want to Do              | What to Use                                                    | Documentation             |
 | -------------------------------- | -------------------------------------------------------------- | ------------------------- |
-| Player send message / teleport / properties | `player.sendMessage()` / `player.teleport()` / `player.ping` | [Player](api/player.md)   |
-| Set block / time / weather       | `world.setBlock()` / `world.time`                              | [World](api/world.md)     |
+| Player send message / teleport / properties | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
+| Read several player fields at once | `await player.snap()`                                        | [Player](api/player.md#read-only-snapshot-snap) |
+| Set block / time / weather       | `await world.setBlock()` / `await world.setTime()`             | [World](api/world.md)     |
 | Subscribe to events              | `eventOn('playerJoin', handler)`                               | [Event](api/event.md)     |
-| Register command + Tab completion | `registerCommand()` or `Command.create()`                      | [Command](api/command.md) |
-| Read/write plugin data files     | `fs.readFileSync()` / `fs.writeFileSync()`                     | [FS](api/fs.md)           |
-| Read packaged resources          | `getAssetsPath()` (`yeow-dev`) + `assetsReadSync()`            | [Assets](api/assets.md)   |
-| Read/write player/block persistent data | `player.setPdc()` / `player.getPdc()`                  | [PDC](api/pdc.md)         |
+| Register command + Tab completion | `await registerCommand()`                                     | [Command](api/command.md) |
+| Read/write plugin data files     | `await fs.readFile()` / `await fs.writeFile()`                 | [FS](api/fs.md)           |
+| Read packaged resources          | `getAssetsPath()` (`yeow-dev`) + `await assetsRead()`          | [Assets](api/assets.md)   |
+| Read/write player/block persistent data | `await player.setPdc()` / `await player.getPdc()`       | [PDC](api/pdc.md)         |
 | Inter-plugin communication / native programs | `registerService()` / `registerNativeService()`        | [Service](api/service.md) |
 | Logging                          | `log.info()` / `console.log()`                                 | [Log](api/log.md)         |
 

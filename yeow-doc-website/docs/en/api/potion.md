@@ -1,6 +1,6 @@
 # Potion API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 Potion effect operations. Apply to **`LivingEntity`** (including Player — Player inherits LivingEntity, so it works directly).
 
@@ -29,7 +29,6 @@ interface PotionEffect {
 ```js
 // Add a potion effect (type is a minecraft registry key)
 await entity.addPotionEffect({ type: 'minecraft:speed', duration: 200, amplifier: 1 });
-await entity.addPotionEffectSync({ type: 'minecraft:speed', duration: 200, amplifier: 1 });
 
 // Remove a specific effect
 await entity.removePotionEffect('minecraft:speed');

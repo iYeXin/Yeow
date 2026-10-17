@@ -1,6 +1,6 @@
 # Server API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```js
 import { broadcast, broadcastSync, dispatchCommand, dispatchCommandSync, setMotd, setMotdSync, getMotd, getVersion } from 'yeow-api';
@@ -10,21 +10,18 @@ import { broadcast, broadcastSync, dispatchCommand, dispatchCommandSync, setMotd
 
 ```js
 broadcast(msg)                // Promise — async
-broadcastSync(msg)            // void — sync
 ```
 
 ## Execute command
 
 ```js
 await dispatchCommand('op Notch')       // Promise<boolean>
-dispatchCommandSync('say hello')        // boolean — sync
 ```
 
 ## Server MOTD
 
 ```js
 await setMotd('<red>New MOTD</red>')    // Promise — supports MiniMessage
-setMotdSync('A Minecraft Server')       // void — sync
 ```
 
 > [!WARNING]
@@ -35,7 +32,7 @@ setMotdSync('A Minecraft Server')       // void — sync
 **To override the server list (MOTD / icon / player count) per-ping, modify it in the `serverPing` event** — `setMotd` sets the **global default MOTD** (persistent, visible to all clients); the write-back in `serverPing` only affects **that** ping response and has **higher priority, overriding the result of `setMotd`/`server-icon.png`**. Use this approach when you need to change the displayed MOTD **without persisting it**:
 
 ```js
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     return {
         motd: '<green>Hi</green>',        // override that ping's MOTD (not overridden if not returned)
         icon: base64Png,                  // override that ping's icon (not overridden if not returned)
@@ -54,21 +51,18 @@ eventOn('serverPing', (e) => {
 
 ```js
 await getMotd()          // Promise<string>
-getMotdSync()            // string — sync
 await getVersion()       // Promise<string>
-getVersionSync()         // string — sync
 ```
 
 ## Server TPS
 
 ```js
 await getTps()           // Promise<{ tps1m, tps5m, tps15m }>
-getTpsSync()             // { tps1m, tps5m, tps15m } — sync
 ```
 
 > ⚠ **Not guaranteed across platforms**: TPS is a runtime metric of the host platform (on the Paper platform it is based on `Bukkit.getTPS`) — other platform runtimes are not guaranteed to support it, and the concept of TPS may change in the future. Validate the return values yourself before using them.
 
-> **Folia platform behavior**: Folia uses regionized multithreading and has **no global TPS concept** — the `tps1m` / `tps5m` / `tps15m` values of `getTps` (and `getTpsSync`) all return `null` (no throw, no reject). Plugins should detect that TPS is unavailable based on this and degrade gracefully, for example:
+> **Folia platform behavior**: Folia uses regionized multithreading and has **no global TPS concept** — the `tps1m` / `tps5m` / `tps15m` values of `getTps` all return `null` (no throw, no reject). Plugins should detect that TPS is unavailable based on this and degrade gracefully, for example:
 
 ```js
 const tps = await getTps();
@@ -79,5 +73,4 @@ if (tps.tps1m == null) { /* */ }
 
 ```js
 await getMaxPlayers()    // Promise<number>
-getMaxPlayersSync()      // number — sync
 ```

@@ -1,6 +1,6 @@
 # Block API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 `Block` 是**统一的方块概念**：数据描述符（类型 + 方块状态）+ 可选的**世界位置（`location`）**。是否带位置只影响能否执行世界操作（如 `breakNaturally`）。
 
@@ -22,13 +22,10 @@ block.matches('minecraft:water', { level: 8 })      // 类型/状态匹配（忽
 
 // 材料级静态判断（基于 type，委托 Material；不依赖位置/状态）：
 block.isSolid()          // Promise<boolean>
-block.isSolidSync()      // boolean
 block.isAir()            // Promise<boolean> — 是否为空气
-block.isAirSync()        // boolean
 
 // 世界操作（需要 location，否则报错）：
 block.breakNaturally(itemStack)       // Promise<boolean> — 模拟使用工具自然破坏并掉落物品，不传参数仍产生掉落，如需模拟空手挖掘，使用 `minecraft:paper` 等占位
-block.breakNaturallySync(itemStack)   // boolean
 ```
 
 状态对应 **Minecraft 原版的方块状态**（键值对枚举，**值保留原版类型**——数字/布尔/字符串），如 `minecraft:water[level=8]` → `{ type: "minecraft:water", state: { level: 8 } }`、`minecraft:stone[waterlogged=false]` → `{ waterlogged: false }`。
@@ -59,7 +56,7 @@ await b.breakNaturally();
 ```ts
 import { World, Block } from 'yeow-api';
 
-const world = World.getSync('world');
+const world = await World.get('world');
 
 await world.setBlock(0, 65, 0, 'minecraft:stone');                                  // 字符串（兼容，无状态）
 await world.setBlock(0, 65, 1, Block.of('minecraft:water', { level: '8' }));        // 描述符（带状态）
@@ -72,7 +69,6 @@ await world.setBlock(0, 65, 2, Block.of('minecraft:chest', { facing: 'north' }))
 
 ```ts
 Material.isSolid('minecraft:stone');   // Promise<boolean>
-Material.isSolidSync('minecraft:stone'); // boolean
 Material.isAir('minecraft:air');       // Promise<boolean>
 ```
 
@@ -83,14 +79,14 @@ Material.isAir('minecraft:air');       // Promise<boolean>
 ```ts
 import { World, Block } from 'yeow-api';
 
-const world = World.getSync('world');
-const b = world.getBlockSync(0, 65, 0);
+const world = await World.get('world');
+const b = await world.getBlock(0, 65, 0);
 
 if (b?.matches('minecraft:stone')) {
     await b.breakNaturally();
 }
 
 // 读取状态后原样写回（带状态的水桶放置）
-const water = world.getBlockSync(1, 65, 0);
+const water = await world.getBlock(1, 65, 0);
 await world.setBlock(1, 65, 0, water);
 ```

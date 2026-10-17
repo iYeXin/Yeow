@@ -10,7 +10,8 @@ Paper 系事件触发
   → eventData() 提取字段（基本类型，无平台对象引用）
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={事件数据})) → JS 线程
-  → 主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
+  → **观察者（eventOn）**：投递后立即返回，运行时不等它；不产生 _eventId、不应用回写
+  → **拦截者（eventIntercept）**：主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
       while (未完成 && 未超时) {
           runtime.getScheduler().drainAll();
           Thread.onSpinWait();
@@ -26,6 +27,23 @@ Paper 系事件触发
   → SyncCallbackHelper.complete(cbId, mods)
   → applyMods(): 应用回写字段（cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing 的 motd 等——完整清单见 api/event.md 事件回写）
 ```
+
+## 观察 vs 拦截（两种注册）
+
+**默认给初学者的是订阅**：`eventOn` 只读观察——运行时投递后立即继续，不注册 pend、不自旋。
+只有确实要改事件时才用 `eventIntercept`。
+
+| | 订阅 `eventOn` | 拦截 `eventIntercept` |
+|---|---|---|
+| 语义 | 只读观察 | 修改 / 取消 |
+| 运行时 | 投递后**立即继续**（无 pend、无等待） | 注册 pend + 自旋等待 `event.complete` |
+| 事件数据 | 不含 `_eventId` | 含 `_eventId` |
+| 回写 | 无（类型上是 `Readonly`） | 应用 `applyMods` |
+| 风险 | 不阻塞游戏线程 | 处理器慢/抛错会拖到事件超时（5s 兜底） |
+| 典型场景 | 日志、统计、转发、状态同步 | 取消、改消息、MOTD、权限判定 |
+
+> 同一事件可以同时有观察者与拦截者：**先投观察者（不等待），再处理拦截者（等待）**。
+> `permissionCheck` 是请求/响应（handler 必须给出 `{ allowed }`），`eventOn('permissionCheck', …)` 仍走拦截路径。
 
 ## 并发事件处理
 
@@ -56,10 +74,9 @@ Paper 系事件触发
 
 ```js
 // 自动模式（默认）
-eventOn('blockBreak', (e) => {
+eventIntercept('blockBreak', (e) => {
     // ✅ e.player 已是 Player 对象（uuid 直接构造，零往返；name 首次访问惰性获取）
     const p = e.player;
-    p.sendMessageSync('已破坏方块');
 
     // ✅ 取消事件 — 即时生效
     e.cancelled = true;
@@ -69,14 +86,14 @@ eventOn('blockBreak', (e) => {
 });
 
 // async handler — 返回 Promise 即立即 complete
-eventOn('blockBreak', async (e) => {
+eventIntercept('blockBreak', async (e) => {
     e.cancelled = true;  // ✅ 同步段生效
     await someTask();    // 事件已结束，此后设值无效
     e.cancelled = false; // ❌ 不生效
 });
 
 // 手动模式 — 完全控制 complete 时机
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck(result => {
         e.cancelled = result;
         complete({ cancelled: result });
@@ -84,40 +101,35 @@ eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-## 事件重入死锁
+## 事件重入死锁（为什么同步 API 被移除）
 
-本质是**自锁**：插件只有**一条 JS 线程**，而同步调用会让这条线程**阻塞等待操作完成**；同时很多游戏操作在执行时会
-**触发服务端事件**（`player.teleportSync(...)` → `playerTeleport`、`player.performCommandSync(...)` → `playerCommand`、
-`dispatchCommandSync(...)` → `serverCommand`）。如果**本插件订阅了那个事件**，运行时必须把事件派发给**这条正在阻塞的
-JS 线程**并等待它归还 ⇒ **事件永远无法被处理** ⇒ 互等到**事件超时（默认 5s）**。
+这是 0.8.0 移除同步 API 的直接原因。插件只有**一条 JS 线程**，而同步调用会让它**阻塞等待操作完成**；
+同时很多游戏操作在执行时会**触发服务端事件**（`playerTeleport`、`playerCommand`、`serverCommand`）。
+如果**本插件订阅了那个事件**，运行时必须把事件派发给**这条正在阻塞的线程**并等待它归还 ⇒
+**事件永远无法被处理** ⇒ 互等到**事件超时（默认 5s）**。
 
-**与调用位置无关**：事件 handler、命令回调、定时器、`await` 之后的续体、worker 消息回调，甚至 `onLoad`/`onEnable`
-初始化代码——只要那次同步调用触发了本插件已订阅的事件，就会自锁。
+**与调用位置无关**：事件 handler、命令回调、定时器、`await` 之后的续体、worker 消息回调，
+甚至 `onLoad` 初始化代码——只要同步调用触发了本插件已订阅的事件，就会自锁。**平台无关**（Paper/Folia 都成立）。
 
-**平台无关**：Paper 与 Folia 都成立。Paper 主线程的 pump 只能救"就地可执行的任务"，救不了"事件必须由那条正被自己阻塞的
-JS 线程处理"这一结构。超时兜底保证服务器不真正卡死，代价是：游戏线程被阻塞 5s（Paper 主线程 / Folia 事件所在 region）、
-Folia 上触发 watchdog 告警、事件 handler 的实际结果被延迟。
-
-**事件派发期间的一种典型形态（"事件重入"）**：事件派发期间事件线程自旋等待 JS handler 完成，同时**排空调度器队列**——
-这会执行事件插件的同步任务；若该同步任务执行时**又触发了一个本插件订阅的事件**，那个事件同样只能等这条已被阻塞的 JS 线程：
+**典型形态（事件重入）**：事件线程自旋等待 JS handler 时排空调度器队列；被执行的同步任务又触发了一个本插件订阅的事件，
+而那个事件同样只能等这条已被阻塞的 JS 线程：
 
 ```
 blockBreak 事件 → 事件线程自旋
-  → 排空队列取到 performCommandSync 同步任务 → 就地执行
+  → 排空队列取到同步任务 → 就地执行
   → 玩家执行命令 → 触发 playerCommand 事件
   → 等待 JS 处理 playerCommand 回调
-  → 但 JS 线程正阻塞在 performCommandSync 的同步调用（future.get）
+  → 但 JS 线程正阻塞在那次同步调用（future.get）
   → 自锁直到事件超时（默认 5s）
 ```
 
 > [!WARNING]
-> **不要使用同步操作**——不是"只在事件处理器里避免"，而是**任何位置都不要**：
-> - `call(...)` / `xxxSync()` 同步调用
-> - **同步属性读写**（`e.player.ping`、`player.health = x`、`world.time` 等——它们是同步调用糖；改用 `await player.setHealth()` 等异步方法）
-> - 历史 `requestSync` 一类同步阻塞 API
+> 0.8.0 起 API 层**没有同步入口**（`*Sync`、同步属性读写、`call`/`callBatch` 均已移除），
+> 因此这类自锁在正常插件代码里**写不出来**。唯一例外是**手写 `$send(...)` 的同步形态**（逃生门，
+> 不受兼容承诺保护）——它与旧 `*Sync` 承担完全相同的风险。
 >
-> 事件内请使用**异步 API**（`await xxx()`）：异步操作不阻塞 JS 线程，事件可正常完成。完整机制见
-> [Folia 指南 · 同步调用警告](folia.md#sync-api-warning)。
+> 事件内请使用异步 API（`await xxx()`）：异步操作不阻塞 JS 线程，事件可正常完成。
+> 完整缘由与"试过哪些缓解手段仍不管用"见[为什么移除同步 API](sync-api-removal.md)。
 
 ## 事件处理模式选择
 

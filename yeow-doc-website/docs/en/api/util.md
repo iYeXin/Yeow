@@ -1,6 +1,6 @@
 # util API (Gzip + byte conversion)
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```ts
 import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
@@ -22,13 +22,12 @@ util:
 
 ## One-shot gzip
 
-### Gzip.compress(data, options?) / Gzip.compressSync(data, options?)
+### Gzip.compress(data, options?)
 
 Compress. `data` is a `Uint8Array` (bytes) or a `string` (treated as UTF-8 text).
 
 ```ts
 Gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
-Gzip.compressSync(data: Uint8Array | string, options?: number | GzipCompressOptions): Uint8Array
 
 interface GzipCompressOptions {
   level?: number;  // 0-9 (default engine default level)
@@ -43,13 +42,12 @@ const packed = await Gzip.compress(buf, { level: 9 });
 const rawPacked = await Gzip.compress(buf, { raw: true });  // raw deflate stream
 ```
 
-### Gzip.decompress(data, options?) / Gzip.decompressSync(data, options?)
+### Gzip.decompress(data, options?)
 
 Decompress. Non-GZIP data errors out; output exceeding `util.max-output-bytes` (default 256 MiB) errors out.
 
 ```ts
 Gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
-Gzip.decompressSync(data: Uint8Array | string, options?: GzipDecompressOptions): Uint8Array
 
 interface GzipDecompressOptions {
   raw?: boolean;   // true = raw deflate (no GZIP header/trailer/CRC validation)
@@ -118,13 +116,13 @@ await dec.close();
 
 Naming convention: **async by default, synchronous with a `Sync` suffix** (consistent with the rest of yeow-api).
 
-### stringToBytes(text) / stringToBytesSync(text)
+### stringToBytes(text)
 
 UTF-8 string → bytes. `stringToBytes` is async (ioExecutor), `stringToBytesSync` is synchronous.
 
-### bytesToString(bytes) / bytesToStringSync(bytes)
+### bytesToString(bytes)
 
-Bytes → UTF-8 string (invalid sequences are replaced with U+FFFD, no error). Async `bytesToString` / sync `bytesToStringSync`.
+Bytes → UTF-8 string (invalid sequences are replaced with U+FFFD, no error). `bytesToString` is async.
 
 ### Relationship with TextEncoder / TextDecoder
 
@@ -137,7 +135,7 @@ The runtime provides **global `TextEncoder` / `TextDecoder`** via polyfill (utf-
 ## Typical usage
 
 ```ts
-import { Gzip, stringToBytesSync } from 'yeow-api';
+import { Gzip, stringToBytes } from 'yeow-api';
 import { createReadStream, createWriteStream, fs } from 'yeow-api';
 
 // File stream → gzip stream (chunked compression)
@@ -153,7 +151,7 @@ await comp.close();
 await w.end();
 
 // One-shot: sync byte conversion (String→Uint8Array), then async compression
-const packed = await Gzip.compress(stringToBytesSync('hello 你好'), 6);
+const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
 const raw = await Gzip.decompress(packed);
 
 // Async byte conversion (default)

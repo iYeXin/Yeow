@@ -1,49 +1,74 @@
 # Event API
 
 ```js
-import { eventOn, eventOff } from 'yeow-api';
+import { eventOn, eventIntercept, eventOff } from 'yeow-api';
 ```
 
-## eventOn(eventType, handler)
+## 订阅：`eventOn(eventType, handler)`（默认用法）
 
-| 参数                    | 类型                     | 说明                         |
-| ----------------------- | ------------------------ | ---------------------------- |
-| `eventType`             | `string`                 | 事件类型名                   |
-| `handler`               | `(e: EventType) => void` | 事件处理器                   |
-| `options.manualRelease` | `boolean`                | 手动控制事件结束（详见下文） |
+**只读观察**：不改事件、运行时也**不等待**它。绝大多数场景（日志、统计、转发、同步状态）都用它。
 
-返回一个取消订阅函数：`() => void`。
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `eventType` | `string` | 事件类型名 |
+| `handler` | `(e: Readonly<EventType>) => void` | 事件处理器（事件对象**只读**） |
 
-> **同一事件可注册多个 handler，全部生效**（按注册顺序串行调用；并发模式下并行投递）。`eventOff` 按 handler 引用移除对应回调；全部移除后才停止订阅该事件。
+返回订阅句柄：调用它退订；`await sub.ready` 可等待订阅在运行时落地。
 
 ```js
-const unsubscribe = eventOn('playerJoin', (e) => { ... });
-unsubscribe();  // 取消订阅
+const sub = eventOn('playerJoin', async (e) => {
+  log.info(`${await e.player.getName()} joined`);
+});
+sub();            // 退订
+await sub.ready;  // 需要"订阅已生效"时（同一 tick 内紧接着触发事件）
+```
 
-// 自动模式（默认）：同步返回立即结束，async 函数返回 Promise 时立即结束，不等待
-eventOn('blockBreak', (e) => { e.cancelled = true; });
-eventOn('blockBreak', async (e) => {
-    e.cancelled = true;  // ✅ 同步段生效
-    await something();    // 事件已在此前结束，此后设值无效
+> **为什么默认是它**：观察者不让事件桥自旋等待，也不会把事件拖到超时——这是零成本、零风险的用法。
+> 事件对象在类型上是 `Readonly`：写 `e.cancelled = true` 会被类型检查拦下（应改用拦截）。
+
+## 拦截：`eventIntercept(eventType, handler)`（按需）
+
+**修改/取消事件**：运行时**等待** handler 归还（`event.complete`），写入的字段在事件完成时被应用。
+
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `eventType` | `string` | 事件类型名 |
+| `handler` | `(e: EventType) => void` | 可写处理器 |
+| `options.manualRelease` | `boolean` | 手动控制事件结束（异步决策） |
+
+```js
+eventIntercept('blockBreak', (e) => {
+  if (e.block === 'minecraft:bedrock') e.cancelled = true;
+});
+
+// 异步决策：manualRelease 时拿 complete() 归还事件
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+  fetchPermission(result => {
+    e.cancelled = !result.allowed;
+    complete({ cancelled: e.cancelled });
+  });
 });
 ```
 
-## eventOn(eventType, options, handler)
+> **拦截要克制**：handler 在游戏线程的事件派发窗口里执行，写操作会在事件完成时应用；
+> 返回 Promise 视为"无修改并立即归还"（想异步决策请用 `manualRelease`）。
+> 多个插件同时拦截同一事件时，按注册顺序串行执行。
 
-手动结束模式：
+## 两种模式的对比
 
-```js
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
-    fetchPermission(result => {
-        e.cancelled = !result.allowed;
-        complete({ cancelled: e.cancelled });  // 手动结束事件
-    });
-});
-```
+| | 订阅 `eventOn` | 拦截 `eventIntercept` |
+|---|---|---|
+| 能否修改事件 | ❌（类型只读） | ✅ |
+| 运行时是否等待 | ❌ 投递即继续 | ✅ 等 `event.complete` |
+| 会不会让游戏线程自旋 | ❌ | ✅（超时 5s 兜底） |
+| 适用场景 | 日志/统计/转发/同步状态 | 取消、改消息、改 MOTD、权限判定 |
+
+> `permissionCheck` 是唯一例外：它是**请求/响应**（handler 必须给出 `{ allowed }`），
+> 因此 `eventOn('permissionCheck', …)` 内部仍走拦截路径。
 
 ## eventOff(eventType, handler)
 
-取消订阅。需要传入与 `eventOn` 相同的 handler 引用。
+取消订阅/拦截（两种模式通用）。需要传入与注册时相同的 handler 引用。
 
 ```js
 const handler = (e) => { ... };
@@ -160,6 +185,8 @@ eventOn('permissionCheck', (e) => {
 
 ## 事件回写
 
+> **回写只对拦截（`eventIntercept`）生效**：订阅（`eventOn`）是只读观察，写字段与返回值都不会被应用。
+
 事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
 
 ### 方式 1：返回值（mods）— 自动模式
@@ -167,7 +194,7 @@ eventOn('permissionCheck', (e) => {
 handler 的**返回值**合并到事件回写（mods）：
 
 ```js
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     return { motd: 'Hello!' };   // 合并回写，修改服务器列表 MOTD
 });
 ```
@@ -175,7 +202,7 @@ eventOn('serverPing', (e) => {
 返回 **Promise 时视为无修改，立即释放，不等待其完成**（async handler 的异步结果不会回写）：
 
 ```js
-eventOn('blockBreak', async (e) => {
+eventIntercept('blockBreak', async (e) => {
     e.cancelled = true;           // ✅ 同步段生效
     await fetchData();            // 事件已释放
     return { cancelled: false };  // ❌ 无效
@@ -187,15 +214,15 @@ eventOn('blockBreak', async (e) => {
 自动模式下**直接赋值事件字段**同样回写（与返回值合并，直接赋值优先于返回值；`cancelled` 之外的所有字段都收集）：
 
 ```js
-eventOn('playerDeath', (e) => {
+eventIntercept('playerDeath', (e) => {
     e.deathMessage = { text: '§cA hero has fallen.' };  // 回写死亡消息（Message 对象或字符串）
 });
 
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     e.motd = 'Hello!';            // 与 return { motd } 等价
 });
 
-eventOn('blockBreak', (e) => {
+eventIntercept('blockBreak', (e) => {
     e.cancelled = true;           // 取消（可取消事件）
 });
 ```
@@ -227,7 +254,7 @@ eventOn('blockBreak', (e) => {
 设置 `{ manualRelease: true }` 后，handler 接收 `(event, complete)`，通过调用 `complete(result)` 控制何时结束事件。适合需要异步获取数据后再决定结果的场景：
 
 ```js
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck((result) => {
         e.cancelled = result;
         complete({ cancelled: result });

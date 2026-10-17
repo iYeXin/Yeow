@@ -1,6 +1,6 @@
 # Command API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```js
 import { registerCommand } from 'yeow-api';
@@ -140,7 +140,7 @@ const healCmd = Command.create('heal', { description: 'Heal a player' })
         new CommandSchema().number('amount', false),
         (p) => {
             const hp = p.parsed.amount || 20;  // number | undefined ✅
-            const player = Player.getSync(p.sender.uuid);
+            const player = await Player.get(p.sender.uuid);
             if (player) player.health = hp;
         },
         { amount: { enum: ['1', '2', '5', '10', '20'] } },

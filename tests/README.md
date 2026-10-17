@@ -48,20 +48,23 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 | Minecraft | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | 通过 120 / 未通过 0 | — |
-| 1.19.4 | 通过 116 / 未通过 2（`entity-target-event`；`client-player-command`〔该版本**不可测**，见下〕） | 通过 115 / 未通过 3 |
-| 1.20.4 | 通过 116 / 未通过 2（同上） | 通过 115 / 未通过 3 |
-| **1.21.1** | 通过 120 / 未通过 0 | n/a（上游无构建） |
-| 1.21.4 | 通过 120 / 未通过 0 | 通过 118 / 未通过 2 |
-| 1.21.8 | 通过 119 / 未通过 1（仅 `client-sneak-event`） | 通过 117 / 未通过 3 |
-| 26.1.2 | 通过 118 / 未通过 2（`world-query`、`client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
+| 1.18.2 | 通过 134 / 未通过 0 | — |
+| 1.19.4 | 通过 131 / 未通过 1（`client-player-command`〔该版本**不可测**，见下〕） | 通过 124 / 未通过 8 |
+| 1.20.4 | 通过 131 / 未通过 1（同上） | 通过 125 / 未通过 7 |
+| **1.21.1** | 通过 134 / 未通过 0 | n/a（上游无构建） |
+| 1.21.4 | 通过 134 / 未通过 0 | 通过 128 / 未通过 6 |
+| 1.21.8 | 通过 133 / 未通过 1（仅 `client-sneak-event`） | 通过 127 / 未通过 7 |
+| 26.1.2 | 通过 133 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
 
 > **矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`，本机 20 核 / 47 GB ⇒ 6）。构建集中在一次串行
 > `--build-only` 中完成，随后各行以 `--no-build` + 预留端口启动：端口独占、服务器目录按版本隔离、运行锁按 (平台, 版本) 粒度。
 > 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 12 行耗时 **2.1 分钟**。
 
-> **Folia 未通过构成**：平台差异 2 项（`scoreboard`、`player-teleport-event`）+ 与 Paper 相同的版本项
-> （1.19.4 / 1.20.4 的 `entity-target-event` 与不可测的 `client-player-command`、1.21.8 的 `client-sneak-event`）。
+> **Folia 未通过构成**：平台差异 2 项（`scoreboard`、`player-teleport-event`）+ 版本项
+> （1.19.4 的 `entity-target-event`、1.21.8 的 `client-sneak-event`、1.19.4 / 1.20.4 **不可测**的 `client-player-command`）
+> + **依赖 `/yeow` 管理命令的探针 4 项**（`reload:re-ready` ×2、`cmd:shared-survives-unload`、`http:sweep-after-reload`）。
+> Folia 运行时**尚未移植** `/yeow`（约 200 行的待办），因此这四项在 Folia 上必然失败；它们不是平台差异，
+> 也不是插件能力缺陷——Paper 上全绿。Folia 的**真实能力断言**（`snap`、事件、任务、命令、GUI、HTTP）全部通过。
 
 > **可复现性**：适配器**默认固定世界种子**（并关闭结构生成），同一版本的结果稳定可复现；
 > 需要随机地形模糊时设 `E2E_RANDOM_SEED=1`（此时实体族可能偶发抖动，见第 5 类）。
@@ -72,10 +75,11 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 1. **平台差异（已知，如实红、不做特判）**：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）。
 2. **不可测（协议限制，如实标注）**：`client-player-command`（1.19–1.20.4 需已签名聊天会话；测试为离线、无 profile key ⇒ 未签名、被服务端拒绝），由 `caps.chatSignature === 'required'` 判定，不写版本正则。
-3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）、`world-query`（26.1.2；`getOnlinePlayers()` 与 `world.getPlayers()` 的集合语义差异）。
-4. **版本性失败（待查）**：`entity-target-event`（仅 1.19.4 / 1.20.4 的红项，固定种子下稳定复现；1.18.2 与 1.21.x 通过）。
+3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）。
+4. **版本性失败（待查）**：`entity-target-event`（本轮仅 1.19.4 复现；1.18.2 / 1.20.4 / 1.21.x 通过）。
 5. **地形相关抖动（已由「确定性世界」消除）**：实体族曾因随机种子 + 复杂地形（海洋/冰面/树冠）偶发"生成后查不到"。现在适配器**默认固定种子 + 关闭结构生成**，且所有实体生成点统一走 `safeStand`（含 `entityTarget` 的铁傀儡/僵尸）；仅 `E2E_RANDOM_SEED=1` 时可能复现。
 6. **已根治（确定性）**：`command-completer`/`client:tab-complete`（命令建议树同步，Paper ≤1.20.4）、实体生成择地、事件列表上限挤占（目标实体不受上限约束）。
+7. **Folia 缺管理命令（已知项，非平台差异）**：四个依赖 `/yeow` 的探针（见上文「Folia 未通过构成」）。Folia 移植 `/yeow` 后应自动转绿。
 
 
 ### 输出约定

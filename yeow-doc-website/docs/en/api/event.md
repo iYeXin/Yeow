@@ -1,49 +1,76 @@
 # Event API
 
 ```js
-import { eventOn, eventOff } from 'yeow-api';
+import { eventOn, eventIntercept, eventOff } from 'yeow-api';
 ```
 
-## eventOn(eventType, handler)
+## Subscribe: `eventOn(eventType, handler)` (the default)
 
-| Parameter               | Type                     | Description                    |
-| ----------------------- | ------------------------ | ------------------------------ |
-| `eventType`             | `string`                 | Event type name                |
-| `handler`               | `(e: EventType) => void` | Event handler                  |
-| `options.manualRelease` | `boolean`                | Manual control of event end (see details below) |
+**Read-only observation**: it does not modify the event, and the runtime **does not wait** for it.
+Use it for almost everything (logging, metrics, forwarding, syncing state).
 
-Returns an unsubscribe function: `() => void`.
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `eventType` | `string` | Event type name |
+| `handler` | `(e: Readonly<EventType>) => void` | Handler (the event object is **read-only**) |
 
-> **Same event can register multiple handlers, all effective** (called serially in registration order; delivered concurrently in concurrent mode). `eventOff` removes corresponding callback by handler reference; only stops subscribing to that event after all are removed.
+Returns a subscription handle: call it to unsubscribe; `await sub.ready` waits until the runtime has applied it.
 
 ```js
-const unsubscribe = eventOn('playerJoin', (e) => { ... });
-unsubscribe();  // Unsubscribe
+const sub = eventOn('playerJoin', async (e) => {
+  log.info(`${await e.player.getName()} joined`);
+});
+sub();            // unsubscribe
+await sub.ready;  // when "subscription is live" matters (triggering the event right after)
+```
 
-// Auto mode (default): Synchronous return immediately ends, async function returns Promise immediately ends, doesn't wait
-eventOn('blockBreak', (e) => { e.cancelled = true; });
-eventOn('blockBreak', async (e) => {
-    e.cancelled = true;  // ✅ Synchronous segment effective
-    await something();    // Event already ended before this, setting value after is invalid
+> **Why this is the default**: observers never make the event bridge spin and never push an event into its
+> timeout. The event object is typed `Readonly`, so `e.cancelled = true` is a type error (use intercept).
+
+## Intercept: `eventIntercept(eventType, handler)` (opt-in)
+
+**Modify/cancel the event**: the runtime **waits** for the handler to release it (`event.complete`); fields
+written are applied when the event completes.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `eventType` | `string` | Event type name |
+| `handler` | `(e: EventType) => void` | Writable handler |
+| `options.manualRelease` | `boolean` | Release manually (async decisions) |
+
+```js
+eventIntercept('blockBreak', (e) => {
+  if (e.block === 'minecraft:bedrock') e.cancelled = true;
+});
+
+// async decision: with manualRelease you receive complete()
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+  fetchPermission(result => {
+    e.cancelled = !result.allowed;
+    complete({ cancelled: e.cancelled });
+  });
 });
 ```
 
-## eventOn(eventType, options, handler)
+> **Use sparingly**: the handler runs inside the event dispatch window on the game thread and its writes are
+> applied when the event completes. Returning a Promise means "no modification, release immediately" (use
+> `manualRelease` for async decisions). Multiple interceptors run serially in registration order.
 
-Manual end mode:
+## The two modes
 
-```js
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
-    fetchPermission(result => {
-        e.cancelled = !result.allowed;
-        complete({ cancelled: e.cancelled });  // Manually end event
-    });
-});
-```
+| | Subscribe `eventOn` | Intercept `eventIntercept` |
+|---|---|---|
+| Can modify the event | No (read-only type) | Yes |
+| Does the runtime wait | No — delivery continues | Yes — waits for `event.complete` |
+| Can spin the game thread | No | Yes (5s timeout as backstop) |
+| Use for | logging / metrics / forwarding / state sync | cancel, change messages, MOTD, permission checks |
+
+> `permissionCheck` is the single exception: it is a **request/response** (the handler must return
+> `{ allowed }`), so `eventOn('permissionCheck', …)` still takes the intercept path internally.
 
 ## eventOff(eventType, handler)
 
-Unsubscribe. Needs to pass same handler reference as `eventOn`.
+Unsubscribe/intercept removal (works for both modes). Pass the same handler reference.
 
 ```js
 const handler = (e) => { ... };
@@ -160,6 +187,8 @@ eventOn('permissionCheck', (e) => {
 
 ## Event Writeback
 
+> **Write-back only applies to intercept (`eventIntercept`)**. Subscribe (`eventOn`) is read-only observation: field writes and return values are ignored.
+
 Event results write back through **three methods**. Writeback only effective in handler's **synchronous segment** — returning Promise immediately releases event, modifications after `await` are all invalid (see constraints of each method below).
 
 ### Method 1: Return Value (mods) — Auto Mode
@@ -167,7 +196,7 @@ Event results write back through **three methods**. Writeback only effective in 
 Handler's **return value** merges into event writeback (mods):
 
 ```js
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     return { motd: 'Hello!' };   // Merge writeback, modify server list MOTD
 });
 ```
@@ -175,7 +204,7 @@ eventOn('serverPing', (e) => {
 Returning **Promise treated as no modification, immediately released, doesn't wait for completion** (async handler's async results won't writeback):
 
 ```js
-eventOn('blockBreak', async (e) => {
+eventIntercept('blockBreak', async (e) => {
     e.cancelled = true;           // ✅ Synchronous segment effective
     await fetchData();            // Event already released
     return { cancelled: false };  // ❌ Invalid
@@ -187,15 +216,15 @@ eventOn('blockBreak', async (e) => {
 In auto mode **directly assigning event fields** also writes back (merges with return value, direct assignment takes priority over return value; all fields except `cancelled` collected):
 
 ```js
-eventOn('playerDeath', (e) => {
+eventIntercept('playerDeath', (e) => {
     e.deathMessage = { text: '§cA hero has fallen.' };  // Writeback death message (Message object or string)
 });
 
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     e.motd = 'Hello!';            // Equivalent to return { motd }
 });
 
-eventOn('blockBreak', (e) => {
+eventIntercept('blockBreak', (e) => {
     e.cancelled = true;           // Cancel (cancellable event)
 });
 ```
@@ -227,7 +256,7 @@ eventOn('blockBreak', (e) => {
 After setting `{ manualRelease: true }`, handler receives `(event, complete)`, controls when to end event by calling `complete(result)`. Suitable for scenarios needing to asynchronously obtain data before deciding result:
 
 ```js
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck((result) => {
         e.cancelled = result;
         complete({ cancelled: result });

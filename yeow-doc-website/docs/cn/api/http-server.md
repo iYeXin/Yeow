@@ -1,6 +1,6 @@
 # HTTP 服务器 API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 [yeow-server](https://www.npmjs.com/package/yeow-server)（npm）提供高层 `createServer`，`yeow-api` 提供底层 `listen`/`respond`/`close`。
 
@@ -21,7 +21,7 @@ import type { Server, RouteRequest } from 'yeow-server';
 
 ## createServer(port?)
 
-创建 HTTP 服务器实例（同步）。
+创建 HTTP 服务器实例（**异步**：运行时在 IO 线程起服务，返回 `Promise<{ serverId, port }>`）。
 
 ```ts
 createServer(port?: number): Server
@@ -105,7 +105,7 @@ import { fs, assetsExtractDir } from 'yeow-api';
 
 onLoad(async () => {
     // ① 检测：数据目录 web/ 已存在（上次已提取）→ 跳过；缺失 → 从 assets 自动提取
-    if (!fs.existsSync('web/index.html')) {
+    if (!await fs.exists('web/index.html')) {
         await assetsExtractDir('web', 'web');   // assets 的 web/ 目录 → 数据目录 web/
         console.log('web assets extracted');
     }
@@ -116,7 +116,7 @@ onLoad(async () => {
 });
 ```
 
-- 版本更新后 assets 内容变化但数据目录已有旧文件时，可自行加入版本标记比对（如提取后写入 `fs.writeFileSync('web/.version', version)`，检测时比对）决定是否重新提取
+- 版本更新后 assets 内容变化但数据目录已有旧文件时，可自行加入版本标记比对（如提取后写入 `await fs.writeFile('web/.version', version)`，检测时比对）决定是否重新提取
 - 也可以不经提取直接响应：`assetsRead(path)`（Uint8Array）+ `body`（见[二进制响应](#二进制响应uint8array--base64)）——适合每次读包、文件较小、无需被其他插件/工具访问的场景
 
 ### 打包资源挂载（mountAssets）
@@ -247,7 +247,7 @@ app.get('/resourcepack', async (req) => {
 
 // ② 公网地址由服主在插件数据目录配置（plugins/<插件名>/config.json）
 //    { "publicUrl": "https://mc.example.com:17835" }   ← 服主填写公网可达的 IP/域名 + 端口
-const cfg = JSON.parse(fs.readFileSync('config.json', 'utf8'));
+const cfg = JSON.parse(await fs.readFile('config.json', 'utf8'));
 
 // ③ 玩家加入时发送资源包（url 指向上面暴露的下载地址）
 eventOn('playerJoin', async (e) => {
@@ -265,3 +265,4 @@ eventOn('playerJoin', async (e) => {
 > **公网地址配置**：`url` 必须由**玩家客户端**可访问——插件作者应让**服主在配置中填写公网可达的 IP 或域名**，以及可用端口，并在插件文档中说明：端口需放行防火墙、如在内网/家宽需做端口转发。
 
 > **⚠ 生产环境建议**：资源包**理论上应当通过 CDN 分发**（如对象存储 + CDN、GitHub Releases 等）。**本示例（插件自带 HTTP 服务器直出）仅用于临时场景**，或用户自定义资源包的情形。
+

@@ -1,6 +1,6 @@
 # ItemStack (item data)
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 `ItemStack` is Yeow's **pure data** descriptor for an item — value semantics, serializable for transport, and **not bound to any real item instance**.
 
@@ -95,7 +95,7 @@ await player.inventory.setItem(0, pickaxe);
 await player.inventory.getItem(0);               // ItemStack | null (read back including meta)
 
 // ④ Pass as a tool to world operations (simulate tool properties)
-const world = World.getSync('world');
+const world = await World.get('world');
 const b = await world.getBlock(0, 65, 0);
 await b.breakNaturally(pickaxe);                 // simulate breaking with this tool (affects drops/speed)
 ```

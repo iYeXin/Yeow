@@ -1,6 +1,6 @@
 # Inventory API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 A unified container abstraction — all three holder types use **the same set of methods**:
 
@@ -34,18 +34,13 @@ await inv.destroy();
 
 ```ts
 inv.getItem(slot)                 // Promise<ItemStack | null> — read-back snapshot (including meta)
-inv.getItemSync(slot)
 inv.setItem(slot, item | null)    // set a slot (full ItemStack including meta; null clears it)
-inv.setItemSync(slot, item | null)
 inv.setItems(slots[], item | null) // batch set (for paging/layout)
 inv.fill(item)                    // fill every slot with the same item
 inv.addItem(item)                 // add an item to empty slots → Promise<number> (amount not placed; 0 = all placed.
                                   //   Overflow from a player inventory drops on the ground, and also returns 0)
-inv.addItemSync(item)
 inv.removeItem(item)              // remove a specific item → Promise<number> (amount not removed; 0 = all removed)
-inv.removeItemSync(item)          //   matches by type + meta; amount defaults to 1
 inv.clear(slot?)                  // clear (slot optional; if omitted clears everything)
-inv.clearSync(slot?)
 inv.getSize()                     // Promise<number> — number of container slots
 inv.getType()                     // Promise<string> — "PLAYER" | "CUSTOM" | block entity type name (e.g. "CHEST")
 inv.getContents()                 // Promise<(ItemStack | null)[]> — snapshot of all slots (empty slots are null, length = slot count)
@@ -80,7 +75,7 @@ The click/close events carry an `inventoryId` — used to identify which interac
 ```js
 const shop = await Inventory.create(27, '<gold>Shop</gold>');
 
-eventOn('inventoryClick', (e) => {
+eventIntercept('inventoryClick', (e) => {
     if (e.inventoryId !== shop.toString()) return;   // only handle clicks on this Inventory
     if (e.slot === 11) {
         e.cancelled = true;   // handle purchase logic etc.

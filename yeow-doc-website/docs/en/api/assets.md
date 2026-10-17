@@ -1,6 +1,6 @@
 # Assets API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```js
 import { getAssetsPath } from 'yeow-dev';   // Build-time virtual module
@@ -63,43 +63,38 @@ Native services (`registerNativeService`) support **single file only** (`string`
 
 > **⚠ Paths must be obtained via `getAssetsPath()`**: Even though files not hash-renamed, path prefix `assets/<id>/` is build-time generated (id may change each build) — hardcoded original paths or `assets/...` literals **won't find files** at runtime. All assets API `path` parameters should pass `getAssetsPath()` return values.
 
-## assets.read(path, options?) / assets.readSync(path, options?)
+## assets.read(path, options?)
 
 Read asset file. Same semantics as `fs.readFile`: **By default returns binary `Uint8Array`**, returns string when encoding explicitly specified.
 
 ```ts
 assets.read(getAssetsPath('image.png')): Promise<Uint8Array>
-assets.readSync(getAssetsPath('image.png')): Uint8Array
 
 assets.read(getAssetsPath('template.txt'), 'utf8'): Promise<string>
-assets.readSync(getAssetsPath('template.txt'), { encoding: 'utf8' }): string
 
 assets.read(getAssetsPath('blob.bin'), 'base64'): Promise<string>
-assets.readSync(getAssetsPath('blob.bin'), 'base64'): string
 ```
 
 `options` can be `'utf8' | 'base64'` or `{ encoding: 'utf8' | 'base64' }`. Underlying protocol still uses `assets:read` (text) and `assets:readBase64` (binary Base64 carrying) nodes.
 
-## assets.extract(path, dest) / assets.extractSync(path, dest)
+## assets.extract(path, dest)
 
 Extract asset file to filesystem. **`dest` required**, calculated based on plugin data directory (`plugins/<pluginName>/`), final target must be within plugin directory.
 
 ```ts
 assets.extract(getAssetsPath('config.json'), 'config.json'): Promise<string>
-assets.extractSync(getAssetsPath('config.json'), 'config.json'): string
 ```
 
 Returns extracted target path (**relative to server root**, e.g., `plugins/<pluginName>/config.json`; can combine with `fs.outer.getServerPath()` to form absolute path).
 
 > **Permission**: assets channel **has no permission interception**; extraction target强制限定 to plugin data directory `plugins/<pluginName>/` (returns error if out of bounds).
 
-## assets.extractDir(path, dest?) / assets.extractDirSync(path, dest?)
+## assets.extractDir(path, dest?)
 
 **Directory** extracted as whole to filesystem (recursive, maintains internal relative structure). `path` points to a directory under `assets/` (e.g., `native/`); `dest` optional, default `plugins/<pluginName>/assets/<path>`, also limited within plugin data directory.
 
 ```ts
 assets.extractDir(getAssetsPath('native/')): Promise<string>
-assets.extractDirSync(getAssetsPath('native/')): string
 ```
 
 Returns extracted target directory path (**relative to server root**). Difference from `extract`: `extractDir` extracts entire directory tree (including nested subdirectories), suitable for resource sets needing complete internal reference preservation; `dest` still optional (`extract` required).
@@ -111,10 +106,10 @@ import { getAssetsPath } from 'yeow-dev';
 import { assets } from 'yeow-api';
 
 // Read config (path resolved via getAssetsPath; text needs explicit utf8)
-const config = assetsReadSync(getAssetsPath('config.yml'), 'utf8');
+const config = await assetsRead(getAssetsPath('config.yml'), 'utf8');
 
 // Binary read (default Uint8Array)
-const icon = assetsReadSync(getAssetsPath('icon.png'));
+const icon = await assetsRead(getAssetsPath('icon.png'));
 
 // Extract resources to filesystem
 await assets.extract(getAssetsPath('icon.png'));

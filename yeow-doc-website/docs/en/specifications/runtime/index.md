@@ -183,6 +183,13 @@ The following specifies the behavior of each channel's support for the `cb` fiel
 | `util`      | Yes         | `$send` blocks until computation completes                   | `$send` immediately returns `null`, callback sent after IO thread completes |
 | `worker`    | Yes         | create/load/unload/reload execute synchronously (`$_send` blocks) | When `cb` is present, executes asynchronously; completion/failure delivered via callback (`r` is JSON string or object) |
 
+> **Synchronous behaviour is an implementation detail and must not be exposed as plugin API.** "`$send` blocks"
+> in the table describes the **channel mechanism**; implementations **should not** build plugin-level synchronous
+> entry points (`*Sync` methods, synchronous property access, synchronous batch) on top of it: they create
+> cross-thread wait cycles, and such a cycle may be formed by **third-party subscription relationships** that the
+> plugin author cannot see. The `yeow-api` public surface is async methods plus read-only snapshots (`snap`).
+> Full rationale: [Why the sync API was removed](../../advanced/sync-api-removal.md).
+
 ---
 
 ## Global Variables
@@ -208,6 +215,16 @@ Behavior:
 - For `fs` and `assets` channels: executes asynchronously when `cb` is present, synchronously when absent.
 - For `timer` channel: always asynchronous.
 - For `http` channel: `requestAsync` with `cb` executes asynchronously, `request` is synchronous.
+
+> **Acceptance invariant (since 0.8.0): the plugin's JS side is a pure message channel.**
+> Every `yeow-api` call is either **fire-and-forget** (nobody reads the result) or **"send + callback"**;
+> **no public API depends on `$send`'s return value**. Replacing `$send` with an asynchronous network send
+> therefore changes no API semantics — that is the criterion for decoupling the runtime implementation from
+> the transport medium. `tests/consistency.mjs` enforces it statically (`$send` only as a statement; no
+> synchronous `call()` in the API; no `*Sync` entry points).
+>
+> The runtime's **synchronous request/response mechanism still exists**, but only for the framework's own
+> control frames and the hand-written `$send` escape hatch — it must not be wrapped into plugin-level API.
 
 Task execution order:
 - `task` channel messages are scheduled in **HIGH → NORMAL → LOW** priority order
@@ -371,6 +388,27 @@ Only effective when `$dev` is `true`. Returns the call chain node object of the 
 ```
 
 Metadata for the current plugin. Read by the runtime from the `yeow.json` file in the plugin package; **read-only**.
+
+### `__env`
+
+```ts
+{
+  cpus: number;              // logical CPU cores (snapshot at load)
+  memory: number;            // total JVM memory in bytes (snapshot at load)
+  arch: string;              // e.g. windows-x64 / linux-x64 / linux-arm64
+  minecraftVersion: string;  // e.g. 1.21.4
+  yeow: { platform: string; version: string };
+  pluginDir: string;         // e.g. plugins/my-plugin (the main plugin directory in a Worker)
+}
+```
+
+**Static snapshot of the runtime environment**, injected before plugin code runs. It exists so that
+`getEnv()` is a **pure local read** — the plugin API therefore needs no "send a request and take the
+return value" call, and `$send` can keep only its send semantics (see the acceptance invariant above).
+
+`timestamp` is **not** part of it: `getEnv()` computes it locally on every call
+(`performance.timeOrigin + performance.now()`), which keeps microsecond precision without a round trip.
+Implementations **must** inject this global; when absent, `getEnv()` returns a recognisable `unknown` fallback.
 
 ### `__yeowInitCbs`
 

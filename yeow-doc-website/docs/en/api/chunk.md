@@ -1,6 +1,6 @@
 # Chunk API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 **Advanced performance tool** — for use when you need to batch-read chunk block data. For day-to-day development, the [World API](world.md) is sufficient.
 
@@ -12,7 +12,7 @@ import { World, Chunk, ChunkSnapshot, ChunkTopSnapshot } from 'yeow-api';
 
 ```ts
 const chunk = await world.getChunkAt(0, 0);   // Chunk { x, z, world }
-const chunk2 = world.getChunkAtSync(0, 0);
+const chunk2 = await world.getChunkAt(0, 0);
 ```
 
 The `Chunk` itself does not carry block data — block data is obtained through snapshots.
@@ -42,7 +42,7 @@ const cx = Math.floor(wx / 16), cz = Math.floor(wz / 16);  // world coordinate �
 - **Use `isChunkLoaded` for read-only checks**: decide yourself whether to `loadChunk` / skip when it is not loaded
 
 ```ts
-if (!world.isChunkLoadedSync(cx, cz)) {
+if (!await world.isChunkLoaded(cx, cz)) {
   // decide for yourself: skip, loadChunk, or getChunkAt (force load)
 }
 ```

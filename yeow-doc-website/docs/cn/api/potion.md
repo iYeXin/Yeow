@@ -1,6 +1,6 @@
 # Potion API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 药水效果操作。作用于 **`LivingEntity`**（含 Player——Player 继承 LivingEntity，直接可用）。
 
@@ -29,7 +29,6 @@ interface PotionEffect {
 ```js
 // 添加药水效果（type 为 minecraft 注册键）
 await entity.addPotionEffect({ type: 'minecraft:speed', duration: 200, amplifier: 1 });
-await entity.addPotionEffectSync({ type: 'minecraft:speed', duration: 200, amplifier: 1 });
 
 // 移除指定效果
 await entity.removePotionEffect('minecraft:speed');

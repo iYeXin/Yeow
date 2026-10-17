@@ -1,6 +1,6 @@
 # Block API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 `Block` is a **unified block concept**: Data descriptor (type + block state) + optional **world position (`location`)**. Whether it has position only affects whether world operations can be executed (e.g., `breakNaturally`).
 
@@ -22,13 +22,10 @@ block.matches('minecraft:water', { level: 8 })      // Type/state match (ignores
 
 // Material-level static judgment (based on type, delegated to Material; independent of position/state):
 block.isSolid()          // Promise<boolean>
-block.isSolidSync()      // boolean
 block.isAir()            // Promise<boolean> — Whether it's air
-block.isAirSync()        // boolean
 
 // World operations (requires location, otherwise errors):
 block.breakNaturally(itemStack)       // Promise<boolean> — Simulate using tool to naturally break and drop items, still produces drops without parameters, to simulate empty-hand mining use `minecraft:paper` etc. placeholder
-block.breakNaturallySync(itemStack)   // boolean
 ```
 
 State corresponds to **Minecraft vanilla block states** (key-value enumeration, **values retain vanilla types** — number/boolean/string), e.g., `minecraft:water[level=8]` → `{ type: "minecraft:water", state: { level: 8 } }`, `minecraft:stone[waterlogged=false]` → `{ waterlogged: false }`.
@@ -59,7 +56,7 @@ await b.breakNaturally();
 ```ts
 import { World, Block } from 'yeow-api';
 
-const world = World.getSync('world');
+const world = await World.get('world');
 
 await world.setBlock(0, 65, 0, 'minecraft:stone');                                  // String (compatible, no state)
 await world.setBlock(0, 65, 1, Block.of('minecraft:water', { level: '8' }));        // Descriptor (with state)
@@ -72,7 +69,6 @@ await world.setBlock(0, 65, 2, Block.of('minecraft:chest', { facing: 'north' }))
 
 ```ts
 Material.isSolid('minecraft:stone');   // Promise<boolean>
-Material.isSolidSync('minecraft:stone'); // boolean
 Material.isAir('minecraft:air');       // Promise<boolean>
 ```
 
@@ -83,14 +79,14 @@ Material.isAir('minecraft:air');       // Promise<boolean>
 ```ts
 import { World, Block } from 'yeow-api';
 
-const world = World.getSync('world');
-const b = world.getBlockSync(0, 65, 0);
+const world = await World.get('world');
+const b = await world.getBlock(0, 65, 0);
 
 if (b?.matches('minecraft:stone')) {
     await b.breakNaturally();
 }
 
 // Read state then write back as-is (stateful bucket placement)
-const water = world.getBlockSync(1, 65, 0);
+const water = await world.getBlock(1, 65, 0);
 await world.setBlock(1, 65, 0, water);
 ```

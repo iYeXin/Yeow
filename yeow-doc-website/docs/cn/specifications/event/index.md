@@ -10,6 +10,19 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 
 插件通过 task 通道的 `event.subscribe` 和 `event.unsubscribe` 进行事件订阅管理。详见 [Event System 任务规范](../task/event-system.md)。
 
+### 两种订阅模式（`event.subscribe` 的 `mode` 字段）
+
+| `mode` | 语义 | 运行时行为 |
+|--------|------|-----------|
+| 缺省 | **拦截（intercept）** | 投递后**等待** `event.complete`；`r` 携带 `_eventId`，回写字段（mods）在完成时应用；超时 5s 兜底 |
+| `"watch"` | **订阅（observe）** | 投递后**立即继续**——不生成 `_eventId`、不等待、不应用任何回写；观察者因此不会让游戏线程自旋 |
+
+> **默认给初学者的是订阅**：`yeow-api` 的 `eventOn()` 发送 `mode: "watch"`，`eventIntercept()` 不发送该字段。
+> `permissionCheck` 是**请求/响应**（handler 必须给出 `{ allowed }`），实现方必须把它按拦截路径处理，
+> 即使调用方用的是 `eventOn`。
+>
+> 观察者与拦截者可以同时存在于同一事件：实现方应先投递观察者（不等待），再处理拦截者（等待）。
+
 ## 字段适配规则
 
 事件数据中：

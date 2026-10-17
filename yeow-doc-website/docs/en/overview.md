@@ -38,7 +38,7 @@ Platform Specification specifications/  Protocol layer (package structure, messa
 ## Key Concepts Overview
 
 - **Lifecycle**: Game API operations must be performed within `onLoad`; only callback registration before `onInit`
-- **Async-First**: API returns `Promise` by default, synchronous operations add `Sync` suffix; use `await` loops for large operations instead of synchronous blocking
+- **Fully async**: every API returns a `Promise` (no `*Sync` entry points); use `await` loops for bulk work and `await x.snap()` to read several fieldsps for large operations instead of synchronous blocking
 - **Permission Declaration**: Sensitive operations like `fs` / `http` / native services / resource extraction must be declared in `yeow.config.json`, undeclared calls return errors
 - **Plugin Package**: `.yeow.zip` is platform-independent, place in `plugins/Yeow/` for automatic loading, or `/yeow install <url>` for one-click installation
 

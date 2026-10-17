@@ -1,6 +1,6 @@
 # Material API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 Query the Material, Block, and Item registries, plus material-level static checks.
 
@@ -30,11 +30,8 @@ const items = await getItems();
 
 ```ts
 Material.isSolid('minecraft:stone');      // Promise<boolean> — whether it is solid
-Material.isSolidSync('minecraft:stone');  // boolean
 Material.isAir('minecraft:air');          // Promise<boolean> — whether it is air
-Material.isAirSync('minecraft:air');      // boolean
 Material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — max durability (0 for items without durability)
-Material.getMaxDurabilitySync('minecraft:diamond_pickaxe'); // number
 ```
 
 Notes:

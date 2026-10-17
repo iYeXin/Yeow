@@ -1,6 +1,6 @@
 # HTTP Server API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 [yeow-server](https://www.npmjs.com/package/yeow-server) (npm) provides the high-level `createServer`, while `yeow-api` provides the low-level `listen`/`respond`/`close`.
 
@@ -21,7 +21,7 @@ Creates an HTTP server with routing and automatic response support.
 
 ## createServer(port?)
 
-Creates an HTTP server instance (synchronous).
+Creates an HTTP server instance (**async**: the runtime starts it on the IO thread and resolves `{ serverId, port }`).
 
 ```ts
 createServer(port?: number): Server
@@ -105,7 +105,7 @@ import { fs, assetsExtractDir } from 'yeow-api';
 
 onLoad(async () => {
     // ① Detect: data directory web/ already exists (extracted last time) → skip; missing → auto-extract from assets
-    if (!fs.existsSync('web/index.html')) {
+    if (!await fs.exists('web/index.html')) {
         await assetsExtractDir('web', 'web');   // the web/ directory of assets → data directory web/
         console.log('web assets extracted');
     }
@@ -116,7 +116,7 @@ onLoad(async () => {
 });
 ```
 
-- After a version update, if the assets content changed but the data directory already has old files, you can add your own version-marker comparison (e.g. write `fs.writeFileSync('web/.version', version)` after extraction and compare during detection) to decide whether to re-extract
+- After a version update, if the assets content changed but the data directory already has old files, you can add your own version-marker comparison (e.g. write `await fs.writeFile('web/.version', version)` after extraction and compare during detection) to decide whether to re-extract
 - You can also respond without extraction: `assetsRead(path)` (Uint8Array) + `body` (see [Binary responses](#二进制响应uint8array--base64)) — suitable when you want to read from the package each time, files are small, and don't need to be accessed by other plugins/tools
 
 ### Bundled asset mounting (mountAssets)
@@ -247,7 +247,7 @@ app.get('/resourcepack', async (req) => {
 
 // ② The public address is configured by the server owner in the plugin data directory (plugins/<plugin-name>/config.json)
 //    { "publicUrl": "https://mc.example.com:17835" }   ← server owner fills in a publicly reachable IP/domain + port
-const cfg = JSON.parse(fs.readFileSync('config.json', 'utf8'));
+const cfg = JSON.parse(await fs.readFile('config.json', 'utf8'));
 
 // ③ Send the resource pack when a player joins (url points to the download address exposed above)
 eventOn('playerJoin', async (e) => {
@@ -265,3 +265,4 @@ The `hash` of `sendResourcePack` is a **SHA-1 hexadecimal** string (optional but
 > **Public address configuration**: `url` must be reachable by the **player client** — the plugin author should have the **server owner fill in a publicly reachable IP or domain** in the config, along with an available port, and explain in the plugin documentation that the port must be opened in the firewall, and port forwarding is needed when behind a NAT/home broadband.
 
 > **⚠ Production recommendation**: Resource packs **should ideally be distributed via a CDN** (e.g. object storage + CDN, GitHub Releases, etc.). **This example (served directly by the plugin's own HTTP server) is only for temporary scenarios** or when users use custom resource packs.
+

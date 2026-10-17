@@ -1,6 +1,6 @@
 # Entity API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```js
 import { Entity, LivingEntity } from 'yeow-api';
@@ -10,7 +10,6 @@ import { Entity, LivingEntity } from 'yeow-api';
 
 ```js
 Entity.get(uuid)                // Promise<Entity | null>
-Entity.getSync(uuid)            // Entity | null
 ```
 
 ## Constructor
@@ -40,41 +39,34 @@ new Entity(uuid)                // Reference entity by UUID
 
 ## Methods
 
-Default is async (`Promise`), synchronous version adds `Sync` suffix.
+All async (`Promise`).
+
+### Field Access
+
+| Method | Return | Description |
+|--------|--------|-------------|
+| `getType()` | `Promise<string>` | Type (Minecraft registry key, e.g. `minecraft:zombie`) |
+| `getName()` | `Promise<string>` | Display name |
+| `getCustomName()` / `setCustomName(v)` | `Promise<string \| null>` / `Promise<void>` | Custom name |
+| `getWorld()` | `Promise<string \| null>` | Current world |
+| `getLocation()` | `Promise<Location \| null>` | Current location |
+| `isGlowing()` / `setGlowing(v)` | `Promise<boolean>` / `Promise<void>` | Glowing |
+| `isInvulnerable()` / `setInvulnerable(v)` | `Promise<boolean>` / `Promise<void>` | Invulnerable |
+| `isSilent()` / `setSilent(v)` | `Promise<boolean>` / `Promise<void>` | Silent |
+| `hasGravity()` / `setGravity(v)` | `Promise<boolean>` / `Promise<void>` | Gravity |
+| `getPassengers()` | `Promise<string[]>` | Passenger UUIDs |
+| `getVehicle()` | `Promise<string \| null>` | Vehicle UUID |
+| `getBoundingBox()` | `Promise<BoundingBox>` | `{ minX, minY, minZ, maxX, maxY, maxZ }` |
+| `setCustomNameVisible(v)` | `Promise<void>` | Whether the custom name is visible |
+
+> Prefer `await entity.snap()` when reading several fields — see [Read-only snapshot](#read-only-snapshot-snap).
+
+
+### Other
 
 ```js
-entity.remove()                       // Promise
-entity.removeSync()
-entity.teleport(loc)                  // Promise
-entity.teleportSync(loc)
-```
-
-### Async Property Access
-
-| Sync Getter | Async Method | Return |
-| ----------- | ------------ | ------ |
-| `entity.type` | `entity.getType()` | `Promise<string>` (minecraft registration key, e.g., `minecraft:zombie`) |
-| `entity.name` | `entity.getName()` | `Promise<string>` |
-| `entity.customName` | `entity.getCustomName()` | `Promise<string \| null>` |
-| `entity.world` | `entity.getWorld()` | `Promise<string \| null>` |
-| `entity.location` | `entity.getLocation()` | `Promise<Location \| null>` |
-| `entity.isGlowing` | `entity.isGlowingAsync()` | `Promise<boolean>` |
-| `entity.isInvulnerable` | `entity.isInvulnerableAsync()` | `Promise<boolean>` |
-| `entity.isSilent` | `entity.isSilentAsync()` | `Promise<boolean>` |
-| `entity.hasGravity` | `entity.hasGravityAsync()` | `Promise<boolean>` |
-| `entity.passengers` | `entity.getPassengers()` | `Promise<string[]>` |
-| `entity.vehicle` | `entity.getVehicle()` | `Promise<string \| null>` |
-| `entity.boundingBox` | `entity.getBoundingBox()` | `Promise<BoundingBox>` (`{ minX, minY, minZ, maxX, maxY, maxZ }`) |
-
-Async setter (sync setter is property assignment):
-
-```js
-entity.setCustomName(name)            // Promise
-entity.setGlowing(flag)               // Promise
-entity.setInvulnerable(flag)          // Promise
-entity.setSilent(flag)                // Promise
-entity.setGravity(flag)               // Promise
-entity.setCustomNameVisible(flag)     // Promise
+await entity.remove()
+await entity.teleport(loc)
 ```
 
 ## Read-only snapshot (`snap()`)

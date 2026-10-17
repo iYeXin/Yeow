@@ -1,6 +1,6 @@
 # Chunk API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 **进阶性能工具**——用于需要批量读取区块方块数据的场景。日常开发使用 [World API](world.md) 即可。
 
@@ -12,7 +12,7 @@ import { World, Chunk, ChunkSnapshot, ChunkTopSnapshot } from 'yeow-api';
 
 ```ts
 const chunk = await world.getChunkAt(0, 0);   // Chunk { x, z, world }
-const chunk2 = world.getChunkAtSync(0, 0);
+const chunk2 = await world.getChunkAt(0, 0);
 ```
 
 `Chunk` 本身不承载方块数据——方块数据通过快照获取。
@@ -42,7 +42,7 @@ const cx = Math.floor(wx / 16), cz = Math.floor(wz / 16);  // 世界坐标 → �
 - **只读检查请用 `isChunkLoaded`**：未加载时自行决定是否 `loadChunk` / 跳过
 
 ```ts
-if (!world.isChunkLoadedSync(cx, cz)) {
+if (!await world.isChunkLoaded(cx, cz)) {
   // 自行决定：跳过、loadChunk 或 getChunkAt（强制加载）
 }
 ```

@@ -10,6 +10,20 @@ The Yeow event system is the mechanism by which the runtime delivers game events
 
 Plugins manage event subscriptions through the `event.subscribe` and `event.unsubscribe` methods on the task channel. See the [Event System task specification](../task/event-system.md) for details.
 
+### Two subscription modes (the `mode` field of `event.subscribe`)
+
+| `mode` | Semantics | Runtime behaviour |
+|--------|-----------|-------------------|
+| absent | **intercept** | After delivery it **waits** for `event.complete`; `r` carries `_eventId`, write-back fields (mods) are applied on completion; 5s timeout as backstop |
+| `"watch"` | **observe** | Delivery **continues immediately** — no `_eventId`, no waiting, no write-back applied; observers never spin the game thread |
+
+> **Observers are the default offered to beginners**: `yeow-api`'s `eventOn()` sends `mode: "watch"`, while
+> `eventIntercept()` omits the field. `permissionCheck` is a **request/response** (the handler must return
+> `{ allowed }`), so implementations must route it through the intercept path even when the caller used `eventOn`.
+>
+> Observers and interceptors may coexist for the same event: implementations should deliver observers first
+> (without waiting) and then process interceptors (waiting).
+
 ## Field Adaptation Rules
 
 In event data:

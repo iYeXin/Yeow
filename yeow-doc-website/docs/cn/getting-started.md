@@ -6,11 +6,12 @@
 > **AI 辅助编程**：本页为人工阅读版。若你正在使用 AI 编程助手（Codex、OpenCode、DSH 等 Harness 产品），建议先让 AI 阅读 [AI 辅助启动指南](/ai-agent)——在任何 Harness 产品中，**复制该链接或页面内容发送给 AI**，并描述你的需求（如"创建一个带 /back 命令的插件"），AI 将带领你完成项目创建、开发与调试。完整文档亦可打包下载（[docs.zip](/docs.zip)）喂给 AI。
 
 > [!WARNING]
-> **不要使用同步 API（任何位置，不只是事件回调里）。** 插件只有**一条 JS 线程**：同步调用会让它**阻塞**等结果，而很多
-> 游戏操作在完成时会**触发事件**（例如 `player.teleportSync()` → `PlayerTeleportEvent`）。只要本插件订阅了那个事件，
-> 事件就必须由**这条正被阻塞的线程**处理 ⇒ **自锁**，直到 **5s 超时**（Folia 上还会触发 watchdog）。
-> **一律使用异步 API**（`await` / 回调 / 批量接口）。与调用位置无关、与平台无关（Paper 同样适用）。
-> 完整机制见 [Folia 指南 · 同步调用警告](advanced/folia.md#sync-api-warning)。
+> **API 全部异步**：没有 `*Sync` 方法，也没有同步属性读写（`p.health`、`world.time` 这类访问器已移除）。
+> 插件只有**一条 JS 线程**，同步调用会让它**阻塞**等结果；而很多游戏操作在完成时会**触发事件**
+> ——事件又必须由这条线程处理 ⇒ **自锁**。请一律 `await`。
+>
+> 读取多个字段时用**只读快照**：`const s = await player.snap()`（一次往返拿全，之后全是本地读取）。
+> 完整缘由见 [为什么移除同步 API](advanced/sync-api-removal.md)。
 
 ## 创建项目
 
@@ -124,43 +125,44 @@ onUnload(() => {
 
 > **生命周期**：游戏 API 操作需在 `onLoad` 内进行。`onLoad` 外的顶层代码只能注册回调，不能操作游戏。
 
-## 异步优先
+## 全异步 API
 
-Yeow API 默认异步（`Promise`），同步操作加 `Sync` 后缀：
+所有游戏操作返回 `Promise`——`await` 它，不要阻塞 JS 线程：
 
 ```ts
-// 异步 — 不阻塞 JS 线程
 await player.sendMessage('<green>Hello</green>');
 await world.setBlock(0, 65, 0, 'minecraft:stone');
 await broadcast('Hello!');
 const p = await Player.get('Notch');
-
-// 同步 — 阻塞直到完成
-player.sendMessageSync('<red>Urgent!</red>');
-const q = Player.getSync('Notch');
+const ping = await p.getPing();
+const time = await world.getTime();
 ```
 
-属性访问（`player.ping`、`world.time`）始终同步。
+**读取多个字段时用快照**（一次往返拿全，之后全是本地读取）：
 
-> 大量重复操作请用异步 API（`await` 循环），避免阻塞 JS 线程。详见 [进阶知识](advanced.md)。
+```ts
+const s = await player.snap();
+log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.y},${s.location.z}`);
+```
 
-> [!WARNING]
-> **不要使用同步操作**（`*Sync` 方法、同步属性读写）——**任何位置都不行**。同步调用会阻塞插件唯一的 JS 线程，而它
-> **自己触发的事件**（如 `teleportSync()` → `PlayerTeleportEvent`）必须由这条线程处理 ⇒ **必然自锁到 5s 超时**。
-> 详见 [事件与回调 - 事件重入死锁](advanced/events.md#事件重入死锁) 与
-> [Folia 指南 · 同步调用警告](advanced/folia.md#sync-api-warning)。
+快照是**某一时刻的副本**，`Object.freeze` 冻结；写操作仍走对应 setter（`await p.setHealth(20)`）。
+见 [Player 快照](api/player.md#只读快照snap) / [Entity](api/entity.md#只读快照snap) / [World](api/world.md#只读快照snap)。
+
+> 大量重复操作请用 `await` 循环或 `postBatch`（异步批量）。拒绝同步的理由见
+> [为什么移除同步 API](advanced/sync-api-removal.md)。
 
 ## 常用 API 速览
 
 | 想做什么                 | 用什么                                                       | 文档                      |
 | ------------------------ | ------------------------------------------------------------ | ------------------------- |
-| 玩家发消息 / 传送 / 属性 | `player.sendMessage()` / `player.teleport()` / `player.ping` | [Player](api/player.md)   |
-| 设置方块 / 时间 / 天气   | `world.setBlock()` / `world.time`                            | [World](api/world.md)     |
+| 玩家发消息 / 传送 / 属性 | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
+| 一次读多个玩家字段       | `await player.snap()`                                        | [Player](api/player.md#只读快照snap) |
+| 设置方块 / 时间 / 天气   | `await world.setBlock()` / `await world.setTime()`           | [World](api/world.md)     |
 | 订阅事件                 | `eventOn('playerJoin', handler)`                             | [Event](api/event.md)     |
-| 注册命令 + Tab 补全      | `registerCommand()` 或 `Command.create()`                    | [Command](api/command.md) |
-| 读写插件数据文件         | `fs.readFileSync()` / `fs.writeFileSync()`                   | [FS](api/fs.md)           |
-| 读取打包资源             | `getAssetsPath()`（`yeow-dev`）+ `assetsReadSync()`          | [Assets](api/assets.md)   |
-| 读写玩家/方块持久数据    | `player.setPdc()` / `player.getPdc()`                       | [PDC](api/pdc.md)         |
+| 注册命令 + Tab 补全      | `await registerCommand()`                                    | [Command](api/command.md) |
+| 读写插件数据文件         | `await fs.readFile()` / `await fs.writeFile()`               | [FS](api/fs.md)           |
+| 读取打包资源             | `getAssetsPath()`（`yeow-dev`）+ `await assetsRead()`        | [Assets](api/assets.md)   |
+| 读写玩家/方块持久数据    | `await player.setPdc()` / `await player.getPdc()`            | [PDC](api/pdc.md)         |
 | 插件间通信 / 原生程序    | `registerService()` / `registerNativeService()`              | [Service](api/service.md) |
 | 日志                     | `log.info()` / `console.log()`                               | [Log](api/log.md)         |
 

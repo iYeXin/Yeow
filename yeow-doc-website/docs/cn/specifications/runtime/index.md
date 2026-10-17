@@ -183,6 +183,11 @@ JS 端处理流程：
 | `util`      | 是      | `$send` 阻塞，直到计算完成                       | `$send` 立即返回 `null`，IO 线程完成后发送回调             |
 | `worker`    | 是      | create/load/unload/reload 同步执行（`$_send` 阻塞） | 含 `cb` 时异步执行，完成/失败经回调投递（`r` 为 JSON 字符串或对象） |
 
+> **同步行为属于实现细节，不得暴露为插件 API。** 上表的"`$send` 阻塞"描述的是**通道机制**；实现方
+> **不应**据此提供同步的插件级入口（`*Sync` 方法、同步属性读写、同步批量）：它们会构造跨线程等待环，
+> 且该环可能由**第三方插件的订阅关系**构成、插件作者无法判断。`yeow-api` 的公开面只有异步方法 +
+> 只读快照（`snap`）。完整论证见 [为什么移除同步 API](../../advanced/sync-api-removal.md)。
+
 ---
 
 ## 全局变量
@@ -209,6 +214,15 @@ JS 与运行时的唯一通信入口（规范规定）。**`p` 为纯 JS 对象*
 - 对于 `fs`、`assets` 通道：含 `cb` 时异步执行，不含时同步执行。
 - 对于 `timer` 通道：始终异步。
 - 对于 `http` 通道：`requestAsync` 包含 `cb` 异步执行，`request` 同步。
+
+> **验收不变量（0.8.0 起）：插件的 JS 侧是一个纯消息通道。**
+> `yeow-api` 的每一次调用要么是 **fire-and-forget**（不关心结果），要么是 **"发送 + 回调"**；
+> **没有任何公开 API 依赖 `$send` 的返回值**。因此把 `$send` 换成"异步网络发送"不改变任何 API 语义
+> ——这正是"传输介质与运行时实现解耦"的判据。`tests/consistency.mjs` 用静态检查守住它
+> （`$send` 只能作为语句出现；API 层不得出现同步 `call()`；不得出现 `*Sync` 入口）。
+>
+> 运行时的**同步请求/响应机制仍然存在**，但只服务于框架自身的控制帧与手写 `$send` 的逃生门，
+> 不得再被包装成插件级入口。
 
 任务执行顺序：
 - `task` 通道的消息按 **HIGH → NORMAL → LOW** 优先级顺序调度
@@ -372,6 +386,25 @@ console.info(...args: any[]): void
 ```
 
 当前插件的元信息。运行时从插件包中的 `yeow.json` 文件中读取，**只读**。
+
+### `__env`
+
+```ts
+{
+  cpus: number;              // CPU 逻辑核心数（加载时快照）
+  memory: number;            // JVM 总内存（字节，加载时快照）
+  arch: string;              // 如 windows-x64 / linux-x64 / linux-arm64
+  minecraftVersion: string;  // 如 1.21.4
+  yeow: { platform: string; version: string };
+  pluginDir: string;         // 如 plugins/my-plugin（Worker 中为主插件目录）
+}
+```
+
+**运行时环境静态快照**，在插件代码执行前注入。它的存在让 `getEnv()` 成为**纯本地读取**——
+插件 API 因此不需要"发请求拿返回值"的调用，`$send` 可以只保留发送语义（见上文验收不变量）。
+
+`timestamp` **不在**其中：它由 `getEnv()` 用本地高精度时钟（`performance.timeOrigin + performance.now()`）每次计算，
+保证精度且无往返。实现方**必须**注入该全局；未注入时 `getEnv()` 返回可辨识的 `unknown` 兜底值。
 
 ### `__yeowInitCbs`
 

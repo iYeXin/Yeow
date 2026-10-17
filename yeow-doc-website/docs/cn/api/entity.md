@@ -1,6 +1,6 @@
 # Entity API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```js
 import { Entity, LivingEntity } from 'yeow-api';
@@ -10,7 +10,6 @@ import { Entity, LivingEntity } from 'yeow-api';
 
 ```js
 Entity.get(uuid)                // Promise<Entity | null>
-Entity.getSync(uuid)            // Entity | null
 ```
 
 ## 构造
@@ -40,41 +39,34 @@ new Entity(uuid)                // 通过 UUID 引用实体
 
 ## 方法
 
-默认为异步（`Promise`），同步版本加 `Sync` 后缀。
+全部异步（返回 `Promise`）。
+
+### 字段读写
+
+| 方法 | 返回 | 说明 |
+|------|------|------|
+| `getType()` | `Promise<string>` | 类型（minecraft 注册键，如 `minecraft:zombie`） |
+| `getName()` | `Promise<string>` | 显示名 |
+| `getCustomName()` / `setCustomName(v)` | `Promise<string \| null>` / `Promise<void>` | 自定义名 |
+| `getWorld()` | `Promise<string \| null>` | 所在世界 |
+| `getLocation()` | `Promise<Location \| null>` | 当前位置 |
+| `isGlowing()` / `setGlowing(v)` | `Promise<boolean>` / `Promise<void>` | 发光 |
+| `isInvulnerable()` / `setInvulnerable(v)` | `Promise<boolean>` / `Promise<void>` | 无敌 |
+| `isSilent()` / `setSilent(v)` | `Promise<boolean>` / `Promise<void>` | 静音 |
+| `hasGravity()` / `setGravity(v)` | `Promise<boolean>` / `Promise<void>` | 重力 |
+| `getPassengers()` | `Promise<string[]>` | 乘客 UUID |
+| `getVehicle()` | `Promise<string \| null>` | 载具 UUID |
+| `getBoundingBox()` | `Promise<BoundingBox>` | `{ minX, minY, minZ, maxX, maxY, maxZ }` |
+| `setCustomNameVisible(v)` | `Promise<void>` | 自定义名是否可见 |
+
+> 读多个字段时优先 `await entity.snap()`——见[只读快照](#只读快照snap)。
+
+
+### 其他
 
 ```js
-entity.remove()                       // Promise
-entity.removeSync()
-entity.teleport(loc)                  // Promise
-entity.teleportSync(loc)
-```
-
-### 异步属性访问
-
-| 同步 getter | 异步方法 | 返回 |
-|------------|---------|------|
-| `entity.type` | `entity.getType()` | `Promise<string>`（minecraft 注册键，如 `minecraft:zombie`） |
-| `entity.name` | `entity.getName()` | `Promise<string>` |
-| `entity.customName` | `entity.getCustomName()` | `Promise<string \| null>` |
-| `entity.world` | `entity.getWorld()` | `Promise<string \| null>` |
-| `entity.location` | `entity.getLocation()` | `Promise<Location \| null>` |
-| `entity.isGlowing` | `entity.isGlowingAsync()` | `Promise<boolean>` |
-| `entity.isInvulnerable` | `entity.isInvulnerableAsync()` | `Promise<boolean>` |
-| `entity.isSilent` | `entity.isSilentAsync()` | `Promise<boolean>` |
-| `entity.hasGravity` | `entity.hasGravityAsync()` | `Promise<boolean>` |
-| `entity.passengers` | `entity.getPassengers()` | `Promise<string[]>` |
-| `entity.vehicle` | `entity.getVehicle()` | `Promise<string \| null>` |
-| `entity.boundingBox` | `entity.getBoundingBox()` | `Promise<BoundingBox>`（`{ minX, minY, minZ, maxX, maxY, maxZ }`） |
-
-异步 setter（同步 setter 即属性赋值）：
-
-```js
-entity.setCustomName(name)            // Promise
-entity.setGlowing(flag)               // Promise
-entity.setInvulnerable(flag)          // Promise
-entity.setSilent(flag)                // Promise
-entity.setGravity(flag)               // Promise
-entity.setCustomNameVisible(flag)     // Promise
+await entity.remove()
+await entity.teleport(loc)
 ```
 
 ## 只读快照（`snap()`）

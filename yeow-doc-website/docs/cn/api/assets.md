@@ -1,6 +1,6 @@
 # Assets API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```js
 import { getAssetsPath } from 'yeow-dev';   // 构建期虚拟模块
@@ -63,43 +63,38 @@ getAssetsPath('native/win/modules/moduleA.js') // → "assets/<id>/native/win/mo
 
 > **⚠ 路径必须通过 `getAssetsPath()` 获取**：即使文件不哈希改名，路径前缀 `assets/<id>/` 也是构建期生成的（id 每次构建可能变化）——硬编码原始路径或 `assets/...` 字面量在运行时**找不到文件**。所有 assets API 的 `path` 参数都应传入 `getAssetsPath()` 的返回值。
 
-## assets.read(path, options?) / assets.readSync(path, options?)
+## assets.read(path, options?)
 
 读取资产文件。与 `fs.readFile` 相同语义：**默认返回二进制 `Uint8Array`**，显式指定编码后返回字符串。
 
 ```ts
 assets.read(getAssetsPath('image.png')): Promise<Uint8Array>
-assets.readSync(getAssetsPath('image.png')): Uint8Array
 
 assets.read(getAssetsPath('template.txt'), 'utf8'): Promise<string>
-assets.readSync(getAssetsPath('template.txt'), { encoding: 'utf8' }): string
 
 assets.read(getAssetsPath('blob.bin'), 'base64'): Promise<string>
-assets.readSync(getAssetsPath('blob.bin'), 'base64'): string
 ```
 
 `options` 可为 `'utf8' | 'base64'` 或 `{ encoding: 'utf8' | 'base64' }`。底层协议仍使用 `assets:read`（文本）与 `assets:readBase64`（二进制 Base64 承载）节点。
 
-## assets.extract(path, dest) / assets.extractSync(path, dest)
+## assets.extract(path, dest)
 
 解压资产文件到文件系统。**`dest` 必填**，基于插件数据目录（`plugins/<插件名>/`）计算，最终目标必须位于插件目录内。
 
 ```ts
 assets.extract(getAssetsPath('config.json'), 'config.json'): Promise<string>
-assets.extractSync(getAssetsPath('config.json'), 'config.json'): string
 ```
 
 返回解压后的目标路径（**相对服务器根目录**，如 `plugins/<插件名>/config.json`；配合 `fs.outer.getServerPath()` 可拼出绝对路径）。
 
 > **权限**：assets 通道**不设权限拦截**；解压目标被强制限定在插件数据目录 `plugins/<插件名>/` 内（越界返回错误）。
 
-## assets.extractDir(path, dest?) / assets.extractDirSync(path, dest?)
+## assets.extractDir(path, dest?)
 
 **目录**整体提取到文件系统（递归，保持内部相对结构）。`path` 指向 `assets/` 下的一个目录（如 `native/`）；`dest` 可选，默认 `plugins/<插件名>/assets/<path>`，同样限定在插件数据目录内。
 
 ```ts
 assets.extractDir(getAssetsPath('native/')): Promise<string>
-assets.extractDirSync(getAssetsPath('native/')): string
 ```
 
 返回解压后的目标目录路径（**相对服务器根目录**）。与 `extract` 的差异：`extractDir` 提取整个目录树（含嵌套子目录），适合需要完整保留内部引用的资源集；`dest` 仍可选（`extract` 必填）。
@@ -111,10 +106,10 @@ import { getAssetsPath } from 'yeow-dev';
 import { assets } from 'yeow-api';
 
 // 读取配置（路径经 getAssetsPath 解析；文本需显式 utf8）
-const config = assetsReadSync(getAssetsPath('config.yml'), 'utf8');
+const config = await assetsRead(getAssetsPath('config.yml'), 'utf8');
 
 // 二进制读取（默认 Uint8Array）
-const icon = assetsReadSync(getAssetsPath('icon.png'));
+const icon = await assetsRead(getAssetsPath('icon.png'));
 
 // 解压资源到文件系统
 await assets.extract(getAssetsPath('icon.png'));

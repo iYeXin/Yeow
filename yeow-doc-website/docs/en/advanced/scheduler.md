@@ -1,20 +1,19 @@
 # Scheduler & Tasks
 
-> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; async vs sync, manual chunking; when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
+> Three-level priority scheduler: time-slice budget, auto-demotion, idle spin; fully async API, manual chunking; when to start executing game tasks (onLoad/onInit). Scheduler internals (three-level queue, auto-demotion algorithm, empty-queue spin) are described below in "Scheduler Design".
 
 ## Task Configuration (TaskOptions)
 
-All API methods that go through the task channel (`player.sendMessage`, `world.setBlock`, etc., including Sync variants) accept an optional task configuration object at the **end of the parameters**, which is passed through to the scheduler:
+All API methods that go through the task channel (`player.sendMessage`, `world.setBlock`, etc., all async) accept an optional task configuration object at the **end of the parameters**, which is passed through to the scheduler:
 
 ```js
 await player.sendMessage('Hello', { priority: 'high' });   // High priority
-world.setBlockSync(0, 65, 0, 'stone', { priority: 'low' }); // Low priority (Sync also supported)
 registerCommand('back', {...}, { priority: 'low' });        // For methods where options is already used, use taskOptions as the third parameter
 ```
 
 `TaskOptions`: `{ priority?: 'high' | 'normal' | 'low' }` (extensible in the future). Property accessors (`player.ping`, etc.) cannot carry configuration; use the corresponding method form instead.
 
-## Async vs Sync
+## Async Tasks
 
 ### Async Operations (Default API)
 
@@ -31,55 +30,23 @@ await entity.teleport(loc)
 - **Cross-plugin unified scheduling**: all plugins' async tasks execute in the same scheduler queue by priority
 - Returns a `Promise`, which resolves via the callback mechanism upon completion
 
-### Sync Operations (Sync Suffix)
+### Sync Mechanism (internal only, not API)
 
-> [!IMPORTANT]
-> **The sync API is being removed** (at the API level; the underlying mechanism stays). This section describes the **current** state, so that you can understand the scheduler's behaviour and why a sync call blocks the message loop. New code should use the async API exclusively. For the reasoning, see [Why the Sync API Is Going Away](sync-api-removal.md).
+Since 0.8.0 the **API exposes no synchronous entry points** — no `*Sync` methods and no synchronous
+property access. The low-level request/response mechanism still exists inside the runtime (used by
+framework control frames) but is **not exposed** to plugins: the only synchronous form a plugin can
+write is a hand-written `$send(channel, t, p)` (escape hatch, outside the compatibility promise).
 
-```js
-player.sendMessageSync('Hello')
-world.setBlockSync(0, 65, 0, 'stone')
-entity.teleportSync(loc)
-```
+Why it was removed: [Why the sync API was removed](sync-api-removal.md).
 
-- Submitted via `call()` → `$send` sync path
-- The JS thread blocks on `CompletableFuture.get(task-sync-timeout-ms)` (default 10s, configurable in `plugins/Yeow/runtime/config.yml`)
-- Priority is the same as for async: **`normal` by default** (`priority: 'high'` / `'low'` override it; `call`/`post` share one parser - `RuntimeCore.parsePriority`)
-- (`call`) **blocks the JS thread** until the task completes. While blocked, the JS thread cannot process other messages, including:
+**Practical guidance**:
 
-- **SYNC_CALLBACK** (events) — event handlers cannot execute
-- **TAB_COMPLETE** (command completion) — completion requests cannot be responded to
-- **Callback messages** (`post` results) — async operations' Promises cannot resolve
-
-If an event or completion request occurs during a sync operation, the main thread (currently spin-waiting in EventBridge or CommandTasks) will continue spinning until the JS thread resumes.
-
-A small number of sync API calls won't cause issues, but prolonged sync operations (e.g., looping `setBlockSync` extensively) will prevent events and completion requests from being processed. This is generally not a problem because the JS thread's blocking does not affect the main thread.
-
-However, once an event or completion request is triggered, the main thread waits for the JS thread's result for an extended period while the JS thread is performing a long sync operation, the event loop cannot be yielded, the completion request and event callback cannot be processed, the main thread waits until timeout, and the server reports "Can't keep up!".
-
-**Recommended practices**:
-
-> [!IMPORTANT]
-> The "Sync API is fine" row below **no longer holds** - the sync API is being removed, and whether "a small number" is safe depends on
-> whether that call site happens to close a wait cycle (a cycle can also be created by a **third plugin's subscriptions**, which the
-> author cannot see). See [Why the Sync API Is Going Away](sync-api-removal.md).
-
-| Scenario                                    | Solution                                                    |
-| ------------------------------------------- | ----------------------------------------------------------- |
-| Bulk repetitive operations (e.g., filling blocks, batch operations) | Use async API + `await`, allowing the JS event loop to process other messages |
-| Operations that must complete as soon as possible | Async with `priority: 'high'` (the sync API is being removed) |
-| Long tasks that need to be executed in batches | See "Manual Chunking" below                                |
-
-```js
-// ✅ Recommended: async loop, does not block the event loop
-for (let x = minX; x <= maxX; x++) {
-    for (let y = minY; y <= maxY; y++) {
-        for (let z = minZ; z <= maxZ; z++) {
-            await world.setBlock(x, y, z, block);
-        }
-    }
-}
-```
+| Scenario | Approach |
+| --- | --- |
+| Bulk repetitive work (filling blocks, batch ops) | `await` loop or `postBatch` |
+| Reading several fields at once | `await x.snap()` (read-only snapshot) |
+| Work that must finish within one tick | express it as **one** task at a time (`await` per block); there is no "sync block" |
+| Cancel/modify an event inside a handler | assign directly (`e.cancelled = true`) — collected locally, no round trip |
 
 ### Manual Chunking
 
@@ -99,66 +66,37 @@ for (let i = 0; i < blocks.length; i += CHUNK) {
 console.log('Done!');
 ```
 
-> **Do not chunk with the sync API**: `setBlockSync` still blocks inside each batch, and yielding between batches does nothing about
-> "no message is processed inside a synchronous section". Use [`postBatch`](#batch-tasks-2026-08-13) (async batch) when you need batch throughput.
+### Batch Tasks
 
-Yielding the event loop after every batch lets events and completion requests be processed in the gap.
-
-### Sync Operation Constraints
-
-Sync calls block the JS thread, during which events, completion requests and other callbacks cannot be processed - **regardless of where the call is made, and regardless of "a small number"**:
-
-- Event handlers cannot execute → main thread spin-waits until timeout (server reports "Can't keep up!")
-- Completion requests cannot be responded to → player's command input lags
-- Async operation callbacks cannot resolve → Promises hang
-- If the operation fires an event **this plugin subscribes to** (e.g. `teleportSync` → `playerTeleport`), the event must be handled by **the very thread that is blocked** → the timeout is guaranteed
-
-When bulk operations are needed, prefer async `await` loops or submit in batches (see "Manual Chunking" above).
-
-### Batch Tasks (2026-08-13)
-
-> [!IMPORTANT]
-> `callBatch` is the **synchronous** batch and is one of the sync entry points being removed; new code should use `postBatch`
-> (the `callBatch` example below documents the current state only).
-
-When **batch operations** (multiple independent tasks) are needed, you can use the batch API to submit an array of tasks at once and retrieve results at once — reducing round trips; suitable for dependency packages wrapping their own batch optimizations (e.g., batch item sending, batch block writing, batch reading):
+Use `postBatch` to submit several independent tasks once and get all results back — fewer round trips:
 
 ```ts
-import { callBatch, postBatch } from 'yeow-api';
+import { postBatch } from 'yeow-api';
 
-// Sync batch: blocks until all complete, returns result array (ordered; individual failures produce {err} for that entry)
-const [time, version, seed] = callBatch([
-    { type: 'world.getTime', params: { world: 'world' } },
-    { type: 'server.getVersion' },
-    { type: 'world.getSeed', params: { world: 'world' } },
-]);
-
-// Async batch: resolves the result array once all complete
 await postBatch([
     { type: 'player.sendMessage', params: { uuid, message: 'A' } },
     { type: 'player.sendMessage', params: { uuid, message: 'B' } },
 ]);
 ```
 
-- Tasks execute independently one by one, **without atomicity** (intermediate failures do not interrupt subsequent ones); individual task failures produce an `{err}` object for that entry
-- Each entry can carry `priority` (`high`/`normal`/`low`)
-- Batch submission **does not change task semantics** — tasks are still executed individually through the scheduler, it simply reduces JS↔runtime round trips
+- Tasks run one by one, **not atomically** (a failure does not abort the rest); a failed item is `{err}`
+- Each item may carry `priority` (`high`/`normal`/`low`)
+- Batching does not change task semantics — it only removes JS↔runtime round trips
 
 ### Selection Guide
 
 | Scenario                                        | Recommendation                                    |
 | ----------------------------------------------- | ------------------------------------------------- |
 | Sending messages, broadcasting, setting blocks  | Async (default)                                   |
-| Reading data (health, position, world time, ...) | **Async** (`await p.getHealth()` / `await world.getTime()`) - `*Sync` and the sync accessors are being removed |
-| Cancelling/modifying an event in a handler      | Plain assignment (`e.cancelled = true`, `e.deathMessage = ...`) - collected locally into the write-back payload, **no cross-thread round trip** |
-| Command executors                               | Async (`async executor`)                          |
-| Operations that must complete as soon as possible | Async with `priority: 'high'` (the sync API is being removed) |
-| Several independent operations                  | Async batch `postBatch` (`callBatch` is being removed) |
-| Executing console commands                      | Async preferred (`await dispatchCommand`)          |
+| Reading data (health, position, world time, ...) | `await p.getHealth()` / `await world.getTime()`; `await p.snap()` for several fields |
+| Cancelling/modifying an event in a handler | plain assignment (`e.cancelled = true`, `e.deathMessage = ...`) — local, no round trip |
+| Command executors | async (`async executor`) |
+| Operations that must complete as soon as possible | async + `priority: 'high'` |
+| Several independent operations | async batch `postBatch` |
+| Executing console commands | `await dispatchCommand(...)` |
 
-> The only part of the "sync" surface that involves **no** cross-thread round trip is *assigning to event fields*: it is not a game task
-> call, it merely collects the value into the write-back payload (`mods`), which `event.complete` hands back once when the event ends.
-> It therefore **still works** under the async model and needs no replacement.
+> Assigning to event fields is not a game task call — it only collects values into the write-back payload
+> (`mods`), delivered once by `event.complete`. It is inherently local and needs no replacement.
 
 ## Scheduler Design
 
@@ -257,16 +195,19 @@ for(loc of locs){
 
 Without the empty-queue extra wait mechanism, when Yeow scheduler load is low, the task execution efficiency of the above code is (1 task/tick, 20 task/s); with the empty-queue extra wait mechanism, task execution efficiency can reach (10000+ task/s).
 
-### Sync Call Flow
+### Sync Call Flow (internal)
 
 ```
-call('player.getPing', {uuid})
-  → $send('task', 'player.getPing', {"uuid":"..."})
-  → PluginThread: scheduler.submitGameSync(pld, future, priority, name)
-  → future.get(10s) [JS thread blocks; timeout adjustable via config's task-sync-timeout-ms]
-  → Main thread tick(): takes from corresponding priority queue → Tasks.execute()
+$send('task', 'player.getPing', { params /* no cb */ })
+  → PluginThread: scheduler.submitGameSync(taskId, …, future)
+  → future.get(task-sync-timeout-ms) [JS thread blocks]
+  → game thread tick(): pops from the priority pool → Tasks.execute()
   → future.complete(result) [JS thread resumes]
 ```
+
+> **Not plugin API**: `*Sync` methods and sync accessors are gone (see
+> [Why the sync API was removed](sync-api-removal.md)). Only framework control frames and the
+> hand-written `$send` escape hatch use this path.
 
 ### Async Call Flow
 
@@ -297,3 +238,4 @@ $send('assets', 'read', {"path":"assets/config.a1b2c3d4.yml"})
 Path safety: all file operations are restricted to `plugins/<pluginName>/`; `resolvePath()` blocks `../` traversal.
 
 **Resource namespaces**: at build time, each dependency (the main project and qualifying npm packages) is assigned a unique namespace id for its `assets/`, and contents are copied verbatim into the JAR `assets/<id>/` (no hash renaming, so relative references are always valid). The JS side should always use `getAssetsPath()` (from `yeow-dev`) to obtain paths rather than hardcoding. See [Assets API](/api/assets).
+

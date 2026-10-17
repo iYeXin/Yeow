@@ -1,6 +1,6 @@
 # util API（Gzip + 字节转换）
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```ts
 import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
@@ -22,13 +22,12 @@ util:
 
 ## 一次性 gzip
 
-### Gzip.compress(data, options?) / Gzip.compressSync(data, options?)
+### Gzip.compress(data, options?)
 
 压缩。`data` 为 `Uint8Array`（字节）或 `string`（视为 UTF-8 文本）。
 
 ```ts
 Gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
-Gzip.compressSync(data: Uint8Array | string, options?: number | GzipCompressOptions): Uint8Array
 
 interface GzipCompressOptions {
   level?: number;  // 0-9（默认引擎默认级别）
@@ -43,13 +42,12 @@ const packed = await Gzip.compress(buf, { level: 9 });
 const rawPacked = await Gzip.compress(buf, { raw: true });  // 原始 deflate 流
 ```
 
-### Gzip.decompress(data, options?) / Gzip.decompressSync(data, options?)
+### Gzip.decompress(data, options?)
 
 解压。非 GZIP 数据报错；输出超过 `util.max-output-bytes`（默认 256 MiB）报错。
 
 ```ts
 Gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
-Gzip.decompressSync(data: Uint8Array | string, options?: GzipDecompressOptions): Uint8Array
 
 interface GzipDecompressOptions {
   raw?: boolean;   // true = 原始 deflate（无 GZIP 头/尾/CRC 校验）
@@ -116,15 +114,14 @@ await dec.close();
 
 ## 字符串 ↔ 字节
 
-命名约定：**默认异步，同步加 `Sync` 后缀**（与 yeow-api 其余一致）。
+命名约定：**全部异步**。
+### stringToBytes(text)
 
-### stringToBytes(text) / stringToBytesSync(text)
+UTF-8 字符串 → 字节（异步，ioExecutor 执行）。
 
-UTF-8 字符串 → 字节。`stringToBytes` 异步（ioExecutor），`stringToBytesSync` 同步。
+### bytesToString(bytes)
 
-### bytesToString(bytes) / bytesToStringSync(bytes)
-
-字节 → UTF-8 字符串（非法序列替换为 U+FFFD，不报错）。异步版 `bytesToString` / 同步版 `bytesToStringSync`。
+字节 → UTF-8 字符串（异步；非法序列替换为 U+FFFD，不报错）。
 
 ### 与 TextEncoder / TextDecoder 的关系
 
@@ -137,7 +134,7 @@ UTF-8 字符串 → 字节。`stringToBytes` 异步（ioExecutor），`stringToB
 ## 典型用法
 
 ```ts
-import { Gzip, stringToBytesSync } from 'yeow-api';
+import { Gzip, stringToBytes } from 'yeow-api';
 import { createReadStream, createWriteStream, fs } from 'yeow-api';
 
 // 文件流 → gzip 流（分块压缩）
@@ -153,7 +150,7 @@ await comp.close();
 await w.end();
 
 // 一次性：同步字节转换（String→Uint8Array），再异步压缩
-const packed = await Gzip.compress(stringToBytesSync('hello 你好'), 6);
+const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
 const raw = await Gzip.decompress(packed);
 
 // 异步字节转换（默认）
@@ -163,5 +160,6 @@ const text = await bytesToString(bytes);
 
 ## 注意
 
-- 同步版（`...Sync`）阻塞 JS 线程；异步版与流式操作在 ioExecutor 上执行，不阻塞游戏线程。
+- 一次性与流式操作都在 ioExecutor 上执行，不阻塞 JS 线程。
 - 流句柄需显式 `close()`（卸载/热重载时运行时自动关闭全部句柄）。
+

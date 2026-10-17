@@ -1,6 +1,6 @@
 # File System API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```js
 import { fs } from 'yeow-api';
@@ -21,9 +21,6 @@ Plugin segment automatically prevents `../` traversal; server segment also preve
 ```js
 import { fs } from 'yeow-api';
 
-fs.readFileSync('config.json', 'utf8');   // fs:plugin.readFile: plugins/<pluginName>/config.json
-fs.server.readFileSync('eula.txt', 'utf8'); // fs:server.readFile: server root/eula.txt
-fs.outer.readFileSync('/etc/hosts', 'utf8'); // fs:outer.readFile: any path
 ```
 
 > **Permissions**: Plugin segment nodes (`fs.*`) allowed by default. `fs.server.*` / `fs.outer.*` denied by default, must declare in `yeow.config.json`'s `permissions` (automatically computed into `computedPermissions` after build): `"fs:server.*"` (whole group) or node-level (e.g., `"fs:server.readFile"`). `"fs:*"` wildcards entire fs channel (including server/outer). Undeclared call returns error `Permission denied: fs:server.<op>` (async API presents as Promise reject). See [Permissions & Native Service Trust](../permissions.md) for details.
@@ -36,13 +33,12 @@ fs.outer.readFileSync('/etc/hosts', 'utf8'); // fs:outer.readFile: any path
   - `Uint8Array` always writes as raw bytes (encoding option ignored).
 - Underlying protocol still carries binary data as Base64 (`readBase64` / `writeBase64` / `appendBase64` nodes), public API doesn't expose Base64 dedicated methods.
 
-## fs.stat(path) / fs.statSync(path)
+## fs.stat(path)
 
 Get file status (type/size/timestamp). Errors if path doesn't exist.
 
 ```ts
 fs.stat('config.json'): Promise<FileStat>
-fs.statSync('config.json'): FileStat
 
 interface FileStat {
   isFile: boolean       // Regular file
@@ -54,42 +50,36 @@ interface FileStat {
 ```
 
 ```ts
-const s = fs.statSync('big.bin');
+const s = await fs.stat('big.bin');
 console.log(s.size, s.mtimeMs);
 ```
 
-## fs.readFile(path, options?) / fs.readFileSync(path, options?)
+## fs.readFile(path, options?)
 
 Read file. `options` can be `'utf8' | 'base64'` or `{ encoding: 'utf8' | 'base64' }`.
 
 ```ts
 fs.readFile('image.png'): Promise<Uint8Array>               // Default: binary
-fs.readFileSync('image.png'): Uint8Array
 fs.readFile('config.json', 'utf8'): Promise<string>         // UTF-8 text
-fs.readFileSync('config.json', { encoding: 'utf8' }): string
 fs.readFile('blob.bin', 'base64'): Promise<string>          // Base64 string
-fs.readFileSync('blob.bin', 'base64'): string
 ```
 
-## fs.writeFile(path, data, options?) / fs.writeFileSync(path, data, options?)
+## fs.writeFile(path, data, options?)
 
 Write file (overwrite). `data: string | Uint8Array`; `options` can be `'utf8' | 'base64'` or `{ encoding }`.
 
 ```ts
 fs.writeFile('log.txt', 'hello'): Promise<void>             // String defaults to UTF-8
-fs.writeFileSync('log.txt', 'hello'): void
 fs.writeFile('out.bin', bytes): Promise<void>               // Uint8Array raw bytes
-fs.writeFileSync('out.bin', bytes): void
 fs.writeFile('from.b64', base64str, 'base64'): Promise<void> // Base64 decoded then written
 ```
 
-## fs.appendFile(path, data, options?) / fs.appendFileSync(path, data, options?)
+## fs.appendFile(path, data, options?)
 
 Append write, auto-creates if file doesn't exist. Data and encoding semantics completely consistent with `writeFile`:
 
 ```ts
 fs.appendFile('log.txt', 'new line\n'): Promise<void>
-fs.appendFileSync('log.txt', 'new line\n'): void
 fs.appendFile('out.bin', bytes): Promise<void>
 fs.appendFile('from.b64', base64str, 'base64'): Promise<void>
 ```
@@ -100,15 +90,10 @@ Default is async (`Promise`), synchronous version adds `Sync` suffix.
 
 ```ts
 fs.exists(path): Promise<boolean>
-fs.existsSync(path): boolean
 fs.isDirectory(path): Promise<boolean>
-fs.isDirectorySync(path): boolean
 fs.deleteFile(path): Promise<boolean>
-fs.deleteFileSync(path): boolean
 fs.mkdir(path): Promise<void>
-fs.mkdirSync(path): void
 fs.list(path): Promise<string[]>
-fs.listSync(path): string[]
 ```
 
 `list` returns directory entry names (without path prefix, consistent with Node `fs.readdir`); `path` is directory path (throws error if doesn't exist or not directory).
@@ -120,8 +105,6 @@ fs.listSync(path): string[]
 `fs.server` and `fs.outer` expose completely same operation set as `fs`, only access scope and permissions differ:
 
 ```ts
-fs.server.readFileSync('server.properties', 'utf8') // fs:server.readFile (server root)
-fs.outer.writeFileSync('/tmp/data.txt', 'x')        // fs:outer.writeFile (any path)
 ```
 
 ### System Paths (outer segment)
@@ -130,7 +113,6 @@ fs.outer.writeFileSync('/tmp/data.txt', 'x')        // fs:outer.writeFile (any p
 
 ```ts
 fs.outer.systemPaths(): Promise<{ home: string; desktop: string; temp: string }>
-fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 // → { home: "C:\\Users\\YeXin", desktop: "C:\\Users\\YeXin\\Desktop", temp: "C:\\Users\\YeXin\\AppData\\Local\\Temp" }
 ```
 
@@ -140,7 +122,7 @@ fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 | `desktop` | Desktop directory (`<home>/Desktop`, may not exist) |
 | `temp`    | System temp directory                  |
 
-`desktop` / `temp` returned paths can be directly passed to outer segment operations (e.g., `fs.outer.writeFileSync(path.join(p.temp, 'x.txt'), ...)`). `systemPaths` belongs to outer segment node (`fs:outer.systemPaths`), requires `fs:outer.*` or `fs:outer.systemPaths` permission.
+`desktop` / `temp` returned paths can be directly passed to outer segment operations (e.g., `await fs.outer.writeFile(path.join(p.temp, 'x.txt'), ...)`). `systemPaths` belongs to outer segment node (`fs:outer.systemPaths`), requires `fs:outer.*` or `fs:outer.systemPaths` permission.
 
 ### Server Root Directory (outer segment)
 
@@ -148,7 +130,6 @@ fs.outer.systemPathsSync(): { home: string; desktop: string; temp: string }
 
 ```ts
 fs.outer.getServerPath(): Promise<string>
-fs.outer.getServerPathSync(): string
 // → "C:\\Users\\YeXin\\server"
 ```
 
@@ -290,7 +271,7 @@ cfg.version = 2;
 await fs.writeFile('config.json', JSON.stringify(cfg, null, 2)); // String defaults to utf8
 
 // Server-level files (needs fs:server.*)
-const props = fs.server.readFileSync('server.properties', 'utf8');
+const props = await fs.server.readFile('server.properties', 'utf8');
 
 // Binary image: Default Uint8Array, direct read/write
 const icon = await fs.readFile('icon.png');        // Uint8Array

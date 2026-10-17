@@ -10,7 +10,8 @@ Paper-based event triggered
   → eventData() extract fields (primitive types, no platform object references)
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={event data})) → JS thread
-  → Main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
+  → **Observer (eventOn)**: delivery returns immediately; the runtime does not wait — no _eventId, no write-back
+  → **Interceptor (eventIntercept)**: main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
       while (not completed && not timed out) {
           runtime.getScheduler().drainAll();
           Thread.onSpinWait();
@@ -26,6 +27,25 @@ Paper-based event triggered
   → SyncCallbackHelper.complete(cbId, mods)
   → applyMods(): applies write-back fields (cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing motd, etc. — full list see api/event.md event write-back)
 ```
+
+## Observe vs Intercept (two registrations)
+
+**Observers are the default offered to beginners**: `eventOn` is read-only observation — the runtime delivers
+and immediately continues, with no pend and no spin. Use `eventIntercept` only when you really need to change
+the event.
+
+| | Subscribe `eventOn` | Intercept `eventIntercept` |
+|---|---|---|
+| Semantics | read-only observation | modify / cancel |
+| Runtime | delivery **continues immediately** (no pend, no wait) | registers a pend and spin-waits for `event.complete` |
+| Event data | no `_eventId` | includes `_eventId` |
+| Write-back | none (typed `Readonly`) | `applyMods` applied |
+| Risk | never blocks the game thread | a slow/throwing handler can push the event into its timeout (5s backstop) |
+| Typical use | logging, metrics, forwarding, state sync | cancel, change messages, MOTD, permission checks |
+
+> One event can have both observers and interceptors: **deliver observers first (without waiting), then handle
+> interceptors (waiting)**. `permissionCheck` is a request/response (the handler must return `{ allowed }`), so
+> `eventOn('permissionCheck', …)` still takes the intercept path.
 
 ## Concurrent Event Handling
 
@@ -56,10 +76,9 @@ All event fields are primitive types (string/number/boolean/object). On the JS s
 
 ```js
 // Auto mode (default)
-eventOn('blockBreak', (e) => {
+eventIntercept('blockBreak', (e) => {
     // ✅ e.player is already a Player object (uuid directly constructed, zero round-trips; name lazily fetched on first access)
     const p = e.player;
-    p.sendMessageSync('Block broken');
 
     // ✅ Cancel the event — takes effect immediately
     e.cancelled = true;
@@ -69,14 +88,14 @@ eventOn('blockBreak', (e) => {
 });
 
 // async handler — returning a Promise immediately completes
-eventOn('blockBreak', async (e) => {
+eventIntercept('blockBreak', async (e) => {
     e.cancelled = true;  // ✅ Takes effect in synchronous phase
     await someTask();    // Event has ended, setting values after this is ineffective
     e.cancelled = false; // ❌ Does not take effect
 });
 
 // Manual mode — full control over complete timing
-eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
+eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck(result => {
         e.cancelled = result;
         complete({ cancelled: result });
@@ -84,47 +103,38 @@ eventOn('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-## Event Reentrant Deadlock
+## Event Reentrant Deadlock (why the sync API was removed)
 
-The root cause is a **self-deadlock**: a plugin owns exactly **one JS thread**, and a synchronous call makes that thread
-**block until the operation completes** - while many game operations **fire a server event** as they complete
-(`player.teleportSync(...)` -> `playerTeleport`, `player.performCommandSync(...)` -> `playerCommand`,
-`dispatchCommandSync(...)` -> `serverCommand`). If **this plugin subscribes to that event**, the runtime must deliver it to
-**the very JS thread that is blocked** and wait for it to complete => **the event can never be handled** => mutual wait
-until the **event timeout (default 5s)**.
+This is the direct reason the sync API was removed in 0.8.0. A plugin owns exactly **one JS thread**, and a
+synchronous call blocks it while waiting for the operation; many game operations **fire a server event while
+completing** (`playerTeleport`, `playerCommand`, `serverCommand`). If **this plugin subscribes to that event**,
+the runtime must dispatch it to **the very thread that is blocked** and wait for it to return => **the event can
+never be handled** => both sides wait until the **event timeout (5s default)**.
 
-**Independent of the call site**: an event handler, a command callback, a timer, a continuation after `await`, a worker
-message callback, even `onLoad`/`onEnable` initialisation - if that synchronous call triggers an event this plugin
-subscribes to, it self-deadlocks.
+**Independent of the call site**: event handlers, command callbacks, timers, `await` continuations, worker
+message callbacks — even `onLoad` initialization code. **Independent of the platform** (Paper and Folia alike).
 
-**Platform-independent**: it holds on Paper and Folia alike. Paper's main-thread pump can only rescue **tasks that are
-executable in place**; it cannot rescue the structure where **the event must be handled by the JS thread that is blocking
-itself**. The timeout fallback keeps the server from truly freezing; the cost is a game thread blocked for 5s (Paper main
-thread / Folia's event region), watchdog warnings on Folia, and a delayed result for the event handler.
-
-**A typical shape during event dispatch ("event re-entry")**: while an event is being dispatched the event thread
-spin-waits for the JS handler and **drains the scheduler queue**, which executes the event plugin's synchronous tasks; if
-such a task **triggers another event this plugin subscribes to**, that event can only wait for the already-blocked JS thread:
+**Typical shape (event reentrancy)**: while spinning for the JS handler the event thread drains the scheduler
+queue; the executed sync task fires another event this plugin subscribes to, and that event can only wait for
+the already-blocked JS thread:
 
 ```
-blockBreak event -> event thread spin-waits
-  -> drains queue, picks up performCommandSync -> executes it in place
-  -> the player runs a command -> fires the playerCommand event
-  -> waits for JS to handle the playerCommand callback
-  -> but the JS thread is blocked inside performCommandSync (future.get)
-  -> self-deadlock until the event timeout (default 5s)
+blockBreak event -> event thread spins
+  -> drains the queue, picks up a sync task -> executes in place
+  -> player runs a command -> fires playerCommand
+  -> waits for JS to handle playerCommand
+  -> but the JS thread is blocked inside that sync call (future.get)
+  -> self-deadlock until the event timeout (5s default)
 ```
 
 > [!WARNING]
-> **Do not use synchronous operations** - not merely "avoid them inside event handlers" but **nowhere at all**:
-> - `call(...)` / `xxxSync()` synchronous calls
-> - **synchronous property reads/writes** (`e.player.ping`, `player.health = x`, `world.time`, ... - they are synchronous
->   call sugar; use async methods such as `await player.setHealth()` instead)
-> - legacy blocking APIs such as `requestSync`
+> Since 0.8.0 the **API exposes no synchronous entry points** (`*Sync`, synchronous property access,
+> `call`/`callBatch` are all gone), so this deadlock **cannot be written** in normal plugin code. The only
+> exception is a **hand-written `$send(...)` synchronous form** (escape hatch, outside the compatibility
+> promise) — it carries exactly the same risk as the old `*Sync`.
 >
-> Inside events use the **asynchronous API** (`await xxx()`): async operations do not block the JS thread and the event can
-> complete normally. For the full mechanism see the
-> [Folia guide - Synchronous-API warning](folia.md#sync-api-warning).
+> Use the async API inside events (`await xxx()`): async operations do not block the JS thread, so events
+> can complete normally. Full rationale: [Why the sync API was removed](sync-api-removal.md).
 
 ## Event Handler Mode Selection
 

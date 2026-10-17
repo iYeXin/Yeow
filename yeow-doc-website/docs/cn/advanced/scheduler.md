@@ -1,20 +1,19 @@
 # 调度器与任务
 
-> 三级优先级调度器：时间片预算、自动降级、空闲自旋；异步 vs 同步、手动分片；开始执行游戏任务的时机（onLoad/onInit）。调度器内部机制（三级队列、自动降级算法、空队自旋）见下文「调度器设计」。
+> 三级优先级调度器：时间片预算、自动降级、空闲自旋；全异步 API、手动分片；开始执行游戏任务的时机（onLoad/onInit）。调度器内部机制（三级队列、自动降级算法、空队自旋）见下文「调度器设计」。
 
 ## 任务配置（TaskOptions）
 
-所有走 task 通道的 API 方法（`player.sendMessage`、`world.setBlock` 等，含 Sync 变体）均可在**参数末尾**传入可选任务配置对象，透传给调度器：
+所有走 task 通道的 API 方法（`player.sendMessage`、`world.setBlock` 等）均可在**参数末尾**传入可选任务配置对象，透传给调度器：
 
 ```js
 await player.sendMessage('Hello', { priority: 'high' });   // 高优先级
-world.setBlockSync(0, 65, 0, 'stone', { priority: 'low' }); // 低优先级（Sync 同样支持）
 registerCommand('back', {...}, { priority: 'low' });        // options 已被占用的方法用 taskOptions 第三参
 ```
 
 `TaskOptions`：`{ priority?: 'high' | 'normal' | 'low' }`（未来可扩展）。属性访问器（`player.ping` 等）无法携带配置，请使用对应的方法形式。
 
-## 异步 vs 同步
+## 异步任务
 
 ### 异步操作（默认 API）
 
@@ -31,44 +30,22 @@ await entity.teleport(loc)
 - **跨插件统一调度**：所有插件的异步任务在同一调度器队列中按优先级执行
 - 返回 `Promise`，通过回调机制在完成后 resolve
 
-### 同步操作（Sync 后缀）
+### 同步机制（仅内部实现，不是 API）
 
-> [!IMPORTANT]
-> **同步 API 将被移除**（API 层面；底层机制保留）。本节描述的是**现状**，用于理解调度器行为与为什么它会阻塞消息循环；
-> 新代码请一律使用异步 API。缘由见[为什么移除同步 API](sync-api-removal.md)。
+0.8.0 起 **API 层不再有任何同步入口**——没有 `*Sync` 方法、没有同步属性读写。
+底层"同步请求/响应"机制仍保留在运行时内部（框架自身的控制帧使用），但**不暴露**给插件：
+插件能写出的唯一同步形态是手写 `$send(channel, t, p)`（逃生门，不受兼容承诺保护）。
 
-```js
-player.sendMessageSync('Hello')
-world.setBlockSync(0, 65, 0, 'stone')
-entity.teleportSync(loc)
-```
+为什么删掉它（哪些等待环无法修复、试过哪些缓解手段）见[为什么移除同步 API](sync-api-removal.md)。
 
-- 通过 `call()` → `$send` 的 sync 路径提交
-- JS 线程阻塞在 `CompletableFuture.get(task-sync-timeout-ms)`（默认 10s，`plugins/Yeow/runtime/config.yml` 可配置）
-- 优先级与异步一致：**默认 `normal`**（`priority: 'high'` / `'low'` 时按需覆盖；`call`/`post` 共用同一套解析——`RuntimeCore.parsePriority`）
-- （`call`）会**阻塞 JS 线程**直到任务完成。阻塞期间，JS 线程无法处理其他消息，包括：
+**实践口径**：
 
-- **SYNC_CALLBACK**（事件）— 事件处理器无法执行
-- **TAB_COMPLETE**（命令补全）— 补全请求无法响应
-- **回调消息**（`post` 的结果）— 异步操作的 Promise 无法 resolve
-
-如果事件或补全请求在同步操作执行期间发生，主线程（当前在 EventBridge 或 CommandTasks 中自旋等待）会持续自旋直到 JS 线程恢复。
-
-少量调用同步 API 不会有问题，但是如果长时间同步操作（如大量循环 `setBlockSync`）会导致无法处理事件和补全请求。这在一般情况下没有问题，因为 JS 线程的阻塞不影响主线程。
-
-但是一旦触发事件或补全请求，主线程长时间等待 JS 线程的返回结果，而这时 JS 线程正在长时间同步操作，事件循环无法被让出，补全请求和事件回调无法被处理，主线程等待直到超时，服务器报 "Can't keep up!"。
-
-**推荐做法**：
-
-> [!IMPORTANT]
-> 下表中的"同步 API 无问题"**已不再成立**——同步 API 将被移除，且"少量是否安全"取决于调用点是否恰好构成等待环
-> （环也可以由**第三方插件的订阅关系**构成，作者无法判断）。见[为什么移除同步 API](sync-api-removal.md)。
-
-| 场景                                 | 方案                                                 |
-| ------------------------------------ | ---------------------------------------------------- |
-| 大量重复操作（如填充方块、批量操作） | 使用异步 API + `await`，让 JS 事件循环能处理其他消息 |
-| 必须在单 tick 内完成的少量操作       | 同步 API 无问题（例如读取几个方块、获取玩家属性）    |
-| 需要分批次执行的长任务               | 见下文"手动分片"                                     |
+| 场景 | 方案 |
+| --- | --- |
+| 大量重复操作（填充方块、批量操作） | `await` 循环或 `postBatch` |
+| 需要一次读多个字段 | `await x.snap()`（只读快照） |
+| 需要在单 tick 内完成 | 用**单个**任务表达（一块一块 `await`），不要指望"同步块" |
+| 事件处理器里取消/修改事件 | 直接赋值（`e.cancelled = true`）——本地收集，无跨线程往返 |
 
 ```js
 // ✅ 推荐：异步循环，不阻塞事件循环
@@ -99,40 +76,14 @@ for (let i = 0; i < blocks.length; i += CHUNK) {
 console.log('Done!');
 ```
 
-> **不要用同步 API 做分片**：`setBlockSync` 在批内仍然是阻塞调用，批次之间让出并不能消除"同步段内不处理任何消息"这一点。
-> 需要批量的吞吐时用 [`postBatch`](#批量任务)（异步批量）。
-
-每处理一批后主动让出事件循环，事件和补全请求可在间隙处理。
-
-### 同步操作的约束
-
-同步调用会阻塞 JS 线程，期间无法处理事件、补全请求和其他回调——**与调用位置无关，也不分"少量"与"大量"**：
-
-- 事件处理器无法执行 → 主线程自旋等待直到超时（服务器报 "Can't keep up!"）
-- 补全请求无法响应 → 玩家输入命令卡顿
-- 异步操作的回调无法 resolve → Promise 挂起
-- 若该操作触发了**本插件订阅的**事件（如 `teleportSync` → `playerTeleport`），事件必须由**这条正被阻塞的线程**处理 ⇒ 必然等到超时
-
-需要大量操作时，优先异步 `await` 循环，或分批提交（见上文"手动分片"）。
-
 ### 批量任务（2026-08-13）
 
-> [!IMPORTANT]
-> `callBatch` 是**同步**批量，属于将被移除的同步入口；新代码请使用 `postBatch`（下面的 `callBatch` 示例仅作现状说明）。
-
-需要**批量操作**（多个独立任务）时，可用批量 API 一次提交任务数组、一次取回结果——减少往返次数，适合依赖包封装自己的批量优化（如批量发物品、批量写方块、批量读取）：
+需要**批量操作**（多个独立任务）时，用 `postBatch` 一次提交任务数组、一次拿到结果——
+减少往返次数，适合封装自己的批量优化（如批量发物品、批量写方块、批量读取）：
 
 ```ts
-import { callBatch, postBatch } from 'yeow-api';
+import { postBatch } from 'yeow-api';
 
-// 同步批量：阻塞直到全部完成，返回结果数组（顺序对应；单个失败对应项为 {err}）
-const [time, version, seed] = callBatch([
-    { type: 'world.getTime', params: { world: 'world' } },
-    { type: 'server.getVersion' },
-    { type: 'world.getSeed', params: { world: 'world' } },
-]);
-
-// 异步批量：全部完成后 resolve 结果数组
 await postBatch([
     { type: 'player.sendMessage', params: { uuid, message: 'A' } },
     { type: 'player.sendMessage', params: { uuid, message: 'B' } },
@@ -148,15 +99,15 @@ await postBatch([
 | 场景                                   | 推荐                                |
 | -------------------------------------- | ----------------------------------- |
 | 发送消息、广播、设置方块               | 异步（默认）                        |
-| 读取数据（生命值、坐标、世界时间…）    | **异步**（`await p.getHealth()` / `await world.getTime()`）——`*Sync` 与同步属性访问器将被移除 |
+| 读取数据（生命值、坐标、世界时间…）    | `await p.getHealth()` / `await world.getTime()`；多字段用 `await p.snap()` |
 | 事件处理器中取消/修改事件              | 直接赋值（`e.cancelled = true`、`e.deathMessage = …`）——在本地收集为回写载荷，**没有跨线程往返** |
 | 命令执行器                             | 异步（`async executor`）            |
-| 需要尽快完成的操作                     | 异步 + `priority: 'high'`（同步 API 将被移除） |
-| 多个独立操作                           | 异步批量 `postBatch`（`callBatch` 将被移除） |
-| 执行控制台命令                         | 异步优先（`await dispatchCommand`） |
+| 需要尽快完成的操作                     | 异步 + `priority: 'high'`          |
+| 多个独立操作                           | 异步批量 `postBatch`                |
+| 执行控制台命令                         | `await dispatchCommand(...)`        |
 
-> 同步 API 里唯一**没有**跨线程往返的是"事件字段赋值"——它不是游戏任务调用，只是把值收进回写载荷（`mods`），
-> 在事件结束时由 `event.complete` 一次性交回。因此它在异步模型下**同样成立**，不需要替代方案。
+> 事件字段赋值不是游戏任务调用——它只是把值收进回写载荷（`mods`），由 `event.complete` 在事件结束时
+> 一次性交回。因此它天然属于"本地操作"，不需要替代方案。
 
 ## 调度器设计
 
@@ -255,16 +206,18 @@ for(loc of locs){
 
 如果没有空队额外等待机制，在 Yeow 调度器负载低时，上述代码的任务执行效率为（1 task/tick，20 task/s），引入空队额外等待机制后的任务执行效率可达（10000+ task/s）
 
-### 同步调用
+### 同步机制（内部）
 
 ```
-call('player.getPing', {uuid})
-  → $send('task', 'player.getPing', {"uuid":"..."})
-  → PluginThread: scheduler.submitGameSync(pld, future, priority, name)
-  → future.get(10s) [JS 线程阻塞；超时可由 config 的 task-sync-timeout-ms 调整]
-  → 主线程 tick(): 从对应优先级队列取出 → Tasks.execute()
+$send('task', 'player.getPing', { params, /* 无 cb */ })
+  → PluginThread: scheduler.submitGameSync(taskId, …, future)
+  → future.get(task-sync-timeout-ms) [JS 线程阻塞]
+  → 游戏线程 tick(): 从对应优先级队列取出 → Tasks.execute()
   → future.complete(result) [JS 线程恢复]
 ```
+
+> **不是插件 API**：`*Sync` 方法与同步访问器已移除（见[为什么移除同步 API](sync-api-removal.md)）。
+> 该路径仅由框架自身的控制帧与手写 `$send` 的逃生门使用。
 
 ### 异步调用
 

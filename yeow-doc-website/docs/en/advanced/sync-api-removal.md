@@ -1,8 +1,8 @@
 # Why the Sync API Is Going Away
 
-> **Status: removal is decided (at the API level) but not yet implemented.**
+> **Status: implemented in 0.8.0** (every public synchronous entry point is gone; the underlying mechanism stays).
 >
-> This page records the reasoning, which has two parts:
+> This page records the reasoning, and serves as the guard against reintroducing it. It has two parts:
 >
 > 1. **A category of semantics that cannot be implemented correctly in this model** - the sync API constructs cross-thread wait cycles. We have already accumulated a growing set of fallbacks for them, and every new class of cycle can only be mitigated by a **platform-specific** trade-off.
 > 2. **It also closes off the runtime's evolution space** - an entirely asynchronous API decouples the *runtime implementation* from the *transport medium*, so in development mode a plugin's JS could run on Node.js (V8) and full debugging would come with it. The synchronous entry points make that impossible.
@@ -13,10 +13,15 @@
 
 ---
 
-## 1. The decision
+## 1. The decision (implemented)
 
 1. **Remove** every synchronous entry point in the API surface: `*Sync` methods, synchronous property access (getters / setters), and the synchronous batch `callBatch`.
-2. **Keep** the underlying synchronous request/response *mechanism* as an **internal implementation detail**. What goes away is the public entry point, not the mechanism.
+   (Done in 0.8.0: 127 distinct `*Sync` names / 140 declarations, 81 accessors, `callBatch` and the `call()` export
+   are gone; `registerCommand` / `registerPermission` return a `Promise`, and `eventOn` returns a subscription handle
+   carrying `ready`.)
+2. **Keep** the underlying synchronous request/response *mechanism* as an **internal implementation detail**. Only two
+   internal users remain: framework control frames (`event.complete` / `command.tabComplete`, now sent with `noReply`)
+   and the hand-written `$send` escape hatch.
 3. **Escape hatch**: a plugin that genuinely must block can hand-write `$send(channel, t, p)`. That is equivalent to depending on internals: it carries **no compatibility promise** and exactly the same hazards as the sync API (see [section 7](#7-after-removal-scope-and-escape-hatch)).
 
 ---

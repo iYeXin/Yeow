@@ -1,30 +1,27 @@
 # Server API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 ```js
-import { broadcast, broadcastSync, dispatchCommand, dispatchCommandSync, setMotd, setMotdSync, getMotd, getVersion } from 'yeow-api';
+import { broadcast, dispatchCommand, setMotd, getMotd, getVersion } from 'yeow-api';
 ```
 
 ## 广播
 
 ```js
 broadcast(msg)                // Promise — 异步
-broadcastSync(msg)            // void — 同步
 ```
 
 ## 执行命令
 
 ```js
 await dispatchCommand('op Notch')       // Promise<boolean>
-dispatchCommandSync('say hello')        // boolean — 同步
 ```
 
 ## 服务器 MOTD
 
 ```js
 await setMotd('<red>New MOTD</red>')    // Promise — 支持 MiniMessage
-setMotdSync('A Minecraft Server')       // void — 同步
 ```
 
 > [!WARNING]
@@ -35,7 +32,7 @@ setMotdSync('A Minecraft Server')       // void — 同步
 **服务器列表（MOTD / 图标 / 人数）按次回写请在 `serverPing` 事件中修改**——`setMotd` 设置的是**全局默认 MOTD**（持久，所有客户端可见）；`serverPing` 的回写只影响**该次** ping 响应，**优先级更高，覆盖 `setMotd`/`server-icon.png` 的结果**。需要"修改 MOTD 但不持久化"时也用此方式：
 
 ```js
-eventOn('serverPing', (e) => {
+eventIntercept('serverPing', (e) => {
     return {
         motd: '<green>Hi</green>',        // 覆盖该次 MOTD（未返回则不覆盖）
         icon: base64Png,                  // 覆盖该次图标（未返回则不覆盖）
@@ -54,21 +51,18 @@ eventOn('serverPing', (e) => {
 
 ```js
 await getMotd()          // Promise<string>
-getMotdSync()            // string — 同步
 await getVersion()       // Promise<string>
-getVersionSync()         // string — 同步
 ```
 
 ## 服务器 TPS
 
 ```js
 await getTps()           // Promise<{ tps1m, tps5m, tps15m }>
-getTpsSync()             // { tps1m, tps5m, tps15m } — 同步
 ```
 
 > ⚠ **跨平台不保证可用**：TPS 是宿主平台的运行指标（Paper 平台基于 `Bukkit.getTPS`）——其他平台运行时不保证支持，且未来 TPS 这一概念可能发生变化。调用前请自行判断返回值有效性。
 
-> **Folia 平台行为**：Folia 采用区域化多线程，**不存在全局 TPS 概念**——`getTps`（及 `getTpsSync`）的 `tps1m` / `tps5m` / `tps15m` 三个值均返回 `null`（不抛错，不 reject）。插件应据此判断 TPS 不可用并降级，例如：
+> **Folia 平台行为**：Folia 采用区域化多线程，**不存在全局 TPS 概念**——`getTps` 的 `tps1m` / `tps5m` / `tps15m` 三个值均返回 `null`（不抛错，不 reject）。插件应据此判断 TPS 不可用并降级，例如：
 
 ```js
 const tps = await getTps();
@@ -79,5 +73,4 @@ if (tps.tps1m == null) { /* */ }
 
 ```js
 await getMaxPlayers()    // Promise<number>
-getMaxPlayersSync()      // number — 同步
 ```

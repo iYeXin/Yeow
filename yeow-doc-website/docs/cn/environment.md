@@ -5,7 +5,7 @@
 ## 线程模型与异步
 
 - 每个插件一个 **QuickJS 执行线程（单线程）**，事件 / 命令 / 回调 / 定时器都在这条线程上串行执行。
-- 插件代码用 **`async` / `await`** 写异步：不 `await` 的阻塞调用（如 `xxxSync`、属性同步读取、同步 `$send`）会**卡住整条 JS 线程**——期间无法处理事件 / 命令（可能触发 `event.timeout` 告警）。**事件处理器 / 高频场景务必用异步 API**（`await xxx()`）。
+- 插件代码用 **`async` / `await`** 写异步：手写 `$send(...)` 的**同步形态**（逃生门）会**卡住整条 JS 线程**——期间无法处理事件 / 命令（可能触发 `event.timeout` 告警）。**事件处理器 / 高频场景务必用异步 API**（`await xxx()`）。
 - 真正的 IO（网络、文件、压缩）在运行时侧的 `ioExecutor` / 调度器执行，不占用你的 JS 线程。
 
 ## 全局可用（内置，无需 import）
@@ -44,7 +44,7 @@
 | `Buffer`                        | **无**——一律用 `Uint8Array`（Base64 按原生）                                           |
 | `fs` / `http` / `path` 原生模块 | **无 Node 模块**——用 yeow-api 的 `fs` / `http` / `path`                                |
 | `__dirname` / `__filename`      | **无**——资源路径用 yeow-api `assets`/`getAssetsPath` 或 `__plugin`                     |
-| 阻塞式同步 I/O                  | **不推荐**——同步变体（`xxxSync`）会卡 JS 线程；高频/事件场景用异步                     |
+| 阻塞式同步 I/O                  | **不推荐**——手写 `$send` 同步调用会卡 JS 线程；高频/事件场景用异步 API                 |
 
 ## 建议
 

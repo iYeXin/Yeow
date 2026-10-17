@@ -1,6 +1,6 @@
 # Inventory API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 统一容器抽象——三种持有者使用**同一套方法**：
 
@@ -34,18 +34,13 @@ await inv.destroy();
 
 ```ts
 inv.getItem(slot)                 // Promise<ItemStack | null> — 读回快照（含 meta）
-inv.getItemSync(slot)
 inv.setItem(slot, item | null)    // 设置槽位（完整 ItemStack 含 meta；null 清空）
-inv.setItemSync(slot, item | null)
 inv.setItems(slots[], item | null) // 批量设置（分页/布局用）
 inv.fill(item)                    // 用同一物品填充全部槽位
 inv.addItem(item)                 // 添加物品到空位 → Promise<number>（未放入数量；0=全部放入。
                                   //   玩家物品栏溢出部分掉落在地上，同样返回 0）
-inv.addItemSync(item)
 inv.removeItem(item)              // 移除指定物品 → Promise<number>（未移除数量；0 = 全部移除成功）
-inv.removeItemSync(item)          //   按类型 + meta 匹配，amount 默认 1
 inv.clear(slot?)                  // 清空（slot 可选，不传清空全部）
-inv.clearSync(slot?)
 inv.getSize()                     // Promise<number> — 容器槽位数
 inv.getType()                     // Promise<string> — "PLAYER" | "CUSTOM" | 方块实体类型名（如 "CHEST"）
 inv.getContents()                 // Promise<(ItemStack | null)[]> — 全槽位快照（空槽 null，长度 = 槽位数）
@@ -80,7 +75,7 @@ await inv.destroy();              // 销毁（关闭所有查看者并释放）
 ```js
 const shop = await Inventory.create(27, '<gold>Shop</gold>');
 
-eventOn('inventoryClick', (e) => {
+eventIntercept('inventoryClick', (e) => {
     if (e.inventoryId !== shop.toString()) return;   // 只处理本 Inventory 的点击
     if (e.slot === 11) {
         e.cancelled = true;   // 处理购买等逻辑

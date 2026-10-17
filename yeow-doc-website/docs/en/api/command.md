@@ -1,6 +1,6 @@
 # Command API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 ```js
 import { registerCommand } from 'yeow-api';
@@ -140,7 +140,7 @@ const healCmd = Command.create('heal', { description: 'Heal a player' })
         new CommandSchema().number('amount', false),
         (p) => {
             const hp = p.parsed.amount || 20;  // number | undefined ✅
-            const player = Player.getSync(p.sender.uuid);
+            const player = await Player.get(p.sender.uuid);
             if (player) player.health = hp;
         },
         { amount: { enum: ['1', '2', '5', '10', '20'] } },

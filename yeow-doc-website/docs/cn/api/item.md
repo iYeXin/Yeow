@@ -1,6 +1,6 @@
 # ItemStack（物品数据）
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 `ItemStack` 是 Yeow 的物品**纯数据**描述符——值语义，可序列化传输，**不绑定任何真实物品实例**。
 
@@ -95,7 +95,7 @@ await player.inventory.setItem(0, pickaxe);
 await player.inventory.getItem(0);               // ItemStack | null（读回含 meta）
 
 // ④ 作为工具传给世界操作（模拟工具属性）
-const world = World.getSync('world');
+const world = await World.get('world');
 const b = await world.getBlock(0, 65, 0);
 await b.breakNaturally(pickaxe);                 // 模拟用该工具破坏（影响掉落物/速度）
 ```

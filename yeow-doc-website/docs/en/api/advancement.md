@@ -1,6 +1,6 @@
 # Advancement API
 
-> ⚠️ **Do not use `*Sync` methods**: a synchronous call blocks the plugin's only JS thread, while the events it triggers must be handled by that same thread - a self-deadlock until the 5s timeout (Paper and Folia alike, regardless of the call site). See [Event Reentrant Deadlock](../advanced/events.md#event-reentrant-deadlock).
+> **The API is fully async**: no `*Sync` methods and no synchronous property access; use `await x.snap()` for several fields, `await x.getXxx()` for one.
 
 Grant, revoke, and query advancements (achievements). Operates on **`Player` instance methods**.
 
@@ -14,7 +14,6 @@ await player.grantAdvancement('minecraft:story/mine_stone');
 ```js
 // Grant all criteria of an advancement
 await player.grantAdvancement('minecraft:story/mine_stone');
-await player.grantAdvancementSync('minecraft:story/mine_stone');
 
 // Revoke an advancement
 await player.revokeAdvancement('minecraft:story/mine_stone');

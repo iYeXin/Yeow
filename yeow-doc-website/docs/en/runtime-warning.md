@@ -119,7 +119,7 @@ When a hang occurs, the runtime follows [Unload and Forced Termination](specific
 
 > **LOW batch queue not counted** — large batch repetitive tasks allow backlog and delay.
 
-> **Recommendation**: If operations are heavy (e.g., triggering chunk generation), manually declare **low priority** — all task channel API methods support trailing task configuration `{ priority: 'low' }` (e.g., `world.getChunkAtSync(x, z, { priority: 'low' })`), putting heavy tasks in LOW queue, avoiding crowding out real-time interactions and triggering this alert. See [Advanced Knowledge - Priority Parameters](advanced.md#priority-parameters).
+> **Recommendation**: If operations are heavy (e.g., triggering chunk generation), manually declare **low priority** — all task channel API methods support trailing task configuration `{ priority: 'low' }` (e.g., `await world.getChunkAt(x, z, { priority: 'low' })`), putting heavy tasks in LOW queue, avoiding crowding out real-time interactions and triggering this alert. See [Advanced Knowledge - Priority Parameters](advanced.md#priority-parameters).
 
 ### scheduler.saturated
 

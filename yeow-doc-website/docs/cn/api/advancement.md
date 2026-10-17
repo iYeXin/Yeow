@@ -1,6 +1,6 @@
 # Advancement API
 
-> ⚠️ **不要使用 `*Sync` 方法**：同步调用会阻塞插件唯一的 JS 线程，而它**自己触发的事件**必须由这条线程处理 ⇒ 自锁到 5s 超时（Paper/Folia 皆然，与调用位置无关）。见 [事件重入死锁](../advanced/events.md#事件重入死锁)。
+> **API 全异步**：没有 `*Sync` 方法，也没有同步属性读写；读多个字段用 `await x.snap()`，单个字段用 `await x.getXxx()`。
 
 进度（成就）授予、撤销和查询。作用于 **`Player` 实例方法**。
 
@@ -14,7 +14,6 @@ await player.grantAdvancement('minecraft:story/mine_stone');
 ```js
 // 授予进度所有条件
 await player.grantAdvancement('minecraft:story/mine_stone');
-await player.grantAdvancementSync('minecraft:story/mine_stone');
 
 // 撤销进度
 await player.revokeAdvancement('minecraft:story/mine_stone');
