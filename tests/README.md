@@ -23,56 +23,60 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 > `node tests/e2e/matrix-report.mjs --prefix=<前缀>` 会打印每份报告的 **mtime**、对"最新与最旧相差 > 2 小时"给出告警，
 > 并支持 `--max-age-min=<分钟>` 过滤过期报告。
 
-### 串行运行与构建产物保护（避免"幽灵失败"）
+### 运行隔离与构建产物保护
 
-同一棵树**同一时间只允许一个 e2e run**：同版本并发会共用 `server-<mc>` 目录与端口，互相干扰并产生**幽灵失败**
-（本会话多次把并发干扰误判为运行时回归）。harness 启动时会创建 `tests/e2e/.work/.run.lock`（写入 pid 与起始时间）：
+**并发粒度是 (平台, 版本)**：同名行共用 `server-<mc>` 目录与端口，因此 harness 会创建
+`tests/e2e/.work/.run-<platform>-<mc>.lock`（写入 pid 与起始时间）：
 
 - 锁存在且 **pid 仍存活** → 直接拒绝（退出码 2）并提示 `another e2e run is active (pid=…)`；
 - 锁存在但 **pid 已不存在**（上次被强杀）→ 视为陈旧锁，清理后继续；
 - 正常/异常退出都会删除锁；确需忽略存活锁时用 `--force-run`。
+
+不同版本（以及不同平台）之间互不阻塞——矩阵并行依赖这一点：每行占用**独立端口**（父进程预留）与**按版本隔离的服务器目录**
+（`server-<mc>` / `server-folia-<mc>`）。
 
 **运行时 jar 稳定性保护**：harness 解析运行时 jar 的顺序是 `--runtime` → `$YEOW_RUNTIME_JAR` →
 **本地 `yeow-runtime/jvm/{paper,folia}/target/*.jar`** → 模板 assets。若正在 `mvn` 重建，读到的是**半成品** →
 会出现难以解释的断言失败。因此对本地构建产物会先等待其稳定（两次 stat 一致且 mtime 距今 ≥ 60s，最多等 30s），
 仍不稳定则**回退使用模板 assets 并显式告警**。**结论：重建 jar 期间不要跑测试**（或等它稳定后再跑）。
 
-### 服务端支持范围（2026-09-26 矩阵实测）
+### 服务端支持范围（2026-10-17 并行矩阵复测）
 
-矩阵命令（**串行**、唯一前缀）：
-`node tests/run.mjs full --mc-versions=matrix --no-block-bench --report=tests/e2e/.work/<日期>-matrix.md`
+矩阵命令（**并行**、唯一前缀）：
+`node tests/run.mjs full --mc-versions=matrix --matrix-jobs=<N> --no-block-bench --report=tests/e2e/.work/<日期>-matrix.md`
 汇总：`node tests/e2e/matrix-report.mjs --prefix=<日期>-matrix --out=<path>`
 
 | Minecraft | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | ✅ **119 / 0**（命令建议树修复后全绿） | — |
-| 1.19.4 | ❌ 3 / 116（`client-block-break`、`client-drop`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
-| 1.20.4 | ❌ 3 / 116（`client-block-break`、`client-drop`、`client-player-command`〔该版本不可测〕） | ❌（旧数据，含已修的实体族） |
-| **1.21.1** | ✅ **119 / 0** | n/a（上游无构建） |
-| 1.21.4 | ✅ **119 / 0**（连续两次实测） | ❌ 2 / 117（仅平台差异） |
-| 1.21.8 | ❌ **1 / 118**（仅 `client-sneak-event`；协议级物品栈修复后由 9/110 提升） | ❌（旧数据，含已修的实体族） |
-| 26.1.2 | ❌ **1 / 118**（仅 `client-sneak-event`；需 JDK 25；协议级物品栈修复后由 11/108 提升） | —（上游无 Folia 构建） |
+| 1.18.2 | 通过 120 / 未通过 0 | — |
+| 1.19.4 | 通过 116 / 未通过 2（`entity-target-event`；`client-player-command`〔该版本**不可测**，见下〕） | 通过 115 / 未通过 3 |
+| 1.20.4 | 通过 116 / 未通过 2（同上） | 通过 115 / 未通过 3 |
+| **1.21.1** | 通过 120 / 未通过 0 | n/a（上游无构建） |
+| 1.21.4 | 通过 120 / 未通过 0 | 通过 118 / 未通过 2 |
+| 1.21.8 | 通过 119 / 未通过 1（仅 `client-sneak-event`） | 通过 117 / 未通过 3 |
+| 26.1.2 | 通过 118 / 未通过 2（`world-query`、`client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
 
-> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**。
+> **矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`，本机 20 核 / 47 GB ⇒ 6）。构建集中在一次串行
+> `--build-only` 中完成，随后各行以 `--no-build` + 预留端口启动：端口独占、服务器目录按版本隔离、运行锁按 (平台, 版本) 粒度。
+> 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 12 行耗时 **2.1 分钟**。
 
-> **26.1.2**：服务端**要求 JDK 25+**（实测 JDK 21 直接拒绝启动：`Minecraft 26.1 and newer requires running the server with Java 25 or above`）；客户端库 `minecraft-protocol` 的 supportedVersions 只认 `26.1`，故矩阵用"服务端 26.1.2 / 假客户端 26.1"（协议同为 775）。**26.2+ 暂不纳入**。
-> **26.1.2 的 `world-query` 探针仍待定案**：失败信息里已加入"按 uuid 的全局实体查询"对照（`lookupByUuid=…`），但最近一次 26.1.2 运行**假客户端未建立会话**（`player.join` 失败、`interactive-ready` 超时），探针未取到证据，需在客户端能连上的运行中复测；若届时 `players=[]` 而 `lookupByUuid=found(...)`，即可定案为新版 `World#getPlayers` 的区域化语义。
+> **Folia 未通过构成**：平台差异 2 项（`scoreboard`、`player-teleport-event`）+ 与 Paper 相同的版本项
+> （1.19.4 / 1.20.4 的 `entity-target-event` 与不可测的 `client-player-command`、1.21.8 的 `client-sneak-event`）。
+
+> **可复现性**：适配器**默认固定世界种子**（并关闭结构生成），同一版本的结果稳定可复现；
+> 需要随机地形模糊时设 `E2E_RANDOM_SEED=1`（此时实体族可能偶发抖动，见第 5 类）。
+
+> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
 
 失败项归类：
 
 1. **平台差异（已知，如实红、不做特判）**：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）。
-2. **客户端驱动族（另一条线，待修）**：`client-block-break/drop/player-command/item-consume/food-level/interact/sneak-event`、`inventory-click-event`、`player-move-event`——覆盖 1.19.4–1.21.8。包名与字段已证实与 1.21.4 一致，属"**服务端未应用假客户端动作**"的流程差异。（`command-completer` / `client:tab-complete` 曾在此族，**已修复**，见下。）
-3. **命令建议树同步：已修复（Paper ≤1.20.4）**。1.19.4 上命令能注册、能执行，但客户端的 `declare_commands` 里**没有** `e2ecmd`（1.21.4 有）→ 服务端对未知命令**不回** `tab_complete` → 客户端侧"no tab_complete response"、插件侧"completer never invoked"。根因：命令注册后**从未调用 `syncCommands()`**（只有热重载路径调用）；1.21.x 的命令表会隐式更新派发树，旧版不会。修法：`CommandBridge` / `FoliaCommandBridge` 在 **register 与 unregisterAll 之后**显式 `syncCommands()`（沿用"服务端实例 → 命令表对象"的版本容错反射，失败会告警）。实测：1.18.2 由 ❌2 → **✅119/0**；1.19.4 / 1.20.4 的这两个检查全部转绿（剩余失败只剩客户端驱动族）。
-4. **实体族抖动：已根治（确定性原因，**不是**负载）**。早前"矩阵连跑的系统负载"这一判断**是错的**——失败信息里 `tps1m=20.02`，TPS 全程正常。真因有三条，都与地形/位置有关：
-   - 测试世界每次运行都用**随机种子**重新生成（`level-type=normal`、`level-seed` 为空）且含水域/树冠；硬编码 `y=-59` 或"最高方块 +1"会把实体放进**虚空**（掉出世界被移除，**不触发死亡事件**）、**水**（溺水/被冲走）或**树叶**（窒息）→ 表现为"生成事件有、随后查不到、伤害/死亡事件收不到"。
-   - 依赖 **tick 推进**的断言（TNT 引信、再生回血）被放在**不被服务端 tick 的区块**（远离玩家/出生点）→ "生成了但永不推进"；水里的 TNT 还会被熄灭。
-   - 事件观测列表的 **10 条上限**会被环境生成（沙砾/苦力怕…）占满，把目标实体挤掉 → 断言看起来像"根本没生成"。
-   
-   修法（确定性，**不是**重试到通过）：`src/lib/terrain.ts` 的 `safeStand()` 在锚点附近**按地形择地**（本体与上方为空气/植被、脚下为干燥实心且非液体/非树叶；候选**扩到 ±16 格两圈**，随机海洋种子下也能找到干燥落脚点），所有生成点改为择地结果；tick 依赖的操作放在玩家/出生点所在区块；目标实体**不受事件列表上限约束**。等待改为按 TPS 自适应的 `waitAdaptive` / `waitAdaptiveAsync`（**只放大等待，绝不放宽断言**；超时仍按失败处理，并把 TPS、`groundY`、`blocks y-1/y/y+1`、择地说明写进失败信息）。**就绪等待的结果必须被使用**（超时即失败并带诊断，不允许"等不到就继续断言"）。
-5. **`entity-target-event`：改为确定性两步触发**。只调一次 `Mob#setTarget` 会抖动——铁傀儡 AI 可能**已自行锁定**那只僵尸 → 目标值无变化 → 引擎不派发事件。现在先设一个**不同的**目标（第二只僵尸），再设预期目标：第二次必然发生状态变化，事件必到；断言优先要求"载荷里就是预期目标"（更强），Folia 上该事件 `target` 为 null 属平台差异（记录在 info，不作断言条件）。
-6. **已归类**：`1.19.4 paper` 的 `entity-target-event` 属实体族（择地修复后消失）；`1.21.8 folia` 的 `world-query` 属实体族（修复后 2/2 通过：`entities=26/23 nearby=1 players=1`）。
+2. **不可测（协议限制，如实标注）**：`client-player-command`（1.19–1.20.4 需已签名聊天会话；测试为离线、无 profile key ⇒ 未签名、被服务端拒绝），由 `caps.chatSignature === 'required'` 判定，不写版本正则。
+3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）、`world-query`（26.1.2；`getOnlinePlayers()` 与 `world.getPlayers()` 的集合语义差异）。
+4. **版本性失败（待查）**：`entity-target-event`（仅 1.19.4 / 1.20.4 的红项，固定种子下稳定复现；1.18.2 与 1.21.x 通过）。
+5. **地形相关抖动（已由「确定性世界」消除）**：实体族曾因随机种子 + 复杂地形（海洋/冰面/树冠）偶发"生成后查不到"。现在适配器**默认固定种子 + 关闭结构生成**，且所有实体生成点统一走 `safeStand`（含 `entityTarget` 的铁傀儡/僵尸）；仅 `E2E_RANDOM_SEED=1` 时可能复现。
+6. **已根治（确定性）**：`command-completer`/`client:tab-complete`（命令建议树同步，Paper ≤1.20.4）、实体生成择地、事件列表上限挤占（目标实体不受上限约束）。
 
-**已修的根因**：① 运行时编译目标 Java 21 → **Java 17**（class 61），旧版重映射器因此可读；② 新增 `yeow.compat.RegistryCompat`：反射 + 缓存 + 旧名/别名回退，同时解决 `Registry` 常量跨版本存在性差异与"**命名空间键 → 旧版枚举名**"（`minecraft:flame`→`FLAME`、`HASTE`→`FAST_DIGGING`、`STRENGTH`→`INCREASE_DAMAGE` …）；③ 消除 `InventoryView`/`Biome` 的 class/interface 分派差异（旧版是类、新版是接口）。
 
 ### 输出约定
 
@@ -110,12 +114,15 @@ node tests/run.mjs quickjs --api                # 追加 yeow-api 类型检查�
 
 依次执行：
 
-1. **QuickJS 桥测试组件**（`tests/quickjs/`）：零依赖 Runner，编译并驱动构建出的 wrapper。
+1. **协议能力层自检**（`tests/e2e/protocol-selftest.mjs`，纯 Node）：把从 minecraft-data 推导的
+   `caps`（chatKind/chatSignature/positionField/hasPlayerInput/emptyItem…）与已知语义事实对照——
+   协议数据漂移时在此先失败，而不是在多版本 e2e 里表现为"服务端不理会我们的动作"。
+2. **QuickJS 桥测试组件**（`tests/quickjs/`）：零依赖 Runner，编译并驱动构建出的 wrapper。
    - Java 用例（`Cases.java`）：上下文生命周期、值映射、上行/下行、`bindGlobal`/`callHandle`/`callHandleArgs`、`drainJobs`/Promise、异常、线程亲和、不可中断、自引用/超深对象转换有界、二进制编解码原语。
    - JS 语料（`cases/*.js`）：通过注入的 `test()`/`testAsync()`/`assert` 编写。
    - 每个用例使用独立 `QuickJSContext`。退出码反映结果。
-2. **runtime 单元测试**：`mvn -q test`（`yeow-runtime/jvm`，core/paper/folia）。需要本地 Maven 仓库已安装 `wiki.yexin:yeow-quickjs`（见 `CONTRIBUTING.md`）。
-3. `--api`：`tsc -p yeow-api`（默认不执行，避免依赖网络）。
+3. **runtime 单元测试**：`mvn -q test`（`yeow-runtime/jvm`，core/paper/folia）。需要本地 Maven 仓库已安装 `wiki.yexin:yeow-quickjs`（见 `CONTRIBUTING.md`）。
+4. `--api`：`tsc -p yeow-api`（默认不执行，避免依赖网络）。
 
 > 桥层用例**不得**依赖由运行时 `init.js` 注入的全局（`console`、`$dev`、`$binary`、`__plugin` 等），这些属于 `full` 层。
 
@@ -139,8 +146,10 @@ node tests/run.mjs full --server-log --timeout=300
 
 | 端点 | 方向 | 用途 |
 |---|---|---|
-| `GET /config` | 插件 → 套件 | 取测试配置：`{ blockBench, clients, mcVersion }`（是否跑方块基准、期望几个假玩家） |
-| `POST /ready` | 插件 → 套件 | 声明已就绪（可带 `httpServerPort`）→ 套件据此启动假客户端协同脚本 |
+| `GET /config` | 插件 → 套件 | 取测试配置：`{ blockBench, clients, mcVersion, protocol, caps }`（是否跑方块基准、期望几个假玩家、协议能力） |
+| `POST /ready` | 插件 → 套件 | 声明已就绪（可带自建 http server 端口），套件据此做外部可达性校验 |
+| `POST /event` | 插件 → 套件 | 协同事件 ack（事件到达时上报，供客户端脚本闭合回路） |
+| `POST /client-next` | 插件 → 套件 | **逐用例请求**：套件（主进程）运行下一个客户端用例并回传结果（用例顺序由主进程持有） |
 | `POST /report` | 插件 → 套件 | 回传断言结果 JSON（`{plugin, ok, fail, results[], joined?, bench?, blocks?, tps?, logMarkers?}`） |
 
 - **服务器日志不再承载测试结果**（旧的 `[YEOW-E2E]` 哨兵已移除），只用于诊断与 **log 通道标记校验**：
@@ -149,10 +158,29 @@ node tests/run.mjs full --server-log --timeout=300
 - 插件自建 HTTP server（`listen`）时把端口随 `/ready` 上报，套件从**进程外**请求它，
   与插件侧的 handler 断言形成双侧验证。
 
-### 假客户端协同（client-script.mjs）
+### 假客户端协同（`client-script.mjs` + `interactions.mjs`）
 
-`POST /ready` 后套件驱动一个离线假玩家（minecraft-protocol / 1.21.4）执行固定脚本，
-并在**进程内**断言协议侧可观测的结果；同一行为在插件侧另有断言：
+`POST /ready` 后套件驱动一个离线假玩家（minecraft-protocol）执行 `interactions.mjs` 声明的步骤，
+并在**进程内**断言协议侧可观测的结果；同一行为在插件侧另有断言。
+
+**协同模型：版本能力 + 事件驱动闭环**（2026-09-27 重写）：
+
+- **版本差异 = 协议能力**（`tests/lib/protocol.mjs`，单一事实来源）。一次 `resolveProtocol({serverVersion, clientVersion})`
+  给出包名表与语义 `caps`（`chatKind` / `chatSignature` / `positionField` / `hasPlayerInput` / `hasPlayerLoaded` /
+  `emptyItem` …），由**协议数据推导**（不写版本号）。三处消费同一份结果：客户端编码、客户端脚本的 `skip`、
+  插件（经 `/config` 下发 caps）——不再各自维护版本正则/字段探测。
+- **每步闭合回路**：`send` 前在套件端点登记"等待服务端事件 X"的等待器（无竞态），发送后等待插件经
+  `POST /event` 上报该事件；`strict` 步骤超时即失败（把"服务端没应用"就地定位），`advisory` 步骤仅作
+  **时序栅栏**（等它到再走下一步，避免旧"固定 sleep"造成的级联抖动）。需要服务端→客户端可观测前置的
+  步骤（进食/丢弃）仍先等 `set_slot`（如已装备食物/可丢物品）。
+- **不可测如实跳过**：`skip(caps)` 由协议能力判定（如 1.19–1.20.4 的命令需已签名会话），
+  记为 skipped 而非失败或静默通过；插件侧继续以显式"not testable"呈现。
+- **用例隔离 + 主进程驱动**：客户端执行以**测试主进程为核心**——主进程持有用例顺序（`interactions.mjs`
+  的 `CLIENT_CASE_ORDER`）与假客户端，插件经 `POST /client-next` **逐用例请求**。每个用例（= 一个能力
+  套件）在客户端侧独立运行，单步失败就地记录、**不中断后续步骤**，单例失败也**不影响其它用例**
+  （`quit` 断开永远最后）。库存生命周期自包含在 `interact`（开→点→关），`client-extra` 的丢弃前置
+  只依赖自身 `eat` 步骤——**用例之间不共享状态依赖**。插件侧静态套件同样逐个 `try/catch` 隔离，
+  保证"所有用例都跑到"（完整性）。
 
 | 步骤 | 客户端侧断言 | 插件侧断言 |
 |---|---|---|
@@ -161,9 +189,14 @@ node tests/run.mjs full --server-log --timeout=300
 | 插件修改生命值 | `client:health-packet`（`update_health=5`） | `health.api`（set/get 回读） |
 | 请求 Tab 补全 | `client:tab-complete`（matches 含 `alpha`） | `command-completer`（completer 被调用） |
 | 插件打开自定义 Inventory | `client:inventory-open`（`open_window`） | `inventory-open` |
-| 客户端点击槽位 0 | `client:inventory-click-sent` | `inventory-click-event`（slot/itemType） |
-| 客户端小步移动 | `client:move-sent` | `player-move-event`（相对加入点有水平位移） |
+| 客户端点击槽位 0 | `client:inventory-click-sent`（等 `inventoryClick` ack） | `inventory-click-event`（slot/itemType） |
+| 客户端小步移动 | `client:move-sent` | `player-move-event`（插件侧 teleport 精确驱动） |
+| 客户端潜行/丢弃/挖掘/关窗/命令/进食 | `client:*-sent`（按需等 ack） | `client-*-event` |
 | 客户端断开 | —（触发 `playerQuit`） | `player.quit-event`（插件据此上报） |
+
+新增客户端协同步骤：在 `interactions.mjs` 加一项（`{id, suite, run, skip?, strict?}`），
+插件侧只需在对应事件处理器里 `emit(state.ep, '<name>', …)` 上报 ack；不再改脚本时序。
+
 
 > **诊断陷阱（已修）**：`E2E_CLIENT_TRACE=1` 早期会把 `declare_commands`（10 KB+）整包 JSON 转储，
 > 经管道/重定向时产生**反压**，把客户端脚本拖死（实测导致 240s 超时、`plugins 0/2`，看着像运行时崩了）。
@@ -215,25 +248,27 @@ node tests/run.mjs full --server-log --timeout=300
      `[EventValidity] Dropped projectileLaunch dispatch …` 告警与一次无效派发。现两个桥都在**监听器入口**
      按注册类型静默丢弃不匹配的事件（`c.isInstance(ev)` / 家族守卫）。
 
-### 1.19–1.20.4：客户端命令需要已签名聊天会话（假客户端无法执行）
+### 1.19–1.20.4：客户端命令需要已签名聊天会话（假客户端不可执行）
 
-这三个版本的 serverbound `chat_command` 带 `timestamp / salt / argumentSignatures / messageCount / acknowledged`，服务端在 `performChatCommand` 里用 `CommandSigningContext` **校验签名**；假客户端没有真实 profile key ⇒ 只会以 `multiplayer.disconnect.chat_validation_failed` 被断开。
-（1.21.4+/26.1.2 的 `chat_command` 只有 `{command}`、没有签名字段，所以那边正常；1.18.x 走 `chat` 包并带 `/` 前缀。）
+命令与聊天**走同一条库路径**：`client.chat('/…')`（minecraft-protocol 的 `_signedChat`）封装了签名/会话
+（`chat_command` vs `chat_command_signed`、时间戳 / 盐 / `argumentSignatures` / `messageCount` /
+`acknowledged` / `checksum`，并维护 `_lastSeenMessages`）。测试用 `auth:'offline'`（无 `profileKeys` /
+`_session`），故 `client.chat` 发出的是**未签名**消息；1.19–1.20.4 的服务端在 `performChatCommand` 里用
+`CommandSigningContext` **校验签名**（Paper 1.19.4 实测：`E2EPlayer lost connection: Chat message validation
+failure`；未签名命令亦可能被静默丢弃）⇒ 该版本**不可用假客户端测试**（`caps.chatSignature === 'required'`，
+由协议数据推导，不写版本正则；客户端侧该步骤**跳过**、不伪造成通过）。1.18.x（`client.chat` → legacy `chat`
+带 `/` 前缀）与 1.21.4+/26.1.2（`chat_command`，服务端不要求签名）正常断言。
 
-实测证据（Paper 1.19.4）：
-- 服务端日志：`E2EPlayer lost connection: Chat message validation failure`；
-- 字节码（`javap -c -p net.minecraft.server.network.PlayerConnection`）：`a(ServerboundChatCommandPacket)` 里 `c(String)` 为真的分支是 **`multiplayer.disconnect.illegal_characters`（踢人）**，并不是"免签名执行"；真正的执行路径必经 `performChatCommand` + `CommandSigningContext`；`Optional<LastSeenMessages> a(String, Instant, LastSeenMessages$b)` 返回空时**静默 return**（无日志、无回包）；
-- 试过并排除：`acknowledged: true`、`timestamp/salt/messageCount = 0`（结果与 base **完全相同**）；把 `acknowledged` 改成协议里的真实形态（3 字节 `LastSeenMessages.b` buffer）会让服务端**从"静默丢弃"变为"校验后踢人"**，套件因此提前中止（1.19.4 的检查数 114 → 100），故**已回退**；`enforce-secure-profile=false` 亦无效（已回退）。
+> 说明：`serverbound chat_command` 的签名字段**并非只存在于旧版**——现代协议同样带 `timestamp/salt/
+> argumentSignatures`（由库填充），区别在于**服务端是否强制校验签名**。因此判据是"该协议是否要求签名会话"，
+> 而不是"包名 / 字段形态"。
 
-影响与后续（不要放宽断言去掩盖）：
-- `client-player-command` 在 1.19–1.20.4 上**不可用假客户端测试**，应如实记为已知限制；该检查现在会在失败信息里直接写出这一依据（`not testable on <版本>: client chat_command requires a signed chat session …`），在 1.18.x（legacy `chat` 带 `/`）与 1.21.4+/26.1.2（`chat_command` 无签名字段）上**继续正常断言**；
-- **前置已改为服务端侧准备**（不再依赖客户端执行插件命令）：
-  - 进食：插件在 `playerInteract`（客户端右键空挥那一步）后把手持物换成 `cooked_beef`，客户端只等 `set_slot` 里出现该物品的数字 id（`client.itemId(...)`）再发 `use_item`；因此 `client-item-consume-event` / `client-food-level-event` 在 **1.19.4 与 1.20.4 已转绿**；
-  - 丢弃：插件在 `inventoryClose` 后重新装备一堆可丢物品（`diamond×64`），客户端等该 `set_slot` 到达再发 `window_click` DROP ⇒ **1.20.4 已转绿**；
-  - 挖掘：插件在 `onJoin` 把玩家脚下那一格设为 `minecraft:stone`（创造模式即时破坏），使目标方块不受世界随机种子/水域影响；
-- **仍未转绿（如实红，带证据与候选原因）**：
-  - `client-block-break-event`（1.19.4 / 1.20.4）：方块已由服务端换成石头、客户端发出 `block_dig` status 0+2 且 `sequence` 单调，服务端仍未派发 `BlockBreakEvent` ⇒ 待查 Paper 1.19/1.20 的挖掘校验（`receivedSequence`、`face`、创造模式即时破坏路径）；
-  - `client-drop-event`（仅 1.19.4）：`window_click` DROP（mode 4, button 1, slot 36+）在 1.20.4 生效、在 1.19.4 不生效，`inventory-click`（mode 0）两版都通过 ⇒ 待逐字段比对 1.19.4 的 `window_click`（`changedSlots`/`cursorItem`/`stateId`）。
+**客户端动作的前置一律服务端侧准备**（不依赖客户端执行插件命令）：
+- 进食：插件在 `playerInteract`（客户端右键空挥）后把手持物换成 `cooked_beef`，客户端等 `set_slot` 出现该
+  物品的数字 id（`client.itemId(...)`）再发 `use_item`；
+- 丢弃：插件在 `playerItemConsume`（进食完成）后重新装备可丢物品（`diamond×64`），客户端等 `set_slot` 到达
+  再发 `window_click` DROP；
+- 挖掘：插件在 `onJoin` 把玩家脚下那一格设为 `minecraft:stone`（创造模式即时破坏），不受世界随机种子 / 水域影响。
 
 ### Folia 差异：不做特判，直接以失败呈现
 
@@ -241,9 +276,11 @@ node tests/run.mjs full --server-log --timeout=300
 也不降级放行——这些正是插件在 Folia 上真实会遇到的问题，显示出来比掩盖更有价值。因此 full-folia 可能
 长期带红（Paper 保持全绿），这是**预期状态**，直到运行时修好或确认需要改变产品语义。
 
-当前在 Folia 上**如实失败**的项（未修）：scoreboard 目标创建（Folia 不支持）、player-teleport-event
-（Folia 的 teleportAsync 不派发 PlayerTeleportEvent，字节码可证 Folia 侧不构造该事件）、
-World#getPlayers 的区域范围语义（若该 region 无玩家则返回空数组）。
+当前在 Folia 上**如实失败**的项：`scoreboard`（不支持创建全局目标）、`player-teleport-event`
+（`teleportAsync` 不派发该事件），以及各版本在 Paper 上同样未通过的项（1.19.4/1.20.4 的
+`entity-target-event` + `client-player-command`、1.21.8 的 `client-sneak-event`）。`World#getPlayers` 的区域范围语义按平台差异
+记录在 info。**Folia 1.20.4 另有偶发时序抖动**（`world-time-weather-difficulty` 的 `time` 设置后回读、
+`player-perform-command` 未达执行体）——非平台固有，属待查缺陷，出现时按失败呈现。
 
 调试可用 --suite=<a,b> 只跑指定能力、--no-block-bench 跳过方块基准。
 ### 测试插件（多模块）
@@ -324,7 +361,7 @@ adapter = {
 - **客户端驱动的游戏操作**（`client-extra` + `client-script.mjs` 两侧断言）：潜行切换（`entity_action`）、
   丢弃物品（`window_click` DROP 模式）、挖掘方块（`block_dig`，断言 `location.world`）、
   空挥交互（`use_item`）、进食（`playerItemConsume` + `foodLevelChange` 12→20）、关闭窗口
-  （`close_window`）、客户端命令（`chat_command` → `PlayerCommandPreprocessEvent` + 执行体 sender/args）、
+  （`close_window`）、客户端命令（`client.chat('/…')` → `PlayerCommandPreprocessEvent` + 执行体 sender/args）、
   物品拾取（插件在脚下掉落）。
 - 玩家协同：加入/查询/坐标、定向消息、生命值（客户端观测 `update_health`）、自定义 Inventory（打开 + 点击 +
   关闭事件）、聊天事件（只读观测）、移动事件（插件侧精确 teleport 驱动）、传送事件、`playerQuit`。
@@ -347,8 +384,12 @@ adapter = {
 
 选项：`--platform=paper|folia`、`--server=<dir>`、`--server-jar=<jar>`（别名 `--paper`）、`--runtime=<jar>`、
 `--only=<a,b>`（插件）、`--suite=<a,b>`（能力套件）、`--clients=<n>`、`--client-prefix=<name>`、
-`--mc-version=<ver>`、`--no-block-bench`、`--keep-world`、`--build-only`、`--keep`、`--outfile=<path>`、
-`--timeout=<sec>`、`--server-log`。
+`--mc-version=<ver>`、`--java-home=<dir>`、`--no-block-bench`、`--keep-world`、`--build-only`、`--keep`、
+`--outfile=<path>`、`--timeout=<sec>`、`--server-log`、`--report=<path>`。
+
+环境变量：**世界默认固定种子**（`E2E_SEED=<值>` 指定，默认 `yeow-e2e`，并关闭结构生成）以保证可复现；
+`E2E_RANDOM_SEED=1` 回到随机种子（模糊/复现地形相关 bug）；`E2E_CLIENT_TRACE=1` 转储关键收发包；
+`E2E_STRICT_WRITE=1` 让"包没发出"立即中止。
 
 服务器 stdout 默认**不打印**（保持输出整洁）；失败/超时时打印最后 100 行。`--server-log` 实时打印全部服务器输出，
 `--outfile=<path>` 落盘。`--clients=0` 时跳过全部玩家相关套件（`needsPlayer`）。
@@ -359,17 +400,22 @@ adapter = {
 
 ```
 tests/
-  run.mjs                      # 统一入口（先打印测试平台信息）
-  package.json                 # 测试依赖（minecraft-protocol / systeminformation / esbuild / adm-zip）
-  lib/{mc.mjs,proc.mjs,serverjar.mjs,systeminfo.mjs}
+  run.mjs                      # 统一入口（先打印测试平台信息；含协议能力自检）
+  package.json                 # 测试依赖（minecraft-protocol / minecraft-data / systeminformation / esbuild / adm-zip）
+  lib/
+    protocol.mjs               # 协议能力层（版本差异**单一事实来源**：包名/载荷/语义 caps）
+    mc.mjs                     # 假玩家客户端（观测缓冲 + 行为封装；版本差异委托 protocol.mjs）
+    {proc,serverjar,systeminfo,report,theme}.mjs
   quickjs/
     build.mjs
     java/yeow/tests/quickjs/{Runner,Assert,Cases}.java
     cases/*.js
   e2e/
     harness.mjs                # CLI：选适配器（--platform）→ runSuite
-    suite.mjs                  # 平台无关套件核心 + 上报端点（适配器契约见文件头）
-    client-script.mjs          # 假客户端协同脚本与客户端侧断言
+    suite.mjs                  # 平台无关套件核心 + 上报端点（/config /ready /report /event）
+    interactions.mjs           # 客户端协同**步骤清单**（send/pre/ack/skip）
+    client-script.mjs          # 步骤执行器（事件驱动闭环）
+    protocol-selftest.mjs      # 协议能力层自检（纯 Node；quickjs 层）
     adapters/{minecraft,paper,folia}.mjs
     build-plugin.mjs           # 复制模板 .yeow 工具链 + 链接 yeow-api + 运行 build.js
     plugins/e2e-tests/{package.json,yeow.config.json,tsconfig.json,assets/,src/**}

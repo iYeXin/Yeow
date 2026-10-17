@@ -1,18 +1,32 @@
 # Changelog
 
-> Recording from 2026-08-08. **Brief version**: Daily entry overview. Detailed version see repository root `changelog.md`.
+> Recording from 2026-08-08. **Brief version**: daily entry overview (adjacent dates are merged into a date range). Detailed version see repository root `changelog.md`.
 
 ---
 
-## 2026-09-24
+## 2026-10-17
 
-- **Unified message protocol (breaking, 0.7.0; unpublished)**: uplink is now `$send(channel, t, p)`, downlink `$hm(t, p, r)` (bridge gains multi-arg `callHandleArgs`); JSON envelope nesting and the `PluginThread.normalize` shim are removed. Full performance/format/signature changes in the repository root `changelog.md`
+> Test suite: parallel multi-version matrix + fake-client payload fixes (no runtime behaviour change).
 
-- **e2e suite abstraction + Folia**: `tests/e2e/suite.mjs` is platform-agnostic (no JVM assumption); an adapter only implements `start({ pluginPackages, onLine, onReady, onExit, options })`. Adds `full-folia` (same suite), a lightweight smoke plugin `minimal`, and a block-bench probe; server jars now use the PaperMC Fill API v3 (v2 sunset)
+- **Parallel matrix**: `--matrix-jobs=<N>` runs (platform, version) rows concurrently (the build is done once in a serial `--build-only` pass, then each row starts with `--no-build` and its own reserved port; the run lock is per (platform, version)) — the full 12-row matrix now takes **2.1 minutes**
 
-- Block-bench region changed to `(-150,-5,10)..(149,4,9)` (6000 blocks, **spans regions**); `server` assertion and bench TPS degrade when TPS is unavailable
+- **Fake client**: chat and command payloads are built from the version protocol; `chat_message.acknowledged` is a 3-byte buffer; the adapter always writes `server-port`
 
-- Docs fully synchronized to the unified frame signatures (`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / message specs cn+en)
+- **Matrix results** (measured, unified **passed / failed**): Paper — 1.18.2 `120/0`; 1.19.4 / 1.20.4 `116/2`; 1.21.1 `120/0`; 1.21.4 `120/0`; 1.21.8 `119/1`; 26.1.2 `118/2`. Folia — 1.19.4 / 1.20.4 `115/3`; 1.21.4 `118/2`; 1.21.8 `117/3`. Remaining failures: Folia platform differences (`scoreboard`, `player-teleport-event`), `entity-target-event` (1.19.4 / 1.20.4), `client-sneak-event` (1.21.8 / 26.1.2), `world-query` (26.1.2), and the untestable `client-player-command`
+
+## 2026-09-24 ~ 2026-09-27
+
+> 0.7.0 breaking development (unpublished): unified message protocol + cross-version runtime compatibility + multi-version test matrix.
+
+- **Unified message protocol (0.7.0, breaking, unpublished)**: uplink `$send(channel, t, p)`, downlink `$hm(t, p, r)` (bridge gains multi-arg `callHandleArgs`); JSON envelope nesting and the `PluginThread.normalize` shim removed; quickjs-wrapper 0.7.0; all components bumped to 0.7.0. Full changes in the repository root `changelog.md`
+
+- **Cross-version runtime compatibility**: compile target Java 17 (class 61, loadable by older Paper remappers); Folia in-flight reclamation (atomic guard; resolves the event/sync 5s deadlock); task ids owned by core (assigned at submission, passed through the scheduler signature; platforms only carry them); namespace-key → legacy constant-name fallback + a reflective `Registry` compat shim; command suggestion tree `syncCommands()`; `GameRule` coerced by its declared type; event bridge gains the `world` field / fixes sibling-event cross-talk / routes async events to the target region; block PDC errors explicitly on non-tile entities
+
+- **Test suite**: single entry `node tests/run.mjs <quickjs|full|full-folia>`; reporting over HTTP (`/config` / `/ready` / `/report` / `/event`); **the test main process drives the fake client case by case** (`/client-next`, cases isolated so a single failure does not affect others); version protocol derived from minecraft-data (`tests/lib/protocol.mjs` + self-test); multi-version matrix `--mc-versions=<a,b>|matrix`; platform-agnostic suite core + adapters; test plugins are now standard Yeow projects (multi-module with `--suite` filtering + the lightweight `minimal`); deterministic world by default (fixed seed, opt-out), entity spawns placed by terrain
+
+- **Matrix results** (measured, unified **passed / failed**): Paper — 1.18.2 passed 120 / failed 0; 1.19.4 / 1.20.4 passed 117 / failed 1; 1.21.1 passed 120 / failed 0; 1.21.4 passed 120 / failed 0; 1.21.8 passed 119 / failed 1; 26.1.2 passed 119 / failed 1. Folia — 1.19.4 / 1.20.4 passed 115 / failed 3; 1.21.4 passed 118 / failed 2; 1.21.8 passed 117 / failed 3 (1.21.1 has no upstream build)
+
+- **Docs**: unified frame signatures (`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / message specs cn+en); global self-lock warning for sync calls; environment requirement Java 17+; Folia guide rewritten
 
 ## 2026-09-19
 

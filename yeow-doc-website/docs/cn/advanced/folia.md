@@ -166,8 +166,9 @@ JS 线程阻塞等它的投递任务  ←→  事件线程自旋等 JS 归还事
 
 ##### 机制：任务 id + in-flight 表 + 原子投递守卫
 
-- **任务 id**：每个任务在提交时分配全局单调递增 `int64` id，贯穿"入队 → 投递 → 回收 → 完成"，用于表索引、
-  次序基准与日志/profile 关联（`[sched] reclaim id=… task=… marker=…`）
+- **任务 id**：全局单调递增 `int64`，由 **core** 在提交时分配（`TaskIds.next()`，随 `TaskScheduler` 提交签名下传；
+  平台不得自行分配），贯穿"入队 → 投递 → 回收 → 完成"——Folia 调度器把它用作 **in-flight 表键**与回收次序基准，
+  并与日志 / Profile 样本（`TaskMetric.id`）关联（`[sched] reclaim id=… task=… marker=…`）
 - **in-flight 表**：投递时登记条目（任务本体、目标 marker、插件名、共享的完成开关 `done`、幂等的释放开关、投递守卫）
 - **投递守卫**：投递的 Runnable 被包装，**真正 `execute` 之前**先过原子状态裁决：
 
@@ -289,7 +290,7 @@ eventOn('playerTeleport', async (e) => {
 
 ### 任务提交与任务 id
 
-任务在提交时分配全局单调递增 `int64` id（贯穿"入队 → 投递 → 回收 → 完成"），入三级池（HIGH/NORMAL/LOW）后由驻留 cycle 或事件线程消费；投递的任务登记 in-flight 表——详见 [in-flight 回收](#事件补全模式临时调度器--in-flight-回收)。
+任务 id 由 **core** 在提交时分配（全局单调递增 `int64`，`TaskIds.next()`，随提交签名下传；平台不得自行分配），贯穿"入队 → 投递 → 回收 → 完成"。任务入三级池（HIGH/NORMAL/LOW）后由驻留 cycle 或事件线程消费；投递的任务登记 in-flight 表——详见 [in-flight 回收](#事件补全模式临时调度器--in-flight-回收)。
 
 ### 事件桥要点（Folia 实现）
 

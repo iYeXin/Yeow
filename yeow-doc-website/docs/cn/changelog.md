@@ -1,18 +1,32 @@
 # 更新日志
 
-> 从 2026-08-08 开始记录。**简短版本**：每日条目一览。详细版本见仓库根目录 `changelog.md`。
+> 从 2026-08-08 开始记录。**简短版本**：每日条目一览（相邻日期合并为「日期区间」）。详细版本见仓库根目录 `changelog.md`。
 
 ---
 
-## 2026-09-24
+## 2026-10-17
 
-- **消息协议统一（破坏性，0.7.0；暂不发布）**：上行统一为 `$send(channel, t, p)`、下行统一为 `$hm(t, p, r)`（桥层新增多参 `callHandleArgs`），移除 JSON 信封嵌套与 `PluginThread.normalize` 过渡层；完整性能/格式/签名变更见仓库根 `changelog.md`
+> 测试套件：多版本矩阵并行 + 假客户端载荷（运行时无行为变更）。
 
-- **e2e 套件抽象 + Folia**：`tests/e2e/suite.mjs` 平台无关（不假设 JVM），适配器只需实现 `start({ pluginPackages, onLine, onReady, onExit, options })`；新增 `full-folia`（复用同一套件）、轻量冒烟插件 `minimal`、方块基准探针；服务器 jar 改用 PaperMC Fill API v3（v2 已 sunset）
+- **矩阵并行**：`--matrix-jobs=<N>` 逐 (平台, 版本) 行并行（构建集中在一次串行 `--build-only`，各行以 `--no-build` + 独立端口启动；运行锁按 (平台, 版本) 粒度）——整张矩阵 12 行 **2.1 分钟**
 
-- 方块基准区域改为 `(-150,-5,10)..(149,4,9)`（6000 方块，**跨 Region**）；`server` 断言与基准 TPS 在 TPS 不可用时降级
+- **假客户端**：聊天 / 命令载荷按版本协议构造；`chat_message.acknowledged` 为 3 字节 buffer；适配器始终写入 `server-port`
 
-- 文档全面同步统一帧签名（`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / 消息规范 cn+en）
+- **矩阵结果**（实测，统一口径 **通过 / 未通过**）：Paper — 1.18.2 `120/0`；1.19.4 / 1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`。Folia — 1.19.4 / 1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`。未通过项：Folia 平台差异（`scoreboard`、`player-teleport-event`）、`entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）、不可测项 `client-player-command`
+
+## 2026-09-24 ~ 2026-09-27
+
+> 0.7.0 破坏性开发（暂不发布）：消息协议统一 + 运行时跨版本兼容 + 测试套件多版本矩阵。
+
+- **消息协议统一（0.7.0，破坏性，暂不发布）**：上行统一为 `$send(channel, t, p)`、下行统一为 `$hm(t, p, r)`（桥层新增多参 `callHandleArgs`），移除 JSON 信封嵌套与 `PluginThread.normalize` 过渡层；quickjs-wrapper 0.7.0；版本全面升 0.7.0。完整变更见仓库根 `changelog.md`
+
+- **运行时跨版本兼容**：编译目标 Java 17（class 61，旧版 Paper 可加载）；Folia in-flight 回收（原子守卫，解开事件 / 同步 5s 闭环）；任务 id 归 core（提交时分配、随调度器签名下传，平台只携带）；命名空间键 → 旧版常量名回退 + `Registry` 兼容 shim；命令建议树 `syncCommands()`；`GameRule` 按声明类型强转；事件桥补 `world` 字段 / 修复兄弟事件串扰 / 异步事件跳目标 region；方块 PDC 非 tile entity 显式报错
+
+- **测试套件**：统一入口 `node tests/run.mjs <quickjs|full|full-folia>`；上报走 HTTP（`/config` / `/ready` / `/report` / `/event`）；**测试主进程逐用例驱动客户端**（`/client-next`，用例隔离、单例失败不影响其它）；版本协议按 minecraft-data 推导（`tests/lib/protocol.mjs` + 自检）；多版本矩阵 `--mc-versions=<a,b>|matrix`；平台无关套件核心 + 适配器；测试插件改为标准 Yeow 项目（多模块 `--suite` 过滤 + 轻量 `minimal`）；世界默认固定种子（可关）、实体按地形择地
+
+- **矩阵结果**（实测，统一口径 **通过 / 未通过**）：Paper — 1.18.2 通过 120 / 未通过 0；1.19.4 / 1.20.4 通过 117 / 未通过 1；1.21.1 通过 120 / 未通过 0；1.21.4 通过 120 / 未通过 0；1.21.8 通过 119 / 未通过 1；26.1.2 通过 119 / 未通过 1。Folia — 1.19.4 / 1.20.4 通过 115 / 未通过 3；1.21.4 通过 118 / 未通过 2；1.21.8 通过 117 / 未通过 3（1.21.1 上游无构建）
+
+- **文档**：统一帧签名（`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / 消息规范 cn+en）；同步调用自锁警告；环境要求 Java 17+；Folia 指南重写
 
 ## 2026-09-19
 

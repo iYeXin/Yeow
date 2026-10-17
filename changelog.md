@@ -1,138 +1,92 @@
 # 更新日志
 
-> 从 2026-08-08 开始记录。一天内的多次更新合并为一节。
+> 从 2026-08-08 开始记录。一天内的多次更新合并为一节；相邻日期也会合并为「日期区间」一节。
 
 ---
 
-## 2026-09-26
+## 2026-10-17
 
-### 运行时
+### 测试套件（矩阵并行 + 假客户端）
 
-- **Folia in-flight 回收（治本）**：任务提交分配全局 int64 id；投递的 Runnable 在执行体前过**原子守卫**（`PENDING→RUNNING` 副本执行 / `PENDING→RECLAIMED` 事件线程抢回，副本直接返回且结果作废，只有 CAS 胜者执行）；事件/补全触发即 `reclaimForPlugins`——**只按插件过滤**，抢回后归还名额并**走正常执行路径**（本区域就地，非本区域再次投递）；不依赖 `ScheduledTask.cancel()`，结果由共享 `done` 单次交付，5s 超时扫描跳过已回收。解开了"JS 等已投递任务 / 事件等 JS"的 5s 闭环（原死锁压测不再出现 watchdog 与超时）。
-- **编译目标降到 Java 17**：runtime / template / JNI 桥全部为 **class 61**（原 65），旧版 Paper 的重映射器因此可加载；改写 `FoliaEventBridge` 41 处 switch 模式、7 处"无条件模式"（Java 21 特性）、`Thread.threadId()`；三个 assets jar 重建。
-- **命名空间键 → 旧版常量名回退**：旧版（1.18–1.20.4）的 `Particle`/`Material`/`EntityType` 是枚举、`PotionEffectType` 是带静态字段的类，此前回退直接拿 `"minecraft:flame".toUpperCase()` 去 `valueOf` → `No enum constant org.bukkit.Particle.MINECRAFT:FLAME`（连带实体生成/药水/粒子一类断言失败）。现统一剥命名空间 + `-`→`_` + 大写，并带**已 javap 核实的旧名别名表**（如 `HASTE` → `FAST_DIGGING`），取不到给出可读错误。实测 1.18.2 paper 由 10 项失败降到 3 项（键相关项全部转绿）。
-- **命令建议树同步修复（Paper ≤1.20.4）**：命令可注册、可执行，但客户端 Tab 补全拿不到——1.19.4 上客户端的 `declare_commands` 里**没有**插件命令（1.21.4 有），服务端对未知命令**不回** `tab_complete`。根因：命令注册后**从未调用 `syncCommands()`**（只有热重载路径调用；1.21.x 的命令表会隐式更新派发树，旧版不会），此前的反射顺序修复只是让"调用能成功"，但调用本身没发生。现于 `CommandBridge`/`FoliaCommandBridge` 的 **register 与 unregisterAll 之后**显式同步（沿用"服务端实例 → 命令表对象"的版本容错反射，失败告警）。实测：1.18.2 由 ❌2 → **✅119/0 全绿**，1.19.4/1.20.4 的 `command-completer`/`client:tab-complete` 全部转绿。
-- **协议级物品栈修复**：出站 `window_click` 的 `cursorItem` 形态此前硬编码为混合对象，在 **1.21.8 / 26.x**（其类型是 `["option","HashedSlot"]`，空物品必须为 `null`）**无法序列化 ⇒ 包根本没发出**，且未捕获的异常打断 minecraft-protocol 内部循环（连 keep-alive 回包一起坏掉，约 40s 后服务端 `Timed out`），表现为"服务端忽略所有客户端动作"。现改为 `emptyItemFor(version)` **实测该版本序列化器**派生形态（1.18–1.21.4 → `{itemCount:0}`，1.21.8/26.x → `null`），并对写入失败**显式报错**（包名 + 字段协议类型）。实测：1.21.8 9/110 → **1/118**、26.1.2 11/108 → **1/118**；1.21.4 `full` 119/0 与 folia 117+2 不变。
-- **`Registry` 兼容 shim**：反射 + 缓存 + 旧名回退（注册表对象按 `Object` 处理，不假设 class/interface 形态），修掉 1.18.2/1.19.4 上 `NoSuchFieldError: Registry.PARTICLE_TYPE / EFFECT` 导致测试插件永不 `POST /report` 的问题。
+- **多版本矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`）逐 **(平台, 版本)** 行并行。构建集中在一次串行 `--build-only` 中完成，各行以 `--no-build` + 独立端口启动；端口由父进程预留，运行锁按 (平台, 版本) 粒度（`.run-<platform>-<mc>.lock`）。输出带 `[<mc> <platform>]` 前缀、行序按矩阵表、退出码语义不变。整张矩阵 12 行耗时 **2.1 分钟**。
+- **适配器始终写入 `server-port`**：矩阵各行使用预留端口，缓存的世界目录不再让服务器滞留在旧端口。
+- **聊天 / 命令载荷按版本协议构造**（`tests/lib/protocol.mjs`）：该库不提供 `client.chat`；`chat_message.acknowledged` 为 3 字节 buffer（类型不符会导致序列化失败并中断库的收发循环，服务端随后 `Timed out`）。
 
-- **`GameRule` 类型化修复**：26.1.2 起 `GameRule` 由 `final class` 变为 `abstract class`（并实现 `Keyed`），类型化 setter 严格强转 ⇒ 传入字符串（如还原时写 `String(prev)`）会抛 `ClassCastException: String cannot be cast to Boolean`（旧版实现宽容，故长期未暴露）。运行时的 gamerule 读写改为**按规则的声明类型（`getType()`）强转**，无法转换时给可读错误；paper/folia 两侧同步。实测 26.1.2 上 `world-gamerule-roundtrip` 转绿（1.21.4 119/0、folia 117+2 无回归）。
+### 矩阵结果（2026-10-17，统一口径 通过 / 未通过）
 
-### 测试与基座
-- **假客户端版本映射**：矩阵条目新增 `clientVersion`（服务端补丁号可能不在 minecraft-protocol 的 supportedVersions 里，例如 26.1.2 → 客户端用 26.1）；`harness → suite → connectFake` 已打通，26.1.2 的假客户端可正常加入。
+Paper —— 1.18.2 `120/0`；1.19.4 `116/2`；1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`（需 JDK 25，假客户端用 26.1）。
+Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`（1.21.1 / 26.1.2 上游无构建）。
 
+未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）。
 
-- **多版本矩阵**：`--mc-versions=<a,b>|matrix` 逐版本独立子进程与报告；新增 `tests/e2e/matrix-report.mjs` 汇总"版本 × 平台 × 结果"与"失败项 × 版本"；服务器目录**按版本隔离**（`server-<mc>`），修掉新版配置污染旧版服务器（`NumberFormatException: "default"` 启动即崩）与并发运行 EPERM。
-- **假客户端按版本映射**：包名/字段收敛为枚举与载荷构造器 + 行为封装（1.18.x 命令走 `chat`、1.19+ `chat_command`、1.21.2+ 补发 `player_loaded`）；`E2E_CLIENT_TRACE=1` 可转储关键包载荷与断开原因。
-- **基座保护（避免“幽灵失败”）**：harness 串行运行锁（`tests/e2e/.work/.run.lock`：存活 pid 拒绝启动、陈旧锁自动清理、`--force-run` 强制）；运行时 jar 稳定性保护（本地 `target/*.jar` 正在被 mvn 重建时先等待稳定，超时回退模板 assets 并显式告警）。
-- **报告模型化**：调用点只产出可序列化节点，子进程写 JSON、父进程合并后**一次性渲染**；`--report=<path>`（旧名 `--markdown`）、`--details`（才输出服务器日志与完整堆栈）。
-- **套件确定性加固**：① `entity-target-event` 改为**两步触发**（先设另一只僵尸、再设预期目标 ⇒ 必然发生状态变化，消除"AI 已自行锁定 → 引擎不派发"的抖动），断言优先要求"载荷就是预期目标"（Folia 的 `target=null` 仍记入 info）；② **就绪等待的结果必须被使用**（`world-query` 等不到目标实体即失败并带 `tps1m`/`groundY`/`blocks y-1/y/y+1`/择地说明，不再"等不到就继续断言"）；③ TNT 与 tick 依赖操作的锚点改为**玩家附近**（固定坐标在随机种子下可能是海洋，引信不推进）；④ `getNearbyEntities` 查询半径 8 → 16（择地偏移正好落在 8.0 边界时会被排除，属**查询**修正而非放宽断言）；⑤ **反例记录**：把择地候选半径从 ±8 扩到 ±16 会适得其反——实体被推到玩家附近的 tick 区块之外，出现"spawn 成功但永不进入世界列表"，已在代码注释中写明不要扩大半径；⑥ `E2E_CLIENT_TRACE` 对 `declare_commands` 只输出摘要（整包 10 KB+ 转储会经管道反压把客户端脚本拖死，曾致 240s 超时、`plugins 0/2`）。
+### 矩阵实测（2026-10-17，统一口径 通过 / 未通过）
 
-- **1.19–1.20.4 的客户端动作前置改为服务端侧准备**：挖掘由插件把脚下换成石头、进食由插件在观测到 `playerInteract` 后装备食物（客户端等 `set_slot` 的物品 id 再发 `use_item`）、丢弃由插件在 `inventoryClose` 后重新装备物品 ⇒ 进食两项在 1.19.4/1.20.4 **转绿**、丢弃在 1.20.4 转绿（1.21.4 保持 119/0）。`client-player-command` 在 1.19–1.20.4 因 `chat_command` 需要已签名会话而**如实标注为不可测**（失败信息里写明依据），1.18.x 与 1.21.4+/26.1.2 继续断言。
+Paper —— 1.18.2 `120/0`；1.19.4 `116/2`；1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`（需 JDK 25，假客户端用 26.1）。
+Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`（1.21.1 / 26.1.2 上游无构建）。
+
+未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）。
+
+---
+
+## 2026-09-24 ~ 2026-09-27
+
+> 0.7.0 破坏性开发（暂不发布）：消息协议统一 + 运行时跨版本兼容 + 测试套件多版本矩阵。
+
+### 消息协议统一（0.7.0，破坏性，暂不发布）
+
+- **统一上行帧** `$send(channel, t, p)`（`$_send(channel, t, json)`）；**统一下行帧** `$hm(t, p, r)`（桥层 `callHandleArgs` 多参投递，载体 `yeow.channel.DownMessage`）——线缆上不再有 `{t,p}` / `{"t","p","r"}` 信封嵌套；移除 `PluginThread.normalize` 过渡层，处理器直接接收 `(t, p)`，`log` 兜底与 `debug.payload` 回显复用解析前的原始 JSON 串。
+- **quickjs-wrapper 0.7.0**：新增 `QuickJSContext.callHandleArgs(long, String...)` 与原生 `nativeCallHandleArgs`（多参下行，零参可用）；修复 `interrupt()` / `destroy()` 竞争（跨线程 use-after-free）、C 层转换递归深度上限（循环 / 超深对象不再爆栈）与孤立的 ArrayBuffer 探测异常。
+- **版本全面 0.7.0**（runtime core/paper/folia、template、yeow-api、create-yeow、桥）；模板资产 jar 同步改名（`yeow-runtime-0.7.0.jar` / `yeow-runtime-folia-0.7.0.jar` / `yeow-template-0.7.0.jar`）并更新 `build.js` / `dev-server.js` 引用。
+- **权限与调度**：`PermissionGate` 统一为 `channel:op` 节点并明确默认拒绝集；调度器去 gson 序列化（原始对象入队）。
+- **性能（`debug.payload` 往返 p50，ms/op）**：同步 `empty` / `nested` / `array×100` = 0.003 / 0.018 / 0.027；异步 `empty` / `flat8` / `nested` ≈ 0.012 / 0.020 / 0.029。
+
+### 运行时（跨版本兼容）
+
+- **编译目标 Java 17**（class 61）：旧版 Paper（1.18–1.20）的重映射器可加载。
+- **Folia in-flight 回收**：投递副本过原子守卫（`PENDING→RUNNING` 执行 / `PENDING→RECLAIMED` 抢回，只有 CAS 胜者执行，结果单次交付）；事件 / 补全触发即按插件抢回已投递任务并走正常执行路径——解开"JS 等已投递任务 / 事件等 JS"的 5s 闭环；in-flight 上限不再阻断可就地执行的任务。
+- **任务 id 归 core**：全局单调递增 `int64` 改由 **core** 在提交时分配（`TaskIds.next()`）并随 `TaskScheduler` 提交签名下传；平台**只携带、不自行分配**。Folia 用它作为 **in-flight 表键**与回收次序基准（删除自身的 `NEXT_TASK_ID` / `inflightSeq`），Paper 同样携带；该 id 进入 `TaskMetric`（Profile 样本）与调度器日志，把"入队 → 执行 → 回收 → 完成"关联起来。
+- **跨版本常量兼容**：命名空间键 → 旧版常量名回退（`minecraft:flame`→`FLAME`、`HASTE`→`FAST_DIGGING` 等别名表）+ `Registry` 反射兼容 shim（不假设 class/interface 形态）——1.18–1.20.4 的枚举 / 类差异不再抛错。
+- **命令建议树**：`CommandBridge` / `FoliaCommandBridge` 在 register 与 unregisterAll 后显式 `syncCommands()`（沿用版本容错反射）——旧版（≤1.20.4）客户端 Tab 补全可见插件命令。
+- **`GameRule` 按声明类型强转**（26.x 由 final class 变 abstract class，字符串强转会 `ClassCastException`）。
+- **事件桥**：方块 / 爆炸事件补 `world` 字段；兄弟事件串扰修复（`EntitySpawnEvent` 家族共用 HandlerList → 入口按注册类型丢弃）；Folia `playerChat` 改用 `AsyncPlayerChatEvent`；异步事件跳到目标 region / 实体调度器；`player/entity.teleport` 走 `teleportAsync`。
+- **方块 PDC**：非 tile entity 显式报错（不再静默写 world PDC / 静默失败）。
+- **worker 重载**：清空 `messageCbId`，不再把消息投给已销毁上下文的旧回调。
+
+### 测试套件（两层 + 多版本矩阵）
+
+- **统一入口** `node tests/run.mjs <quickjs|full|full-folia>`：`quickjs` 不启动服务器（QuickJS 桥测试组件 + runtime `mvn test`）；`full` 实机 Paper；`full-folia` 复用同一套件、仅切换适配器。
+- **上报走 HTTP**（不再日志哨兵）：插件 `GET /config`、`POST /ready`、`POST /report`、`POST /event`（协同事件 ack），端口写入 `plugins/<插件名>/e2e.json`；服务器日志仅用于诊断与 log 通道标记核验。
+- **主进程驱动的逐用例协同**：套件端点 `POST /client-next`——**测试主进程**持有客户端用例顺序与假客户端，插件逐用例请求；客户端用例独立运行、单步失败就地记录、**单例失败不影响其它用例**；插件侧静态套件同样逐个隔离，保证"所有用例都跑到"。
+- **版本协议单点**：`tests/lib/protocol.mjs` 从 minecraft-data 推导包名 / 载荷 / 语义 `caps`（`chatKind` / `chatSignature` / `positionField` / `hasPlayerInput` / `emptyItem` …），客户端编码、协同 `skip` 判定、插件（经 `/config`）三处共用；`clientVersion` 可与服务端补丁号不同（如 26.1.2 → 26.1）；空物品形态按该版本序列化器实测派生（1.18–1.21.4 → `{itemCount:0}`；1.21.8 / 26.x → `null`）。新增 `protocol-selftest.mjs`（纯 Node，纳入 `quickjs` 层）做语义事实对照。
+- **假客户端协同**（minecraft-protocol）：定向消息、聊天广播、生命值、Tab 补全、自定义窗口开关 / 点击、移动、命令、潜行、丢弃、挖掘、进食、交互——同一行为两侧各断言一次。
+- **多版本矩阵** `--mc-versions=<a,b>|matrix`：逐版本独立子进程与报告，服务器目录按版本隔离，`tests/e2e/matrix-report.mjs` 汇总"版本 × 平台 × 结果"与"失败项 × 版本"。
+- **平台无关套件核心 + 适配器**：适配器只需 `start({ pluginPackages, onLine, onReady, onExit, options })`；`adapters/{minecraft,paper,folia}.mjs`。测试插件为标准 Yeow 项目（TypeScript）：`e2e-tests` 多模块（`src/suites/*`，`--suite` 过滤）+ 轻量 `minimal`。
+- **基座保护与确定性**：串行运行锁、运行时 jar 稳定性等待、报告模型化（结构化节点 + 结束时一次性渲染）；世界**默认固定种子 + 关闭结构生成**（`E2E_RANDOM_SEED=1` 可关闭），实体生成统一按地形择地（`safeStand`），目标实体不受事件列表上限约束。
 
 ### 矩阵结果（实测）
 
-| 版本 | Paper | Folia |
-| --- | --- | --- |
-| 1.18.2 | ✅ **119/0**（命令建议树修复后全绿） | — |
-| 1.19.4 | ❌ 4/115（仅客户端驱动族） | ❌（旧数据） |
-| 1.20.4 | ❌ 5/114（仅客户端驱动族） | ❌（旧数据） |
-| **1.21.1** | ✅ **119/0** | n/a（上游无构建） |
-| 1.21.4 | ✅ **119/0**（连续两次实测） | ❌ 2/117（仅平台差异） |
-| 1.21.8 | ❌ 9/110（客户端驱动族为主） | ❌ 12/107（旧数据，含已修的实体族） |
-| 26.1 / 26.2 | n/a（上游未发布 / 客户端协议数据缺失） | — |
+> 统一口径：**通过 / 未通过**。
 
-- **实体族抖动：已根治（确定性根因，**不是**负载——失败信息里 `tps1m=20.02`）**：① 世界每次运行都用**随机种子**重生成且含水域/树冠，"硬编码高度 / 最高方块 +1"会把实体放进**虚空**（掉出世界被移除且不触发死亡事件）、**水**或**树叶**；② 需要 **tick 推进**的断言（TNT 引信、再生回血）被放在不被服务端 tick 的区块；③ 事件观测列表的 10 条上限被环境生成占满，把目标实体挤掉。修法：`safeStand()` **按地形择地** + tick 依赖操作放在玩家/出生点区块 + 目标实体不受列表上限约束 + `waitAdaptive`/`waitAdaptiveAsync`（**只放大等待，绝不放宽断言**，超时仍在失败信息里给出 TPS/地形/择地）。实测 1.18.2 6→2、1.20.4 7→6（剩余全是客户端驱动族）、1.21.4 连续两次 119/0、Folia 117+2、负载序列（1.18.2→1.21.4 连跑）无实体族失败。
-- **26.1.2（新版版本号）**：服务端需 **JDK 25+**（JDK 21 拒绝启动）；假客户端须用 `26.1`（协议同 775）。实测 ❌ 11/108：客户端驱动族 9 项 + 运行时 `world-gamerule-roundtrip` 的 `String→Boolean` ClassCastException + `world-query` 取不到玩家；**26.2+ 暂不纳入**。
-- **未决**：① 客户端驱动族（`command-completer`/`client:tab-complete` 已修，余 client:*、inventory-click、player-move；1.18.2–1.21.8）——服务端未应用假客户端动作；② Folia 平台差异（scoreboard、player-teleport-event）如实红、不做特判。
+| 版本   | Paper               | Folia               |
+| ------ | ------------------- | ------------------- |
+| 1.18.2 | 通过 120 / 未通过 0 | —                   |
+| 1.19.4 | 通过 117 / 未通过 1 | 通过 115 / 未通过 3 |
+| 1.20.4 | 通过 117 / 未通过 1 | 通过 115 / 未通过 3 |
+| 1.21.1 | 通过 120 / 未通过 0 | n/a（上游无构建） |
+| 1.21.4 | 通过 120 / 未通过 0 | 通过 118 / 未通过 2 |
+| 1.21.8 | 通过 119 / 未通过 1 | 通过 117 / 未通过 3 |
+| 26.1.2 | 通过 119 / 未通过 1 | —                   |
+
+- **未通过分两类**：① **平台差异**（Folia：`scoreboard` 不支持创建目标、`player-teleport-event` 不派发）如实红、不做特判；② **协议限制**（1.19–1.20.4 的 `client-player-command` 因离线无签名会话不可测；1.21.8 / 26.x 的 `client-sneak-event` 为潜行判据差异）如实标注。
+- 26.1.2 服务端需 **JDK 25+**，假客户端用 `26.1`（协议同 775）；1.21.1 上游无 Folia 构建。
 
 ### 文档
 
-- **同步 API 全局自锁警告**：同步调用（如 `player.teleportSync()`）触发的事件必须由**同一条** JS 线程处理，而该线程正被此调用阻塞 ⇒ 自锁到 5s 超时；**与调用位置无关、Paper/Folia 同等**（getting-started、`api/*`、Folia 指南、`advanced/events.md` 口径统一，含显式锚点）。
-- **环境要求**：Java 21+ → **Java 17+（必需）**；Folia 指南整篇重写（调度模型、回收机制、已知差异、矩阵、FAQ）。
+- 统一消息帧签名同步：`AGENTS.md` / `CONTRIBUTING.md` / `README.md` / `tests/README.md` / 消息规范（cn+en）。
+- 新增同步调用「全局自锁」警告：同步 API 触发的事件须由同一条 JS 线程处理，否则自锁到 5s 超时；与调用位置无关、Paper / Folia 同等。
+- 环境要求 Java 21+ → **Java 17+（必需）**；Folia 指南整篇重写。
 
 ---
-
-## 2026-09-25
-
-### 运行时与 API（0.7.0，破坏性，暂不发布）
-
-- **消息帧统一**：上行 `$send(channel, t, p)` → `$_send(channel, t, json)`；下行 `$hm(t, p, r)` 经
-  `callHandleArgs` 多参投递（载体 `DownMessage`）。调度器去掉 gson 序列化（原始对象入队），
-  `PermissionGate` 改为 `channel:op` 节点并明确默认拒绝集；桥加固转换深度上限、UTF-8 长度读取、中断安全。
-- **worker 重载丢消息**：`messageCbId` 未在重载时清空 → 紧随其后的 `postMessage` 被投递到已销毁上下文的旧回调并静默丢弃。
-- **事件桥**：补 `world` 字段（8 类方块/爆炸事件与嵌套 `block`/`hitBlock`）；**兄弟事件串扰**修复
-  （`ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` 缺自有 `getHandlerList()`，整个
-  `EntitySpawnEvent` 家族共用一个 HandlerList → 监听器入口按注册类型丢弃）；Folia `playerChat` 改用
-  `AsyncPlayerChatEvent`；Folia 实体解析改为并发玩家表优先 + AsyncCatcher 异常降级；异步事件跳到目标
-  region/实体调度器；`player/entity.teleport` 走 `teleportAsync`。
-- **方块 PDC**：`BlockState` 非 `PersistentDataHolder`（仅 `TileState` 是，`World` 是）——Paper 曾静默写入
-  世界 PDC、Folia 静默失败；现两平台一致：tile entity 正常，非 tile entity 显式报错。
-- **fix(folia)**：in-flight 上限不再阻断**可就地执行**的任务。事件自旋期间通用 cycle 全局暂停，此前上限一满
-  连可本地执行的任务也不取，导致 JS 线程等待的同步任务无人执行 → 事件与同步调用互等至双超时 + watchdog
-  报警（方块基准可复现）。现在只为"需要跨区投递"的任务回队等待。
-
-### 测试套件
-
-- tier `simple` → **`quickjs`**；`system` 段增加 Java 版本/厂商。
-- **上报改 HTTP**（不再用日志哨兵）：插件 `GET /config`、`POST /ready`、`POST /report`；端口写在
-  `plugins/<插件名>/e2e.json`。
-- **假客户端协同**：定向消息、聊天广播、生命值、Tab 补全、自定义窗口开关/点击、移动、命令、潜行、丢弃、
-  挖掘、进食、交互——同一行为两侧各断言一次。
-- **插件多模块化**：`e2e-tests` 拆为 `src/lib` + `src/suites/*`（24 个能力套件，`--suite=<a,b>` 过滤），
-  另有轻量冒烟插件 `minimal`。
-- **报告：结构化模型 + 渲染器分离**（单一写者）。调用点只产出可序列化节点；子进程把 e2e 段写成
-  `<report>.json`（每次尝试覆盖），父进程合并 `[前言][e2e][尾声]` 后**结束时一次性渲染**——顺序由数据决定，
-  不再与运行日志交错，也不会因重试叠加或丢段落。`renderMarkdown(model)` 为纯函数，后续可加 json/junit。
-- **选项**：`--report=<path>`（旧 `--markdown` 仍作别名，路径绝对化后透传到子进程）、`--details`
-  （**默认不输出**服务器日志尾部与完整堆栈）、`--suite`、`--keep-world`、`--block-bench/--no-block-bench`、
-  `--server-log`。
-- **步骤三态**：exit 0 全绿；exit 1 = **已跑完但部分断言未通过（预计结果，按提示语气呈现）**；≥2 = 运行失败。
-  任一失败都不再中止整个 tier，其余步骤照跑，最后返回首个非零码。
-- **平台差异不做特判**：Folia 上不符合统一断言的就是失败（当前 `scoreboard` 目标创建、`playerTeleport`
-  不派发），差异以**报告专区**（平台 notes）呈现说明，不改变判定。
-- **移除不确定断言**：`playerPickupItem`（Folia 拾取不确定）、`projectileHit`（无确定性触发，保留
-  `projectileLaunch`）；`entityTarget` 改 `Mob#setTarget` 确定性触发，只断言事件投递。
-
-### 验证
-
-`quickjs` 46/46 桥用例 + JUnit 全绿；Paper `full` 全绿；`full-folia` **如实红**（上述平台差异项），
-报告含平台已知差异专区与完整 e2e 结果。
-
----
-
-## 2026-09-24
-
-### 消息协议统一（破坏性，0.7.0；暂不发布）
-
-- **统一上行帧**：`$_send` / `$send(channel, t, p)` —— channel 命名空间 + 操作/类型（可空）+ 参数对象（可空）；线缆上不再有 `{t,p}` 信封嵌套。各通道 payload 形状归一（task/timer/log/lifecycle/service 等），处理器与 `PermissionGate` 逻辑不变。`yeow-api` 全部直接 `$send` 调用已迁移。
-- **统一下行帧**：Java 经桥层新增的 `callHandleArgs` 以 `(t, p, r)` 三元组投递 `$hm`，取代 `{"t":..,"p":..,"r":..}` JSON 信封。新增 `yeow.channel.DownMessage`，`SyncCallbackHelper.cbMessageObject/cbMessageRaw` 返回该类型；全部下行生产者（事件 / 命令 / 服务 / Worker / 定时器 / 生命周期 / ping）统一改造。
-- **quickjs-wrapper 0.7.0**：新增 `QuickJSContext.callHandleArgs(long, String...)` 与原生 `nativeCallHandleArgs`（多参下行，零参可用），单参 `callHandle` / `callGlobal` 保持不变。
-- **版本全面升至 0.7.0（暂不发布）**：yeow-runtime（core/paper/folia）/ yeow-template / yeow-api / create-yeow / 桥；模板资产 jar 同步改名（`yeow-runtime-0.7.0.jar`、`yeow-runtime-folia-0.7.0.jar`、`yeow-template-0.7.0.jar`）并更新 `build.js` / `dev-server.js` 引用。
-- **通信层热路径优化**：删除 `PluginThread.normalize` 过渡层，处理器直接接收统一帧 `(t, p)`（不再每条消息分配包装 `JsonObject`）；`dispatchChannel` 不再对 payload 做多余二次序列化，并让 `log` 兜底 / `debug.payload` 回显复用解析前的原始 JSON 串。
-- 测试：桥组件新增多参下行用例（42/42）；core 新增 `ProtocolMappingTest`（JUnit 通过）；e2e 新增异步下行基准（`(t,p,r)` 回调）并保留同步基准；full 14/14。
-- 基准（`debug.payload` 往返 p50，ms/op）：同步 `empty` 0.006→0.003、`nested` 0.023→0.018、`array x100` 0.036→0.027；异步 `empty`/`flat8`/`nested` ≈0.012/0.020/0.029（下行回调固定开销 ≈9–11µs）。
-
-### e2e 方块基准（world.setBlock）
-
-- `tests/e2e/plugins/e2e-tests/` 新增可选方块基准：区域 `[-20,-20,-20]..[19,19,19]`（64000 方块）；先批量（每批 200）读回原方块、设为 air 作基准/预热，再按 `sync` / `async` / `batch` 三模式分别计时 stone 与 air 两趟，最后按原方块还原世界；结果回传 `blocks` 表（totalMs / ms/op / blocks/s）与 TPS（前后 1m/5m/15m + 最低 1m + 基准净耗时；平台不支持时降级为 `unavailable`）。
-- harness：默认启用（`--no-block-bench` 关闭；经插件数据目录 `.block-bench` 标记传递），JVM 改为 `-Xmx4G -Xms4G`，运行时配置保持默认（20ms 预算）。
-- 实测（本机）：sync ≈0.055 / async ≈0.067 / batch ≈0.017 ms/op，对应 ≈18000 / ≈15000 / ≈57000 blocks/s（各 64000 方块）；TPS 全程保持 ≈20（before 20.04 / after 20.07 / min 1m 20.04）——调度器预算未被击穿；`block-bench` 全程 ≈21s，full 总计 ≈33s。
-
-### e2e 套件抽象 + Folia 适配
-
-- **套件核心 / 适配器分离**：`tests/e2e/suite.mjs` 平台无关（**不假设 JVM**）；适配器只需 `start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), [kill()] }`——服务器初始化 / 运行时与插件包加载 / 停止由适配器实现。`adapters/minecraft.mjs` 提供 Minecraft JVM 共享实现，`paper` / `folia` 仅解析各自服务器 jar 与运行时 jar（PaperMC **Fill API v3**，v2 已 sunset）。
-- **默认假玩家由套件核心提供**（minecraft-protocol / Java 1.21.4），适配器可用 `connectClients` 覆盖；客户端侧 `systemChat` 校验回到核心，保证一致性。
-- **CLI**：新增 `node tests/run.mjs full-folia`、`--platform=paper|folia`、`--only=<a,b>`；`--paper` 保留为 `--server-jar` 别名。JVM 改 `-Xmx4G -Xms4G`。
-- **轻量冒烟插件** `tests/e2e/plugins/minimal/`：仅 env/version/maxPlayers，用于快速确认基本链路（不跑重量级测试）。
-- **方块基准探针**：完整基准前先对 `(0,100,0)..(5,100,5)`（6×6）设 air → stone → air，后两项 >500ms（或超时）则跳过完整基准并判该测试失败。
-- **Folia 实测**（同一套件，`full-folia`）：`minimal` 3/3、`e2e-tests` 全通过——TPS 不可用自动降级（`server` 检查与基准 TPS 均不因 Folia 无 TPS 而失败）；方块基准 batch ≈15.6k / sync ≈7.0k / async ≈3.6k blocks/s，耗时 ≈75s（区域化调度开销高于 Paper）。
-- 方块基准区域改为两角 `(-150,-5,10) .. (149,4,9)`（逐轴 min/max，共 6000 方块），x 从 -150 到 149 **跨 Folia Region/区块边界**，用于验证跨区域调度。
-- `server` 断言改为 TPS 缺失时降级（`tps1m='n/a'`）。
-
-### 文档：统一消息帧（上行 `$send(channel,t,p)` / 下行 `$hm(t,p,r)`）
-
-- **维护文档**：`AGENTS.md`（版本 0.7.0、统一帧契约、e2e 套件/适配器、`full-folia`、Fill API v3、`.folia/` 忽略）、`CONTRIBUTING.md`（`full-folia`、适配器接入、插件目录规范）、`README.md` / `tests/README.md`（测试层、套件/适配器、选项）。
-- **消息规范**（`yeow-doc-website/docs/{cn,en}`，源与镜像同步）：`specifications/README|runtime|event|task|message/*`、`advanced/channels|events|lifecycle|scheduler|service|architecture` 等——下行 `{"t":"cb","p","r"}` 信封统一改为 `$hm(t="cb", p, r)` 三元组；上行 `$send('task', {type, params})` 等统一改为 `$send(channel, t, p)`（含 fs/http/timer/service/lifecycle/env/debug 示例）。
 
 ## 2026-09-19
 
@@ -146,7 +100,7 @@
 
 - **测试插件改为标准 Yeow 项目**：`tests/e2e/plugins/e2e-tests/`（TypeScript，`yeow-api` 以相对路径声明在 `dependencies`），由 `create-yeow` 的 `build.js` 构建（`tests/e2e/build-plugin.mjs` 复制模板 `.yeow` 工具链并链接 `yeow-api`）；不再手写 `main.js`
 - **修复 `util:gzip.compress` 默认级别**：未指定 `level` 时运行时回退 `-1`（`Deflater.DEFAULT_COMPRESSION`）却被校验拒绝，导致 `Gzip.compressSync()` 总是失败；校验放宽为 `-1..9`（`gzip.compress` 与 `gzip.compressor.create`）
-- full e2e：9/9 通过（含假玩家 `playerJoin`/`player.get`）
+- full e2e：通过 9 / 未通过 0（含假玩家 `playerJoin`/`player.get`）
 
 - harness：默认不再流式打印服务器输出（失败/超时时打印尾部；`--server-log` 实时、`--outfile` 落盘）；运行时 jar 自动优先取本地最新构建（`yeow-runtime/jvm/paper/target`），避免误用模板中的旧 jar 导致断言失败
 

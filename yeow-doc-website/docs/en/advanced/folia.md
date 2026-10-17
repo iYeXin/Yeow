@@ -186,8 +186,10 @@ Nothing can progress until the two 5s timeouts expire, which also trips Folia's 
 
 #### Mechanism: task ids + an in-flight table + an atomic dispatch guard
 
-- **Task ids**: every task gets a globally unique, monotonically increasing int64 id at submission, carried through
-  enqueue -> dispatch -> reclamation -> completion (used for table lookup, ordering and log/profile correlation,
+- **Task ids**: globally unique, monotonically increasing int64 ids **assigned by core** at submission
+  (`TaskIds.next()`, passed through the `TaskScheduler` submit signature; platforms must not allocate their own),
+  carried through enqueue -> dispatch -> reclamation -> completion. Folia uses the id as the **in-flight table key**
+  and reclamation ordering baseline, and it is correlated with logs / profile samples (`TaskMetric.id`,
   e.g. `[sched] reclaim id=… task=… marker=…`).
 - **In-flight table**: each dispatch registers the task, its marker, the plugin, a shared completion switch (`done`),
   an idempotent release switch and the dispatch guard.
@@ -330,9 +332,10 @@ eventOn('playerTeleport', async (e) => {
 
 ### Task submission and task ids
 
-Every task is assigned a globally unique, monotonically increasing int64 id at submission (carried through
-enqueue -> dispatch -> reclamation -> completion), enters one of three pools (HIGH/NORMAL/LOW) and is consumed by
-the residency cycle or the event thread; dispatched tasks are registered in the in-flight table - see
+The task id is **assigned by core** at submission (globally unique, monotonically increasing int64 via
+`TaskIds.next()`, passed through the submit signature; platforms must not allocate their own) and carried through
+enqueue -> dispatch -> reclamation -> completion. Tasks enter one of three pools (HIGH/NORMAL/LOW) and are consumed
+by the residency cycle or the event thread; dispatched tasks are registered in the in-flight table - see
 [event mode](#eventcompletion-mode-temporary-scheduler--in-flight-reclamation).
 
 ### Event-bridge specifics (Folia implementation)
