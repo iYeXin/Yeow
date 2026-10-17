@@ -132,4 +132,13 @@ All potion effect operations target `LivingEntity`.
 > The target is an entity (`targetUuid`, `Mob.setTarget`) or a location (`world`+`x`+`y`+`z`, `Pathfinder.moveTo`, optionally with a `speed` movement speed).
 > Only works on mob entities; non-mob/entities that cannot pathfind are silently ignored.
 
+## Snapshot
+
+### `entity.snap`
+
+- **Request**: `{ "uuid": "<uuid>" }`
+- **Returns**: the shared entity fields (see "Shared entity fields" in the [Player snapshot](player.md#snapshot) — both sides **must match field-by-field**)
+- **Difference**: non-living entities (not a `LivingEntity`) have **no** `health` / `maxHealth` / `isDead`
+- **Note**: one round trip; the copy reflects the state at read time (later changes are not reflected)
+
 > For the format rules and full lists of value ranges involved (entity types, potion effects, etc.), see the [Values Appendix](../values.md).

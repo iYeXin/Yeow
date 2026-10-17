@@ -157,6 +157,50 @@ Payloads involving text (such as the `message` field) accept a **Message object*
 
 ---
 
+## Snapshot
+
+A snapshot **merges several single-field reads into one round trip**: the implementation reads everything
+on the game thread once and returns a read-only copy. The copy reflects the state **at read time** — later
+changes are not reflected on it.
+
+### `player.snap`
+
+- **Request**: `{ "uuid": "<uuid>" }`
+- **Returns**: an object (fields below); an error object if the player is offline
+
+**Shared entity fields** (**identical field-by-field with `entity.snap`**): `uuid`, `type`, `name`,
+`customName`, `world`, `location`, `isGlowing`, `isInvulnerable`, `isSilent`, `hasGravity`, `passengers`,
+`vehicle`, `boundingBox`, `velocity`, `fireTicks`, `ticksLived`, `isOnGround`, `health`, `maxHealth`, `isDead`.
+
+**Player-specific fields**:
+
+| Field | Type | Description |
+|------|------|------|
+| `online` | boolean | Online state |
+| `ping` | number | Latency (ms) |
+| `gamemode` | string | `survival` / `creative` / `adventure` / `spectator` |
+| `food` | number | Food level 0-20 |
+| `saturation` | number | Saturation |
+| `exp` | number | Progress 0.0-1.0 |
+| `level` | number | Experience level |
+| `totalExperience` | number | Total experience |
+| `isOp` | boolean | Operator flag |
+| `allowFlight` | boolean | Flight allowed |
+| `isFlying` | boolean | Flying |
+| `isSneaking` | boolean | Sneaking |
+| `isSprinting` | boolean | Sprinting |
+| `walkSpeed` | number | Walk speed |
+| `flySpeed` | number | Fly speed |
+| `displayName` | string | Display name (legacy text) |
+| `bedLocation` | object \| null | Bed respawn point (location object) |
+| `mainHand` / `offHand` | object \| null | Held items (same shape as inventory items; `null` when empty) |
+
+**Value object shapes**:
+
+- **Location object** (`location` / `bedLocation` / `spawnLocation`): `{ "x", "y", "z", "yaw", "pitch", "world" }`
+- **Bounding box** (`boundingBox`): `{ "minX", "minY", "minZ", "maxX", "maxY", "maxZ" }`
+- **Velocity** (`velocity`): `{ "x", "y", "z" }`
+
 ## Text Formatting Conventions
 
 All `message`, `title`, `subtitle`, `displayName`, `prompt`, `reason` fields that accept text support:

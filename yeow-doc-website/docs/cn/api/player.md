@@ -214,6 +214,46 @@ player.setWalkSpeed(speed)          // Promise
 player.setFlySpeed(speed)           // Promise
 ```
 
+## 只读快照（`snap()`）
+
+一次往返取回该玩家的**常用状态**，返回冻结的 `PlayerSnapshot`。读取多个字段时用它替代
+N 次 `await getXxx()`（每次都是一次跨线程往返）。
+
+```ts
+const s = await player.snap();
+log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.world} `
+    + `${s.location.x},${s.location.y},${s.location.z}`);
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `uuid` / `name` | `string` | UUID / 玩家名 |
+| `online` / `ping` | `boolean` / `number` | 在线状态 / 延迟（ms） |
+| `gamemode` | `string` | `survival` \| `creative` \| `adventure` \| `spectator` |
+| `health` / `maxHealth` | `number` | 当前/最大生命值 |
+| `food` / `saturation` | `number` | 饱食度 / 饱和度 |
+| `exp` / `level` / `totalExperience` | `number` | 等级进度 / 等级 / 总经验 |
+| `isOp` | `boolean` | 是否 OP |
+| `allowFlight` / `isFlying` | `boolean` | 允许飞行 / 正在飞行 |
+| `isSneaking` / `isSprinting` | `boolean` | 潜行 / 疾跑 |
+| `walkSpeed` / `flySpeed` | `number` | 行走 / 飞行速度 |
+| `displayName` | `string` | 显示名（legacy 文本） |
+| `location` / `bedLocation` | `Location` / `Location \| null` | 位置（本地构造、冻结） |
+| `mainHand` / `offHand` | `ItemStack \| null` | 主/副手物品 |
+
+**实体字段**（玩家也是实体，因此快照可直接当 `EntitySnapshot` 用）：`type`、`customName`、
+`world`、`isGlowing`、`isInvulnerable`、`isSilent`、`hasGravity`、`passengers`、`vehicle`、
+`boundingBox`、`velocity`、`fireTicks`、`ticksLived`、`isOnGround`。
+
+辅助方法（全部本地计算，零往返）：
+
+- `isAlive()` —— `health > 0`
+- `distanceTo({x,y,z})` / `isWithin({x,y,z}, radius)`
+- `toObject()` / `toJSON()` —— 纯数据副本（`JSON.stringify` 直接可用）
+
+> **快照是某一时刻的副本**：之后的状态变化不会反映在对象上；写操作仍走对应的 setter。
+> 需要最新值时重新 `snap()`。
+
 ## 示例
 
 ```js

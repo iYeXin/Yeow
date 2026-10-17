@@ -4,6 +4,8 @@
 export { call, post, callBatch, postBatch } from './task.js';
 export type { BatchTask, TaskOptions } from './task.js';
 export { Location } from './location.js';
+export { PlayerSnapshot, EntitySnapshot, WorldSnapshot } from './snap.js';
+export type { PlayerSnapshotData, EntitySnapshotData, WorldSnapshotData } from './snap.js';
 export { Player } from './player.js';
 export { World } from './world.js';
 export { Chunk, ChunkSnapshot, ChunkTopSnapshot } from './chunk.js';

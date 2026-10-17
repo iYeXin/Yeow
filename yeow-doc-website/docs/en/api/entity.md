@@ -77,6 +77,34 @@ entity.setGravity(flag)               // Promise
 entity.setCustomNameVisible(flag)     // Promise
 ```
 
+## Read-only snapshot (`snap()`)
+
+Fetches the entity's common state in a single round trip and returns a frozen `EntitySnapshot`.
+Use it instead of N × `await getXxx()` when reading several fields.
+
+```ts
+const s = await zombie.snap();
+log.info(`${s.type} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.y},${s.location.z}`);
+```
+
+| Field | Type | Description |
+|------|------|------|
+| `uuid` / `type` / `name` | `string` | UUID / type (`minecraft:zombie`) / name |
+| `customName` | `string` | Custom name (`""` when unset) |
+| `world` / `location` | `string` / `Location` | World / position (locally built, frozen) |
+| `isGlowing` / `isInvulnerable` / `isSilent` | `boolean` | State flags |
+| `hasGravity` / `isOnGround` | `boolean` | Gravity / on ground |
+| `passengers` / `vehicle` | `string[]` / `string \| null` | Passenger UUIDs / vehicle UUID |
+| `boundingBox` | `{minX,minY,minZ,maxX,maxY,maxZ}` | Bounding box |
+| `velocity` | `{x,y,z}` | Velocity |
+| `fireTicks` / `ticksLived` | `number` | Fire ticks / ticks lived |
+| `health` / `maxHealth` / `isDead` | `number` / `number` / `boolean` | **Living entities only** |
+
+Helpers (local, zero round trips): `isLiving()`, `distanceTo({x,y,z})`, `isWithin({x,y,z}, radius)`,
+`toObject()` / `toJSON()`.
+
+> A snapshot is a copy at one point in time; writes still go through setters.
+
 ## Potion Effects
 
 Potion effects API acting on LivingEntity see [Potion documentation](potion.md).

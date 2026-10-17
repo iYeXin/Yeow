@@ -10,6 +10,51 @@ import java.util.*;
 public class PlayerTasks {
     public static Object get(JsonObject p) { var id = p.has("identifier") ? p.get("identifier").getAsString() : null; var pl = resolve(id); return pl != null ? Map.of("uuid",pl.getUniqueId().toString(),"name",pl.getName()) : null; }
     public static Object getAll() { return Bukkit.getOnlinePlayers().stream().map(x->Map.of("uuid",x.getUniqueId().toString(),"name",x.getName())).toList(); }
+
+    /**
+     * **只读快照**：一次往返取回该玩家的常用状态。
+     *
+     * <p>动机：逐个 getter 读取（`health` / `location` / `gamemode` …）是 N 次跨线程往返；
+     * 快照把它们合并成一次。快照是**某一时刻的副本**——之后的变化不会反映在对象上，
+     * 写操作仍走对应的 setter 任务。
+     *
+     * <p>字段与 `player.*` 既有 getter 一一对应（形状相同），便于直接替换：
+     * `uuid/name/online/ping/gamemode/health/maxHealth/food/saturation/exp/level/
+     * totalExperience/isOp/allowFlight/isFlying/isSneaking/isSprinting/walkSpeed/
+     * flySpeed/displayName/world/location/bedLocation/mainHand/offHand`。
+     */
+    public static Object snap(JsonObject p) {
+        var pl = player(p);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("uuid", pl.getUniqueId().toString());
+        // 实体公共字段（type/name/customName/world/location/health/maxHealth/…）——
+        // 与 entity.snap 共用同一实现：`PlayerSnapshot` 在类型层继承 `EntitySnapshot`，
+        // 形状必须逐字段一致。
+        TaskValues.putEntityFields(m, pl);
+        m.put("online", pl.isOnline());
+        m.put("ping", pl.getPing());
+        m.put("gamemode", pl.getGameMode().name().toLowerCase(Locale.ROOT));
+        m.put("food", pl.getFoodLevel());
+        m.put("saturation", (double) pl.getSaturation());
+        m.put("exp", (double) pl.getExp());
+        m.put("level", pl.getLevel());
+        m.put("totalExperience", pl.getTotalExperience());
+        m.put("isOp", pl.isOp());
+        m.put("allowFlight", pl.getAllowFlight());
+        m.put("isFlying", pl.isFlying());
+        m.put("isSneaking", pl.isSneaking());
+        m.put("isSprinting", pl.isSprinting());
+        m.put("walkSpeed", (double) pl.getWalkSpeed());
+        m.put("flySpeed", (double) pl.getFlySpeed());
+        m.put("displayName", pl.getDisplayName());
+        var bed = pl.getBedSpawnLocation();
+        m.put("bedLocation", bed != null ? TaskValues.loc(bed) : null);
+        var main = pl.getInventory().getItemInMainHand();
+        m.put("mainHand", main.getType() == Material.AIR ? null : InventoryTasks.serializeItem(main));
+        var off = pl.getInventory().getItemInOffHand();
+        m.put("offHand", off.getType() == Material.AIR ? null : InventoryTasks.serializeItem(off));
+        return m;
+    }
     public static Object getPing(JsonObject p) { return player(p).getPing(); }
     public static Object getGamemode(JsonObject p) { return player(p).getGameMode().name().toLowerCase(); }
     public static Object setGamemode(JsonObject p) { player(p).setGameMode(GameMode.valueOf(p.get("value").getAsString().toUpperCase())); return true; }

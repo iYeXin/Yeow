@@ -5,6 +5,8 @@ import { Block } from './block.js';
 import type { BlockState } from './block.js';
 import type { ItemStack } from './item.js';
 import { Chunk, ChunkData } from './chunk.js';
+import { WorldSnapshot } from './snap.js';
+import type { WorldSnapshotData } from './snap.js';
 
 interface WorldData {
   name: string;
@@ -37,6 +39,15 @@ export class World {
   }
 
   constructor(public readonly name: string) {}
+
+  /**
+   * **只读快照**：一次往返取回该世界的常用状态（时间/天气/难度/出生点/种子/环境/游戏规则/边界）。
+   * 不含玩家/实体列表（随平台与运行时变化，代价也不恒定）。
+   */
+  snap(options?: TaskOptions): Promise<WorldSnapshot> {
+    return post<WorldSnapshotData>('world.snap', { world: this.name }, options)
+      .then((d) => new WorldSnapshot(d));
+  }
 
   get time(): number { return call<number>('world.getTime', { world: this.name }); }
   set time(v: number) { call('world.setTime', { world: this.name, value: v }); }

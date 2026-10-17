@@ -77,6 +77,34 @@ entity.setGravity(flag)               // Promise
 entity.setCustomNameVisible(flag)     // Promise
 ```
 
+## 只读快照（`snap()`）
+
+一次往返取回该实体的常用状态，返回冻结的 `EntitySnapshot`。读取多个字段时用它替代
+N 次 `await getXxx()`。
+
+```ts
+const s = await zombie.snap();
+log.info(`${s.type} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.y},${s.location.z}`);
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `uuid` / `type` / `name` | `string` | UUID / 类型（`minecraft:zombie`）/ 名称 |
+| `customName` | `string` | 自定义名（无则 `""`） |
+| `world` / `location` | `string` / `Location` | 所在世界 / 位置（本地构造、冻结） |
+| `isGlowing` / `isInvulnerable` / `isSilent` | `boolean` | 状态位 |
+| `hasGravity` / `isOnGround` | `boolean` | 重力 / 着地 |
+| `passengers` / `vehicle` | `string[]` / `string \| null` | 乘客 UUID / 载具 UUID |
+| `boundingBox` | `{minX,minY,minZ,maxX,maxY,maxZ}` | 包围盒 |
+| `velocity` | `{x,y,z}` | 速度 |
+| `fireTicks` / `ticksLived` | `number` | 燃烧/存活 tick |
+| `health` / `maxHealth` / `isDead` | `number` / `number` / `boolean` | **仅生物实体**（`LivingEntity`）存在 |
+
+辅助方法（本地计算，零往返）：`isLiving()`、`distanceTo({x,y,z})`、`isWithin({x,y,z}, radius)`、
+`toObject()` / `toJSON()`。
+
+> 快照是**某一时刻的副本**；写操作仍走对应 setter。
+
 ## 药水效果
 
 作用于 LivingEntity 的药水效果 API 参见 [Potion 文档](potion.md)。

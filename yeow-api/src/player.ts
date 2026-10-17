@@ -8,6 +8,8 @@ import type { Message } from './message.js';
 import type { Permission } from './permission.js';
 import type { AdvancementProgress } from './advancement.js';
 import { Inventory } from './inventory.js';
+import { PlayerSnapshot } from './snap.js';
+import type { PlayerSnapshotData } from './snap.js';
 import {
   get as pdcGet, set as pdcSet, has as pdcHas, remove as pdcRemove,
   keys as pdcKeys, getAll as pdcGetAll,
@@ -36,6 +38,18 @@ export class Player extends LivingEntity {
   // uuid 由 Entity 基类持有（readonly）；本类扩展玩家特有字段。
   constructor(uuid: string, private _name?: string) {
     super(uuid);
+  }
+
+  /**
+   * **只读快照**：一次往返取回该玩家的常用状态（姓名/生命/饥饿/经验/游戏模式/位置/朝向/
+   * 手持物/飞行与潜行状态等），之后全部是本地字段读取。
+   *
+   * 比逐个 `await getXxx()` 少 N-1 次跨线程往返；代价是**快照是某一时刻的副本**
+   * （之后的变化不会反映在对象上），写操作仍走对应 setter。
+   */
+  snap(options?: TaskOptions): Promise<PlayerSnapshot> {
+    return post<PlayerSnapshotData>('player.snap', { uuid: this.uuid }, options)
+      .then((d) => new PlayerSnapshot(d));
   }
 
   /** 玩家名。未提供时首次访问惰性同步获取并缓存（仅一次往返）。 */

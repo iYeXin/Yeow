@@ -211,4 +211,29 @@ Additional fields carried based on particle type:
 
 > The client-side player border `player.setBorder` has been removed — only the server-side world border (`world.setBorder*`) is retained, affecting all players.
 
+## Snapshot
+
+### `world.snap`
+
+Fetches the world's common state in one round trip.
+
+- **Request**: `{ "world": "<name>" }`
+- **Returns**:
+
+| Field | Type | Description |
+|------|------|------|
+| `name` | string | World name |
+| `time` / `fullTime` | number | Day time / absolute time |
+| `storm` / `thundering` | boolean | Storm / thundering |
+| `difficulty` | string | `peaceful` / `easy` / `normal` / `hard` |
+| `spawnLocation` | object | Spawn point (location object) |
+| `seed` | number | Seed |
+| `environment` | string | `NORMAL` / `NETHER` / `THE_END` |
+| `worldType` | string \| null | World type |
+| `gameRules` | object | camelCase rule name → string value (read in one go, e.g. `{ "keepInventory": "false" }`) |
+| `border` | object | **Same shape as** `world.getBorder` |
+
+- **No player/entity lists**: those vary by platform and runtime and their cost is not constant (they require iterating chunks)
+- `world.snap` reads **global state**: the Folia implementation dispatches it to the global region thread (same policy as `world.set*`)
+
 > For format rules and lists covering value domains (blocks/items/materials, entity types, biomes, sounds, particles, game rules, difficulty, environment, world types, etc.), see the [Values Appendix](../values.md).

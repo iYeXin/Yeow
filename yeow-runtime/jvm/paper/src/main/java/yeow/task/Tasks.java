@@ -12,6 +12,7 @@ public class Tasks {
             // Player
             case "player.get"        -> PlayerTasks.get(p);
             case "player.getAll"     -> PlayerTasks.getAll();
+            case "player.snap"       -> PlayerTasks.snap(p);
             case "player.getPing"    -> PlayerTasks.getPing(p);
             case "player.getGamemode"-> PlayerTasks.getGamemode(p);
             case "player.setGamemode"-> PlayerTasks.setGamemode(p);
@@ -69,6 +70,7 @@ public class Tasks {
             case "permission.register"  -> { var rt = YeowRuntime.inst(); rt.getPermissionRegistry().register(p.get("node").getAsString(), p.has("default") ? p.get("default").getAsString() : "none"); yield true; }
             // Entity
             case "entity.get"          -> EntityTasks.get(p);
+            case "entity.snap"         -> EntityTasks.snap(p);
             case "entity.getType"      -> EntityTasks.getType(p);
             case "entity.getName"      -> EntityTasks.getName(p);
             case "entity.getCustomName"-> EntityTasks.getCustomName(p);
@@ -117,6 +119,7 @@ public class Tasks {
             // World
             case "world.get"           -> WorldTasks.get(p);
             case "world.getAll"        -> WorldTasks.getAll();
+            case "world.snap"          -> WorldTasks.snap(p);
             case "world.getTime"       -> WorldTasks.getTime(p);
             case "world.setTime"       -> WorldTasks.setTime(p);
             case "world.getStorm"      -> WorldTasks.getStorm(p);

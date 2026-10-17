@@ -2,6 +2,8 @@ import { call, post } from './task.js';
 import type { TaskOptions } from './task.js';
 import { Location, LocationData } from './location.js';
 import type { PotionEffect } from './potion.js';
+import { EntitySnapshot } from './snap.js';
+import type { EntitySnapshotData } from './snap.js';
 
 export interface BoundingBox {
   minX: number;
@@ -22,6 +24,15 @@ export class Entity {
   }
 
   constructor(public readonly uuid: string) {}
+
+  /**
+   * **只读快照**：一次往返取回该实体的常用状态（类型/名称/位置/包围盒/速度/状态位…）。
+   * 生物实体额外带 `health/maxHealth/isDead`。之后全部是本地字段读取。
+   */
+  snap(options?: TaskOptions): Promise<EntitySnapshot> {
+    return post<EntitySnapshotData>('entity.snap', { uuid: this.uuid }, options)
+      .then((d) => new EntitySnapshot(d));
+  }
 
   get type(): string { return call<string>('entity.getType', { uuid: this.uuid }); }
   getType(options?: TaskOptions): Promise<string> { return post<string>('entity.getType', { uuid: this.uuid }, options); }

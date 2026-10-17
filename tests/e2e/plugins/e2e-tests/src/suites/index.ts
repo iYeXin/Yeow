@@ -9,6 +9,7 @@ import { assetsSuite } from './assets.js';
 import { logSuite } from './log.js';
 import { netSuite } from './net.js';
 import { worldSuite } from './world.js';
+import { snapSuite } from './snap.js';
 import { commandSuite } from './command.js';
 import { pdcSuite } from './pdc.js';
 import { workerSuite } from './worker.js';
@@ -42,6 +43,7 @@ export const SUITES: Suite[] = [
   logSuite,
   netSuite,
   worldSuite,
+  snapSuite,
   worldExtraSuite,
   commandSuite,
   pdcSuite,

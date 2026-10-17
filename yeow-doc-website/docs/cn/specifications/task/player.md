@@ -157,6 +157,50 @@
 
 ---
 
+## 快照
+
+快照把**多个单字段读取合并成一次往返**：实现方在游戏线程上一次性读取并返回只读副本。
+副本反映**读取时刻**的状态——之后的变化不会反映在它上面。
+
+### `player.snap`
+
+- **请求**：`{ "uuid": "<uuid>" }`
+- **返回**：对象（字段见下）；玩家不在线 → 错误对象
+
+**实体公共字段**（与 `entity.snap` **逐字段一致**）：`uuid`、`type`、`name`、`customName`、
+`world`、`location`、`isGlowing`、`isInvulnerable`、`isSilent`、`hasGravity`、`passengers`、
+`vehicle`、`boundingBox`、`velocity`、`fireTicks`、`ticksLived`、`isOnGround`、`health`、
+`maxHealth`、`isDead`。
+
+**玩家专有字段**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `online` | boolean | 是否在线 |
+| `ping` | number | 延迟（ms） |
+| `gamemode` | string | `survival` / `creative` / `adventure` / `spectator` |
+| `food` | number | 饱食度 0-20 |
+| `saturation` | number | 饱和度 |
+| `exp` | number | 等级进度 0.0-1.0 |
+| `level` | number | 经验等级 |
+| `totalExperience` | number | 总经验值 |
+| `isOp` | boolean | 是否 OP |
+| `allowFlight` | boolean | 允许飞行 |
+| `isFlying` | boolean | 正在飞行 |
+| `isSneaking` | boolean | 正在潜行 |
+| `isSprinting` | boolean | 正在疾跑 |
+| `walkSpeed` | number | 行走速度 |
+| `flySpeed` | number | 飞行速度 |
+| `displayName` | string | 显示名（传统文本） |
+| `bedLocation` | object \| null | 床重生点（位置对象） |
+| `mainHand` / `offHand` | object \| null | 手持物品（与 inventory 物品同形；空手为 `null`） |
+
+**值对象形状**：
+
+- **位置对象**（`location` / `bedLocation` / `spawnLocation`）：`{ "x", "y", "z", "yaw", "pitch", "world" }`
+- **包围盒**（`boundingBox`）：`{ "minX", "minY", "minZ", "maxX", "maxY", "maxZ" }`
+- **速度**（`velocity`）：`{ "x", "y", "z" }`
+
 ## 文本格式约定
 
 所有可接收文本的 `message`、`title`、`subtitle`、`displayName`、`prompt`、`reason` 字段支持：

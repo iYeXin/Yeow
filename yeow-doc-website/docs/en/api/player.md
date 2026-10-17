@@ -215,6 +215,46 @@ player.setWalkSpeed(speed)          // Promise
 player.setFlySpeed(speed)           // Promise
 ```
 
+## Read-only snapshot (`snap()`)
+
+Fetches the player's **common state** in a single round trip and returns a frozen `PlayerSnapshot`.
+Use it instead of N × `await getXxx()` when reading several fields (each call is a cross-thread round trip).
+
+```ts
+const s = await player.snap();
+log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.world} `
+    + `${s.location.x},${s.location.y},${s.location.z}`);
+```
+
+| Field | Type | Description |
+|------|------|------|
+| `uuid` / `name` | `string` | UUID / player name |
+| `online` / `ping` | `boolean` / `number` | Online state / latency (ms) |
+| `gamemode` | `string` | `survival` \| `creative` \| `adventure` \| `spectator` |
+| `health` / `maxHealth` | `number` | Current / max health |
+| `food` / `saturation` | `number` | Food level / saturation |
+| `exp` / `level` / `totalExperience` | `number` | Progress / level / total experience |
+| `isOp` | `boolean` | Operator flag |
+| `allowFlight` / `isFlying` | `boolean` | Flight allowed / flying |
+| `isSneaking` / `isSprinting` | `boolean` | Sneaking / sprinting |
+| `walkSpeed` / `flySpeed` | `number` | Walk / fly speed |
+| `displayName` | `string` | Display name (legacy text) |
+| `location` / `bedLocation` | `Location` / `Location \| null` | Position (locally built, frozen) |
+| `mainHand` / `offHand` | `ItemStack \| null` | Main / off-hand item |
+
+**Entity fields** (a player is an entity, so the snapshot can be used as an `EntitySnapshot`):
+`type`, `customName`, `world`, `isGlowing`, `isInvulnerable`, `isSilent`, `hasGravity`,
+`passengers`, `vehicle`, `boundingBox`, `velocity`, `fireTicks`, `ticksLived`, `isOnGround`.
+
+Helpers (all local, zero round trips):
+
+- `isAlive()` — `health > 0`
+- `distanceTo({x,y,z})` / `isWithin({x,y,z}, radius)`
+- `toObject()` / `toJSON()` — plain data copy (`JSON.stringify` works directly)
+
+> **A snapshot is a copy at one point in time**: later state changes are not reflected; writes still go through setters.
+> Call `snap()` again for fresh values.
+
 ## Example
 
 ```js

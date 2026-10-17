@@ -306,7 +306,7 @@ src/
   index.ts                # 编排：配置 → 静态套件 → /ready → 协同 → finalize → 重套件 → /report
   lib/{recorder,report,state,suite,wait}.ts   # 断言记录、端点/配置、共享状态、套件契约、等待
   suites/index.ts         # 注册表：新增能力只需加一个模块并登记
-  suites/{env,server,task,timer,util,fs,assets,log,net,world,command,pdc,worker,service,events,interact,bench,blockbench}.ts
+  suites/{env,server,task,timer,util,fs,assets,log,net,world,snap,command,pdc,worker,service,events,interact,bench,blockbench}.ts
   worker/ping.ts          # Worker 入口（构建期 dev.worker 打成 IIFE 注入 assets）
 assets/e2e-asset.txt      # assets 通道读取用例（经 getAssetsPath 定位）
 ```
@@ -412,6 +412,7 @@ adapter = {
   `service`（注册/请求响应/ServiceReply 头/订阅发布/hasService/未知服务/注销）。
 - **游戏对象面**（常用任务类型，插件侧 + 客户端包观测）：`world`（信息/方块往返/实体与玩家查询/游戏规则
   往返/时间-天气-难度/边界/区块快照/光照/生物群系/最高方块/掉落物/音效/粒子）、
+  `snap`（`player.snap` / `entity.snap` / `world.snap`：字段完整性、JSON 可序列化、**快照是副本**）、
   `player-extra`（经验/等级/游戏模式/饥饿/列表名/标题/动作栏/选项卡/手持物/步速与飞行）、
   `entity-extra`（自定义名/可见性/发光/静默/重力/无敌/包围盒/乘客/载具/类型/所在世界/药水效果增删查）、
   `bossbar`（创建/显示给玩家/更新标题进度颜色/移除/销毁）、`scoreboard`（板/目标/队伍/计分/附加/删除）。
@@ -433,7 +434,7 @@ adapter = {
   （`player.giveExp` 在 Paper 1.21.4 不触发）、`projectileHit`（命中结算依赖物理时序，无确定性触发手段——
   已从套件移除，仅保留 `projectileLaunch`）、`playerInteract` 仅覆盖事件到达（未区分 action 语义）。
 
-`--suite=<a,b>` 只跑指定能力的插件套件（`env`/`server`/`task`/`timer`/`util`/`fs`/`assets`/`log`/`net`/`world`/
+`--suite=<a,b>` 只跑指定能力的插件套件（`env`/`server`/`task`/`timer`/`util`/`fs`/`assets`/`log`/`net`/`world`/`snap`/
 `command`/`pdc`/`worker`/`service`/`events`/`interact`/`bench`/`block-bench`）；客户端协同脚本会**自动跳过**
 其对应套件未选中的步骤（`command` 选中时仍会跑 Tab 补全协同）。
 

@@ -7,6 +7,22 @@ import java.util.*;
 
 public class EntityTasks {
     public static Object get(JsonObject p) { var e = Bukkit.getEntity(UUID.fromString(p.get("uuid").getAsString())); return e != null ? Map.of("uuid", e.getUniqueId().toString()) : null; }
+
+    /**
+     * **只读快照**：一次往返取回该实体的常用状态（合并 N 次 getter 往返）。
+     *
+     * <p>基础字段恒存在：`uuid/type/name/customName/world/location/isGlowing/isInvulnerable/
+     * isSilent/hasGravity/passengers/vehicle/boundingBox/velocity/fireTicks/ticksLived/isOnGround`。
+     * **生物**（`LivingEntity`）额外带 `health/maxHealth/isDead`（非生物没有这三项，
+     * 消费方按可选字段处理）。`customName` 无自定义名时为 `""`（与 `entity.getCustomName` 一致）。
+     */
+    public static Object snap(JsonObject p) {
+        var e = entity(p);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("uuid", e.getUniqueId().toString());
+        TaskValues.putEntityFields(m, e);
+        return m;
+    }
     public static Object getType(JsonObject p) { return entity(p).getType().getKey().toString(); }
     public static Object getName(JsonObject p) { return entity(p).getName(); }
     public static Object getCustomName(JsonObject p) { var n = entity(p).getCustomName(); return n != null ? n : ""; }

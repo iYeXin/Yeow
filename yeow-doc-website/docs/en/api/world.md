@@ -165,6 +165,39 @@ World-level sound. `sound` is Paper series Sound enumeration name (e.g., `block.
 
 Particle effect API see [Particle documentation](particle.md).
 
+## Read-only snapshot (`snap()`)
+
+Fetches the world's common state in a single round trip and returns a frozen `WorldSnapshot`.
+Use it instead of N × `await getXxx()` when reading several fields.
+
+```ts
+const s = await world.snap();
+log.info(`time=${s.time}/${s.fullTime} rain=${s.isRaining()} border=${s.border.size}`);
+const keepInv = s.gameRule('keepInventory');
+```
+
+| Field | Type | Description |
+|------|------|------|
+| `name` | `string` | World name |
+| `time` / `fullTime` | `number` | Day time / absolute time |
+| `storm` / `thundering` | `boolean` | Storm / thundering |
+| `difficulty` | `string` | `peaceful` \| `easy` \| `normal` \| `hard` |
+| `spawnLocation` | `Location` | Spawn point (locally built, frozen) |
+| `seed` | `number` | Seed |
+| `environment` | `string` | Dimension (`NORMAL` / `NETHER` / `THE_END`) |
+| `worldType` | `string \| null` | World type |
+| `gameRules` | `Record<string, string>` | camelCase rule name → string value (read in one go) |
+| `border` | `WorldBorderInfo` | Border (same shape as `getBorder()`) |
+
+Helpers (local, zero round trips):
+
+- `gameRule(name)` — rule value (lenient name: `keepInventory` / `KEEP_INVENTORY`); `null` if unknown
+- `isRaining()` — `storm || thundering`
+- `toObject()` / `toJSON()`
+
+> **No player/entity lists**: those vary by platform and runtime and their cost is not constant
+> (they require iterating chunks). A snapshot is a copy at one point in time.
+
 ## Example
 
 ```js

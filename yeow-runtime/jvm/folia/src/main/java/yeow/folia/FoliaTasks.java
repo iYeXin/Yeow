@@ -181,10 +181,13 @@ public class FoliaTasks {
         if (taskType.startsWith("pdc.") || taskType.startsWith("world.") || taskType.startsWith("block.")
                 || taskType.startsWith("chunk.") || taskType.startsWith("inventory.")) {
             // Folia 约束：天气/时间/难度/出生点/规则等**全局状态写入**只能全局 region 线程修改
-            // （AsyncCatcher 拦截）——必须 GLOBAL 目标（getTime 等读取不受限）
+            // （AsyncCatcher 拦截）——必须 GLOBAL 目标（getTime 等读取不受限）。
+            // `world.snap` 读的是同一批全局状态、且不触碰区块，因此同样走 GLOBAL：
+            // 否则会被路由到区块 (0,0) 的 region，区块未加载时白等（快照本不该依赖地形）。
             if (taskType.equals("world.setTime") || taskType.equals("world.setStorm")
                     || taskType.equals("world.setThundering") || taskType.equals("world.setDifficulty")
-                    || taskType.equals("world.setSpawnLocation") || taskType.equals("world.setGameRule")) {
+                    || taskType.equals("world.setSpawnLocation") || taskType.equals("world.setGameRule")
+                    || taskType.equals("world.snap")) {
                 return global(taskType, params);
             }
             if (params.has("world") && !params.get("world").isJsonNull()) {
@@ -340,10 +343,11 @@ public class FoliaTasks {
         }
         // 世界家族（world/block/chunk）：按目标区块判断（区块坐标任务 x/z 已是区块坐标）
         if (taskType.startsWith("world.") || taskType.startsWith("block.") || taskType.startsWith("chunk.")) {
-            // 全局状态写入（weather/time/difficulty 等）：归属恒 false → GLOBAL 执行
+            // 全局状态写入（weather/time/difficulty 等）与 world.snap（只读全局状态）：归属恒 false → GLOBAL 执行
             if (taskType.equals("world.setTime") || taskType.equals("world.setStorm")
                     || taskType.equals("world.setThundering") || taskType.equals("world.setDifficulty")
-                    || taskType.equals("world.setSpawnLocation") || taskType.equals("world.setGameRule")) {
+                    || taskType.equals("world.setSpawnLocation") || taskType.equals("world.setGameRule")
+                    || taskType.equals("world.snap")) {
                 return false;
             }
             return worldOwnedHere(taskType, params);
@@ -412,6 +416,37 @@ public class FoliaTasks {
             }
             case "player.getAll" -> Bukkit.getOnlinePlayers().stream()
                 .map(x -> Map.of("uuid", x.getUniqueId().toString(), "name", x.getName())).toList();
+            // 只读快照：一次往返取回常用状态（字段与 player.* getter 一一同形）。
+            // 实体公共字段与 entity.snap 共用 putEntityFields（PlayerSnapshot 继承 EntitySnapshot）。
+            case "player.snap" -> {
+                var pl = player(p);
+                var m = new LinkedHashMap<String, Object>();
+                m.put("uuid", pl.getUniqueId().toString());
+                putEntityFields(m, pl);
+                m.put("online", pl.isOnline());
+                m.put("ping", pl.getPing());
+                m.put("gamemode", pl.getGameMode().name().toLowerCase(java.util.Locale.ROOT));
+                m.put("food", pl.getFoodLevel());
+                m.put("saturation", (double) pl.getSaturation());
+                m.put("exp", (double) pl.getExp());
+                m.put("level", pl.getLevel());
+                m.put("totalExperience", pl.getTotalExperience());
+                m.put("isOp", pl.isOp());
+                m.put("allowFlight", pl.getAllowFlight());
+                m.put("isFlying", pl.isFlying());
+                m.put("isSneaking", pl.isSneaking());
+                m.put("isSprinting", pl.isSprinting());
+                m.put("walkSpeed", (double) pl.getWalkSpeed());
+                m.put("flySpeed", (double) pl.getFlySpeed());
+                m.put("displayName", pl.getDisplayName());
+                var bed = pl.getBedSpawnLocation();
+                m.put("bedLocation", bed != null ? loc(bed) : null);
+                var main = pl.getInventory().getItemInMainHand();
+                m.put("mainHand", main.getType() == Material.AIR ? null : serializeItem(main));
+                var off = pl.getInventory().getItemInOffHand();
+                m.put("offHand", off.getType() == Material.AIR ? null : serializeItem(off));
+                yield m;
+            }
             case "player.getHealth" -> player(p).getHealth();
             case "player.setHealth" -> { player(p).setHealth(p.get("value").getAsDouble()); yield true; }
             // 玩家最大生命值统一走 entity.getMaxHealth/setMaxHealth（LivingEntity 语义，Player 也是实体）——
@@ -556,6 +591,14 @@ public class FoliaTasks {
             case "entity.get" -> {
                 var e = entityOrNull(p);
                 yield e != null ? Map.of("uuid", e.getUniqueId().toString()) : null;
+            }
+            // 只读快照：基础字段恒存在；LivingEntity 额外带 health/maxHealth/isDead
+            case "entity.snap" -> {
+                var e = entity(p);
+                var m = new LinkedHashMap<String, Object>();
+                m.put("uuid", e.getUniqueId().toString());
+                putEntityFields(m, e);
+                yield m;
             }
             case "entity.getType" -> entity(p).getType().getKey().toString();
             case "entity.getName" -> entity(p).getName();
@@ -1066,6 +1109,42 @@ public class FoliaTasks {
                 yield w != null ? Map.of("name", w.getName()) : null;
             }
             case "world.getAll" -> Bukkit.getWorlds().stream().map(w -> Map.of("name", w.getName())).toList();
+            // 只读快照（全局状态：由 getScheduler/ownedHere 强制 GLOBAL）
+            case "world.snap" -> {
+                var w = world(p);
+                var m = new LinkedHashMap<String, Object>();
+                m.put("name", w.getName());
+                m.put("time", w.getTime());
+                m.put("fullTime", w.getFullTime());
+                m.put("storm", w.hasStorm());
+                m.put("thundering", w.isThundering());
+                m.put("difficulty", w.getDifficulty().name().toLowerCase(java.util.Locale.ROOT));
+                m.put("spawnLocation", loc(w.getSpawnLocation()));
+                m.put("seed", w.getSeed());
+                m.put("environment", w.getEnvironment().name());
+                try { m.put("worldType", w.getWorldType().name()); } catch (Exception e) { m.put("worldType", null); }
+                var rules = new LinkedHashMap<String, Object>();
+                for (var f : org.bukkit.GameRule.class.getFields()) {
+                    try {
+                        @SuppressWarnings({"rawtypes", "unchecked"})
+                        org.bukkit.GameRule rule = (org.bukkit.GameRule) f.get(null);
+                        var v = w.getGameRuleValue(rule);
+                        rules.put(gameRuleCamel(f.getName()), v != null ? String.valueOf(v) : null);
+                    } catch (Exception ignored) { /* 版本差异字段：跳过 */ }
+                }
+                m.put("gameRules", rules);
+                var b = w.getWorldBorder();
+                var border = new LinkedHashMap<String, Object>();
+                border.put("centerX", b.getCenter().getX());
+                border.put("centerZ", b.getCenter().getZ());
+                border.put("size", b.getSize());
+                border.put("damageAmount", b.getDamageAmount());
+                border.put("damageBuffer", b.getDamageBuffer());
+                border.put("warningDistance", b.getWarningDistance());
+                border.put("warningTime", b.getWarningTime());
+                m.put("border", border);
+                yield m;
+            }
             case "world.getTime" -> world(p).getTime();
             case "world.setTime" -> { world(p).setTime(p.get("value").getAsLong()); yield true; }
             case "world.getStorm" -> world(p).hasStorm();
@@ -1532,6 +1611,53 @@ public class FoliaTasks {
             if (v.matches("-?\\d+\\.\\d+([eE][+-]?\\d+)?")) return Double.parseDouble(v);
         } catch (Exception ignored) {}
         return v;
+    }
+
+    /** Location → 协议位置对象 `{x,y,z,yaw,pitch,world}`（与 Paper 侧 / 事件载荷同形）。 */
+    private static Map<String, Object> loc(Location l) {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("x", l.getX());
+        m.put("y", l.getY());
+        m.put("z", l.getZ());
+        m.put("yaw", (double) l.getYaw());
+        m.put("pitch", (double) l.getPitch());
+        m.put("world", l.getWorld() != null ? l.getWorld().getName() : null);
+        return m;
+    }
+
+    /**
+     * 实体快照的公共字段（`entity.snap` 与 `player.snap` 共用；形状必须与 Paper 侧一致——
+     * `PlayerSnapshot` 在类型层继承 `EntitySnapshot`）。
+     */
+    private static void putEntityFields(Map<String, Object> m, Entity e) {
+        m.put("type", e.getType().getKey().toString());
+        m.put("name", e.getName());
+        var cn = e.getCustomName();
+        m.put("customName", cn != null ? cn : "");
+        m.put("world", e.getWorld().getName());
+        m.put("location", loc(e.getLocation()));
+        m.put("isGlowing", e.isGlowing());
+        m.put("isInvulnerable", e.isInvulnerable());
+        m.put("isSilent", e.isSilent());
+        m.put("hasGravity", e.hasGravity());
+        m.put("passengers", e.getPassengers().stream().map(x -> x.getUniqueId().toString()).toList());
+        var v = e.getVehicle();
+        m.put("vehicle", v != null ? v.getUniqueId().toString() : null);
+        var b = e.getBoundingBox();
+        var box = new LinkedHashMap<String, Object>();
+        box.put("minX", b.getMinX()); box.put("minY", b.getMinY()); box.put("minZ", b.getMinZ());
+        box.put("maxX", b.getMaxX()); box.put("maxY", b.getMaxY()); box.put("maxZ", b.getMaxZ());
+        m.put("boundingBox", box);
+        var vel = e.getVelocity();
+        m.put("velocity", Map.of("x", vel.getX(), "y", vel.getY(), "z", vel.getZ()));
+        m.put("fireTicks", e.getFireTicks());
+        m.put("ticksLived", e.getTicksLived());
+        m.put("isOnGround", e.isOnGround());
+        if (e instanceof LivingEntity le) {
+            m.put("health", le.getHealth());
+            m.put("maxHealth", le.getMaxHealth());
+            m.put("isDead", le.isDead());
+        }
     }
 
     /** UPPER_SNAKE → camelCase（如 DO_DAYLIGHT_CYCLE → doDaylightCycle）；R3 出参驼峰。 */

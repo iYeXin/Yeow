@@ -211,4 +211,29 @@
 
 > 玩家侧客户端边界 `player.setBorder` 已移除——仅保留服务端世界边界（`world.setBorder*`，对全体玩家生效）。
 
+## 快照
+
+### `world.snap`
+
+一次往返取回世界的常用状态。
+
+- **请求**：`{ "world": "<name>" }`
+- **返回**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `name` | string | 世界名 |
+| `time` / `fullTime` | number | 当日时间 / 绝对时间 |
+| `storm` / `thundering` | boolean | 下雨 / 雷暴 |
+| `difficulty` | string | `peaceful` / `easy` / `normal` / `hard` |
+| `spawnLocation` | object | 出生点（位置对象） |
+| `seed` | number | 种子 |
+| `environment` | string | `NORMAL` / `NETHER` / `THE_END` |
+| `worldType` | string \| null | 世界类型 |
+| `gameRules` | object | 驼峰规则名 → 字符串值（一次读全，如 `{ "keepInventory": "false" }`） |
+| `border` | object | 与 `world.getBorder` **同形** |
+
+- **不含**玩家/实体列表：那会随平台与运行时变化，代价也不恒定（需要遍历区块）
+- `world.snap` 读取的是**全局状态**：Folia 实现把它投递到全局 region 线程执行（与 `world.set*` 同策略）
+
 > 涉及值域（方块/物品/材料、实体类型、生物群系、音效、粒子、游戏规则、难度、环境、世界类型等）的格式规则与清单见 [值域附录](../values.md)。

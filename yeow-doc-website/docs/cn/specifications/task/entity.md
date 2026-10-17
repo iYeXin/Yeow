@@ -132,4 +132,13 @@
 > 目标为实体（`targetUuid`，`Mob.setTarget`）或位置（`world`+`x`+`y`+`z`，`Pathfinder.moveTo`，可带 `speed` 移动速度）。
 > 需要生物实体（Mob）才生效；非生物/无法寻路的实体静默忽略。
 
+## 快照
+
+### `entity.snap`
+
+- **请求**：`{ "uuid": "<uuid>" }`
+- **返回**：实体公共字段（清单见 [Player 快照](player.md#快照)的「实体公共字段」——两边**必须逐字段一致**）
+- **差异**：非生物实体（不是 `LivingEntity`）**没有** `health` / `maxHealth` / `isDead`
+- **说明**：一次往返取回；副本反映读取时刻的状态（之后的变化不会反映在它上面）
+
 > 涉及值域（实体类型、药水效果等）的格式规则与清单见 [值域附录](../values.md)。

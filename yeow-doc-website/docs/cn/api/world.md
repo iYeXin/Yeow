@@ -164,6 +164,39 @@ world.playSoundSync(sound, x, y, z, volume?, pitch?)
 
 粒子效果 API 参见 [Particle 文档](particle.md)。
 
+## 只读快照（`snap()`）
+
+一次往返取回该世界的常用状态，返回冻结的 `WorldSnapshot`。读取多个字段时用它替代
+N 次 `await getXxx()`。
+
+```ts
+const s = await world.snap();
+log.info(`time=${s.time}/${s.fullTime} rain=${s.isRaining()} border=${s.border.size}`);
+const keepInv = s.gameRule('keepInventory');
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `name` | `string` | 世界名 |
+| `time` / `fullTime` | `number` | 当日时间 / 绝对时间 |
+| `storm` / `thundering` | `boolean` | 下雨 / 雷暴 |
+| `difficulty` | `string` | `peaceful` \| `easy` \| `normal` \| `hard` |
+| `spawnLocation` | `Location` | 出生点（本地构造、冻结） |
+| `seed` | `number` | 种子 |
+| `environment` | `string` | 维度（`NORMAL` / `NETHER` / `THE_END`） |
+| `worldType` | `string \| null` | 世界类型 |
+| `gameRules` | `Record<string, string>` | 驼峰规则名 → 字符串值（一次读全） |
+| `border` | `WorldBorderInfo` | 边界（与 `getBorder()` 同形） |
+
+辅助方法（本地计算，零往返）：
+
+- `gameRule(name)` —— 取规则值（名称宽松：`keepInventory` / `KEEP_INVENTORY` 均可）；未知返回 `null`
+- `isRaining()` —— `storm || thundering`
+- `toObject()` / `toJSON()`
+
+> **不含玩家/实体列表**：那会随平台与运行时变化，代价也不恒定（需要遍历区块）。
+> 快照是某一时刻的副本。
+
 ## 示例
 
 ```js

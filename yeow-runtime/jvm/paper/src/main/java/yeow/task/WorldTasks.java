@@ -10,6 +10,43 @@ import java.util.*;
 public class WorldTasks {
     public static Object get(JsonObject p) { var w = Bukkit.getWorld(p.get("name").getAsString()); return w != null ? Map.of("name", w.getName()) : null; }
     public static Object getAll() { return Bukkit.getWorlds().stream().map(w -> Map.of("name", w.getName())).toList(); }
+
+    /**
+     * **只读快照**：一次往返取回该世界的常用状态（合并 N 次 getter 往返）。
+     *
+     * <p>字段：`name/time/fullTime/storm/thundering/difficulty/spawnLocation/seed/
+     * environment/worldType/gameRules/border`。`gameRules` 为驼峰名（与 `world.getGameRules` 一致），
+     * `border` 形状与 `world.getBorder` 一致。**不含**玩家/实体列表——那会随运行时与平台变化，
+     * 且代价不恒定（需要遍历区块）。
+     */
+    public static Object snap(JsonObject p) {
+        var w = world(p);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("name", w.getName());
+        m.put("time", w.getTime());
+        m.put("fullTime", w.getFullTime());
+        m.put("storm", w.hasStorm());
+        m.put("thundering", w.isThundering());
+        m.put("difficulty", w.getDifficulty().name().toLowerCase(Locale.ROOT));
+        m.put("spawnLocation", TaskValues.loc(w.getSpawnLocation()));
+        m.put("seed", w.getSeed());
+        m.put("environment", w.getEnvironment().name());
+        try { m.put("worldType", w.getWorldType().name()); } catch (Exception e) { m.put("worldType", null); }
+        // 规则：驼峰名 → 字符串值（一次快照读全，避免逐条 getGameRule 往返）
+        var rules = new LinkedHashMap<String, Object>();
+        for (var f : GameRule.class.getFields()) {
+            try {
+                @SuppressWarnings({"rawtypes", "unchecked"})
+                GameRule rule = (GameRule) f.get(null);
+                var v = w.getGameRuleValue(rule);
+                rules.put(gameRuleCamel(f.getName()), v != null ? String.valueOf(v) : null);
+            } catch (Exception ignored) { /* 版本差异字段：跳过而不影响整份快照 */ }
+        }
+        m.put("gameRules", rules);
+        m.put("border", getBorder(p));
+        return m;
+    }
+
     public static Object getTime(JsonObject p) { return world(p).getTime(); }
     public static Object setTime(JsonObject p) { world(p).setTime(p.get("value").getAsLong()); return true; }
     public static Object getStorm(JsonObject p) { return world(p).hasStorm(); }
