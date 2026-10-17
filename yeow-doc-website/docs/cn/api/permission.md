@@ -64,6 +64,11 @@ player.hasPermission / Yeow 命令执行检查
 
 ## onPermissionCheck（Yeow 生态权限检查）
 
+> [!WARNING]
+> **一般插件不要注册权限检查器。** 它每次 Yeow 权限检查都会被询问，且等待回答期间主线程在自旋；
+> 这套接口是**专门留给权限管理插件**（LuckPerms 类角色 / 白名单 / 限时 VIP 等）的。
+> 普通插件判断自己业务的权限，请直接用 `player.hasPermission(node)`（自行注册节点 + `registerPermission`）。
+
 专为 **Yeow 生态权限管理插件**设计（跨平台、只依赖 Yeow 规范），在 Yeow 生态中**优先级高于 Paper 系权限系统**：
 
 ```js
@@ -86,7 +91,6 @@ await sub.ready;  // 需要"检查器已生效"时
 - **⚠ 代价**：等待回答期间**主线程在自旋**（与事件派发同款）——async handler 应保持极短；超时（默认 5s）后按"未处理"回退。
 - **优先级**：有返回时覆盖 Paper 系；多个检查器返回冲突以**最后一个返回的为准**（不保证执行顺序）；超时（遵循 `profile.callback-timeout-event-ms`，默认 5s）视为未处理
 - 请求数据：`{ target, node, permission }`——`permission` 为权限对象（含节点默认值）
-- **⚠ 普通插件不建议注册检查器**（每次 Yeow 权限检查都会询问，影响性能）——为 Yeow 生态权限管理插件保留
 - **⚠ 无限循环**：检查器内调用 `hasPermission`（含 `await` 之后的调用）会再次触发检查——**可能无限循环**，请避免（如需查询请直接读取自己的数据）
 
 ## 权限管理

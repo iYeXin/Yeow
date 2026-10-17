@@ -64,6 +64,12 @@ player.hasPermission / Yeow command execution check
 
 ## onPermissionCheck (Yeow ecosystem permission check)
 
+> [!WARNING]
+> **Ordinary plugins should not register a permission checker.** It is asked on *every* Yeow permission check and
+> the main thread spins while waiting — this API exists for **permission management plugins** (role/allowlist/
+> time-limited VIP managers). To gate your own features, call `player.hasPermission(node)` with a node you
+> registered via `registerPermission`.
+
 Designed for **Yeow ecosystem permission management plugins** (cross-platform, depending only on the Yeow specification), and in the Yeow ecosystem it takes **priority over the Paper permission system**:
 
 ```js
@@ -86,7 +92,6 @@ const sub = onPermissionCheck((check) => {
   very short; after the timeout (5s default) the check falls back to "unhandled".
 - **Priority**: when a value is returned it overrides the Paper ecosystem; when multiple handlers return conflicting values, **the last one to return wins** (order of execution not guaranteed); a timeout (following the normal event timeout config `profile.callback-timeout-event-ms`, default 5s) is treated as unhandled
 - Event data: `{ target, node, permission }` — `permission` is the permission object (including the node's default value)
-- **⚠ Not recommended for ordinary plugins** (it fires on every permission check, hurting performance) — reserved for Yeow ecosystem permission management plugins
 - **⚠ Infinite loop**: calling `hasPermission` inside a permission checker (including after an `await`) triggers this check again — **this can cause an infinite loop**, so avoid it (if you need to query, read your own data directly)
 
 ## Permission management

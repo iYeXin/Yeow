@@ -83,7 +83,9 @@ export type PermissionCheckSubscription = (() => void) & { readonly ready: Promi
  * - 返回 `true`/`false` 或 `{ allowed }` 即生效（也可是 Promise）；返回 `undefined` 表示未处理（回退 Bukkit）。
  * - 多个检查器都回答时**以最后一个回答的为准**（不保证顺序）。
  *
- * ⚠ 普通插件不建议注册（每次 Yeow 权限检查都会询问，影响性能）。
+ * ⚠ **一般插件不要注册**：每次 Yeow 权限检查都会被询问，且等待期间主线程自旋——
+ * 这套接口是**专门留给权限管理插件**的（角色/白名单/限时 VIP 等）。业务权限请直接
+ * `player.hasPermission(node)` + `registerPermission`。
  * ⚠ handler 内调用 `player.hasPermission` 会再次触发检查——**可能无限循环**，请避免。
  *
  * @example

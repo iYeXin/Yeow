@@ -84,6 +84,9 @@ All event names use `camelCase` format. Complete list:
 
 ## Permission Check (separate channel, **not an event**)
 
+> **Ordinary plugins should not register a checker**: it is asked on every Yeow permission check and the main
+> thread spins while waiting — this is an extension point **reserved for permission management plugins**.
+
 The Yeow ecosystem permission check is **request/response**: no event object, nothing to cancel, no observer
 mode — so it does not belong to the event system. It uses **dedicated task types** on the task channel:
 

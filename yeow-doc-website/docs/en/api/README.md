@@ -49,7 +49,7 @@ Complete API index grouped by module. Marked ⭐ are **common APIs** (core capab
 
 | Documentation | Description |
 | ------------- | ----------- |
-| ⭐ [Permission](permission.md) | Permission nodes: `registerPermission`, command permissions, permission check (`onPermissionCheck`) ecosystem hook |
+| ⭐ [Permission](permission.md) | Permission nodes: `registerPermission`, command permissions, permission check (`onPermissionCheck`, **permission management plugins only**) ecosystem hook |
 
 ## Files & Network
 

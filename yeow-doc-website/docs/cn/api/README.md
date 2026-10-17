@@ -49,7 +49,7 @@
 
 | 文档 | 说明 |
 |------|------|
-| ⭐ [Permission](permission.md) | 权限节点：`registerPermission`、命令权限、权限检查（`onPermissionCheck`） 生态钩子 |
+| ⭐ [Permission](permission.md) | 权限节点：`registerPermission`、命令权限、权限检查（`onPermissionCheck`，**仅供权限管理插件**） |
 
 ## 文件与网络
 
