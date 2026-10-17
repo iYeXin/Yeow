@@ -24,10 +24,15 @@ function sendAsync<T>(t: string, p: Record<string, unknown>): Promise<T> {
   });
 }
 
-/** 输入规范化：string 视为 UTF-8 文本（经 encode.utf8 字节化）；Uint8Array 直接转换。 */
+/**
+ * 输入规范化：string 视为 UTF-8 文本；Uint8Array 直接转换。
+ *
+ * **本地编码**（`TextEncoder`，桥注入的原生实现）——不再经 `util` 通道的同步往返：
+ * 该函数被**异步** gzip 内部调用，原来会把整条异步路径悄悄变成一次阻塞等待。
+ */
 function toB64(data: Uint8Array | string): string {
   return typeof data === 'string'
-    ? send<{ data: string }>('encode.utf8', { data }).data
+    ? new TextEncoder().encode(data).toBase64()
     : data.toBase64();
 }
 

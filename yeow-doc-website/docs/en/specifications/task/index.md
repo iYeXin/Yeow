@@ -19,6 +19,15 @@ The `task` channel is the core communication channel of the Yeow plugin, used to
 | `type` | string | Yes | Task type identifier, named by functional module (e.g. `player.get`) |
 | `params` | object | No | Task parameters, each task has its own fields |
 | `cb` | string | No | Callback ID. **Present → asynchronous**: the runtime immediately returns `null` and delivers the result through the callback. **Absent → synchronous**: the runtime blocks JS until completion and returns the result synchronously |
+| `noReply` | boolean | No | **Control frames only**: `true` → run asynchronously and **do not deliver a result** (the JS thread does not wait). When both `noReply` and `cb` are present, `noReply` wins |
+
+> **What `noReply` is for**: `event.complete` (releasing an event) and `command.tabComplete`
+> (returning completions) are **notifications** — "sent means done" — and nobody consumes their
+> result. Sending them with an empty `cb` makes the implementation take the synchronous path, so a
+> plugin's JS thread blocks on a cross-thread round trip **for every event**. `noReply` still routes
+> the task through the scheduler (it runs on the game thread), but neither delivers a result nor
+> blocks the sender. **It is not plugin API**: plugins use the `yeow-api` wrappers and should not
+> hand-write this field.
 
 ### Priority
 
@@ -26,8 +35,8 @@ Task priority can be controlled via the message **top-level** `priority` field (
 
 | Value | Budget share | Description |
 |----|---------|------|
-| `high` | 50% | High priority (default priority of synchronous `call`) |
-| `normal` | 30% | Default priority (default priority of asynchronous `post`) |
+| `high` | 50% | High priority (must be requested explicitly) |
+| `normal` | 30% | Default priority (both `call` and `post` land here unless specified) |
 | `low` | 20% | Low priority |
 
 ```json

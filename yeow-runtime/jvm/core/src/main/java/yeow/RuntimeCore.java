@@ -384,7 +384,8 @@ public class RuntimeCore {
      * （对应 JS 的 `$send('task', t, p)`）。处理器直接接收统一上行帧 `(t, p)`（无包装对象）。
      * 回调约定：`p` 含 `cb` 字段时异步执行（立即返回 null），结果经
      * {@link PluginEntity#postMessage} 以 {@code (t,p,r)} 下行帧回投；
-     * 无 `cb` 时同步阻塞返回结果 JSON。`cbId` 由调用方自行生成与管理。
+     * 无 `cb` 时同步阻塞返回结果 JSON；`p.noReply` 为 true 时异步执行且**不回投**
+     * （控制帧专用：`event.complete` / `command.tabComplete`）。`cbId` 由调用方自行生成与管理。
      *
      * **批量扩展**：`type` 为空且 `p` 含 `tasks` 数组（`[{type, params, priority?}, ...]`）时执行批处理——
      * 按顺序向调度器提交全部任务、收集结果数组一次返回（同步阻塞 / 异步回调
@@ -404,10 +405,17 @@ public class RuntimeCore {
             var taskType = type;
             var params = p.has("params") ? p.getAsJsonObject("params") : new JsonObject();
             params.addProperty("_plugin", entity.name()); // ownership for per-plugin cleanup (gui/bossbar etc.)
+            var priority = parsePriority(p.has("priority") ? p.get("priority").getAsString() : null);
+            // 无回执异步（noReply）：**控制帧**专用（事件释放 event.complete、Tab 补全回传）。
+            // 任务照常在游戏线程执行，但**不回投结果**——JS 线程不再为每个事件阻塞一次往返，
+            // 也不产生一条无用的下行回调消息。空 cb 仍保持"同步"语义（见下方 hasCb）。
+            if (p.has("noReply") && p.get("noReply").isJsonPrimitive() && p.get("noReply").getAsBoolean()) {
+                scheduler.submitGameAsync(TaskIds.next(), taskType, params, r -> {}, priority, entity.name());
+                return null;
+            }
             // 空字符串 cb（如 `cb: ''` 表示"同步执行，不关心结果"）不视为异步--
             // 否则 cbId 为空字符串，结果回投匹配不到任何注册的 pend（事件/补全完成会永久超时）。
             var hasCb = p.has("cb") && !p.get("cb").getAsString().isEmpty();
-            var priority = parsePriority(p.has("priority") ? p.get("priority").getAsString() : null);
             if (hasCb) {
                 var cbId = p.get("cb").getAsString();
                 scheduler.submitGameAsync(TaskIds.next(), taskType, params, r -> entity.postMessage(yeow.channel.SyncCallbackHelper.cbMessageObject(cbId, r)), priority, entity.name());

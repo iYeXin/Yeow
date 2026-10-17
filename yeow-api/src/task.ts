@@ -62,6 +62,25 @@ export function call<T = unknown>(
   return r as T;
 }
 
+/**
+ * 内部：**无回执**任务提交（控制帧专用）。
+ *
+ * 任务照常在游戏线程执行，但不回投结果、JS 线程也不等待——用于 `event.complete` /
+ * `command.tabComplete` 这类"发出即完成"的确认帧。此前它们用空 `cb`（= 同步阻塞），
+ * 每个事件都要让 JS 线程 park 一次跨线程往返。
+ *
+ * 不属于插件公开 API：`noReply` 是 task 帧的内部字段（见平台规范 message/task）。
+ */
+export function postNoReply(
+  type: string,
+  params: Record<string, unknown> = {},
+  options?: TaskOptionsArg
+): void {
+  const pld: Record<string, unknown> = { params, noReply: true };
+  applyOptions(pld, options);
+  $send('task', type, pld);
+}
+
 // ══════════════════════════════════════════════════════════════════
 // 批量任务：一次提交任务数组，结果按原顺序返回（逐个独立执行，无原子性）。
 // 依赖包可基于此构造自己的批量优化（如批量发物品、批量写方块）。

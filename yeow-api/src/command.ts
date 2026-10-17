@@ -1,4 +1,4 @@
-import { call } from './task.js';
+import { call, postNoReply } from './task.js';
 import type { TaskOptions } from './task.js';
 import { Player } from './player.js';
 import type { Permission } from './permission.js';
@@ -41,10 +41,10 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
 
   /** 原始 sender（{name, uuid, isPlayer}）→ 真正的 Player 或 'CONSOLE'。 */
   function adaptSender(raw: any): CommandSender {
-    if (raw?.isPlayer) {
-      const p = Player.getSync(raw.uuid);
-      if (p) return p;
-    }
+    // 载荷**已经带 name/uuid**：直接构造 Player（零往返）。此前为此调用 `Player.getSync`
+    // 只为拿一个对象——它会把 JS 线程阻塞在游戏线程往返上，且命令线程往往正处在
+    // 事件/补全的等待窗口里（最不该停的地方）。
+    if (raw?.isPlayer) return new Player(raw.uuid, raw.name);
     return 'CONSOLE';
   }
 
@@ -67,8 +67,9 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
     // 释放补全（回传**本次请求**的 id）。运行时为每次补全请求生成独立 `_reqId`
     //（注册时的 compCbId 是每条命令一个的持久 id，用它作等待键会让并发 Tab 请求互相覆盖）；
     // 未下发 `_reqId`（旧运行时）时回退到 compCbId。
+    // 无回执（noReply）：与 event.complete 同理——补全结果由桥自旋取走，JS 线程不必等待。
     const releaseTab = (completions: string[], reqId?: string) => {
-      $send('task', 'command.tabComplete', { params: { callbackId: reqId ?? compCbId, completions }, cb: '' });
+      postNoReply('command.tabComplete', { callbackId: reqId ?? compCbId, completions });
     };
     compCbId = _registerCallback((data: any) => {
       const reqId = typeof data?._reqId === 'string' ? data._reqId : undefined;

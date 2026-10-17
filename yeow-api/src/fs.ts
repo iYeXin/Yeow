@@ -1,7 +1,5 @@
 type FsLevel = 'plugin' | 'server' | 'outer';
 
-import { stringToBytesSync, bytesToStringSync } from './util.js';
-
 /** 文件编码：utf8 = 文本；base64 = 将字符串视为 Base64 编码的二进制数据。 */
 export type FsEncoding = 'utf8' | 'base64';
 
@@ -53,7 +51,7 @@ function _makeUtf8StreamDecoder() {
     if ((b & 0xE0) === 0xC0) return 2;
     if ((b & 0xF0) === 0xE0) return 3;
     if ((b & 0xF8) === 0xF0) return 4;
-    return 1; // 非法起始字节：交给 bytesToStringSync 以替换字符处理
+    return 1; // 非法起始字节：交给 TextDecoder 以替换字符处理
   };
 
   return {
@@ -84,12 +82,14 @@ function _makeUtf8StreamDecoder() {
 
       pending = cut === buf.length ? new Uint8Array(0) : buf.slice(cut);
       const complete = cut === buf.length ? buf : buf.subarray(0, cut);
-      return complete.length ? bytesToStringSync(complete) : null;
+      // 本地解码（TextDecoder 由桥注入，原生 UTF-8；畸形序列同样替换为 U+FFFD）。
+      // 跨块分帧由本函数负责——TextDecoder 的 `{stream:true}` 在桥上不被实现，不能依赖它。
+      return complete.length ? new TextDecoder().decode(complete) : null;
     },
-    /** EOF：把剩余的不完整序列交给 Java 解码（通常产出 U+FFFD）。 */
+    /** EOF：把剩余的不完整序列交给 TextDecoder 解码（通常产出 U+FFFD）。 */
     flush(): string | null {
       if (!pending.length) return null;
-      const s = bytesToStringSync(pending);
+      const s = new TextDecoder().decode(pending);
       pending = new Uint8Array(0);
       return s;
     },
@@ -394,7 +394,8 @@ function _makeWriteStream(
   const check = () => { if (closed) throw new Error('write stream closed'); };
   const toBytes = (chunk: Uint8Array | string): Uint8Array => {
     if (typeof chunk !== 'string') return chunk; // Uint8Array 始终按原始字节写入
-    return encoding === 'base64' ? Uint8Array.fromBase64(chunk) : stringToBytesSync(chunk);
+    // 本地 UTF-8 编码（TextEncoder，桥注入）：写流是异步路径，不能在这里阻塞一次往返
+    return encoding === 'base64' ? Uint8Array.fromBase64(chunk) : new TextEncoder().encode(chunk);
   };
   return {
     encoding,

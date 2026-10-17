@@ -1,4 +1,4 @@
-import { call } from './task.js';
+import { call, postNoReply } from './task.js';
 import { Player } from './player.js';
 import { Location } from './location.js';
 import type { ItemStack } from './item.js';
@@ -443,9 +443,13 @@ export function eventOn<K extends keyof EventMap>(
 
     // 释放事件（event.complete）。处理器抛错时也必须释放——否则事件桥等待 complete
     // 直到 5s 超时（EventBridge.timeoutMs），每次抛错都会卡住该事件并产生 event.timeout 噪音。
+    //
+    // **无回执**（noReply）：这是通知，不是请求。此前用空 `cb`（= 同步阻塞）会让 JS 线程
+    // 为**每个事件**停一次跨线程往返；改成 noReply 后发完即返回（任务仍在游戏线程执行，
+    // 由事件桥的自旋排空取走并应用 mods）。
     const release = (mods?: Record<string, unknown>) => {
       try {
-        $send('task', 'event.complete', { params: { eventId, mods }, cb: '' });
+        postNoReply('event.complete', { eventId, mods });
       } catch { /* 桥故障：保留原始错误（若有），事件由 Java 侧超时兜底 */ }
     };
 
