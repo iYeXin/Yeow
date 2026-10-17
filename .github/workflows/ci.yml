@@ -1,0 +1,168 @@
+name: CI
+
+# 本仓库此前**没有任何仓库级 CI**（只有 quickjs-wrapper 自己的发布 workflow）：版本同构、
+# 事件键/任务类型的三处一致、模板工具链改动、运行时行为全都没有自动校验，只能靠人记。
+# 这里把「提交前至少要跑什么」固化下来。完整分层与选项见 tests/README.md。
+#
+# 四个 job 的取舍：consistency / types 不需要 JDK（秒级，最先给反馈）；
+# java 跑桥 + 单元测试；e2e-paper 按 AGENTS.md §4 的发布流程先**同步模板资产**再跑实机 e2e
+# （否则 e2e 会拿仓库里已提交的旧 jar 去测，源码改动被静默跳过）。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  NODE_VERSION: '20'
+  # 与 CONTRIBUTING.md 的环境要求一致（本仓库用 Zig 0.16 交叉编译六平台原生库）
+  ZIG_VERSION: '0.16.0'
+
+jobs:
+  # ── 1. 跨语言「单一事实来源」校验（纯 Node、零依赖）────────────────────────
+  consistency:
+    name: consistency (event keys / task types / mods / versions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # 本脚本零依赖，无需 npm install
+      - run: node tests/consistency.mjs
+
+  # ── 2. TypeScript 类型检查（yeow-api 与测试插件）──────────────────────────
+  types:
+    name: typescript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # 与 tests/run.mjs 的 --api 步骤同源，保证"本地怎么查、CI 就怎么查"
+      - name: yeow-api
+        run: npx --yes typescript@5 tsc -p yeow-api
+      # e2e 插件的 yeow.config.json 是 typecheck:false（避免构建走网络），此处显式补上类型检查
+      - name: e2e test plugin
+        run: npx --yes typescript@5 tsc --noEmit -p tests/e2e/plugins/e2e-tests
+
+  # ── 3. Java：QuickJS 桥 + core/paper/folia 单元测试 ───────────────────────
+  java:
+    name: java (quickjs bridge + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # quickjs-wrapper/native/quickjs 是 QuickJS 本体的 submodule，缺它构建不了原生库
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      # 生成 polyfill 头 + 交叉编译 + 打包 yeow-quickjs.jar
+      - name: Build the QuickJS bridge
+        working-directory: quickjs-wrapper
+        run: node build.mjs jar
+
+      # 版本取自 pom（不在这里写死）：与 tests/consistency.mjs 的"版本同构"校验同源
+      - name: Install yeow-quickjs into the local Maven repo
+        run: |
+          V=$(grep -o '<quickjs.version>[^<]*' yeow-runtime/jvm/pom.xml | sed 's/.*>//')
+          echo "quickjs.version=$V"
+          mvn -B -q install:install-file \
+            -Dfile=quickjs-wrapper/zig-out/yeow-quickjs.jar \
+            -DgroupId=wiki.yexin -DartifactId=yeow-quickjs -Dversion="$V" -Dpackaging=jar
+
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm ci
+
+      # 跑完整 quickjs 层：协议能力自检 + 一致性 + 桥组件 + mvn test
+      - name: quickjs tier
+        run: node tests/run.mjs quickjs
+
+  # ── 4. 实机 e2e（Paper）──────────────────────────────────────────────────
+  # 按 AGENTS.md §4：先构建运行时与模板，**把产物同步进模板资产**，再跑 e2e——
+  # 否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
+  e2e-paper:
+    name: e2e (Paper)
+    runs-on: ubuntu-latest
+    needs: [java]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Build the QuickJS bridge
+        working-directory: quickjs-wrapper
+        run: node build.mjs jar
+      - name: Install yeow-quickjs into the local Maven repo
+        run: |
+          V=$(grep -o '<quickjs.version>[^<]*' yeow-runtime/jvm/pom.xml | sed 's/.*>//')
+          mvn -B -q install:install-file \
+            -Dfile=quickjs-wrapper/zig-out/yeow-quickjs.jar \
+            -DgroupId=wiki.yexin -DartifactId=yeow-quickjs -Dversion="$V" -Dpackaging=jar
+
+      - name: Build the runtime (core + paper + folia)
+        working-directory: yeow-runtime/jvm
+        run: mvn -B -q -DskipTests install
+
+      - name: Build the plugin template
+        working-directory: yeow-template
+        run: mvn -B -q -DskipTests package
+
+      # AGENTS.md §4 的同步步骤：三个 jar 的**文件名被构建脚本硬编码**，必须同名覆盖
+      - name: Sync template assets
+        run: |
+          V=$(grep -o '<quickjs.version>[^<]*' yeow-runtime/jvm/pom.xml | sed 's/.*>//')
+          A=create-yeow/templates/default/.yeow/assets
+          cp yeow-runtime/jvm/paper/target/yeow-runtime-$V.jar            "$A/yeow-runtime-$V.jar"
+          cp yeow-runtime/jvm/folia/target/yeow-runtime-folia-$V.jar      "$A/yeow-runtime-folia-$V.jar"
+          cp yeow-template/target/yeow-template-$V.jar                    "$A/yeow-template-$V.jar"
+          ls -l "$A"
+
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm ci
+
+      # 实机 Paper（首次会从 PaperMC Fill API v3 下载服务端 jar）；断言失败以非零码退出
+      - name: full tier (Paper e2e)
+        run: node tests/run.mjs full --report=tests/e2e/.work/ci-paper.md
+
+      - name: Upload the e2e report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: tests/e2e/.work/ci-paper.md
+          if-no-files-found: ignore

@@ -22,7 +22,8 @@ import java.util.Set;
  * 窗口结束时生成不可变的 {@link WindowMetrics} 交给监听器。
  *
  * 线程模型：onTick / onTask / onEvent / onCommand 在主线程；onJsPing 在 JS 线程。
- * 整个窗口累加器以 synchronized 保护（低频操作，开销可忽略）。
+ * 整个窗口累加器以 synchronized 保护（低频操作，开销可忽略）；**窗口通知在锁外发出**
+ * （监听器可能较慢——告警/自恢复/心跳——不得阻塞其它线程的采集）。
  */
 public final class WindowCollector implements ProfileSink {
 
@@ -67,13 +68,20 @@ public final class WindowCollector implements ProfileSink {
     }
 
     @Override
-    public synchronized void onTick(TickMetric m) {
-        tickCount++;
-        tickDurSumNs += m.tickDurationNs();
-        if (m.tickDurationNs() > tickDurMaxNs) tickDurMaxNs = m.tickDurationNs();
-        if (m.highDepth() > 0 || m.normalDepth() > 0) hnBacklogTicks++;
-        if (m.lowDepth() > 0) lowBacklogTicks++;
-        if (tickCount >= TICKS_PER_WINDOW) flushWindow();
+    public void onTick(TickMetric m) {
+        WindowMetrics window;
+        synchronized (this) {
+            tickCount++;
+            tickDurSumNs += m.tickDurationNs();
+            if (m.tickDurationNs() > tickDurMaxNs) tickDurMaxNs = m.tickDurationNs();
+            if (m.highDepth() > 0 || m.normalDepth() > 0) hnBacklogTicks++;
+            if (m.lowDepth() > 0) lowBacklogTicks++;
+            if (tickCount < TICKS_PER_WINDOW) return;
+            window = flushWindow();
+        }
+        // **出锁后**通知：监听器（告警引擎 / 挂起自恢复 / 心跳探测，后者还会发消息）耗时不可
+        // 预期，不得占用收集器监视器——否则其它线程的 onJsPing / onEvent 会被一起卡住。
+        listener.onWindow(window);
     }
 
     @Override
@@ -140,7 +148,8 @@ public final class WindowCollector implements ProfileSink {
         commands.entrySet().removeIf(e -> e.getValue().plugin().equals(plugin));
     }
 
-    private void flushWindow() {
+    /** 生成窗口快照并重置累加器（**调用方必须持锁**）；通知由调用方在锁外完成。 */
+    private WindowMetrics flushWindow() {
         var w = new WindowMetrics(
             windowStartMs,
             tickCount,
@@ -156,7 +165,7 @@ public final class WindowCollector implements ProfileSink {
             new ArrayList<>(events.values()),
             new ArrayList<>(commands.values()));
         reset();
-        listener.onWindow(w);
+        return w;
     }
 
     private static WindowMetrics.TierMetrics tier(LogHistogram h) {

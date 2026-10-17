@@ -243,6 +243,10 @@ each other.
 > deliver it to **the very JS thread that is blocked** and wait for it to complete the event => **the event can never be
 > handled => self-deadlock** until the **5s timeout** (plus a watchdog report on Folia). **This is independent of the call
 > site and of the platform (Paper behaves the same way).**
+>
+> **The sync API is being removed** (at the API level; the underlying mechanism stays). For the full reasoning - why warnings are
+> not enough, which mitigations we tried and why none suffices, and the costs we accept - see
+> [Why the Sync API Is Going Away](sync-api-removal.md).
 
 #### The mechanism: one JS thread + a blocking call + the event it triggers
 
@@ -373,6 +377,11 @@ by the residency cycle or the event thread; dispatched tasks are registered in t
 > These are **not special-cased and not waived**: on Folia the affected assertions **fail**, and the multi-version
 > matrix surfaces them.
 
+- **No `/yeow` management commands**: `/yeow load|install|update|unload|uninstall|reload|profile|track` are currently
+  provided **only by the Paper-family runtime** (`FoliaRuntime` does not register the command). On Folia, deploy plugins
+  by dropping the `.yeow.zip` into `plugins/Yeow/` and restarting the server; porting the command is recorded as a
+  follow-up feature.
+
 - **Scoreboard creation is restricted**: `board.createObjective(...)` / `board.createTeam(...)` return explicit
   errors (Folia only supports reading/modifying existing objectives/teams; every `registerNewObjective`/
   `registerNewTeam` overload throws `UnsupportedOperationException`).
@@ -495,7 +504,7 @@ A: no. It only handles tasks that are already dispatched and whose target is the
 
 **Identical to Paper**:
 
-1. Put the Folia runtime jar (`yeow-runtime-folia-0.7.0.jar`) into the server's `plugins/`;
+1. Put the Folia runtime jar (`yeow-runtime-folia-0.8.0.jar`) into the server's `plugins/`;
 2. Put plugin packages (`.yeow.zip` or template JARs) into `plugins/Yeow/` (auto-scanned) or load them with
    `/yeow load <path>`;
 3. Plugin data, `/yeow` admin commands and hot reload behave exactly as on Paper;

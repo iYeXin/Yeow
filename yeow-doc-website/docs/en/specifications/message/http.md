@@ -68,11 +68,13 @@ Starts an HTTP server.
 - **Request**:
 ```json
 {
-  "pluginName": "<name>",
   "callbackId": "<cbId>",
   "port": <int>
 }
 ```
+- `callbackId` (**required**): the callback target for arriving requests; if missing the runtime returns `{ "err": "listen requires callbackId" }`.
+- `port`: `0` lets the system assign one; the actual port is in the return value.
+- `pluginName`: **legacy protocol field, accepted but ignored** (the `serverId` is built from the plugin's **own** name) — optional, safe to omit.
 - **Return**: `{ "serverId": "<serverId>", "port": <int> }` (when port=0, returns the actually allocated port)
 
 When a request arrives, callback data is delivered to JS through `cb`:
@@ -119,7 +121,7 @@ Responds to an HTTP request.
 }
 ```
 
-> **Unresponded timeout (2026-08-13)**: If the JS side does not call `respond` within **30 seconds** of receiving the request callback (handler crash/missed call), the runtime automatically closes the connection with `503` and removes it (preventing connection and memory leaks); a periodic sweep (10s interval) starts on the first `listen` call.
+> **Unresponded timeout (2026-08-13)**: If the JS side does not call `respond` within **30 seconds** of receiving the request callback (handler crash/missed call), the runtime automatically closes the connection with `503` and removes it (preventing connection and memory leaks). The sweep shares the plugin execution unit's lifecycle (registered when each plugin thread starts; default interval 10s, timeout `http.pending-timeout-ms`), so it **keeps working after a hot reload** (the old implementation registered it once on the first `listen`, which silently stopped working after a reload).
 
 ### `close`
 

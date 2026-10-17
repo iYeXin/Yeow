@@ -15,6 +15,11 @@ export interface E2EConfig {
   protocol: number | null;
   /** 协议能力（套件单一事实来源的镜像；插件据此判断"该版本不可测"的步骤，不再写版本正则）。 */
   caps: ProtocolCaps;
+  /**
+   * 套件**已经收到过**本插件的报告 ⇒ 本次入口是套件的重载探针触发的**重新进入**。
+   * 重进入时没有假玩家也不会再有客户端协同，插件据此跳过交互相关等待（否则会白等 20s）。
+   */
+  reentry: boolean;
 }
 
 /**
@@ -61,9 +66,9 @@ export function discoverEndpoint(): Endpoint | null {
   }
 }
 
-/** 取测试配置（套件决定是否跑 block bench、是否有假玩家）。 */
-export async function fetchConfig(ep: Endpoint): Promise<E2EConfig> {
-  const r = await request(`${ep.base}/config`, { responseEncoding: 'utf8', timeout: 5000 });
+/** 取测试配置（套件决定是否跑 block bench、是否有假玩家）。带 plugin 名以便套件判定"是否重进入"。 */
+export async function fetchConfig(ep: Endpoint, plugin: string): Promise<E2EConfig> {
+  const r = await request(`${ep.base}/config?plugin=${encodeURIComponent(plugin)}`, { responseEncoding: 'utf8', timeout: 5000 });
   if (typeof r.body !== 'string') throw new Error('config response is not text');
   const cfg = JSON.parse(r.body) as Partial<E2EConfig>;
   return {
@@ -73,6 +78,7 @@ export async function fetchConfig(ep: Endpoint): Promise<E2EConfig> {
     suites: Array.isArray(cfg.suites) && cfg.suites.length ? cfg.suites.map(String) : null,
     protocol: typeof cfg.protocol === 'number' ? cfg.protocol : null,
     caps: cfg.caps && typeof cfg.caps === 'object' ? cfg.caps : {},
+    reentry: !!cfg.reentry,
   };
 }
 
@@ -136,8 +142,17 @@ export interface ReportPayload {
   bench?: unknown[];
   blocks?: unknown[];
   tps?: unknown;
-  /** 经 log 通道输出的标记：套件侧在服务器输出中核验其可见性（键为日志级别）。 */
-  logMarkers?: Record<string, string>;
+  /**
+   * 经 log 通道输出的标记：套件侧在服务器输出中核验其可见性（键为日志级别）。
+   * 值可为数组——同一级别可能有来自多条路径的标记（如 `log.*` API 与 `console.*` 各一条）。
+   */
+  logMarkers?: Record<string, string | string[]>;
+  /**
+   * 套件"重载探针"的重新进入信号：一条**本插件在入口早期必定输出**的日志文本。
+   * `/yeow reload` 之后套件等它再次出现来确认插件已回来（比等价地等下一次 `/ready`
+   * 或 `/report` 快得多——入口中间若有等待，后者可能滞后几十秒）。
+   */
+  reloadMarker?: string;
 }
 
 /** 回传最终报告。失败时重试一次（避免单次网络抖动导致套件判定"无报告"）。 */

@@ -19,12 +19,67 @@ Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`�
 
 未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）。
 
-### 矩阵实测（2026-10-17，统一口径 通过 / 未通过）
+### 审计修复：运行时缺陷（P0/P1）
 
-Paper —— 1.18.2 `120/0`；1.19.4 `116/2`；1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`（需 JDK 25，假客户端用 26.1）。
-Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`（1.21.1 / 26.1.2 上游无构建）。
+> 对代码 / 构建链 / 测试 / 文档做了一次系统性审计后分批修复。
 
-未通过项构成（**不做特判、不降级放行**）：平台差异 `scoreboard`、`player-teleport-event`；版本项 `entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）；协议限制不可测项 `client-player-command`（1.19–1.20.4 需已签名会话，如实标注）。
+- **Worker 的 `lifecycle:gc-collect` 不再误杀 Worker**：该通道语义此前在两个执行单元里**分叉**——Worker 把**所有** lifecycle 帧当卸载信号，于是 `init.js` 每次消息分发后自动发送的句柄回收帧会静默终止其消息循环（Worker 中任意 JS 句柄被 GC 即失效，且无任何日志）。新增 `yeow.channel.LifecycleFrame` 作为**唯一**语义实现（`gc-collect` = 释放 id 后继续运行；其余才是卸载信号），`PluginThread` / `WorkerThread` 共用；顺带把原先 `p.getAsJsonArray("ids")` 的裸取（缺字段抛 NPE）改为容错读取。
+- **热重载后 HTTP 挂起清扫恢复生效**：清扫任务此前用一次性 `AtomicBoolean` 守卫"首次 listen 注册一次"，而 `cleanupResources()` 取消任务却不重置守卫 → 重载后 JS 侧从不 `respond` 的请求**永不超时**（`httpPending` 无界增长、客户端连接永久挂起）。改为在 `run()` 里与 timer 执行器**同生命周期**注册，二者同建同销。
+- **卸载插件不再误删其它插件的同名命令**：`unregisterAll` 此前按 `cmd.getName()` 匹配注册表的**值**，而 Bukkit 的 `SimpleCommandMap` 让同名命令并存（第二个注册者落到 `fallbackPrefix:name` 键下）→ 卸载一个插件会连带摘掉别人的同名命令，并随即 `syncCommands()` 把它从客户端补全列表里抹掉。改为按命令**实例身份**移除（新增 `yeow.util.OwnedEntries`）。
+- **Tab 补全请求 id 化**：等待键此前是"每条命令一个"的持久 `compCbId`，并发 Tab 请求互相覆盖 → 先到者自旋满 1s 超时并回退宿主默认补全、后到者拿到先到者的结果。运行时为每次请求生成 `tab:<cmd>#<seq>` 并随载荷下发 `_reqId`，`yeow-api` 原样回传（未下发时回退旧行为）。
+- **重载路径主线程化**：宿主结构（命令表 `HashMap`、玩家视图、BossBar）此前会被 dev WebSocket 线程 / 挂起恢复线程直接调用。新增 `PlatformHost.onGameThreadAndWait(r, timeoutMs, what)`，平台侧 `purgePlatformResources` / `syncCommands` 一律经它派发；并把**事件退订**提前到破坏性清理之前（否则 `closeInventory` 会在主线程上为待卸载插件空等事件超时）。
+- **调度泵顶层保护**：`mainTickPump` 此前没有顶层 try/catch——profiler / 告警 / 收集器任一处抛异常都会逃进宿主调度器，使**全部游戏任务停摆**。现在 tick 插桩与预算缩放在独立 try/catch 内；`WindowCollector` 的窗口通知改到**锁外**（此前监听器在持有累加器监视器时被同步调用）。
+- 清理：`inject()` 里那条 `console.log = function(){}` 是**死语句**（在 `init.js` 之前执行、且 `init.js` 随后整体替换 `console` 对象；桥也未编译 `quickjs-libc.c`），已删除——它是一处陷阱：一旦有人调整顺序，全部 `console.log` 会无声消失。
+
+### 测试体系：跨语言一致性 + 仓库级 CI + 新探针
+
+- **跨语言一致性校验**（`tests/consistency.mjs`，纯 Node 零依赖，挂在 `quickjs` 层）：事件键三方（Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` `EventMap`）、任务类型三方 + API 引用是否都已实现、可回写字段（Paper / Folia / 文档 cn+en）、**版本同构 15 处**、模板资产 jar 集合、**模板 `sitemap.md` 与 `docs/cn/sitemap.md` 一致**。白名单须精确匹配（条目消失时也会报错），避免掩盖后续漂移。
+- **仓库级 CI**（`.github/workflows/ci.yml`）：此前根仓库**没有任何 workflow**，`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。
+- **新增 e2e 探针**：① **控制台指令通道**（适配器 `command()` → 套件 `POST /console`，顺带解开文档中"`serverCommand` 未覆盖"的盲区）；② **重载探针**（报告到齐后 `/yeow reload <plugin>`，要求插件重新执行入口）；③ **HTTP 清扫探针**（永不应答路径必须在 `http.pending-timeout-ms` 后收到 503；该值与 `http.sweep-interval-ms` 进运行时配置）；④ **跨插件同名命令注销探针**（两插件同名注册 → `/yeow unload` 其一 → 以完全限定名复核另一份仍可解析）。
+- **`console.*` 与 `log.*` 两条路径分别核验**：`console` 由引导脚本 `init.js` 注入、与 `yeow-api` 的 `log.*` 是两个不同入口，此前只有后者有守护。
+- **运行时 jar 解析收紧**：模板 assets 与 `target/` 的匹配式改为**锚定**（排除空骨架 `yeow-template-*.jar` 与 shade 前的 `original-*.jar`），`newestJar` 改按 mtime 排序，显式 `--runtime` / 环境变量指向缺失文件时**直接报错**而非静默换构件。实测：此前"回退模板 assets"这条路径拿到的其实是 **2968 字节的骨架 jar**，即重建运行时后 60s 内跑 e2e 加载的不是运行时。
+- 探针的**负向验证**是本轮纪律：新增守护后都把缺陷改回去确认失败（并据此纠正了两处判断——e2e 清扫探针抓不到 `reloadInternal` 路径、`CommandBridge` 的 `syncCommands()` 并非缺陷）。
+
+### 工具链（脚手架 / dev-server / 下载）
+
+- `serverjar.mjs` 下载健壮化：临时文件 + 校验后原子 `rename`、响应流错误处理、截断检测、超时；Fill API 调用补 `r.ok` / 超时 / 重试（此前一次 IPv6 抖动就以 `fetch failed` 中止整轮）。
+- 套件超时**前置**到 `adapter.start` 之前（下载/启动阶段此前没有时限，最容易挂住的阶段反而无保护）；停止兜底（20s 宽限后 `kill`，杜绝孤儿 JVM 占端口、锁插件包）。
+- `create-yeow` 模板 `build.js` 的类型检查改用**本地** typescript（原先无条件 `npx -p typescript`：忽略已声明的依赖、需要联网、版本可能不一致）。
+- dev-server：headless/交互退出码如实（非计划退出不再一律 `exit(0)`，服务端崩溃不再看起来像成功）；Paper 自动下载迁到 **Fill API v3**（v2 已 sunset，实测 410 Gone）；JDK 解析排除 **JBR**（Android Studio 自带 JVM 会让服务端以 `0xC0000409` 崩溃）；`dev.memory` 与 `java` 这两个此前**没人读**的配置项落地（内存参数化 + 最低 JDK 主版本前置校验）。
+
+### 文档口径与漂移
+
+- **Java 版本口径统一**：`yeow-runtime` / `yeow-template` 为编译目标 **17**（class 61，旧版 Paper 的重映射器才能加载），`yeow-tools` 为 21，服务端本体另按版本要求；`README` / `CONTRIBUTING` 此前写作 "Java 21" / "JDK 21+"，与 pom 的 `<release>17</release>` 矛盾。
+- `changelog.md` 2026-10-17 的「矩阵结果」与「矩阵实测」**整段重复**已合并；`numPlayers` 的平台说明改为"要求派发的事件实例是 Paper 的 `PaperServerListPingEvent`"（Folia 派生自 Paper，实际通常也生效）；`.gitignore` 注释编码损坏修复。
+- `yeow-api` 事件接口把**运行时不会应用的字段**标注 `readonly`（此前 `e.newLevel = 5` 能通过类型检查却被静默忽略；可写集的唯一来源是 `applyMods`，已由一致性校验与文档表交叉守住）。
+- `YeowConfig` 的孤儿 javadoc、`versions.mjs` 的重复 javadoc 清理。
+
+### 已知未完成（如实记录）
+
+- **并发 Tab 补全的集成守护**未落地：插件侧能收到两个并发请求（实测 2/2 且 token 正确），但**新加入的辅助假客户端收不到任何 `tab_complete` 响应包**（`E2E_CLIENT_TRACE` 亦无入站包），疑似测试夹具的客户端就绪度问题而非运行时缺陷。需要先让辅助客户端"热"起来（或在客户端阶段内用已就绪的客户端发起）才能建立判定点。
+- **Folia 没有 `/yeow` 管理命令**：已确认并**如实写入文档**（`operations.md` 的"平台范围"、`advanced/folia.md` 的"已知差异"、cn + en 双语），移植列为后续特性（`FoliaRuntime` 需补 `registerYeowCommand`：8 个子命令 + Tab 补全 + 权限，约 200 行）。
+- 实测记录（Paper 1.21.4）：两个插件注册同名命令时，**裸名**从控制台派发不到任何一个，只有 `<plugin>:<name>` 完全限定名可用——属 Bukkit 命令表行为，供后续判断。
+
+### 协议细节修正（`http:listen` 字段契约）
+
+- `pluginName` 是**协议遗留字段**：运行时不读取（`serverId` 用插件自身名字构造）——Java 侧不再裸取（缺失曾 NPE 成 `Cannot invoke "…getAsString()" because … is null`），规范（cn + en）改为"接受但忽略/可选"。
+- `callbackId` **确认为必需**（它就是请求回调的投递目标），缺失时返回明确的 `{ "err": "listen requires callbackId" }` 而不是 NPE 文案；新增 JUnit `PluginThreadReloadTest#httpListenFieldContract` 覆盖这两种情形（已负向验证）。
+- 顺带修正一处**由本批修复引入的文档漂移**：规格里"`listen` 首次调用时启动周期清扫"已过时——清扫现与插件执行单元**同生命周期**注册，因此热重载后依然生效。
+
+### 文档：为什么移除同步 API（决定与缘由）
+
+- 新增[进阶 · 为什么移除同步 API](yeow-doc-website/docs/cn/advanced/sync-api-removal.md)（cn 源 + en 镜像）：**决定**（API 层面移除全部同步入口——`*Sync` 方法、同步属性读写、`callBatch`；底层机制暂留；逃生门为手写 `$send`）、**按难度展开的等待环**、**试过的缓解手段与边界**、**第二类缘由**（封死运行时演进空间）、代价、逃生门与证据索引。同时登记进 cn/en sitemap（含模板镜像）与两侧侧边栏、进阶索引。
+- **关键结论（更正了一处早期判断）**："自旋执行任务"**不是同步 API 的兜底**，而是"在事件处理过程中操作游戏"这件事本身的**前提**——事件派发发生在游戏线程上，此刻它不再运行每 tick 泵，因此若自旋期间不执行任务，handler 里发出的**任何**游戏操作（**包括纯异步 `await`**）都会互等。它带来的第二个收益才是兜住**交错死锁**：Paper 排空的是**全局三级池**，所以被阻塞插件"仍在池中"的任务会被自旋线程就地执行。
+- **Folia 的 L 方案**（任务回收：把该插件"已投递、尚未开始执行"的任务抢回来自己执行，`PENDING → RUNNING` / `PENDING → RECLAIMED` 原子裁决）：只回收**本事件相关插件**的任务——收益是空间局部性、按插件名过滤成本低、保住并发；代价是**交错死锁回归**，而放弃 L 换不来解决，只会同时丢掉并发、多付一轮 `ownedHere` 过滤，且跨区域候选任务仍无法就地执行。
+- **推论（写入文档）**：**交错死锁是"同步专属"现象**——全异步之后没有 JS 线程阻塞等待游戏任务，需要"就地执行"的只剩框架自身的控制帧（`event.complete` / `command.tabComplete`），而它们必然来自当前事件/补全的插件集合，**恰好落在 L 方案覆盖范围内**。因此移除同步 API 之后 L 方案重新够用，那张"平台权衡表"随之基本失去存在必要。
+- 消除文档自相矛盾：`advanced/scheduler.md`（cn+en）的"少量调用同步 API 不会有问题""如果必须使用同步 API 就分片"已标注**不再成立**并指向新文档，「手动分片」示例改为异步 `await` + `postBatch`。顺带修正该文件两处事实错误：**同步任务默认 `normal`** 而非高优先级（`RuntimeCore.parsePriority(null)`）；事件字段赋值（`e.cancelled = true` 等）**没有**跨线程往返，异步模型下原样成立。
+
+### 版本 0.7.0 → 0.8.0（开发线）
+
+- 版本同构 **15 处**整体升到 **0.8.0**（由 `tests/consistency.mjs` 校验）：runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身版本 + `yeow-runtime` 依赖）、`yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 依赖范围、`quickjs-wrapper/CHANGELOG.md`、`build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
+- **桥 0.8.0**：桥源码在本线**未变**（无 API / 行为变更），构件按同一源码重新构建并重装到本地 m2（`wiki.yexin:yeow-quickjs:0.8.0`）；条目在 `quickjs-wrapper/CHANGELOG.md` 中如实记录。
+- 模板资产重命名为 `yeow-runtime-0.8.0.jar` / `yeow-runtime-folia-0.8.0.jar` / `yeow-template-0.8.0.jar`，旧的 0.7.0 三个已删除——`consistency.mjs` 的"资产 jar 集合必须**恰好**等于三个版本一致的 jar"即守此约束（防止陈旧 jar 被提交）。
+- 文档中的具体 jar 名同步（`README` / `CONTRIBUTING` / `getting-started` / `folia`，cn + en）、`AGENTS.md` 的"当前版本"同步。
 
 ---
 
@@ -72,7 +127,7 @@ Folia —— 1.19.4 `115/3`；1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`�
 | 1.18.2 | 通过 120 / 未通过 0 | —                   |
 | 1.19.4 | 通过 117 / 未通过 1 | 通过 115 / 未通过 3 |
 | 1.20.4 | 通过 117 / 未通过 1 | 通过 115 / 未通过 3 |
-| 1.21.1 | 通过 120 / 未通过 0 | n/a（上游无构建） |
+| 1.21.1 | 通过 120 / 未通过 0 | n/a（上游无构建）   |
 | 1.21.4 | 通过 120 / 未通过 0 | 通过 118 / 未通过 2 |
 | 1.21.8 | 通过 119 / 未通过 1 | 通过 117 / 未通过 3 |
 | 26.1.2 | 通过 119 / 未通过 1 | —                   |

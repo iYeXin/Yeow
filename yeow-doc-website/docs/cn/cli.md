@@ -96,6 +96,18 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 
 > 开发模式下若 `plugins/` 中存在旧版本的同名模板 JAR（早期版本部署遗留），dev-server 会自动移除，避免与 `plugins/Yeow/` 中的 `.yeow.zip` 产生同名冲突。
 
+### `yeow.config.json` 中影响 `npm run dev` 的字段
+
+| 字段            | 默认   | 说明                                                                                                                        |
+| --------------- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `dev.port`      | `17367` | 开发服务器监听端口                                                                                                          |
+| `dev.memory`    | `4G`   | 开发服务器 JVM 堆上限（`-Xmx` / `-Xms`）。机器内存紧张或模组较重时调整                                                       |
+| `dev.paperVersion` | `1.21.4` | 无 `paperJar` 时按此版本解析 Paper 构建（PaperMC **Fill API v3**，取最新 build）                                          |
+| `dev.paperJar`  | 模板内置一个 1.21.4 的固定下载地址 | 直链或本地路径；**优先于** `paperVersion`，不依赖 API                                        |
+| `java`          | `21`   | 宿主平台要求的最低 JDK 主版本：dev-server 启动前校验，不满足时直接报错（而不是让服务端抛晦涩异常） |
+
+> JDK 解析顺序：`$JAVA_HOME/bin/java`（**排除 JBR**——Android Studio 自带运行时会让服务端 JVM 崩溃）→ PATH 中的 `java`。
+
 ### 调试体验
 
 开发模式（`npm run dev`）下，dev-server 提供完整的错误定位体验。以下能力**仅在开发环境启用**（`-Dyeow.dev=true`）——生产构建不携带 source-map、不捕获异步栈，错误只输出到服务器日志。

@@ -96,6 +96,18 @@ Flow and output:
 
 > If old version of same-name template JAR exists in `plugins/` (legacy from early version deployment) in development mode, dev-server automatically removes it to avoid conflict with `.yeow.zip` in `plugins/Yeow/`.
 
+### `yeow.config.json` fields that affect `npm run dev`
+
+| Field           | Default | Description                                                                                                                     |
+| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `dev.port`      | `17367` | Dev server listen port                                                                                                          |
+| `dev.memory`    | `4G`    | Dev server JVM heap limit (`-Xmx` / `-Xms`). Lower it on memory-constrained machines                                                      |
+| `dev.paperVersion` | `1.21.4` | Used to resolve a Paper build when `paperJar` is absent (PaperMC **Fill API v3**, newest build)                       |
+| `dev.paperJar`  | a pinned 1.21.4 download URL baked into the template | Direct URL or local path; takes precedence over `paperVersion`, needs no API                      |
+| `java`          | `21`    | Minimum JDK major required by the host platform: dev-server checks it before starting and fails fast instead of letting the server throw an obscure error |
+
+> JDK resolution: `$JAVA_HOME/bin/java` (**JBR excluded** — Android Studio's bundled runtime crashes the server JVM) → `java` from PATH.
+
 ### Debug Experience
 
 In development mode (`npm run dev`), dev-server provides complete error location experience. The following capabilities are **only enabled in development environment** (`-Dyeow.dev=true`) — production builds don't carry source-map, don't capture async stacks, errors only output to server logs.

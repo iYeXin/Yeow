@@ -157,6 +157,7 @@ export default defineConfig({
                     { text: 'Advanced Index', link: '/advanced' },
                     { text: 'Architecture & Threading Model', link: '/advanced/architecture' },
                     { text: 'Scheduler & Tasks', link: '/advanced/scheduler' },
+                    { text: 'Why the Sync API Is Going Away', link: '/advanced/sync-api-removal' },
                     { text: 'Folia Support', link: '/advanced/folia' },
                     { text: 'Events & Callbacks', link: '/advanced/events' },
                     { text: 'Lifecycle & Hot Reload', link: '/advanced/lifecycle' },

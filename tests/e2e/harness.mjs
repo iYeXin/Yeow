@@ -3,7 +3,7 @@
 //                              [--clients=<n>] [--client-prefix=<name>] [--mc-version=<ver>]
 //                              [--only=<plugins>] [--suite=<capabilities>]
 //                              [--build-only] [--keep] [--keep-world] [--outfile=<path>] [--timeout=<sec>] [--server-log]
-//                              [--no-block-bench] [--force-run]
+//                              [--no-block-bench] [--force-run] [--no-reload-probe]
 //
 // 适配器契约见 suite.mjs；Minecraft 系适配器见 adapters/。测试插件位于 tests/e2e/plugins/<name>/，
 // 由套件构建为 .yeow.zip 并交给适配器加载；插件输出 [YEOW-E2E] {json} 哨兵。
@@ -119,6 +119,8 @@ const opts = {
   clientPrefix: arg('client-prefix', 'E2EPlayer'),
   clientsArg: arg('clients', null),
   blockBench: !has('no-block-bench'),
+  // 重载探针（默认开）：所有报告到齐后 `/yeow reload <plugin>`，要求插件重新 onLoad 并再次 /ready
+  reloadProbe: !has('no-reload-probe'),
   details: has('details'), // 失败时才输出服务器日志尾部与完整堆栈（默认关闭）
   keepWorld: has('keep-world'),
   outfile: OUT,

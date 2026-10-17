@@ -9,7 +9,7 @@
 | 工具 | 版本 | 用途 |
 |------|------|------|
 | Node.js | 18+ | `yeow-api` / `create-yeow` / 文档站点 |
-| JDK | 21+ | `yeow-runtime/jvm` / `yeow-template` / `yeow-tools`；打包 `quickjs-wrapper` 的 JAR |
+| JDK | 17+ | `yeow-runtime/jvm` / `yeow-template` 以 **Java 17**（class 61）为目标编译——旧版 Paper 的重映射器才能加载；`yeow-tools` 目标为 21；打包 `quickjs-wrapper` 的 JAR。**服务端本体另按版本要求**（如 Paper 1.21+ 需 21） |
 | Maven | 3.9+ | 运行时与模板构建 |
 | Zig | 0.16.0 | `quickjs-wrapper` 原生构建与交叉编译 |
 | Git | 任意 | 版本控制 |
@@ -52,10 +52,19 @@ git clone --recursive https://github.com/iYeXin/Yeow.git
 ```bash
 cd quickjs-wrapper
 node build.mjs jar     # 生成 polyfill JS 头 + 产出 zig-out/yeow-quickjs.jar（Java 类 + 全部平台原生库）
-mvn install:install-file \
-  -Dfile=zig-out/yeow-quickjs.jar \
-  -DgroupId=wiki.yexin -DartifactId=yeow-quickjs -Dversion=0.7.0 -Dpackaging=jar
+
+# 重装到本地仓库：必须在**含 pom.xml 的目录**下执行（quickjs-wrapper/ 没有 pom，
+# Maven 3.9.x 的 install:install-file 会以 "there is no POM in this directory" 失败）。
+# `-N` 避免在 yeow-runtime 的多模块工程里逐模块重复执行；-D 参数请**完整引用**，
+# 否则 shell 侧可能截断（实测未引用时 `wiki.yexin` 被截成 `wiki`、`0.8.0` 被截成 `0`）。
+JAR="$(pwd)/zig-out/yeow-quickjs.jar"
+cd ../yeow-runtime/jvm
+mvn -N install:install-file \
+  "-Dfile=$JAR" \
+  "-DgroupId=wiki.yexin" "-DartifactId=yeow-quickjs" "-Dversion=0.8.0" -Dpackaging=jar
 ```
+
+> `-Dversion` 必须等于 `yeow-runtime/jvm/pom.xml` 的 `<quickjs.version>`（版本同构由 `node tests/consistency.mjs` 校验）。
 
 - 构建由 `build.mjs` 主持：先生成 `native/polyfill/js/*.js` 对应的 C 头（`scripts/gen-polyfill.mjs`），再调用 `zig build`。
 - 只构建本机原生库：`node build.mjs`
@@ -72,10 +81,10 @@ cd yeow-runtime/jvm
 mvn clean install -DskipTests    # 一次构建 core + paper + folia 并安装到本地 Maven 仓库
 ```
 
-构建产物 `paper/target/yeow-runtime-0.7.0.jar` 与 `folia/target/yeow-runtime-folia-0.7.0.jar`（均 shaded，含 core + 引擎 + 配置解析）需要**复制到脚手架模板**，供 `create-yeow` 生成的插件项目使用：
+构建产物 `paper/target/yeow-runtime-0.8.0.jar` 与 `folia/target/yeow-runtime-folia-0.8.0.jar`（均 shaded，含 core + 引擎 + 配置解析）需要**复制到脚手架模板**，供 `create-yeow` 生成的插件项目使用：
 
 ```bash
-cp paper/target/yeow-runtime-0.7.0.jar folia/target/yeow-runtime-folia-0.7.0.jar ../create-yeow/templates/default/.yeow/assets/
+cp paper/target/yeow-runtime-0.8.0.jar folia/target/yeow-runtime-folia-0.8.0.jar ../create-yeow/templates/default/.yeow/assets/
 ```
 
 ### 3. yeow-template
@@ -88,7 +97,7 @@ mvn clean package -DskipTests
 编译时解析 `yeow-runtime/jvm` 来自本地 Maven 仓库（第 2 步已安装）。产物同样复制到模板：
 
 ```bash
-cp target/yeow-template-0.7.0.jar ../create-yeow/templates/default/.yeow/assets/
+cp target/yeow-template-0.8.0.jar ../create-yeow/templates/default/.yeow/assets/
 ```
 
 > **为什么必须同步复制？** `create-yeow` 生成的项目在 `npm run dev` / `npm run build` 时从 `.yeow/assets/` 读取这三个 jar。不同步会导致旧签名（如 `registerPlugin` 返回类型变化）引发 `NoSuchMethodError`。
@@ -157,7 +166,7 @@ mvn install:install-file \
 测试套件分为两层，统一入口 `node tests/run.mjs <tier>`（详见 [tests/README.md](tests/README.md)）：
 
 - **quickjs**（不启动服务器）：`node tests/run.mjs quickjs`——QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia）。改动 `quickjs-wrapper` 或运行时逻辑后应先跑此层（`simple` 为旧名）。
-- **full**（实机 Paper）：`node tests/run.mjs full`——启动 Paper，加载 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言；结果经套件的本地 HTTP 端点上报（非日志哨兵）。需要 JDK 21；服务器 jar 经 PaperMC Fill API v3 自动定位或下载（或 `--server-jar=<jar>`）。
+- **full**（实机 Paper）：`node tests/run.mjs full`——启动 Paper，加载 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言；结果经套件的本地 HTTP 端点上报（非日志哨兵）。需要 JDK **17+**（运行时以 17 为目标编译；**服务端本体**另按版本要求，默认的 Paper 1.21.4 需 21，可用 `--java-home=<dir>` 指定）；服务器 jar 经 PaperMC Fill API v3 自动定位或下载（或 `--server-jar=<jar>`）。
 - **full-folia**（实机 Folia）：`node tests/run.mjs full-folia`——**复用同一套件核心**，仅切换 Folia 适配器（`--platform=folia`）；Folia 无全局 TPS，相关断言自动降级。
 
 profile 相关改动需同步更新对应单测；`tests/e2e/plugins/` 新增场景只需添加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。能力断言按模块放在该插件的 `src/suites/`。

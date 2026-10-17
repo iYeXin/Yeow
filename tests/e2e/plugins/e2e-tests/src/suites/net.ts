@@ -22,6 +22,9 @@ export const netSuite: Suite = {
       const res = listen((req) => {
         state.httpHits++;
         state.httpLastQuery = String(req.query ?? '');
+        // `/hang`：**故意不 respond**——用于验证运行时会把从未应答的请求清扫掉（503 关闭），
+        // 且热重载后该清扫仍然生效（见套件的 httpSweepProbe）。
+        if (String(req.path ?? '') === '/hang') { state.httpHangs++; return; }
         respond(String(req.serverId), String(req.connId), {
           status: 200,
           body: `pong:${state.httpLastQuery}`,

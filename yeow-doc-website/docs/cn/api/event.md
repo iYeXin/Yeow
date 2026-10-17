@@ -219,7 +219,7 @@ eventOn('blockBreak', (e) => {
 > | `entityRegainHealth` | `amount` | 回复量 |
 > | `entityTarget` | `target` | 目标实体 UUID 或 `null`（清除目标） |
 > | `inventoryClick` | `clickedItem` / `cursorItem` | 点击物品 / 光标物品：`{type, amount?}`（`cursorItem` 的 `amount: 0` 表示清空光标） |
-> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | 见事件表（`numPlayers` 仅 Paper 支持——Folia 的 `ServerListPingEvent` 基类无 setter） |
+> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | 见事件表（`numPlayers` 要求派发的事件实例是 Paper 的 `PaperServerListPingEvent`——两平台通常都成立（Folia 派生自 Paper），仅当上游派发基类 `ServerListPingEvent` 时该项不可写） |
 > | 全部可取消事件 | `cancelled` | 取消 |
 
 ### 方式 3：手动模式 complete(mods)

@@ -1,15 +1,42 @@
 // Minecraft（JVM 系）服务器的共享适配实现：Paper / Folia 组合本工厂 + 各自的 jar 解析。
 // 契约见 suite.mjs：start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), kill() }。
 // 假玩家由套件核心默认提供（minecraft-protocol / 1.21.4）；平台不兼容时适配器可实现 connectClients 覆盖。
-import { existsSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, copyFileSync, rmSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
-/** 从目录挑最新匹配 jar（按文件名排序取最后一个）。 */
+/**
+ * 平台运行时 jar 的**锚定**匹配式（模板 assets 与 `target/` 两处共用）。
+ *
+ * 必须锚定：模板 assets 目录里同时躺着 `yeow-template-<v>.jar`（空骨架）与
+ * `original-<artifact>.jar`（shade 前的未 shaded 备份）。宽匹配 + 文件名排序会挑中它们
+ * ——此前 `(n) => !n.includes('-folia-')` 在 assets 上实际返回的是 `yeow-template-*.jar`，
+ * 于是"回退模板 assets"这条路径（重建 jar 后 60s 内跑测试必然触发）加载的是骨架而非运行时。
+ */
+export const RUNTIME_JAR_RE = /^yeow-runtime-\d[\w.-]*\.jar$/;
+export const RUNTIME_FOLIA_JAR_RE = /^yeow-runtime-folia-\d[\w.-]*\.jar$/;
+
+/** 从目录挑**最新**匹配 jar（按 mtime——名字叫 newest 就必须按时间，而非文件名字典序）。 */
 export function newestJar(dir, matches) {
   if (!existsSync(dir)) return null;
-  const jars = readdirSync(dir).filter((n) => n.endsWith('.jar') && matches(n)).sort();
-  return jars.length ? join(dir, jars[jars.length - 1]) : null;
+  const jars = readdirSync(dir)
+    .filter((n) => n.endsWith('.jar') && matches(n))
+    .map((n) => ({ n, p: join(dir, n), m: statSync(join(dir, n)).mtimeMs }))
+    .sort((a, b) => a.m - b.m || a.n.localeCompare(b.n));
+  return jars.length ? jars[jars.length - 1].p : null;
+}
+
+/**
+ * 解析显式指定的运行时 jar（`--runtime` / 环境变量）：**给了但不存在就报错**，
+ * 不得静默回落到别的构件（否则等于在跑一个你没指定的运行时）。
+ */
+export function explicitRuntimeJar(candidates) {
+  for (const [label, p] of candidates) {
+    if (!p) continue;
+    if (!existsSync(p)) throw new Error(`${label} points to a missing file: ${p}`);
+    return resolve(p);
+  }
+  return null;
 }
 
 /**
@@ -106,6 +133,13 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
         writeFileSync(join(dataDir, 'e2e.json'), JSON.stringify({ port: options.e2ePort, plugin: pkg.name }));
       }
 
+      // 运行时配置：把 http 挂起清扫压到秒级，使"清扫是否生效"这条路径可被 e2e 覆盖
+      // （默认 30s 超时 + 10s 扫描会让该用例白等 40s）。运行时会把缺失键补默认值并保留这里写的值。
+      const runtimeDir = join(yeowDir, 'runtime');
+      mkdirSync(runtimeDir, { recursive: true });
+      writeFileSync(join(runtimeDir, 'config.yml'),
+        'http:\n  pending-timeout-ms: 2000\n  sweep-interval-ms: 500\n');
+
       // 启动
       const jvm = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-jar', basename(serverDest), '--nogui'];
       // JDK 可按版本切换（矩阵声明/java 17 与 21 并存）：options.javaHome 由 --java-home 传入
@@ -135,11 +169,27 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
       };
       proc.stdout.on('data', onData);
       proc.stderr.on('data', onData);
-      proc.on('exit', (code) => onExit(code ?? -1));
+      let exited = false;
+      proc.on('exit', (code) => { exited = true; onExit(code ?? -1); });
 
       return {
         stop() { if (proc.stdin && proc.stdin.writable) { try { proc.stdin.write('stop\n'); return; } catch { /* fall through */ } } try { proc.kill('SIGKILL'); } catch { /* ignore */ } },
         kill() { try { proc.kill('SIGKILL'); } catch { /* ignore */ } },
+        /** 进程是否已退出（套件据此在宽限期后强杀，见 suite.mjs 的 stopServer）。 */
+        exited: () => exited,
+        /**
+         * 向服务器控制台写入一条指令（套件的 `POST /console` 与重载探针经此下发）。
+         * 这是覆盖 `/yeow` 管理命令的唯一途径；适配器不实现时套件跳过相关用例。
+         *
+         * **必须去掉开头的 `/`**：控制台 stdin 上的命令**不接受**前缀斜杠——实测
+         * `stop` / `help` / `say x` 正常，而 `/help` / `/yeow` / `/yeow reload x` 一律得到
+         * `Unknown or incomplete command`（光标在行尾）。这里统一规范化，调用方写 `/cmd` 或
+         * `cmd` 都可以。
+         */
+        command(line) {
+          if (!proc.stdin || !proc.stdin.writable) throw new Error('server stdin is not writable');
+          proc.stdin.write(String(line).replace(/^\s*\/+/, '') + '\n');
+        },
       };
     },
   };

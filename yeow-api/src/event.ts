@@ -6,147 +6,152 @@ import type { Message } from './message.js';
 
 // ── Event Data Interfaces ──────────────────────────────────────────
 
+// 约定：字段标 `readonly` ⇔ **运行时不会应用该字段的赋值**。
+// 回写白名单的唯一来源是 `applyMods`（Paper/Folia 两侧），并与文档「支持回写的字段」表交叉校验
+// （见 `tests/consistency.mjs`）；此处标注只是把这件事实前移到类型层——此前只读字段没有 `readonly`，
+// 写 `e.newLevel = 5` 能通过类型检查，运行时却被静默忽略。
+
 export interface PlayerJoinEvent {
-  player: Player;
+  readonly player: Player;
   joinMessage: string;
   cancelled?: boolean;
 }
 export interface PlayerQuitEvent {
-  player: Player;
+  readonly player: Player;
   quitMessage: string;
   cancelled?: boolean;
 }
 export interface PlayerChatEvent {
-  player: Player;
+  readonly player: Player;
   message: string;
   format: string;
   cancelled?: boolean;
 }
 export interface PlayerMoveEvent {
-  player: Player;
-  from: Location;
+  readonly player: Player;
+  readonly from: Location;
   to: Location;
   cancelled?: boolean;
 }
 export interface PlayerInteractEvent {
-  player: Player;
-  action: string;
-  material: string | null;
-  block: { location: Location; type: string } | null;
+  readonly player: Player;
+  readonly action: string;
+  readonly material: string | null;
+  readonly block: { location: Location; type: string } | null;
   cancelled?: boolean;
 }
 export interface PlayerCommandEvent {
-  player: Player;
+  readonly player: Player;
   message: string;
   cancelled?: boolean;
 }
 export interface PlayerDeathEvent {
-  player: Player;
+  readonly player: Player;
   /** 死亡消息（Message 对象）：`{key, args}` 可翻译组件（客户端本地化）+ `{text}` 纯文本兜底，同时传递。 */
   deathMessage: Message;
-  deathType: string;
+  readonly deathType: string;
   cancelled?: boolean;
 }
 export interface PlayerRespawnEvent {
-  player: Player;
+  readonly player: Player;
   respawnLocation: Location;
   cancelled?: boolean;
 }
 export interface PlayerDropItemEvent {
-  player: Player;
-  item: ItemStack;
+  readonly player: Player;
+  readonly item: ItemStack;
   cancelled?: boolean;
 }
 export interface PlayerPickupItemEvent {
-  player: Player;
-  item: ItemStack;
+  readonly player: Player;
+  readonly item: ItemStack;
   cancelled?: boolean;
 }
 export interface PlayerBucketFillEvent {
-  player: Player;
-  bucket: string;
+  readonly player: Player;
+  readonly bucket: string;
   cancelled?: boolean;
 }
 export interface PlayerBucketEmptyEvent {
-  player: Player;
-  bucket: string;
+  readonly player: Player;
+  readonly bucket: string;
   cancelled?: boolean;
 }
 export interface PlayerExpChangeEvent {
-  player: Player;
-  amount: number;
+  readonly player: Player;
+  readonly amount: number;
   cancelled?: boolean;
 }
 export interface PlayerLevelChangeEvent {
-  player: Player;
-  oldLevel: number;
-  newLevel: number;
+  readonly player: Player;
+  readonly oldLevel: number;
+  readonly newLevel: number;
   cancelled?: boolean;
 }
 export interface PlayerGameModeChangeEvent {
-  player: Player;
-  newGameMode: string;
+  readonly player: Player;
+  readonly newGameMode: string;
   cancelled?: boolean;
 }
 export interface FoodLevelChangeEvent {
-  player: Player;
-  oldFoodLevel: number;
+  readonly player: Player;
+  readonly oldFoodLevel: number;
   newFoodLevel: number;
   cancelled?: boolean;
 }
 export interface EntityDamageEvent {
-  entity: string;
+  readonly entity: string;
   damage: number;
-  cause: string;
-  entityType: string;
+  readonly cause: string;
+  readonly entityType: string;
   cancelled?: boolean;
 }
 export interface EntityDeathEvent {
-  entity: string;
-  entityType: string;
-  entityName: string;
+  readonly entity: string;
+  readonly entityType: string;
+  readonly entityName: string;
   cancelled?: boolean;
 }
 export interface EntitySpawnEvent {
-  entity: string;
-  entityType: string;
-  location: Location;
+  readonly entity: string;
+  readonly entityType: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface ProjectileLaunchEvent {
-  entity: string;
-  projectileType: string;
-  shooter?: string;
+  readonly entity: string;
+  readonly projectileType: string;
+  readonly shooter?: string;
   cancelled?: boolean;
 }
 export interface BlockBreakEvent {
-  player: Player;
-  block: string;
-  location: Location;
+  readonly player: Player;
+  readonly block: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface BlockPlaceEvent {
-  player: Player;
-  block: string;
-  blockAgainst: string;
-  location: Location;
+  readonly player: Player;
+  readonly block: string;
+  readonly blockAgainst: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface InventoryOpenEvent {
-  player: Player;
-  inventoryType: string;
-  title: string;
+  readonly player: Player;
+  readonly inventoryType: string;
+  readonly title: string;
   cancelled?: boolean;
 }
 export interface InventoryCloseEvent {
-  player: Player;
-  inventoryType: string;
+  readonly player: Player;
+  readonly inventoryType: string;
   /** 若关闭的是 Yeow 自定义 Inventory（Inventory.create 创建）：该 Inventory 的句柄 id（inventory.toString()）；否则缺省。 */
-  inventoryId?: string;
+  readonly inventoryId?: string;
   cancelled?: boolean;
 }
 export interface ServerPingEvent {
-  address: string;
+  readonly address: string;
   /** 当前在线人数。handler 可返回 `{ numPlayers: <number> }` 覆盖该次 ping 响应显示的在线人数——**不建议修改**（伪装在线人数可能违反服务器列表政策）。 */
   numPlayers: number;
   /** 最大玩家数。handler 可返回 `{ maxPlayers: <number> }` 覆盖该次 ping 响应显示的最大玩家数——**不建议修改**（仅影响显示，不改变实际进入限制）。 */
@@ -161,81 +166,81 @@ export interface ServerPingEvent {
   icon?: string;
 }
 export interface PlayerTeleportEvent {
-  player: Player;
-  from: Location;
+  readonly player: Player;
+  readonly from: Location;
   to: Location;
-  cause: string;
+  readonly cause: string;
   cancelled?: boolean;
 }
 export interface PlayerItemConsumeEvent {
-  player: Player;
-  item: ItemStack;
+  readonly player: Player;
+  readonly item: ItemStack;
   cancelled?: boolean;
 }
 export interface PlayerAdvancementDoneEvent {
-  player: Player;
-  advancement: string;
+  readonly player: Player;
+  readonly advancement: string;
   /** 进度标题（Message 对象，`{text}` 纯文本；隐藏进度时缺失）。 */
-  title?: Message;
+  readonly title?: Message;
   /** 进度描述（Message 对象，`{text}` 纯文本；隐藏进度时缺失）。 */
-  description?: Message;
+  readonly description?: Message;
 }
 export interface PlayerToggleSneakEvent {
-  player: Player;
-  sneaking: boolean;
+  readonly player: Player;
+  readonly sneaking: boolean;
 }
 export interface PlayerToggleFlightEvent {
-  player: Player;
-  flying: boolean;
+  readonly player: Player;
+  readonly flying: boolean;
 }
 export interface EntityExplodeEvent {
-  entity: string;
-  entityType: string;
-  location: Location;
-  blockCount: number;
+  readonly entity: string;
+  readonly entityType: string;
+  readonly location: Location;
+  readonly blockCount: number;
   cancelled?: boolean;
 }
 export interface EntityRegainHealthEvent {
-  entity: string;
+  readonly entity: string;
   amount: number;
-  reason: string;
+  readonly reason: string;
   cancelled?: boolean;
 }
 export interface EntityTargetEvent {
-  entity: string;
+  readonly entity: string;
   target: string | null;
   cancelled?: boolean;
 }
 export interface ProjectileHitEvent {
-  entity: string;
-  projectileType: string;
-  hitEntity: string | null;
-  hitBlock: { location: Location; type: string } | null;
+  readonly entity: string;
+  readonly projectileType: string;
+  readonly hitEntity: string | null;
+  readonly hitBlock: { location: Location; type: string } | null;
   cancelled?: boolean;
 }
 export interface BlockFadeEvent {
-  block: string;
-  location: Location;
+  readonly block: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface BlockGrowEvent {
-  block: string;
-  location: Location;
+  readonly block: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface BlockSpreadEvent {
-  block: string;
-  location: Location;
+  readonly block: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface BlockExplodeEvent {
-  block: string;
-  location: Location;
+  readonly block: string;
+  readonly location: Location;
   cancelled?: boolean;
 }
 export interface ServerCommandEvent {
-  command: string;
-  sender: string;
+  readonly command: string;
+  readonly sender: string;
   cancelled?: boolean;
 }
 
@@ -251,33 +256,33 @@ export interface ServerCommandEvent {
  */
 export interface PermissionCheckEvent {
   /** 检查对象：玩家 UUID 或 "CONSOLE"。 */
-  target: string;
+  readonly target: string;
   /** 权限节点（如 "myplugin.home"）。 */
-  node: string;
+  readonly node: string;
   /** 权限对象（含节点默认值，`registerPermission` 或命令声明的权限）。 */
-  permission: { node: string; default?: string };
-  /** handler 返回 `{ allowed }` 决定结果。 */
+  readonly permission: { node: string; default?: string };
+  /** handler 返回 `{ allowed }` 决定结果（直接赋值 `e.allowed = …` 同样生效）。 */
   allowed?: boolean;
 }
 export interface InventoryClickEvent {
-  player: Player;
-  slot: number;
-  hotbarKey: number;
-  action: string;
-  inventoryType: string;
-  isLeftClick: boolean;
-  isRightClick: boolean;
-  isShiftClick: boolean;
+  readonly player: Player;
+  readonly slot: number;
+  readonly hotbarKey: number;
+  readonly action: string;
+  readonly inventoryType: string;
+  readonly isLeftClick: boolean;
+  readonly isRightClick: boolean;
+  readonly isShiftClick: boolean;
   clickedItem: ItemStack | null;
   cursorItem: ItemStack | null;
   /** 若点击发生在 Yeow 自定义 Inventory（Inventory.create 创建）：该 Inventory 的句柄 id（inventory.toString()）；否则缺省。 */
-  inventoryId?: string;
+  readonly inventoryId?: string;
   cancelled?: boolean;
 }
 export interface PlayerResourcePackStatusEvent {
-  player: Player;
-  status: string;
-  hash: string;
+  readonly player: Player;
+  readonly status: string;
+  readonly hash: string;
   cancelled?: boolean;
 }
 

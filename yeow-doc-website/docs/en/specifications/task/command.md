@@ -83,11 +83,13 @@ When `completerCbId` was passed at `command.register` time, and the player press
 ```json
 {
   "sender": { "name": "<name>", "uuid": "<uuid>", "isPlayer": true },
-  "args": ["<typed arg1>", "<typing arg2>"]
+  "args": ["<typed arg1>", "<typing arg2>"],
+  "_reqId": "<tab:cmd#N>"
 }
 ```
 
 - The last element of `args` is the argument currently being typed (may be an empty string)
+- `_reqId` is the unique id of **this completion request** (the same technique as the event's `_eventId`) — it must be returned verbatim in `command.tabComplete`. Do not substitute `completerCbId`: it is a persistent, one-per-command id, so concurrent requests (two players pressing Tab at the same time) cannot be told apart and would overwrite each other's wait slot
 - The completer **must** return results through the `command.tabComplete` task
 
 ### `command.tabComplete`
@@ -99,13 +101,13 @@ The completion response task.
 {
   "type": "command.tabComplete",
   "params": {
-    "callbackId": "<cbId>",
+    "callbackId": "<_reqId>",
     "completions": ["<suggestion1>", "<suggestion2>"]
   }
 }
 ```
 
-`callbackId` must exactly match the `completerCbId` passed at `command.register` time.
+`callbackId` must be the `_reqId` carried by the completion request (returned verbatim).
 
 - **Return**: produces no return value (`true`)
 

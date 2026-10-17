@@ -107,4 +107,18 @@ class WindowCollectorTest {
         for (int i = 0; i < 20; i++) c.onTick(new TickMetric(0, 1_000_000L, 0, 0, 0));
         assertEquals(150_000L, window.get().jsPings().get("p"));
     }
+
+    /**
+     * 窗口通知必须在**锁外**发出：监听器会跑告警引擎、挂起自恢复与心跳探测（后者还发消息），
+     * 若占用收集器监视器，其它线程的 onJsPing / onEvent 会被一起卡住。
+     */
+    @Test
+    void listenerRunsOutsideCollectorLock() {
+        var ref = new AtomicReference<WindowCollector>();
+        var holdsLock = new AtomicReference<Boolean>();
+        var c = new WindowCollector(cfg(), w -> holdsLock.set(Thread.holdsLock(ref.get())));
+        ref.set(c);
+        for (int i = 0; i < 20; i++) c.onTick(new TickMetric(0, 1_000_000L, 0, 0, 0));
+        assertEquals(Boolean.FALSE, holdsLock.get(), "监听器不得在收集器监视器内运行");
+    }
 }

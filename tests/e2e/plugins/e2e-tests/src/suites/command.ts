@@ -1,4 +1,6 @@
-import { registerCommand, dispatchCommandSync, Player, World } from 'yeow-api';import { state } from '../lib/state.js';
+import { registerCommand, dispatchCommandSync, Player, World, log } from 'yeow-api';
+import { state } from '../lib/state.js';
+import { registerSharedProbeCommand } from '../lib/probe-command.js';
 import { waitFor } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
@@ -64,6 +66,13 @@ export const commandSuite: Suite = {
       const c = state.observed.consoleCommand as { label: string; args: string[] };
       if (c.label !== 'e2ecmd') throw new Error(`unexpected label ${JSON.stringify(c.label)}`);
       return `label=${c.label} args=[${c.args.join(',')}] sender=CONSOLE`;
+    });
+
+    // 跨插件同名命令的**注销归属**探针（套件侧在报告到齐后卸载 minimal 并复核本命令仍可解析）。
+    // 注册逻辑抽到 lib/probe-command.ts：重进入路径（`/yeow reload` 之后）也必须注册它。
+    rec.check('command-shared-register', () => {
+      registerSharedProbeCommand();
+      return 'e2eshared registered (same name as minimal)';
     });
   },
 

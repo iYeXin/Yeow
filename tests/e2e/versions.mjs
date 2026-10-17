@@ -75,13 +75,8 @@ export function selectVersions(spec) {
 
 /**
  * 为某版本解析可用的 JDK 目录（矩阵的 java 声明 → 本机实际路径）。
- * 查找顺序：JAVA_HOME（若主版本匹配）→ 便携目录 %LOCALAPPDATA%\\Yeow\\tools\\jdk-<major>* →
+ * 查找顺序：JAVA_HOME（若主版本匹配）→ 便携目录 %LOCALAPPDATA%\Yeow\tools\jdk-<major>* →
  * 常见安装位置（Eclipse Adoptium / Java）。找不到返回 null（调用方据此**明确标注缺 JDK**，不静默降级）。
- */
-/**
- * 为某版本解析可用的 JDK 目录（矩阵的 java 声明 → 本机实际路径）。
- * 顺序：JAVA_HOME（主版本匹配）→ 便携目录 <LOCALAPPDATA>/Yeow/tools/jdk-<major>* → 常见安装位置。
- * 找不到返回 null：调用方据此**明确标注缺 JDK**，不静默降级。
  */
 export function resolveJavaHome(mc, env = process.env) {
   const major = String(javaFor(mc));

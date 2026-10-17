@@ -35,13 +35,25 @@ public class FoliaRuntime extends JavaPlugin implements PlatformHost {
 
     @Override
     public void purgePlatformResources(String pluginName) {
-        FoliaCommandBridge.unregisterAll(pluginName);
-        FoliaEventBridge.unsubscribeAll(pluginName);
-        // GUI/BossBar 实例清理（Scoreboard 无归属，同 Paper 不清理）
-        FoliaTasks.purgePlugin(pluginName);
+        // 命令表是全局结构、GUI/BossBar 释放需区域上下文；卸载与重载可能从非游戏线程发起
+        //（见 PlatformHost#onGameThreadAndWait）。已在全局 tick 线程时就地执行。
+        onGameThreadAndWait(() -> {
+            // **先退订事件**再做破坏性清理（同 Paper）：关闭自定义容器会派发 inventoryClose，
+            // 而插件正在被卸载/重载，投递只会让宿主线程在事件自旋里干等到超时。
+            FoliaEventBridge.unsubscribeAll(pluginName);
+            FoliaCommandBridge.unregisterAll(pluginName);
+            // GUI/BossBar 实例清理（Scoreboard 无归属，同 Paper 不清理）
+            FoliaTasks.purgePlugin(pluginName);
+        }, HOST_HOP_TIMEOUT_MS, "purge platform resources for " + pluginName);
     }
 
-    @Override public void syncCommands() { FoliaCommandBridge.syncCommands(); }
+    @Override
+    public void syncCommands() {
+        onGameThreadAndWait(FoliaCommandBridge::syncCommands, HOST_HOP_TIMEOUT_MS, "sync command tree");
+    }
+
+    /** 宿主线程 hop 的等待上限：需长于事件自旋的最坏情况（事件超时默认 5s），避免误判为失败。 */
+    private static final long HOST_HOP_TIMEOUT_MS = 10_000;
 
     // ── 访问入口 ────────────────────────────────────────────────────
 

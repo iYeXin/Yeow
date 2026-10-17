@@ -50,14 +50,27 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
 
     @Override
     public void purgePlatformResources(String pluginName) {
-        commandBridge.unregisterAll(pluginName);
-        eventBridge.unsubscribeAll(pluginName);
-        InventoryTasks.purgePlugin(pluginName);
-        BossBarTasks.purgePlugin(pluginName);
+        // 命令表 / 玩家视图 / BossBar 都是主线程结构；而卸载与重载可能从 dev WebSocket 线程
+        // 或挂起恢复线程发起（见 PlatformHost#onGameThreadAndWait）。已在主线程时就地执行。
+        onGameThreadAndWait(() -> {
+            // **先退订事件**再做破坏性清理：关闭自定义容器会派发 inventoryClose、
+            // BossBar 释放也可能触发相关事件；此时插件正在被卸载/重载（挂起自恢复场景下
+            // 其 JS 线程本就无响应），若仍投递就会让主线程在事件自旋里干等到超时。
+            // 先退订使 dispatch 在空订阅处短路。
+            eventBridge.unsubscribeAll(pluginName);
+            commandBridge.unregisterAll(pluginName);
+            InventoryTasks.purgePlugin(pluginName);
+            BossBarTasks.purgePlugin(pluginName);
+        }, HOST_HOP_TIMEOUT_MS, "purge platform resources for " + pluginName);
     }
 
     @Override
-    public void syncCommands() { commandBridge.syncCommands(); }
+    public void syncCommands() {
+        onGameThreadAndWait(commandBridge::syncCommands, HOST_HOP_TIMEOUT_MS, "sync command tree");
+    }
+
+    /** 宿主线程 hop 的等待上限：需长于事件自旋的最坏情况（事件超时默认 5s），避免误判为失败。 */
+    private static final long HOST_HOP_TIMEOUT_MS = 10_000;
 
     // ── 任务类 / 事件桥访问入口 ─────────────────────────────────────
 
@@ -329,6 +342,11 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
         cmd.setUsage("/yeow load|unload|reload|profile|track");
         cmd.setPermission("yeow.admin");
         map.register("yeow", cmd);
+        // 与插件命令注册（CommandBridge.register）保持对称：注册后立即同步建议树。
+        // 实测当前 Paper 版本**即使不调用**也能派发（Brigadier 会自动镜像 CommandMap 中的命令），
+        // 所以这不是在修一个已复现的缺陷；显式同步是为了不去依赖那个隐式行为——
+        // 插件命令路径早已按"必须显式同步"（否则 ≤1.20.4 客户端看不到建议树）处理。
+        commandBridge.syncCommands();
     }
 
     // ── debug 通道 command 节点（运行时内部测试；仅开发模式开放，见 PluginThread） ──

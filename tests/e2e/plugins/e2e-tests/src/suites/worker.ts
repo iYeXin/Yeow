@@ -51,6 +51,23 @@ export const workerSuite: Suite = {
       return 'reloaded, echo n=2 ok';
     });
 
+    await rec.checkAsync('worker-gc-collect-keeps-loop', async () => {
+      // 回归守护：`lifecycle:gc-collect` 是**句柄回收上报**（init.js 每次消息分发后自动发送），
+      // 不是卸载信号。Worker 侧曾把它一律当作卸载 → Worker 一旦有 JS 句柄被 GC（BossBar /
+      // 自定义 Inventory）就静默退出消息循环：随后的 postMessage 要么被拒（worker not loaded），
+      // 要么石沉大海（消息留在死队列里），插件侧无任何日志。
+      // 用一条**确定性的**同名帧替代难以稳定触发的真实 GC。
+      await w.postMessage({ op: 'lifecycle-gc-collect' });
+      const before = inbox.length;
+      await w.postMessage({ op: 'echo', n: 7 });
+      if (!(await waitFor(() => inbox.length > before, 8000))) {
+        throw new Error(`worker stopped responding after lifecycle:gc-collect (inbox=${JSON.stringify(inbox)})`);
+      }
+      const m = inbox[inbox.length - 1];
+      if (m?.echo?.n !== 7) throw new Error(`unexpected reply after gc-collect: ${JSON.stringify(m)}`);
+      return 'gc-collect frame left the worker loop alive';
+    });
+
     rec.check('worker-duplicate-name', () => {
       try {
         createWorker({ name: 'e2e-worker', entry });

@@ -1,5 +1,5 @@
 // 服务端 jar 定位 / 下载缓存（PaperMC v2 API：paper / folia 等通用）。
-import { existsSync, statSync, mkdirSync, createWriteStream, readdirSync } from 'node:fs';
+import { existsSync, statSync, mkdirSync, createWriteStream, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import https from 'node:https';
 
@@ -81,20 +81,98 @@ export function locateServerJar({ explicit, env, root, regex, version }) {
   return null;
 }
 
-function download(url, dest) {
+/**
+ * 服务端 jar 下载的**停滞**上限：socket 连续无数据即失败（不是总时长上限——大 jar 正常下载
+ * 可能持续很久，实测 45–50MB 在本机就要约 60s）。
+ *
+ * <p>取值宽松（5 分钟无任何字节才算挂死）：写盘背压会让 socket 短暂空闲，阈值太紧会把
+ * "慢"误判成"挂死"，而报出来的还是底层 `aborted`，看起来像网络错误、极难排查。
+ * 目的只是避免**无限**卡死（此前完全没有超时）。
+ */
+const DOWNLOAD_STALL_TIMEOUT_MS = 300_000;
+
+/** 服务端 jar 下载：写入 `<dest>.part` 并原子改名——失败/截断绝不留下可被复用的半成品。 */
+function download(url, dest, redirects = 5) {
   return new Promise((resolve, reject) => {
-    const f = createWriteStream(dest);
-    https.get(url, (res) => {
+    if (redirects < 0) { reject(new Error(`too many redirects: ${url}`)); return; }
+    const tmp = dest + '.part';
+    const cleanupTmp = () => { try { rmSync(tmp, { force: true }); } catch { /* ignore */ } };
+
+    const req = https.get(url, { headers: { 'user-agent': 'yeow-tests' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        f.close();
-        download(res.headers.location, dest).then(resolve, reject);
+        res.resume();
+        download(res.headers.location, dest, redirects - 1).then(resolve, reject);
         return;
       }
-      if (res.statusCode !== 200) { f.close(); reject(new Error(`HTTP ${res.statusCode}`)); return; }
-      res.pipe(f);
-      f.on('finish', () => { f.close(); resolve(); });
-    }).on('error', (e) => { f.close(); reject(e); });
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+        return;
+      }
+      const declared = Number(res.headers['content-length'] || 0);
+      let received = 0;
+      const file = createWriteStream(tmp);
+      let settled = false;
+      const fail = (e) => {
+        if (settled) return;
+        settled = true;
+        try { file.destroy(); } catch { /* ignore */ }
+        cleanupTmp();
+        reject(e);
+      };
+      // 响应流错误此前无人监听 → Promise 永不 settle（整个测试挂死）
+      res.on('error', fail);
+      file.on('error', fail);
+      res.on('data', (c) => { received += c.length; });
+      res.pipe(file);
+      file.on('finish', () => {
+        if (settled) return;
+        settled = true;
+        file.close(() => {
+          // 截断检测：拿到半截文件却当成有效缓存，会让下次运行以"服务端起不来"的
+          // 晦涩形式失败（且缓存阈值还会放行 >1MB 的半成品）。
+          if (declared > 0 && received !== declared) {
+            cleanupTmp();
+            reject(new Error(`truncated download (${received}/${declared} bytes): ${url}`));
+            return;
+          }
+          try { renameSync(tmp, dest); } catch (e) { cleanupTmp(); reject(e); return; }
+          resolve();
+        });
+      });
+    });
+    req.on('error', reject);
+    // 停滞超时（socket 无活动即失败）：此前无任何超时，网络挂住会让整个运行永久卡死
+    // （套件在 adapter.start 之前尚未武装 `--timeout`，见 suite.mjs）。
+    req.setTimeout(DOWNLOAD_STALL_TIMEOUT_MS, () => {
+      req.destroy(new Error(`download stalled for ${DOWNLOAD_STALL_TIMEOUT_MS}ms: ${url}`));
+    });
   });
+}
+
+/**
+ * 向 Fill API 取 builds 列表：带 `AbortSignal` 超时与重试。
+ * 此前是一次裸 `fetch(...).then(r => r.json())`——不校验 `r.ok`、无超时、无重试，
+ * 一次网络抖动就让整轮测试以 `fetch failed` 中止（实测遇到 IPv6 连接超时）。
+ */
+async function fetchBuilds(api) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(api, {
+        headers: { 'user-agent': 'yeow-tests' },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (r.status === 404) return [];           // 明确无此版本
+      if (!r.ok) throw new Error(`HTTP ${r.status} from ${api}`);
+      const body = await r.json();
+      return Array.isArray(body) ? body : [];
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 3) await new Promise((res) => setTimeout(res, 1000 * attempt));
+    }
+  }
+  throw new Error(`failed to list builds after 3 attempts (${api}): ${lastErr?.message ?? lastErr}`);
 }
 
 /**
@@ -108,8 +186,8 @@ export async function ensureServerJar({ project, explicit, env, root, version = 
   mkdirSync(cacheDir, { recursive: true });
   // PaperMC "Fill" API v3（v2 已 sunset）：builds 数组按 id 降序，取最大 id 的 server:default。
   const api = `https://fill.papermc.io/v3/projects/${project}/versions/${version}/builds`;
-  const builds = await fetch(api).then((r) => r.json());
-  if (!Array.isArray(builds) || builds.length === 0) throw new Error(`no ${project} builds for ${version}`);
+  const builds = await fetchBuilds(api);
+  if (builds.length === 0) throw new Error(`no ${project} builds for ${version}`);
   const latest = builds.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a), builds[0]);
   const dl = latest.downloads?.['server:default'] || Object.values(latest.downloads || {})[0];
   if (!dl || !dl.url) throw new Error(`no downloadable artifact for ${project} ${version} build ${latest.id}`);

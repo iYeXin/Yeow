@@ -1,5 +1,13 @@
 # Change Log
 
+## 0.8.0 *(2026-10-17)*
+
+### Changes
+- **Version aligned with `yeow-runtime` 0.8.0.** The bridge source is **unchanged** in this line - no API
+  or behaviour change. The artifact is rebuilt from the same tree purely so that the bridge, the runtime,
+  the template and the plugin API carry one version number (see `AGENTS.md` §2 "版本同构": the runtime's
+  `<quickjs.version>` and this file's top entry must agree, and `m2` must hold the matching artifact).
+
 ## 0.7.0 *(2026-09-24)*
 
 ### Changes

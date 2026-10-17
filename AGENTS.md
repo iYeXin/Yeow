@@ -6,12 +6,13 @@
 
 ## 1. 组件与构建依赖链
 
-构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.7.0；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
+构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.8.0；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
 
 ```
 quickjs-wrapper/            node build.mjs jar
    │  (node 代码生成 native/polyfill/js/*.js → js.generated.h，再 zig build)
    │  mvn install:install-file → wiki.yexin:yeow-quickjs:<quickjsVersion>
+   │  ⚠ 必须在含 pom.xml 的目录下执行（如 yeow-runtime/jvm 加 -N；quickjs-wrapper 无 pom 会失败）
    ▼
 yeow-runtime/jvm/           mvn clean install
    │  core → paper / folia（shaded：core + yeow-quickjs + gson(→ yeow.lib.gson) + snakeyaml）
@@ -77,7 +78,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 ## 3. 维护注意事项
 
 - **改版本号**：按 §1 顺序同步 `<v>`；桥用 `CHANGELOG.md` + `-Dversion`；`yeow-api` 走 §4；`create-yeow` 模板 `package.json` 的 `yeow-api` 范围随之上调。
-- **改 `quickjs-wrapper`（C/Java/polyfill JS）**：`node build.mjs jar` → `mvn install:install-file`（版本=<quickjs.version>）→ 重建运行时（否则运行时仍链旧桥）。`zig build` 单独运行需要先有 `js.generated.h`（由 build.mjs 生成）。
+- **改 `quickjs-wrapper`（C/Java/polyfill JS）**：`node build.mjs jar` → `mvn install:install-file`（版本=<quickjs.version>；**在含 pom.xml 的目录下执行**，见 §1）→ 重建运行时（否则运行时仍链旧桥）。`zig build` 单独运行需要先有 `js.generated.h`（由 build.mjs 生成）。
 - **改 `yeow-runtime`（core/paper/folia）**：`mvn clean install` → **必须把 paper/folia 的 shaded jar 复制到模板资产并改名**（否则模板项目仍用旧运行时，可能出现 `NoSuchMethodError`）；改动 `yeow-template` 同理。
 - **改 `yeow-api` 行为/协议**：同步 `tests/e2e` 场景；发版时按 §4 三处版本并交由用户 `npm publish`。
 - **`native/quickjs` 是 git submodule**（QuickJS 本体），锁定其自身版本；本仓库只维护桥接层，不修改引擎源码。
@@ -116,9 +117,11 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 
 统一入口 `node tests/run.mjs <tier>`（详见 `tests/README.md`）：
 
-- `quickjs`：QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层（`simple` 为旧名，2026-09-25 更名）。
+- `quickjs`：协议能力层自检 + **跨语言一致性校验**（`tests/consistency.mjs`：事件键 / 任务类型 / 可回写字段 / 版本同构 / 模板 sitemap 镜像）+ QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层（`simple` 为旧名，2026-09-25 更名）。
 - `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言（含通信层基准、方块基准）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）；世界数据每次运行重建（`--keep-world` 保留）。
 - `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
+
+**CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
 
 新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。新增能力断言：在 `e2e-tests` 的 `src/suites/` 加模块并登记到 `src/suites/index.ts`；需客户端配合时同步扩展 `tests/e2e/client-script.mjs`（同一行为两侧各断言一次）。
 

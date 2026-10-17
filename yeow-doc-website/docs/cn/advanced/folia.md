@@ -209,6 +209,9 @@ JS 线程阻塞等它的投递任务  ←→  事件线程自旋等 JS 归还事
 > **触发服务端事件**（例如 `player.teleportSync()` → `PlayerTeleportEvent`）。如果**本插件订阅了那个事件**，运行时必须把
 > 事件派发到**这条正在阻塞的 JS 线程**并等它归还 ⇒ **事件永远无法被处理 ⇒ 自锁**，直到 **5s 超时**
 > （Folia 上还会伴随 watchdog 报告）。**这与调用位置无关，也与平台无关（Paper 同样适用）。**
+>
+> **同步 API 将被移除**（API 层面；底层机制保留）。完整的缘由——为什么不靠警告、我们试过哪些缓解手段以及它们为什么不够、
+> 接受的代价——见[为什么移除同步 API](sync-api-removal.md)。
 
 #### 机制：一条 JS 线程 + 同步阻塞 + 自己触发的事件
 
@@ -328,6 +331,7 @@ eventOn('playerTeleport', async (e) => {
 - **全局状态写入自动路由**：`world.setTime` / `setStorm` / `setThundering` / `setDifficulty` / `setSpawnLocation` / `setGameRule` 只能在**全局 region 线程**修改（AsyncCatcher 拦截）——Yeow 运行时已自动路由，插件无感知差异
 - **同步传送不可用**：区域线程内 `Player#teleport` 抛 `Must use teleportAsync`——运行时统一走 `teleportAsync`
 - **玩家方块 PDC 需 tile entity**：`BlockState` 不是 `PersistentDataHolder`（仅 `TileState` 是），非 tile entity 上写方块 PDC 会得到明确错误而不是静默失败
+- **没有 `/yeow` 管理命令**：`/yeow load|install|update|unload|uninstall|reload|profile|track` 目前**仅 Paper 系运行时提供**（`FoliaRuntime` 未注册该命令）。Folia 上的插件部署请把 `.yeow.zip` 放进 `plugins/Yeow/` 后重启服务器；移植该命令已记录为后续特性
 
 ## 测试与验证
 
@@ -400,7 +404,7 @@ A：不能。回收只处理"已投递、且目标就是当前线程"的任务�
 
 **与 Paper 完全一致**：
 
-1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.7.0.jar`）放入服务器 `plugins/`
+1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.8.0.jar`）放入服务器 `plugins/`
 2. 插件包（`.yeow.zip` 或模板 JAR）放入 `plugins/Yeow/`（自动扫描）或 `/yeow load <path>` 动态加载
 3. 插件数据、`/yeow` 管理命令、热重载等行为与 Paper 相同
 4. **服务器必须运行 JDK 17+**（运行时、模板与桥均为 Java 17 目标编译）

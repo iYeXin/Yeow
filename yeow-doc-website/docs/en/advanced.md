@@ -4,6 +4,7 @@
 
 - [Architecture & Thread Model](advanced/architecture.md) — Package structure, startup flow, thread model, plugin entity abstraction, Worker (virtual plugin), timer resource management, platform independence, development mode error echo
 - [Scheduler & Tasks](advanced/scheduler.md) — Three-level priority scheduler (time slice budget / automatic demotion / idle spin), async vs sync, manual chunking, task configuration (TaskOptions)
+- [Why the Sync API Is Going Away](advanced/sync-api-removal.md) — **The decision and its reasoning**: the wait cycles the sync API causes, the mitigations tried and their limits, the costs accepted, the escape hatch and an evidence index
 - [Events & Callbacks](advanced/events.md) — Event bridge (EventBridge), concurrent/serial, event handling modes, event reentrant deadlock
 - [Lifecycle & Hot Reload](advanced/lifecycle.md) — onInit/onLoad/onUnload, hot reload, production reload/unload, force kill mechanism
 - [Environment Capabilities & Channels](advanced/channels.md) — $_send/$send, each message channel explanation

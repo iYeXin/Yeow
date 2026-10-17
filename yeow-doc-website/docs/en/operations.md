@@ -6,6 +6,8 @@
 
 Runtime provides `/yeow` command with Tab completion support:
 
+> **Platform scope**: the `/yeow` management commands are provided by the **Paper-family runtime (`yeow-runtime`)**. The **Folia runtime (`yeow-runtime-folia`) does not provide it yet** — on Folia, deploy plugins by dropping the `.yeow.zip` into `plugins/Yeow/` and restarting the server. Porting the command to Folia is recorded as a follow-up feature.
+
 > **Permissions**: `yeow.admin` (management commands: load / install / update / unload / uninstall / reload) and `yeow.profile` (performance commands) are both registered by runtime, **granted to OP by default** (can be individually adjusted in permission plugins).
 
 | Command                                    | Description                                                                                                                                                                            |

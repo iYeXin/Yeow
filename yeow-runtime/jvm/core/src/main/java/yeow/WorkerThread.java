@@ -445,7 +445,11 @@ public class WorkerThread implements PluginEntity, Runnable {
                     return null;
                 }
                 if ("lifecycle".equals(channel)) {
-                    running = false; return null;
+                    // 与主插件**共用**帧语义（见 LifecycleFrame）：此前把 gc-collect 也当作卸载信号，
+                    // 于是 Worker 中任意 JS 句柄被 GC（init.js 每次分发后自动上报）即静默退出消息循环。
+                    if (yeow.channel.LifecycleFrame.isUnload(t)) { running = false; return null; }
+                    for (var id : yeow.channel.LifecycleFrame.collectedIds(params)) main.core().instances().release(id);
+                    return null;
                 }
                 if ("log".equals(channel)) {
                     var msg = params.has("message") ? params.get("message").getAsString() : params.toString();
@@ -469,9 +473,6 @@ public class WorkerThread implements PluginEntity, Runnable {
                 return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString()));
             }
         });
-
-        // init.js 已定义 console；这里静默插件直接 console.log（日志统一走 $_send → log 通道）
-        ctx.evaluate("if (globalThis.console) { globalThis.console.log = function() {}; }");
     }
 
     // ── 统一权限门控（Worker 覆盖：deny 优先，allow 白名单，基集 = 继承主插件权限）──

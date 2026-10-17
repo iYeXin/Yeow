@@ -6,13 +6,27 @@
 
 ## 2026-10-17
 
-> 测试套件：多版本矩阵并行 + 假客户端载荷（运行时无行为变更）。
+> 测试套件：多版本矩阵并行 + 假客户端载荷。**审计修复**：运行时缺陷、跨语言一致性校验与仓库级 CI、工具链健壮性（详见仓库根 `changelog.md`）。
 
 - **矩阵并行**：`--matrix-jobs=<N>` 逐 (平台, 版本) 行并行（构建集中在一次串行 `--build-only`，各行以 `--no-build` + 独立端口启动；运行锁按 (平台, 版本) 粒度）——整张矩阵 12 行 **2.1 分钟**
 
 - **假客户端**：聊天 / 命令载荷按版本协议构造；`chat_message.acknowledged` 为 3 字节 buffer；适配器始终写入 `server-port`
 
 - **矩阵结果**（实测，统一口径 **通过 / 未通过**）：Paper — 1.18.2 `120/0`；1.19.4 / 1.20.4 `116/2`；1.21.1 `120/0`；1.21.4 `120/0`；1.21.8 `119/1`；26.1.2 `118/2`。Folia — 1.19.4 / 1.20.4 `115/3`；1.21.4 `118/2`；1.21.8 `117/3`。未通过项：Folia 平台差异（`scoreboard`、`player-teleport-event`）、`entity-target-event`（1.19.4 / 1.20.4）、`client-sneak-event`（1.21.8 / 26.1.2）、`world-query`（26.1.2）、不可测项 `client-player-command`
+
+- **运行时缺陷修复**：Worker 的 `lifecycle:gc-collect` 曾把句柄回收帧当卸载信号（Worker 一旦有 JS 句柄被 GC 即静默失效）；热重载后 HTTP 挂起清扫失效（从不 `respond` 的请求永不超时）；卸载插件会误删其它插件的**同名命令**；并发 Tab 补全的等待键互相覆盖（先到者超时、后到者拿到别人的结果）；重载路径在非主线程调用宿主结构；`mainTickPump` 缺顶层保护（一次异常即让全部游戏任务停摆）
+
+- **测试与 CI**：新增跨语言一致性校验（事件键 / 任务类型 / 可回写字段 / 版本同构 / 模板 sitemap，挂在 `quickjs` 层）与仓库级 CI（consistency / typescript / java / e2e-paper）；新增控制台指令通道、重载探针、HTTP 清扫探针、跨插件同名命令注销探针；`console.*` 与 `log.*` 两条日志路径分别核验；e2e 运行时 jar 解析收紧（此前"回退模板 assets"会拿到空骨架 jar）
+
+- **工具链**：下载原子落盘 + 流错误 + 超时；套件超时前置、停止兜底（不再产生孤儿 JVM）；模板构建用本地 typescript；dev-server 退出码如实、Paper 下载迁 Fill API v3、排除 JBR、`dev.memory`/`java` 配置落地
+
+- **文档口径**：Java 编译目标统一为 17（`yeow-tools` 为 21）；`changelog` 重复段合并；`numPlayers` 平台说明修正；`yeow-api` 事件接口只读字段标 `readonly`
+
+- **新增[进阶 · 为什么移除同步 API](advanced/sync-api-removal.md)**（cn + en）：记录"API 层面移除全部同步入口"的决定与缘由——自旋执行任务的基础机制（它**不是**同步 API 的兜底，而是"事件处理期间操作游戏"的前提，异步同样依赖）、交错死锁为何能被兜住、事件重入为何难以处理、Folia 任务回收的 L 方案收益与代价、试过的手段与边界（含"100ms 看门狗"被否决）、第二类缘由（封死 V8 / 调试 / 运行时可替换这条演进路径）、代价与逃生门
+
+- **同步 API 决策落地为文档一致性**：`advanced/scheduler.md`（cn + en）中"少量调用同步 API 不会有问题""如果必须使用同步 API 就分片"已标注不再成立并指向新页面，「手动分片」示例改为异步 `await` + `postBatch`；顺带修正两处事实错误（同步任务默认 `normal` 而非高优先级；事件字段赋值没有跨线程往返）
+
+- **版本 0.7.0 → 0.8.0（开发线）**：版本同构 15 处整体升级（runtime pom ×4 / `yeow-template` ×2 / `yeow-api` / `create-yeow` / 模板依赖范围 / 桥 CHANGELOG / 构建脚本引用 / 三个资产 jar 名）；桥源码未变、按同一源码重建并重装；模板资产重命名为 `yeow-runtime-0.8.0.jar` / `yeow-runtime-folia-0.8.0.jar` / `yeow-template-0.8.0.jar`
 
 ## 2026-09-24 ~ 2026-09-27
 

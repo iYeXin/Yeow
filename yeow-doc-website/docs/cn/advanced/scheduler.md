@@ -33,6 +33,10 @@ await entity.teleport(loc)
 
 ### 同步操作（Sync 后缀）
 
+> [!IMPORTANT]
+> **同步 API 将被移除**（API 层面；底层机制保留）。本节描述的是**现状**，用于理解调度器行为与为什么它会阻塞消息循环；
+> 新代码请一律使用异步 API。缘由见[为什么移除同步 API](sync-api-removal.md)。
+
 ```js
 player.sendMessageSync('Hello')
 world.setBlockSync(0, 65, 0, 'stone')
@@ -41,7 +45,7 @@ entity.teleportSync(loc)
 
 - 通过 `call()` → `$send` 的 sync 路径提交
 - JS 线程阻塞在 `CompletableFuture.get(task-sync-timeout-ms)`（默认 10s，`plugins/Yeow/runtime/config.yml` 可配置）
-- 高优先级：默认高优先级
+- 优先级与异步一致：**默认 `normal`**（`priority: 'high'` / `'low'` 时按需覆盖；`call`/`post` 共用同一套解析——`RuntimeCore.parsePriority`）
 - （`call`）会**阻塞 JS 线程**直到任务完成。阻塞期间，JS 线程无法处理其他消息，包括：
 
 - **SYNC_CALLBACK**（事件）— 事件处理器无法执行
@@ -55,6 +59,10 @@ entity.teleportSync(loc)
 但是一旦触发事件或补全请求，主线程长时间等待 JS 线程的返回结果，而这时 JS 线程正在长时间同步操作，事件循环无法被让出，补全请求和事件回调无法被处理，主线程等待直到超时，服务器报 "Can't keep up!"。
 
 **推荐做法**：
+
+> [!IMPORTANT]
+> 下表中的"同步 API 无问题"**已不再成立**——同步 API 将被移除，且"少量是否安全"取决于调用点是否恰好构成等待环
+> （环也可以由**第三方插件的订阅关系**构成，作者无法判断）。见[为什么移除同步 API](sync-api-removal.md)。
 
 | 场景                                 | 方案                                                 |
 | ------------------------------------ | ---------------------------------------------------- |
@@ -75,36 +83,42 @@ for (let x = minX; x <= maxX; x++) {
 
 ### 手动分片
 
-如果必须使用同步 API 且需要处理大量操作，可以使用 `setTimeout(fn, 0)` 将任务分片，主动让出事件循环：
+处理大量操作时，把它切成若干批、每批之间主动让出事件循环，避免长时间占用 JS 线程：
 
 ```js
 const blocks = [...];  // 大量方块操作
-let i = 0;
-function processChunk() {
-    const end = Math.min(i + 100, blocks.length);
-    for (; i < end; i++) {
-        const [x, y, z, block] = blocks[i];
-        world.setBlockSync(x, y, z, block);
-    }
-    if (i < blocks.length) setTimeout(processChunk, 0);
-    else console.log('Done!');
+const CHUNK = 100;
+for (let i = 0; i < blocks.length; i += CHUNK) {
+    // 每批内并发提交（可选）：Promise.all 让同一 tick 的任务一起进队列
+    await Promise.all(
+        blocks.slice(i, i + CHUNK).map(([x, y, z, block]) => world.setBlock(x, y, z, block)),
+    );
+    // 每批之间让出：事件、补全、其它回调都能在间隙被处理
+    await new Promise((r) => setTimeout(r, 0));
 }
-processChunk();
+console.log('Done!');
 ```
 
-每处理 100 个方块后主动让出事件循环，事件和补全请求可在间隙处理
+> **不要用同步 API 做分片**：`setBlockSync` 在批内仍然是阻塞调用，批次之间让出并不能消除"同步段内不处理任何消息"这一点。
+> 需要批量的吞吐时用 [`postBatch`](#批量任务)（异步批量）。
+
+每处理一批后主动让出事件循环，事件和补全请求可在间隙处理。
 
 ### 同步操作的约束
 
-同步调用会阻塞 JS 线程，期间无法处理事件、补全请求和其他回调。单次少量调用无碍，但长时间同步循环会导致：
+同步调用会阻塞 JS 线程，期间无法处理事件、补全请求和其他回调——**与调用位置无关，也不分"少量"与"大量"**：
 
 - 事件处理器无法执行 → 主线程自旋等待直到超时（服务器报 "Can't keep up!"）
 - 补全请求无法响应 → 玩家输入命令卡顿
 - 异步操作的回调无法 resolve → Promise 挂起
+- 若该操作触发了**本插件订阅的**事件（如 `teleportSync` → `playerTeleport`），事件必须由**这条正被阻塞的线程**处理 ⇒ 必然等到超时
 
-需要大量操作时，优先异步 `await` 循环，或用 `setTimeout` 手动分片。
+需要大量操作时，优先异步 `await` 循环，或分批提交（见上文"手动分片"）。
 
 ### 批量任务（2026-08-13）
+
+> [!IMPORTANT]
+> `callBatch` 是**同步**批量，属于将被移除的同步入口；新代码请使用 `postBatch`（下面的 `callBatch` 示例仅作现状说明）。
 
 需要**批量操作**（多个独立任务）时，可用批量 API 一次提交任务数组、一次取回结果——减少往返次数，适合依赖包封装自己的批量优化（如批量发物品、批量写方块、批量读取）：
 
@@ -134,11 +148,15 @@ await postBatch([
 | 场景                                   | 推荐                                |
 | -------------------------------------- | ----------------------------------- |
 | 发送消息、广播、设置方块               | 异步（默认）                        |
-| 读取数据（Player.getSync、world.time） | 同步（`Sync` 后缀或属性访问器）     |
-| 事件处理器中取消事件                   | 同步（`e.cancelled = true`）        |
+| 读取数据（生命值、坐标、世界时间…）    | **异步**（`await p.getHealth()` / `await world.getTime()`）——`*Sync` 与同步属性访问器将被移除 |
+| 事件处理器中取消/修改事件              | 直接赋值（`e.cancelled = true`、`e.deathMessage = …`）——在本地收集为回写载荷，**没有跨线程往返** |
 | 命令执行器                             | 异步（`async executor`）            |
-| 需要确保本 tick 完成的操作             | 同步（Sync 后缀）                   |
+| 需要尽快完成的操作                     | 异步 + `priority: 'high'`（同步 API 将被移除） |
+| 多个独立操作                           | 异步批量 `postBatch`（`callBatch` 将被移除） |
 | 执行控制台命令                         | 异步优先（`await dispatchCommand`） |
+
+> 同步 API 里唯一**没有**跨线程往返的是"事件字段赋值"——它不是游戏任务调用，只是把值收进回写载荷（`mods`），
+> 在事件结束时由 `event.complete` 一次性交回。因此它在异步模型下**同样成立**，不需要替代方案。
 
 ## 调度器设计
 
@@ -148,9 +166,9 @@ Yeow 的调度器采用三级优先级队列 + 时间片预算 + 自动降级的
 
 ```
                 ┌──────────────────┐
-                │    HIGH Pool     │  ← 高优先级（`call`（同步任务） 和 `post` 带 `high` 参数）
+                │    HIGH Pool     │  ← 高优先级（`priority: 'high'`）
                 ├──────────────────┤
-                │   NORMAL Pool    │  ← 默认优先级
+                │   NORMAL Pool    │  ← 默认优先级（未指定 `priority` 时；`call`/`post` 都是这一档）
                 ├──────────────────┤
                 │     LOW Pool     │  ← 自动降级或手动指定 `low`
                 └──────────────────┘

@@ -44,6 +44,54 @@ public interface PlatformHost {
     void syncCommands();
 
     /**
+     * 在游戏线程上执行 {@code r} 并等待完成；已在游戏线程时**就地执行**（不排队）。
+     *
+     * <p>宿主侧资源清理（命令表注销 / 玩家视图与 BossBar 释放）只能在游戏线程上做：命令表等
+     * 宿主结构并非线程安全，跨线程改写在主线程遍历它（Tab 补全 / 派发）时可能损坏或抛错。
+     * 而**卸载与重载都可能从非游戏线程发起**——dev 热重载在 JDK HttpClient 的 WebSocket 线程、
+     * 挂起自恢复在 `yeow-recovery` 线程——两者的阻塞部分（等 JS 线程退出，最长 5s+2s）又
+     * 绝不能在游戏线程上跑（会冻结 tick）。因此：**阻塞部分留在调用线程，宿主 API 部分经本方法
+     * 回到游戏线程**。
+     *
+     * <p>等待是有界的：若游戏线程在 {@code timeoutMs} 内没能执行（例如正卡在事件自旋里——
+     * 事件自旋只排空 Yeow 任务池，不会执行宿主调度器队列），本方法告警并返回 false，
+     * 由调用方继续。资源清理被推迟/跳过是显式告警的，不静默。
+     *
+     * @param what 告警文案（说明在等什么，便于定位）
+     * @return true = 已执行；false = 等待超时（未执行）
+     */
+    default boolean onGameThreadAndWait(Runnable r, long timeoutMs, String what) {
+        if (r == null) return true;
+        if (isGameThread()) {
+            r.run();
+            return true;
+        }
+        var done = new java.util.concurrent.CompletableFuture<Void>();
+        try {
+            onGameThread(() -> {
+                try {
+                    r.run();
+                } catch (Throwable t) {
+                    logger().warning("[Yeow] " + what + " failed on the game thread: " + t);
+                } finally {
+                    done.complete(null);
+                }
+            });
+        } catch (Throwable t) {
+            logger().warning("[Yeow] " + what + " could not be scheduled on the game thread: " + t);
+            return false;
+        }
+        try {
+            done.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return true;
+        } catch (Exception e) {
+            logger().warning("[Yeow] " + what + " did not run on the game thread within " + timeoutMs
+                + "ms (" + e.getClass().getSimpleName() + ") — host resources may linger");
+            return false;
+        }
+    }
+
+    /**
      * debug 通道 `command` 节点（运行时内部测试，如性能基准）。
      * **可选接口**：默认不实现（返回 not implemented），平台按需覆写；
      * core 只转发结果，不关心具体逻辑——指令解析、执行线程等均由平台实现负责

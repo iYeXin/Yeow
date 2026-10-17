@@ -4,6 +4,7 @@
 
 - [架构与线程模型](advanced/architecture.md) — 包结构、启动流程、线程模型、插件实体抽象、Worker（虚拟插件）、定时器资源管理、平台无关性、开发模式错误回显
 - [调度器与任务](advanced/scheduler.md) — 三级优先级调度器（时间片预算/自动降级/空闲自旋）、异步 vs 同步、手动分片、任务配置（TaskOptions）
+- [为什么移除同步 API](advanced/sync-api-removal.md) — **决定与缘由**：同步 API 造成的等待环、试过的缓解手段与局限、接受的代价、逃生门与证据索引
 - [事件与回调](advanced/events.md) — 事件桥（EventBridge）、并发/串行、事件处理模式、事件重入死锁
 - [生命周期与热重载](advanced/lifecycle.md) — onInit/onLoad/onUnload、热重载、生产 reload/unload、强杀机制
 - [环境能力与通道](advanced/channels.md) — $_send/$send、各消息通道说明

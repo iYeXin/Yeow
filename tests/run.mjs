@@ -110,6 +110,8 @@ function sh(cmd, args, cwd) {
 /** quickjs 层：桥测试组件 + runtime JUnit（+ 可选 yeow-api 类型检查）。 */
 async function runQuickjs(args) {
   step('protocol capability self-test', () => nodeScript('tests/e2e/protocol-selftest.mjs', []));
+  // 跨语言单一事实来源（事件键 / 任务类型 / 可回写字段 / 版本同构）：纯 Node，零依赖
+  step('cross-language consistency', () => nodeScript('tests/consistency.mjs', []));
   step('quickjs bridge tests', () => nodeScript('tests/quickjs/build.mjs', args.filter((a) => a !== '--api')));
   step('runtime JUnit (maven)', () => sh('mvn', ['-q', 'test'], join(ROOT, 'yeow-runtime', 'jvm')));
   if (has('--api')) step('yeow-api typecheck (tsc)', () => sh('npx', ['--yes', 'typescript@5', 'tsc', '-p', 'yeow-api'], ROOT));

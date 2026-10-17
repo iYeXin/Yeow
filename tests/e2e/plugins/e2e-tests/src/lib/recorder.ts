@@ -54,4 +54,16 @@ export class Recorder {
   has(name: string): boolean {
     return this.results.some((r) => r.name === name);
   }
+
+  /**
+   * 声明一条"套件侧要在服务器输出中核验"的日志标记（`[e2e-log] <LEVEL> <payload>`）。
+   * 同一级别可声明多条——不同代码路径（如 `log.*` API 与 `console.*`）各占一条。
+   */
+  addLogMarker(level: string, payload: string): void {
+    const cur = (this.meta.logMarkers as Record<string, string | string[]> | undefined) ?? {};
+    const prev = cur[level];
+    const list = prev === undefined ? [] : Array.isArray(prev) ? [...prev] : [prev];
+    if (!list.includes(payload)) list.push(payload);
+    this.meta.logMarkers = { ...cur, [level]: list };
+  }
 }

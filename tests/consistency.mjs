@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// 跨语言「单一事实来源」一致性校验（纯 Node、零依赖；纳入 quickjs 层，见 tests/run.mjs）。
+//
+// 本仓库有多处**必须手工保持一致**的声明，此前没有任何自动校验——AGENTS.md 把它们写成硬性
+// 约定（"改一处必须顾及另一处"），却只能靠人记。本脚本把这些约定固化为断言：
+//
+//   1. 事件键：Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` 的 `EventMap`
+//   2. 任务类型：Paper `Tasks.execute` ↔ Folia 任务 switch ↔ `yeow-api` 调用的任务类型
+//   3. 可回写字段（mods）：Paper `applyMods` ↔ Folia `applyMods` ↔ 文档中的"支持回写的字段"表
+//   4. 版本同构：pom / 两个 package.json / 模板依赖范围 / 桥 CHANGELOG / 三个资产 jar 名 / 构建脚本引用
+//
+// 退出码：0 全绿；1 存在不一致（打印缺失与多出的键，便于直接定位）。
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
+const uniq = (a) => [...new Set(a)];
+const matchAll = (text, re, group = 1) => uniq([...text.matchAll(re)].map((m) => m[group]));
+const sorted = (a) => [...a].sort();
+const diff = (a, b) => sorted(a).filter((x) => !sorted(b).includes(x));
+const eq = (a, b) => diff(a, b).length === 0 && diff(b, a).length === 0;
+const list = (a) => (a.length ? a.join(', ') : '(none)');
+
+let failures = 0;
+
+function ok(name, detail = '') {
+  console.log(`  \u2714 ${name}${detail ? '  ' + detail : ''}`);
+}
+function bad(name, detail) {
+  failures++;
+  console.log(`  \u2718 ${name}`);
+  for (const line of String(detail).split('\n')) console.log(`      ${line}`);
+}
+
+/** 两个键集合必须完全相同（可声明允许的单侧例外，例外自身也要精确匹配）。 */
+function sameSet(name, labelA, a, labelB, b, { allowOnlyInA = [], allowOnlyInB = [] } = {}) {
+  const onlyA = diff(a, b);
+  const onlyB = diff(b, a);
+  const unexpectedA = diff(onlyA, allowOnlyInA);
+  const unexpectedB = diff(onlyB, allowOnlyInB);
+  const missingAllowed = diff(allowOnlyInA, onlyA);
+  const extraAllowed = diff(allowOnlyInB, onlyB);
+
+  const problems = [];
+  if (unexpectedA.length) problems.push(`只在 ${labelA}（缺于 ${labelB}）: ${list(unexpectedA)}`);
+  if (unexpectedB.length) problems.push(`只在 ${labelB}（缺于 ${labelA}）: ${list(unexpectedB)}`);
+  // 白名单必须精确：条目不再需要时也要删掉，否则会掩盖后续的真实漂移
+  if (missingAllowed.length) problems.push(`白名单已失效（${labelA} 侧现已存在）: ${list(missingAllowed)}——请从白名单移除`);
+  if (extraAllowed.length) problems.push(`白名单已失效（${labelB} 侧现已存在）: ${list(extraAllowed)}——请从白名单移除`);
+
+  if (problems.length) bad(name, problems.join('\n'));
+  else ok(name, `${a.length} keys${allowOnlyInA.length || allowOnlyInB.length ? ` (+${allowOnlyInA.length + allowOnlyInB.length} declared exception)` : ''}`);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · event keys');
+// ─────────────────────────────────────────────────────────────────────
+const paperEB = read('yeow-runtime/jvm/paper/src/main/java/yeow/paper/EventBridge.java');
+const foliaEB = read('yeow-runtime/jvm/folia/src/main/java/yeow/folia/FoliaEventBridge.java');
+const apiEventTs = read('yeow-api/src/event.ts');
+
+const paperEvents = matchAll(paperEB, /EVENTS\.put\("([^"]+)"/g);
+// Folia 用 switch 注册（可能一条 case 声明多个键，如死亡事件合并注册）
+const foliaEvents = uniq(
+  [...foliaEB.matchAll(/case\s+([^:]*?)\s*->\s*pm\.registerEvent/g)]
+    .flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])),
+);
+// EventMap 是 `type EventMap = { key: XxxEvent; ... }`
+const eventMapBlock = apiEventTs.slice(apiEventTs.indexOf('type EventMap = {'));
+const apiEvents = matchAll(eventMapBlock.slice(0, eventMapBlock.indexOf('\n};') + 3), /^\s{2}([A-Za-z][A-Za-z0-9]*)\??:/gm);
+
+// permissionCheck 是 Yeow 生态权限检查（不是 Bukkit 事件），只存在于 API 侧
+const API_ONLY_EVENTS = ['permissionCheck'];
+sameSet('事件键 Paper ↔ Folia', 'Paper', paperEvents, 'Folia', foliaEvents);
+sameSet('事件键 Paper ↔ yeow-api EventMap', 'Paper', paperEvents, 'EventMap', apiEvents, { allowOnlyInB: API_ONLY_EVENTS });
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · task types');
+// ─────────────────────────────────────────────────────────────────────
+const paperTasks = matchAll(read('yeow-runtime/jvm/paper/src/main/java/yeow/task/Tasks.java'), /case\s+"([^"]+)"\s*->/g);
+const foliaTaskSrc = read('yeow-runtime/jvm/folia/src/main/java/yeow/folia/FoliaTasks.java');
+const foliaTasks = matchAll(foliaTaskSrc, /case\s+"([^"]+)"\s*(?:,|->)/g);
+
+// Folia 把"配方形状"写成了嵌套 switch，简单正则会连它们一起取出。白名单必须精确匹配：
+// 新增任何真实漂移仍会失败，而这些条目一旦消失也会提示移除白名单（见 sameSet）。
+const FOLIA_NESTED_SWITCH_CASES = ['blast', 'campfire', 'furnace', 'shaped', 'shapeless', 'smoker'];
+sameSet('任务类型 Paper ↔ Folia', 'Paper', paperTasks, 'Folia', foliaTasks, { allowOnlyInB: FOLIA_NESTED_SWITCH_CASES });
+
+// yeow-api 里经 call()/post() 调用的任务类型必须都被运行时实现（防 API 指向不存在的任务）
+const apiDir = join(ROOT, 'yeow-api', 'src');
+const apiSrc = readdirSync(apiDir).filter((n) => n.endsWith('.ts')).map((n) => read(join('yeow-api', 'src', n))).join('\n');
+const apiTasks = uniq(
+  [...apiSrc.matchAll(/\b(?:call|post)(?:<[^>]*>)?\(\s*'([a-z][A-Za-z0-9]*\.[A-Za-z0-9._]+)'/g)].map((m) => m[1]),
+);
+const apiTasksMissing = diff(apiTasks, paperTasks);
+if (apiTasksMissing.length) bad('yeow-api 引用的任务类型均已实现', `运行时未实现: ${list(apiTasksMissing)}`);
+else ok('yeow-api 引用的任务类型均已实现', `${apiTasks.length} referenced`);
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · writable event fields (mods)');
+// ─────────────────────────────────────────────────────────────────────
+// `\bm\.containsKey` 精确匹配 applyMods 顶层的 m；嵌套 Location/ItemStack 读取用的是 mm
+const modsKeys = (src) => matchAll(src, /\bm\.containsKey\("([^"]+)"\)/g);
+const paperMods = modsKeys(paperEB);
+const foliaMods = modsKeys(foliaEB);
+sameSet('可回写字段 Paper ↔ Folia', 'Paper', paperMods, 'Folia', foliaMods);
+
+/** 从 api/event.md 的"支持回写的字段"表里取出第二列的反引号标识符；找不到表头返回 null。 */
+function docModFields(rel, marker) {
+  const text = read(rel);
+  const start = text.indexOf(marker);
+  // 表头找不到时**必须显式失败**：否则取到空集合会让"文档 ↔ 代码"比较假绿
+  if (start < 0) return null;
+  const end = text.indexOf('\n###', start);
+  const block = text.slice(start, end < 0 ? undefined : end);
+  const fields = [];
+  for (const raw of block.split('\n')) {
+    // 该表写在 VitePress 引用块里（每行以 `> ` 开头），先剥掉引用前缀
+    const line = raw.replace(/^\s*>\s?/, '').trim();
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|');
+    if (cells.length < 4) continue;
+    for (const m of cells[2].matchAll(/`([^`]+)`/g)) fields.push(m[1]);
+  }
+  return uniq(fields);
+}
+const MODS_TABLE_MARKER = {
+  cn: '**支持回写的字段**',
+  en: '**Fields supporting writeback**',
+};
+for (const [label, rel] of [['cn', 'yeow-doc-website/docs/cn/api/event.md'], ['en', 'yeow-doc-website/docs/en/api/event.md']]) {
+  const docFields = docModFields(rel, MODS_TABLE_MARKER[label]);
+  if (docFields == null) {
+    bad(`可回写字段 Paper ↔ 文档(${label})`, `文档中找不到可回写字段表（表头应为 ${MODS_TABLE_MARKER[label]}）：${rel}`);
+    continue;
+  }
+  sameSet(`可回写字段 Paper ↔ 文档(${label})`, 'Paper', paperMods, `docs(${label})`, docFields);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · version identity');
+// ─────────────────────────────────────────────────────────────────────
+const one = (re, text, label) => {
+  const m = text.match(re);
+  if (!m) { bad(`无法解析版本：${label}`, `正则未命中：${re}`); return null; }
+  return m[1];
+};
+
+const runtimePom = read('yeow-runtime/jvm/pom.xml');
+const templatePom = read('yeow-template/pom.xml');
+const paperPom = read('yeow-runtime/jvm/paper/pom.xml');
+const foliaPom = read('yeow-runtime/jvm/folia/pom.xml');
+const templatePkg = JSON.parse(read('create-yeow/templates/default/package.json'));
+const buildJs = read('create-yeow/templates/default/.yeow/build.js');
+const devServerJs = read('create-yeow/templates/default/.yeow/dev-server.js');
+const assetDir = join(ROOT, 'create-yeow', 'templates', 'default', '.yeow', 'assets');
+
+const parentArtifact = /<artifactId>yeow-runtime-parent<\/artifactId>\s*<version>([^<]+)<\/version>/;
+const found = {
+  'runtime parent pom': one(parentArtifact, runtimePom, 'yeow-runtime/jvm/pom.xml'),
+  'pom <quickjs.version>': one(/<quickjs\.version>([^<]+)<\/quickjs\.version>/, runtimePom, 'quickjs.version'),
+  'paper module parent': one(parentArtifact, paperPom, 'paper/pom.xml parent'),
+  'folia module parent': one(parentArtifact, foliaPom, 'folia/pom.xml parent'),
+  'template pom': one(/<artifactId>yeow-template<\/artifactId>\s*<version>([^<]+)<\/version>/, templatePom, 'yeow-template/pom.xml'),
+  'template → runtime dep': one(/<artifactId>yeow-runtime<\/artifactId>\s*<version>([^<]+)<\/version>/, templatePom, 'yeow-template/pom.xml dep'),
+  'yeow-api package.json': JSON.parse(read('yeow-api/package.json')).version,
+  'create-yeow package.json': JSON.parse(read('create-yeow/package.json')).version,
+  'template yeow-api range': String(templatePkg.dependencies['yeow-api']).replace(/^[\^~]/, ''),
+  'quickjs CHANGELOG (top)': one(/^## (\d+\.\d+\.\d+)\b/m, read('quickjs-wrapper/CHANGELOG.md'), 'quickjs-wrapper/CHANGELOG.md'),
+  'build.js template jar': one(/yeow-template-([\d.]+)\.jar/, buildJs, 'build.js 引用的模板 jar'),
+  'dev-server.js runtime jar': one(/yeow-runtime-([\d.]+)\.jar/, devServerJs, 'dev-server.js 引用的运行时 jar'),
+};
+const runtimeJar = readdirSync(assetDir).join(' ').match(/yeow-runtime-([\d.]+)\.jar/);
+const foliaJar = readdirSync(assetDir).join(' ').match(/yeow-runtime-folia-([\d.]+)\.jar/);
+const templateJar = readdirSync(assetDir).join(' ').match(/yeow-template-([\d.]+)\.jar/);
+found['assets yeow-runtime-<v>.jar'] = runtimeJar ? runtimeJar[1] : null;
+found['assets yeow-runtime-folia-<v>.jar'] = foliaJar ? foliaJar[1] : null;
+found['assets yeow-template-<v>.jar'] = templateJar ? templateJar[1] : null;
+
+const declared = Object.entries(found).filter(([, v]) => v != null);
+const versions = uniq(declared.map(([, v]) => v));
+if (versions.length === 1) {
+  ok('版本同构', `${versions[0]} — ${declared.length} 处声明一致`);
+} else {
+  bad('版本同构', '版本不一致：\n' + declared.map(([k, v]) => `${v.padEnd(10)} ${k}`).join('\n'));
+}
+
+// 资产目录必须**恰好**是三个版本一致的 jar（防止陈旧 jar 被提交进来）
+const assetJars = readdirSync(assetDir).filter((n) => n.endsWith('.jar')).sort();
+const v = versions[0] ?? '0.0.0';
+const wantJars = [`yeow-runtime-${v}.jar`, `yeow-runtime-folia-${v}.jar`, `yeow-template-${v}.jar`].sort();
+if (eq(assetJars, wantJars)) ok('模板资产 jar 集合', assetJars.join(', '));
+else bad('模板资产 jar 集合', `期望 ${wantJars.join(', ')}\n实际 ${assetJars.join(', ')}`);
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · template mirrors');
+// ─────────────────────────────────────────────────────────────────────
+// `docs/cn/sitemap.md` 是**手工维护**的页面索引，由 yeow-doc-website 的 `npm run build`
+// （scripts/build-docs-zip.mjs 的 copyFileSync）复制成模板里的 sitemap.md——它是**提交物**：
+// 一旦滞后，用脚手架新建的项目就会拿到过期的站点地图。此前只能靠人记得重新构建。
+const SITEMAP_SRC = 'yeow-doc-website/docs/cn/sitemap.md';
+const SITEMAP_DST = 'create-yeow/templates/default/sitemap.md';
+const normEol = (s) => s.replace(/\r\n/g, '\n'); // 跨平台检出（autocrlf）不应造成假失败
+if (!existsSync(join(ROOT, SITEMAP_DST))) {
+  bad('模板镜像 sitemap.md', `文件不存在：${SITEMAP_DST}`);
+} else if (normEol(read(SITEMAP_SRC)) === normEol(read(SITEMAP_DST))) {
+  ok('模板镜像 sitemap.md', `与 ${SITEMAP_SRC} 一致`);
+} else {
+  bad('模板镜像 sitemap.md',
+    `${SITEMAP_DST} 与 ${SITEMAP_SRC} 不一致——请在 yeow-doc-website 下运行 npm run build` +
+    `（scripts/build-docs-zip.mjs 会复制该文件），或直接把源文件复制过去后提交`);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+console.log(`\n${failures === 0 ? '\u2714 consistency: all checks passed' : `\u2718 consistency: ${failures} check(s) failed`}\n`);
+process.exit(failures === 0 ? 0 : 1);

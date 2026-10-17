@@ -115,6 +115,18 @@ public class YeowConfig {
     /** 同步 task 调用超时（毫秒），默认 10000。 */
     public long taskSyncTimeoutMs() { return getInt("task-sync-timeout-ms", 10000); }
 
+    /**
+     * `http` 通道：JS 侧从未 `respond` 的请求多久后被清扫（毫秒，默认 30000）。
+     * 超时后运行时回 503 并关闭连接，防止连接与 `httpPending` 无界增长。
+     */
+    public long httpPendingTimeoutMs() { return getInt("http.pending-timeout-ms", 30_000); }
+
+    /**
+     * `http` 通道：挂起请求的清扫间隔（毫秒，默认 10000）——实际超时触发在
+     * `pending-timeout-ms` ~ `pending-timeout-ms + sweep-interval-ms` 之间。
+     */
+    public long httpSweepIntervalMs() { return getInt("http.sweep-interval-ms", 10_000); }
+
     /** util 通道单次输入上限（原始字节，默认 256 MiB）。 */
     public int utilMaxInputBytes() { return getInt("util.max-input-bytes", 256 * 1024 * 1024); }
     /** util 通道 gzip 解压输出上限（原始字节，默认 256 MiB）。 */
@@ -128,15 +140,6 @@ public class YeowConfig {
      * 回退 ZipFile 直读。`<= 0` 表示不限制。
      */
     public long assetsCacheMaxBytes() { return getInt("assets.cache-max-bytes", 30 * 1024 * 1024); }
-
-    /**
-     * 是否允许加载不可信原生服务（默认 true）。
-     * true = 声明原生服务的插件正常加载，加载时打印醒目的不可信警告；
-     * false = 申请了 `service:registerNative` 权限的插件拒绝加载。
-     * 二进制 SHA-256 声明校验不受此开关影响（始终在注册时校验）。
-     * 在线安全性校验（比对官方维护的安全清单）能力已在规划中，届时命中清单的
-     * 二进制可免警告加载。
-     */
 
     /** Folia：in-flight 任务上限（同时投递未完成数），默认 100（folia section）。 */
     public int maxInflight() { return getInt("folia.max-inflight", 100); }
@@ -157,6 +160,14 @@ public class YeowConfig {
      */
     public int migrationThreshold() { return getInt("folia.migration-threshold", 2); }
 
+    /**
+     * 是否允许加载不可信原生服务（默认 true）。
+     * true = 声明原生服务的插件正常加载，加载时打印醒目的不可信警告；
+     * false = 申请了 `service:registerNative` 权限的插件拒绝加载。
+     * 二进制 SHA-256 声明校验不受此开关影响（始终在注册时校验）。
+     * 在线安全性校验（比对官方维护的安全清单）能力已在规划中，届时命中清单的
+     * 二进制可免警告加载。
+     */
     public boolean nativeServiceAllowUntrusted() { return getBool("native-service-allow-untrusted", true); }
 
     /** service 请求超时（毫秒，默认 30000）；超时后挂起请求被拒绝。 */
@@ -198,6 +209,10 @@ public class YeowConfig {
         m.put("idle-spin-us", 100);                // Paper 专用（Folia 用 folia.scheduler-idle-wait-us）
         m.put("concurrent-events", true);
         m.put("task-sync-timeout-ms", 10000);
+        var http = new LinkedHashMap<String, Object>();
+        http.put("pending-timeout-ms", 30_000);   // 从未 respond 的 http 请求：超时后 503 关闭
+        http.put("sweep-interval-ms", 10_000);    // 挂起请求的清扫间隔
+        m.put("http", http);
         var util = new LinkedHashMap<String, Object>();
         util.put("max-input-bytes", 256 * 1024 * 1024);   // util 通道单次输入上限（原始字节）
         util.put("max-output-bytes", 256 * 1024 * 1024);  // gzip 解压输出上限（防压缩炸弹）

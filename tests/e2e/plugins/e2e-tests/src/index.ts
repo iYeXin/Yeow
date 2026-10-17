@@ -7,6 +7,7 @@ import { onLoad, eventOn, log, Player } from 'yeow-api';
 import { Recorder } from './lib/recorder.js';
 import { state } from './lib/state.js';
 import { discoverEndpoint, fetchConfig, postReady, postReport, clientNext } from './lib/report.js';
+import { registerSharedProbeCommand } from './lib/probe-command.js';
 import type { SuiteCtx } from './lib/suite.js';
 import { SUITES } from './suites/index.js';
 import { tickScaledMs, tpsText, waitAdaptive, waitFor } from './lib/wait.js';
@@ -30,7 +31,7 @@ onLoad(async () => {
 
   let cfg;
   try {
-    cfg = await fetchConfig(ep);
+    cfg = await fetchConfig(ep, NAME);
   } catch (e) {
     log.error(`[e2e] config fetch failed: ${err(e)}`);
     return;
@@ -49,6 +50,19 @@ onLoad(async () => {
     log.info(`[e2e] suite filter: ${selected.map((s) => s.name).join(', ') || '(none)'}`);
   }
   const expectQuit = selected.some((s) => s.name === 'events');
+
+  // 重进入（套件的重载探针触发）：**只**重建 net 监听并立刻声明就绪。
+  // 静态套件已在首次入口验证过，重跑只会拖慢探针、产生一堆无人查看的重复断言，
+  // 并让停服时要等的入口工作变长。这里不产生断言——探针本身才是断言。
+  // 例外：套件在重载**之后**还要派发 `e2eshared`（跨插件同名命令注销探针），
+  // 命令注册会随卸载被平台清理，因此这里必须把它补回来（否则探针会因"命令不存在"假失败）。
+  if (cfg.reentry) {
+    registerSharedProbeCommand();
+    const net = selected.find((s) => s.name === 'net');
+    if (net?.run) { try { await net.run(ctx); } catch { /* 探针不记录断言 */ } }
+    try { await postReady(ep, NAME, state.httpPort || undefined); } catch { /* 同上 */ }
+    return;
+  }
 
   // 假玩家加入 → 交互套件（注册事件处理器 / 发起协同交互）
   eventOn('playerJoin', (e) => {
@@ -72,9 +86,11 @@ onLoad(async () => {
 
   // 2) 协同阶段：等交互套件就绪（客户端脚本依赖已注册的命令/事件与已打开的窗口）
   //    → 声明就绪（带自建 http server 端口）→ **逐用例请求**客户端执行（测试主进程驱动）
+  //    重进入（套件的重载探针触发）时不再有假玩家，跳过交互等待与客户端循环，只重新声明就绪——
+  //    否则会白等 `waitAdaptive` 的上限，而清扫探针正等着这次就绪带来的新端口。
   if (cfg.clients > 0) {
-      if (!(await waitAdaptive(() => state.onJoinDone, 20000))) {
-        rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(20000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
+    if (!(await waitAdaptive(() => state.onJoinDone, 20000))) {
+      rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(20000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
     }
     try {
       await postReady(ep, NAME, state.httpPort || undefined);
@@ -135,7 +151,9 @@ onLoad(async () => {
     bench: rec.meta.bench as unknown[] | undefined,
     blocks: rec.meta.blocks as unknown[] | undefined,
     tps: rec.meta.tps,
-    logMarkers: rec.meta.logMarkers as Record<string, string> | undefined,
+    logMarkers: rec.meta.logMarkers as Record<string, string | string[]> | undefined,
+    // 重载探针信号：本行在 onLoad 早期输出（静态套件之前），因此重载后可毫秒级确认
+    reloadMarker: '[e2e] start',
   });
   log.info(`[e2e] report sent: ${ok} ok / ${rec.results.length - ok} fail`);
 });

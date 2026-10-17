@@ -83,11 +83,15 @@
 ```json
 {
   "sender": { "name": "<name>", "uuid": "<uuid>", "isPlayer": true },
-  "args": ["<typed arg1>", "<typing arg2>"]
+  "args": ["<typed arg1>", "<typing arg2>"],
+  "_reqId": "<tab:cmd#N>"
 }
 ```
 
 - `args` 的最后一个元素为正在输入中的参数（可能为空字符串）
+- `_reqId` 为**本次补全请求**的唯一 id（同事件的 `_eventId` 手法）——必须原样带回 `command.tabComplete`；
+  不要用 `completerCbId` 代替：它是"每条命令一个"的持久 id，并发请求（两名玩家同时按 Tab）
+  无法区分，会互相覆盖等待槽位
 - 补全器**必须**通过 `command.tabComplete` 任务返回结果
 
 ### `command.tabComplete`
@@ -99,13 +103,13 @@
 {
   "type": "command.tabComplete",
   "params": {
-    "callbackId": "<cbId>",
+    "callbackId": "<_reqId>",
     "completions": ["<suggestion1>", "<suggestion2>"]
   }
 }
 ```
 
-`callbackId` 必须与 `command.register` 时传入的 `completerCbId` 完全一致。
+`callbackId` 必须是补全请求中携带的 `_reqId`（原样回传）。
 
 - **返回**：不产生返回值（`true`）
 

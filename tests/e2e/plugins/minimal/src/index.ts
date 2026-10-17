@@ -1,6 +1,6 @@
 // 极简 e2e 冒烟插件：只做轻量同步检查（+ 一条 fetch 帧回归），验证运行时能加载并执行插件、
 // 经**套件 HTTP 端点**回传报告（日志不再承载结果）。不依赖假玩家。
-import { onLoad, log, getEnv, getVersionSync, getMaxPlayersSync, readFileSync, existsSync, request } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, log, getEnv, getVersionSync, getMaxPlayersSync, readFileSync, existsSync, request } from 'yeow-api';
 
 const NAME = 'minimal';
 interface Result { name: string; ok: boolean; detail?: string; info?: string }
@@ -45,6 +45,19 @@ onLoad(async () => {
   const base = endpoint();
   if (!base) { log.error('[e2e] suite endpoint missing (e2e.json)'); return; }
 
+  // 跨插件同名命令探针的**对侧**：与 e2e-tests 注册同名命令 `e2eshared`。
+  // Bukkit 允许同名命令并存（第二个注册者落到 `fallbackPrefix:name`）；套件在报告到齐后用
+  // `/yeow unload minimal` 卸载本插件，随后复核 e2e-tests 的那一份**仍可解析**——
+  // 守护"注销按名字匹配会把别的插件同名命令一起摘掉"这一缺陷。
+  registerCommand('e2eshared', {
+    description: 'shares its name with the e2e-tests plugin (command-ownership probe)',
+    executor: (payload) => {
+      // 回显自身身份：套件据此判定"同名命令到底由哪个插件执行"，从而与加载先后无关
+      const phase = payload.args?.[0] ?? 'none';
+      log.info(`[e2e-log] INFO e2eshared-${phase}-minimal`);
+    },
+  });
+
   // fetch 上行帧回归：命中套件端点即证明 `$send('http','requestAsync',…)` 帧正确
   // （修复前 polyfill 把 {t,p} 信封塞进第二个参数 → 必然 reject）。
   await new Promise<void>((resolve) => {
@@ -62,11 +75,17 @@ onLoad(async () => {
   try {
     await request(`${base}/report`, {
       method: 'POST',
-      body: JSON.stringify({ plugin: NAME, ok, fail: results.length - ok, results }),
+      body: JSON.stringify({ plugin: NAME, ok, fail: results.length - ok, results, reloadMarker: '[e2e] report sent' }),
       timeout: 8000,
     });
     log.info(`[e2e] report sent: ${ok} ok / ${results.length - ok} fail`);
   } catch (e) {
     log.error(`[e2e] report failed: ${detail(e)}`);
   }
+});
+
+// 卸载信号：套件的「跨插件同名命令注销」探针据此确认本插件已下线，再复核 e2e-tests 的同名命令。
+// 有意**不**写进报告的 logMarkers——探针可能因插件/套件筛选被跳过，声明了反而会产生假失败。
+onUnload(() => {
+  log.info('[e2e-log] INFO minimal-unloaded');
 });

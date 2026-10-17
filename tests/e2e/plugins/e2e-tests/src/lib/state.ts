@@ -16,6 +16,8 @@ export const state = {
   httpPort: 0,
   httpHits: 0,
   httpLastQuery: '',
+  /** `/hang`（故意不应答）被请求的次数——套件用它确认挂起请求确实打到过插件。 */
+  httpHangs: 0,
   /** 交互套件（onJoin）是否已全部完成——orchestrator 在 POST /ready 前等待它。 */
   onJoinDone: false,
   /** 事件观测值（事件处理器写入，套件断言读取）。 */

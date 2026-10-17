@@ -22,7 +22,7 @@ npm run build                    # 产出标准 Paper JAR + 平台无关 .yeow.z
 
 | 目录                                    | 语言       | 作用                                                                                                              |
 | --------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`yeow-runtime`](yeow-runtime/)         | Java 21    | **核心运行时**（Paper 系插件）：QuickJS 上下文管理、三级优先级调度器、事件/命令桥、Service、Profile 预警与全量分析 |
+| [`yeow-runtime`](yeow-runtime/)         | Java 17    | **核心运行时**（Paper 系插件）：QuickJS 上下文管理、三级优先级调度器、事件/命令桥、Service、Profile 预警与全量分析 |
 | [`yeow-api`](yeow-api/)                 | TypeScript | 插件开发期 npm 依赖：OOP 封装全部底层协议（Player/World/Event/Command/Service…），构建时随插件 bundle             |
 | [`create-yeow`](create-yeow/)           | Node.js    | `npm create yeow` 脚手架：交互式项目模板、dev-server（Paper + 热重载 + source-map 错误定位）、构建脚本            |
 | [`yeow-template`](yeow-template/)       | Java 21    | 空 JAR 骨架（`Bootstrap` 类），构建时注入 JS 代码生成标准 Paper 插件 JAR                                          |
@@ -67,7 +67,7 @@ node tests/run.mjs full-folia   # 全量层（Folia）：复用同一套件核�
 
 完整文档见 [yeow-doc-website/docs/cn/getting-started.md](yeow-doc-website/docs/cn/getting-started.md)。
 
-1. **安装运行时**：将 `yeow-runtime-0.7.0.jar` 放入服务器 `plugins/`
+1. **安装运行时**：将 `yeow-runtime-0.8.0.jar` 放入服务器 `plugins/`
 2. **创建插件**：`npm create yeow@latest -- -y && cd my-plugin && npm install`
 3. **开发**：`npm run dev`（自动下载 Paper、启动热重载）
 4. **构建**：`npm run build` → `dist/<name>-<version>.jar` + `.yeow.zip`

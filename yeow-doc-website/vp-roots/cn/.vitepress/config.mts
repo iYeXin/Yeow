@@ -158,6 +158,7 @@ export default defineConfig({
                     { text: '进阶索引', link: '/advanced' },
                     { text: '架构与线程模型', link: '/advanced/architecture' },
                     { text: '调度器与任务', link: '/advanced/scheduler' },
+                    { text: '为什么移除同步 API', link: '/advanced/sync-api-removal' },
                     { text: 'Folia 支持', link: '/advanced/folia' },
                     { text: '事件与回调', link: '/advanced/events' },
                     { text: '生命周期与热重载', link: '/advanced/lifecycle' },

@@ -58,14 +58,10 @@ public class PluginThread implements Runnable, PluginEntity {
 
     record HttpConn(String serverId, long createdAt, com.sun.net.httpserver.HttpExchange exchange) {}
 
-    /** HTTP 请求无响应超时：JS 侧从未 respond 时关闭连接并移除（防连接/内存泄漏）。 */
-    private static final long HTTP_PENDING_TIMEOUT_MS = 30_000;
-    private static final long HTTP_SWEEP_INTERVAL_MS = 10_000;
     /** 终止阶段 1：优雅退出等待（等待 JS 侧 unloadDone）。 */
     private static final long TERMINATE_GRACEFUL_MS = 5000;
     /** 终止阶段 3：强杀宽恕期（触发中断后等待线程自行退出）。 */
     private static final long TERMINATE_KILL_GRACE_MS = 1000;
-    private final java.util.concurrent.atomic.AtomicBoolean httpSweepStarted = new java.util.concurrent.atomic.AtomicBoolean();
 
     public void setDevAssetsDir(String d) { devAssetsDir = d; }
     public String getDevAssetsDir() { return devAssetsDir; }
@@ -310,6 +306,12 @@ public class PluginThread implements Runnable, PluginEntity {
     public void run() {
         this.timer = Executors.newSingleThreadScheduledExecutor(r -> { var t = new Thread(r, "timer-" + name); t.setDaemon(true); return t; });
         this.ioExecutor = Executors.newCachedThreadPool(r -> { var t = new Thread(r, "io-" + name); t.setDaemon(true); return t; });
+        // HTTP 挂起清扫：与 timer 执行器**同一生命周期**注册（两者都在本方法创建、都在
+        // cleanupResources 里取消/关闭）。此前用一次性 AtomicBoolean 守卫"首次 listen 时注册一次"，
+        // 热重载后该标志仍为 true 而清扫任务已被取消 → 此后 JS 侧从不 respond 的 HTTP 请求
+        // 永不超时：httpPending 无界增长、客户端连接永久挂起。此处无条件注册即天然对齐。
+        timerFutures.add(timer.scheduleAtFixedRate(this::sweepHttpPending,
+            core.config().httpSweepIntervalMs(), core.config().httpSweepIntervalMs(), TimeUnit.MILLISECONDS));
         try {
             ctx = QuickJSContext.create();
         } catch (Exception e) {
@@ -433,9 +435,6 @@ public class PluginThread implements Runnable, PluginEntity {
                 return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString()));
             }
         });
-
-        // init.js 已定义 console；这里静默插件直接 console.log（日志统一走 $_send → log 通道）
-        ctx.evaluate("if (globalThis.console) { globalThis.console.log = function() {}; }");
     }
 
     /** 共享空参数对象（只读；处理器不得改写）。 */
@@ -549,13 +548,10 @@ public class PluginThread implements Runnable, PluginEntity {
             }
             return null;
         } else if ("lifecycle".equals(channel)) {
-            var params = asObj(p);
-            if ("gc-collect".equals(t)) {
-                var ids = params.getAsJsonArray("ids");
-                for (var el : ids) { core.instances().release(el.getAsString()); }
-                return null;
-            }
-            running = false; return null;
+            // 共用帧语义（见 LifecycleFrame）：gc-collect 是句柄回收上报，**不是**卸载信号。
+            if (yeow.channel.LifecycleFrame.isUnload(t)) { running = false; return null; }
+            for (var id : yeow.channel.LifecycleFrame.collectedIds(asObj(p))) core.instances().release(id);
+            return null;
         } else if ("log".equals(channel)) {
             var params = asObj(p);
             var msg = params.has("message") ? params.get("message").getAsString() : (rawJson != null ? rawJson : params.toString());
@@ -821,9 +817,14 @@ public class PluginThread implements Runnable, PluginEntity {
     }
 
     /** 周期清理：JS 侧从未 respond 的请求（超时）→ 503 关闭，防止连接与内存泄漏。 */
+    /**
+     * HTTP 请求无响应超时与清扫间隔：见 {@link YeowConfig#httpPendingTimeoutMs()} /
+     * {@link YeowConfig#httpSweepIntervalMs()}（此前是写死的 30s/10s 常量，无法在测试里缩短，
+     * 导致"清扫是否生效"这条路径根本无法被 e2e 覆盖）。
+     */
     private void sweepHttpPending() {
         if (httpPending.isEmpty()) return;
-        long cutoff = System.currentTimeMillis() - HTTP_PENDING_TIMEOUT_MS;
+        long cutoff = System.currentTimeMillis() - core.config().httpPendingTimeoutMs();
         httpPending.entrySet().removeIf(e -> {
             var conn = e.getValue();
             if (conn.createdAt() >= cutoff) return false;
@@ -972,7 +973,15 @@ public class PluginThread implements Runnable, PluginEntity {
         try {
             return switch (t) {
                 case "listen" -> {
-                    var pluginName = p.get("pluginName").getAsString(); var callbackId = p.get("callbackId").getAsString(); var port = p.get("port").getAsInt();
+                    // `pluginName` 是**协议遗留字段**：运行时不读取（serverId 用插件**自身**名字构造，见下方 id），
+                    // 因此缺失不再 NPE——规范已把它标注为"接受但忽略"。
+                    // `callbackId` 是**必需**的：它就是下方请求回调的投递目标；缺失时给出明确错误，
+                    // 而不是让它变成一句 NPE 文案（`p.get(..).getAsString()`）。
+                    if (!p.has("callbackId") || p.get("callbackId").isJsonNull() || !p.get("callbackId").isJsonPrimitive()) {
+                        yield gson.toJson(Map.of("err", "listen requires callbackId"));
+                    }
+                    var callbackId = p.get("callbackId").getAsString();
+                    var port = p.get("port").getAsInt();
                     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(port), 0);
                     var id = "plugins/" + name + "/" + (port == 0 ? server.getAddress().getPort() : port);
                     server.createContext("/", exchange -> {
@@ -1003,11 +1012,6 @@ public class PluginThread implements Runnable, PluginEntity {
                     });
                     server.setExecutor(ioExecutor); server.start();
                     httpServers.put(id, server);
-                    // 周期清扫：JS 侧从不 respond 的请求超时后 503 关闭（首次 listen 时启动一次）
-                    if (httpSweepStarted.compareAndSet(false, true)) {
-                        timerFutures.add(timer.scheduleAtFixedRate(this::sweepHttpPending,
-                            HTTP_SWEEP_INTERVAL_MS, HTTP_SWEEP_INTERVAL_MS, TimeUnit.MILLISECONDS));
-                    }
                     yield gson.toJson(Map.of("serverId", id, "port", server.getAddress().getPort()));
                 }
                 case "respond" -> {

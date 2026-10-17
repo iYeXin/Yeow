@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, createWriteStream, statSync, watch, readdirSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, createWriteStream, statSync, watch, readdirSync, rmSync, renameSync } from 'fs';
 import { resolve, dirname, basename } from 'path';
 import { spawn, execSync } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -34,12 +34,58 @@ const HEADLESS = process.argv.includes('--eula') || process.argv.includes('--tim
   || process.argv.includes('--wait') || process.argv.includes('--outfile') || KEEP;
 
 const cfg = JSON.parse(readFileSync(resolve(ROOT, 'yeow.config.json'), 'utf-8'));
-const RUNTIME = resolve(ROOT, '.yeow', 'assets', 'yeow-runtime-0.7.0.jar');
+const RUNTIME = resolve(ROOT, '.yeow', 'assets', 'yeow-runtime-0.8.0.jar');
 
 // Dev server config (optional, from yeow.config.json)
 const devCfg = cfg.dev || {};
 const PAPER_VERSION = devCfg.paperVersion || '1.21.4';
 const PAPER_URL = devCfg.paperJar || null;
+// 开发服务器堆上限（yeow.config.json 的 dev.memory，默认 4G）。此前是写死的 -Xmx4G，
+// 模板里声明了 memory 却没人读——配置项形同虚设。
+const DEV_MEMORY = (devCfg.memory && String(devCfg.memory).trim()) || '4G';
+// 最低 JDK 主版本（yeow.config.json 的 java；规范里定义为"宿主平台要求的 Java 版本"）。
+const MIN_JAVA = Number(cfg.java) > 0 ? Number(cfg.java) : 21;
+
+/**
+ * 解析 java 可执行文件：优先 `$JAVA_HOME/bin/java`，否则 PATH。
+ *
+ * **排除 JBR**（Android Studio 自带的 JetBrains Runtime）：实测被静默采用后服务端 JVM 会
+ * 直接崩溃（0xC0000409）。tests/lib/versions.mjs 出于同一原因排除它——两处口径保持一致。
+ */
+function resolveJavaBin() {
+    const home = process.env.JAVA_HOME;
+    if (home && !/jbr|android/i.test(home)) {
+        const p = resolve(home, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+        if (existsSync(p)) return p;
+    }
+    return 'java';
+}
+const JAVA_BIN = resolveJavaBin();
+
+/**
+ * 启动前校验 JDK 主版本 ≥ `yeow.config.json` 的 `java`：不满足时明确报错，
+ * 而不是让 Paper 抛一段与 JDK 版本相关的晦涩异常（现象上很像"插件坏了"）。
+ * 无法解析版本时只告警、不拦截。
+ */
+function checkJavaVersion() {
+    let text = '';
+    try {
+        // `java -version` 输出到 stderr；用 shell 合并两路再解析（execSync 只回传 stdout）
+        text = execSync(`"${JAVA_BIN}" -version 2>&1`, { stdio: 'pipe' }).toString();
+    } catch (e) {
+        text = String(e.stdout || '') + String(e.stderr || '');
+        if (!text.trim()) { warn(`无法执行 java（${JAVA_BIN}）：${e.message}`); return; }
+    }
+    const m = text.match(/version "?(\d+)[._]/);
+    if (!m) { warn(`无法解析 java 版本（${JAVA_BIN}）——跳过 JDK 版本校验`); return; }
+    const major = Number(m[1]);
+    if (major < MIN_JAVA) {
+        fail(`需要 JDK ${MIN_JAVA}+，当前 ${JAVA_BIN} 是 JDK ${major}`
+            + `（yeow.config.json 的 java 字段；可用 JAVA_HOME 指向正确的 JDK）`);
+        process.exit(1);
+    }
+    info(`Java ${major} (${JAVA_BIN})`);
+}
 let PAPER_PATH = null;
 let PAPER_JAR = null;
 
@@ -92,9 +138,12 @@ let wss = null;
 
 // ── Graceful shutdown ────────────────────────────────────────────
 let cleaning = false;
+/** 由 cleanup() 置位：区分"我们主动停服"与"服务器自己崩了"（后者须以非零码结束）。 */
+let stopping = false;
 function cleanup() {
   if (cleaning) return;
   cleaning = true;
+  stopping = true;
   if (wss) { try { wss.close(); } catch {} }
   if (proc && !proc.killed) {
     try { proc.stdin.write('stop\n'); } catch {}
@@ -138,18 +187,65 @@ function broadcast(msg) {
 }
 
 // ── Download ────────────────────────────────────────────────────
+/**
+ * 停滞上限（socket 连续无数据即失败，5 分钟）：此前没有任何超时，网络挂住会让
+ * `npm run dev` 永久卡住。取值宽松是因为写盘背压会让 socket 短暂空闲——阈值太紧会把
+ * "慢"（实测 50MB 需约 60s）误判成"挂死"，且报出的是底层 aborted，很难排查。
+ */
+const DOWNLOAD_STALL_TIMEOUT_MS = 300_000;
+
+/**
+ * 下载到 `<dest>.part` 后原子改名：失败/截断绝不留下可被当成有效缓存的半成品
+ * （缓存判据是 size > 1MB，半成品可能刚好越过阈值 → 后续以"服务端起不来"的晦涩形式失败）。
+ */
 function download(url, dest) {
     return new Promise((resolve, reject) => {
-        const f = createWriteStream(dest);
-        https.get(url, res => {
-            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { f.close(); download(res.headers.location, dest).then(resolve).catch(reject); return; }
-            if (res.statusCode !== 200) { f.close(); reject(new Error(`HTTP ${res.statusCode}`)); return; }
+        const tmp = dest + '.part';
+        const cleanupTmp = () => { try { rmSync(tmp, { force: true }); } catch {} };
+        const req = https.get(url, res => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.resume();
+                download(res.headers.location, dest).then(resolve).catch(reject);
+                return;
+            }
+            if (res.statusCode !== 200) {
+                res.resume();
+                reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+                return;
+            }
             const total = parseInt(res.headers['content-length'], 10);
             let dl = 0;
-            res.on('data', chunk => { dl += chunk.length; if (total && !HEADLESS) process.stdout.write(`\r   ${c.B}Downloading...${c.r} ${(dl / 1024 / 1024).toFixed(1)}MB / ${(total / 1024 / 1024).toFixed(1)}MB`); });
+            const f = createWriteStream(tmp);
+            let settled = false;
+            const fail = (e) => {
+                if (settled) return;
+                settled = true;
+                try { f.destroy(); } catch {}
+                cleanupTmp();
+                reject(e);
+            };
+            res.on('error', fail);   // 响应流错误此前无人监听 → Promise 永不 settle
+            f.on('error', fail);
+            res.on('data', chunk => {
+                dl += chunk.length;
+                if (total && !HEADLESS) process.stdout.write(`\r   ${c.B}Downloading...${c.r} ${(dl / 1024 / 1024).toFixed(1)}MB / ${(total / 1024 / 1024).toFixed(1)}MB`);
+            });
             res.pipe(f);
-            f.on('finish', () => { f.close(); if (!HEADLESS) process.stdout.write('\n'); resolve(); });
-        }).on('error', e => { f.close(); reject(e); });
+            f.on('finish', () => {
+                if (settled) return;
+                settled = true;
+                f.close(() => {
+                    if (!HEADLESS) process.stdout.write('\n');
+                    if (total && dl !== total) { cleanupTmp(); reject(new Error(`truncated download (${dl}/${total} bytes)`)); return; }
+                    try { renameSync(tmp, dest); } catch (e) { cleanupTmp(); reject(e); return; }
+                    resolve();
+                });
+            });
+        });
+        req.on('error', reject);
+        req.setTimeout(DOWNLOAD_STALL_TIMEOUT_MS, () => {
+            req.destroy(new Error(`download stalled for ${DOWNLOAD_STALL_TIMEOUT_MS}ms: ${url}`));
+        });
     });
 }
 
@@ -171,12 +267,22 @@ async function ensurePaper() {
         mkdirSync(CACHE, { recursive: true });
         info('Downloading Paper...');
         try {
-            const apiUrl = `https://api.papermc.io/v2/projects/paper/versions/${PAPER_VERSION}`;
-            const versions = await fetch(apiUrl).then(r => r.json());
-            const latestBuild = versions.builds[versions.builds.length - 1];
-            const dlUrl = `https://api.papermc.io/v2/projects/paper/versions/${PAPER_VERSION}/builds/${latestBuild}/downloads/paper-${PAPER_VERSION}-${latestBuild}.jar`;
-            await download(dlUrl, PAPER_PATH);
-            if (!HEADLESS) ok('Paper downloaded');
+            // PaperMC **Fill API v3**：v2（api.papermc.io/v2/...）已被上游 sunset，实测返回
+            // 410 Gone —— 只配置 `paperVersion`（文档推荐的用法）的用户会直接下载失败，
+            // 且旧代码把 404/410 的响应体当成功解析，报出的是
+            // "Cannot read properties of undefined (reading 'length')" 这类无意义错误。
+            // 解析口径与 tests/lib/serverjar.mjs 一致：取数字 id 最大的 build，
+            // 下载项为 downloads['server:default']。
+            const apiUrl = `https://fill.papermc.io/v3/projects/paper/versions/${PAPER_VERSION}/builds`;
+            const res = await fetch(apiUrl, { headers: { 'user-agent': 'yeow-dev-server' } });
+            if (!res.ok) throw new Error(`HTTP ${res.status} from ${apiUrl}`);
+            const builds = await res.json();
+            if (!Array.isArray(builds) || builds.length === 0) throw new Error(`no Paper builds for ${PAPER_VERSION}`);
+            const latest = builds.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a), builds[0]);
+            const dl = latest.downloads?.['server:default'] || Object.values(latest.downloads || {})[0];
+            if (!dl || !dl.url) throw new Error(`no downloadable artifact for Paper ${PAPER_VERSION} build ${latest.id}`);
+            await download(dl.url, PAPER_PATH);
+            if (!HEADLESS) ok(`Paper downloaded (build ${latest.id})`);
         } catch (e) {
             fail('Download failed: ' + e.message);
             console.log('  Manually download to: ' + PAPER_PATH);
@@ -220,7 +326,7 @@ async function initServer() {
     if (EULA) {
         if (!existsSync(resolve(SERVER, 'server.properties'))) {
             info('Initializing...');
-            await new Promise(r => { const p = spawn('java', ['-Xmx4G', '-Xms4G', '-jar', jar, '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] }); setTimeout(() => { p.kill(); r(); }, 120000); p.on('exit', r); p.on('error', r); });
+            await new Promise(r => { const p = spawn(JAVA_BIN, [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-jar', jar, '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] }); setTimeout(() => { p.kill(); r(); }, 120000); p.on('exit', r); p.on('error', r); });
         }
         writeFileSync(eula, 'eula=true\n'); ok('EULA auto-accepted');
     } else {
@@ -439,10 +545,16 @@ function startServer() {
     // 注意：不设 -Dstdout.encoding=UTF-8——主路径 stdout 直接继承控制台（stdio: inherit），
     // 强制 UTF-8 会在 GBK 控制台（中文 Windows）产生中文乱码；不设时 JVM 自动匹配控制台编码。
     // headless 路径（管道 + readline 解码）才需要 UTF-8 强制。
-    const jvmArgs = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
+    const jvmArgs = [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-Dfile.encoding=UTF-8', '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
     info(`\nStarting Paper ${PAPER_VERSION} server...`);
-    proc = spawn('java', [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] });
-    proc.on('exit', code => { warn(`Server exited (${code})`); if (wss) wss.close(); process.exit(0); });
+    proc = spawn(JAVA_BIN, [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] });
+    proc.on('exit', code => {
+        warn(`Server exited (${code})`);
+        if (wss) wss.close();
+        // 非计划退出（崩溃）必须以非零码结束：一律 exit(0) 会让 `npm run dev` 在脚本/CI 里
+        // 看起来是成功的，只能靠人读日志才能发现服务端早就挂了。
+        process.exit(stopping ? 0 : (code ?? 1));
+    });
     process.stdin.on('data', d => { if (proc && !proc.killed) try { proc.stdin.write(d); } catch {} });
     if (STOP) { info(`Auto-stop in ${STOP}s`); setTimeout(() => { warn('Auto-stop'); cleanup(); }, STOP * 1000); }
 }
@@ -450,6 +562,9 @@ function startServer() {
 async function main() {
     console.log(`\n${c.b}${c.B}  Yeow Dev Server${c.r}\n`);
     if (!existsSync(RUNTIME)) { fail(`Runtime JAR not found: ${RUNTIME}`); process.exit(1); }
+
+    // JDK 版本前置校验（yeow.config.json 的 java）：两条路径共用，早于任何下载/构建
+    checkJavaVersion();
 
     if (HEADLESS) { await runHeadless(); return; }
 
@@ -503,10 +618,10 @@ async function runHeadless() {
     copyToPlugins(RUNTIME, 'Runtime');
 
     // 编码：确保子进程 stdout 按 UTF-8 输出（Windows 下避免中文字符乱码）
-    const jvmArgs = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8',
+    const jvmArgs = [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8',
         '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
     info(`正在启动 Paper ${PAPER_VERSION}...`);
-    proc = spawn('java', [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc = spawn(JAVA_BIN, [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'] });
     info(`Server PID: ${proc.pid}`);
 
     let started = false, waitTimer = null;
@@ -533,7 +648,8 @@ async function runHeadless() {
 
     proc.on('exit', (code) => {
         if (!done) fail(`服务器提前退出（code ${code}）——见${OUTFILE ? '日志 ' + OUTFILE : '上方输出'}`);
-        finish(1);
+        // done 之后自行退出（例如控制台输入 stop）不是失败——此前一律 finish(1) 会误报
+        finish(done ? 0 : 1);
     });
 }
 

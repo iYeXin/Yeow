@@ -15,9 +15,18 @@ const entry = isTs ? 'src/index.ts' : 'src/index.js';
 
 // ── 类型检查（TS 项目）──
 if (isTs && cfg.typecheck !== false) {
+    // 优先用项目**本地安装**的 typescript（package.json 的 devDependencies）：离线可用、
+    // 版本可复现。原先无条件走 `npx -p typescript` —— 既忽略本地依赖，又需要联网，
+    // 且实际执行的版本与声明版本可能不一致。
+    const localTsc = resolve(root, 'node_modules', 'typescript', 'bin', 'tsc');
+    const hasLocal = existsSync(localTsc);
+    const cmd = hasLocal
+        ? `"${process.execPath}" "${localTsc}" --noEmit`
+        : 'npx -p typescript tsc --noEmit';
     try {
-        execSync('npx -p typescript tsc --noEmit', { cwd: root, stdio: 'pipe' });
-        console.log('  \u2713 Type check passed');
+        execSync(cmd, { cwd: root, stdio: 'pipe' });
+        console.log('  \u2713 Type check passed'
+            + (hasLocal ? '' : ' (via npx — run `npm install` for an offline, version-pinned check)'));
     } catch (e) {
         const out = e.stdout?.toString().trim();
         const err = e.stderr?.toString().trim();
@@ -127,7 +136,7 @@ async function main() {
     console.log('  \u2713 Bundled (' + (statSync(resolve(outDir, 'main.js')).size / 1024).toFixed(1) + ' KB)');
 
     // ── 组装 JAR ──
-    const zip = new AdmZip(resolve(root, '.yeow', 'assets', 'yeow-template-0.7.0.jar'));
+    const zip = new AdmZip(resolve(root, '.yeow', 'assets', 'yeow-template-0.8.0.jar'));
     zip.updateFile('plugin.yml', Buffer.from(
         'name: ' + name + '\n' +
         'version: ' + version + '\n' +

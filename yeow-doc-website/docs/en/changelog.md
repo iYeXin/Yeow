@@ -6,13 +6,27 @@
 
 ## 2026-10-17
 
-> Test suite: parallel multi-version matrix + fake-client payload fixes (no runtime behaviour change).
+> Test suite: parallel multi-version matrix + fake-client payload fixes. **Audit fixes**: runtime defects, cross-language consistency checks and repository-wide CI, toolchain robustness (see repository root `changelog.md` for details).
 
 - **Parallel matrix**: `--matrix-jobs=<N>` runs (platform, version) rows concurrently (the build is done once in a serial `--build-only` pass, then each row starts with `--no-build` and its own reserved port; the run lock is per (platform, version)) — the full 12-row matrix now takes **2.1 minutes**
 
 - **Fake client**: chat and command payloads are built from the version protocol; `chat_message.acknowledged` is a 3-byte buffer; the adapter always writes `server-port`
 
 - **Matrix results** (measured, unified **passed / failed**): Paper — 1.18.2 `120/0`; 1.19.4 / 1.20.4 `116/2`; 1.21.1 `120/0`; 1.21.4 `120/0`; 1.21.8 `119/1`; 26.1.2 `118/2`. Folia — 1.19.4 / 1.20.4 `115/3`; 1.21.4 `118/2`; 1.21.8 `117/3`. Remaining failures: Folia platform differences (`scoreboard`, `player-teleport-event`), `entity-target-event` (1.19.4 / 1.20.4), `client-sneak-event` (1.21.8 / 26.1.2), `world-query` (26.1.2), and the untestable `client-player-command`
+
+- **Runtime defect fixes**: a Worker treated the `lifecycle:gc-collect` handle-reclamation frame as an unload signal (any GC'd JS handle silently killed the Worker); the HTTP pending sweep stopped working after a hot reload (unanswered requests never timed out); unloading a plugin removed **other plugins' same-named commands**; concurrent tab completions shared one wait key (the first timed out, the second got the first one's result); the reload path called host structures off the main thread; `mainTickPump` lacked a top-level guard (one exception stalled every game task)
+
+- **Tests and CI**: new cross-language consistency checks (event keys / task types / writable fields / version identity / template sitemap, wired into the `quickjs` tier) and repository-wide CI (consistency / typescript / java / e2e-paper); new console command channel, reload probe, HTTP sweep probe and cross-plugin command-ownership probe; `console.*` and `log.*` are now verified as two separate log paths; the e2e runtime-jar resolution is anchored (the "fall back to template assets" path used to pick the empty skeleton jar)
+
+- **Toolchain**: atomic downloads with stream-error handling and timeouts; suite timeout armed before server start, stop fallback (no more orphan JVMs); template builds use the local typescript; dev-server reports real exit codes, downloads Paper via Fill API v3, excludes JBR, and honours `dev.memory` / `java`
+
+- **Documentation**: Java target unified to 17 (`yeow-tools` is 21); duplicated changelog section merged; `numPlayers` platform note corrected; read-only event fields marked `readonly` in `yeow-api`
+
+- **New [Advanced · Why the Sync API Is Going Away](advanced/sync-api-removal.md)** (cn + en): the decision to remove every synchronous entry point at the API level, and why - the basic mechanism of executing tasks while spinning (it is **not** a sync-API fallback but the precondition for operating on the game during event handling, which the async API depends on too), why interleaved deadlock can be caught, why event reentrancy is hard, the payoffs and price of Folia's L scheme (task reclaim), the mitigations tried and where each ends (including why the "100ms watchdog" was rejected), the second reason (it closes off V8 / debugging / runtime replaceability), the costs, and the escape hatch
+
+- **The sync-API decision applied to doc consistency**: `advanced/scheduler.md` (cn + en) no longer claims "a small number of sync calls is fine" or "chunk with the sync API" - both now point at the new page, and the manual-chunking example uses async `await` + `postBatch`; two factual errors in that file were corrected (sync tasks default to `normal`, not high priority; assigning to event fields involves no cross-thread round trip)
+
+- **Version 0.7.0 -> 0.8.0 (development line)**: all 15 version-identity declarations bumped (runtime poms x4 / `yeow-template` x2 / `yeow-api` / `create-yeow` / template dependency range / bridge CHANGELOG / build-script references / the three asset jar names); the bridge source is unchanged and was rebuilt from the same tree and reinstalled; the template assets are renamed to `yeow-runtime-0.8.0.jar` / `yeow-runtime-folia-0.8.0.jar` / `yeow-template-0.8.0.jar`
 
 ## 2026-09-24 ~ 2026-09-27
 

@@ -219,7 +219,7 @@ eventOn('blockBreak', (e) => {
 > | `entityRegainHealth` | `amount` | Recovery amount |
 > | `entityTarget` | `target` | Target entity UUID or `null` (clear target) |
 > | `inventoryClick` | `clickedItem` / `cursorItem` | Clicked item / cursor item: `{type, amount?}` (`cursorItem`'s `amount: 0` means clear cursor) |
-> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | See event table (`numPlayers` only Paper supported — Folia's `ServerListPingEvent` base class has no setter) |
+> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | See event table (`numPlayers` requires the dispatched instance to be Paper's `PaperServerListPingEvent` — true on both platforms in practice, since Folia derives from Paper; only a base-class `ServerListPingEvent` makes it read-only) |
 > | All cancellable events | `cancelled` | Cancel |
 
 ### Method 3: Manual Mode complete(mods)

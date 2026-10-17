@@ -117,12 +117,25 @@ node tests/run.mjs quickjs --api                # 追加 yeow-api 类型检查�
 1. **协议能力层自检**（`tests/e2e/protocol-selftest.mjs`，纯 Node）：把从 minecraft-data 推导的
    `caps`（chatKind/chatSignature/positionField/hasPlayerInput/emptyItem…）与已知语义事实对照——
    协议数据漂移时在此先失败，而不是在多版本 e2e 里表现为"服务端不理会我们的动作"。
-2. **QuickJS 桥测试组件**（`tests/quickjs/`）：零依赖 Runner，编译并驱动构建出的 wrapper。
+2. **跨语言一致性校验**（`tests/consistency.mjs`，纯 Node、零依赖）：把 AGENTS.md 里那些
+   "必须手工保持一致"的约定固化为断言——
+   - **事件键**：Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` 的 `EventMap`
+   - **任务类型**：Paper `Tasks.execute` ↔ Folia 任务 switch ↔ `yeow-api` 调用的任务类型
+   - **可回写字段（mods）**：Paper `applyMods` ↔ Folia `applyMods` ↔ `api/event.md` 的字段表（cn + en）
+   - **版本同构**：pom / 两个 `package.json` / 模板依赖范围 / 桥 `CHANGELOG` / 三个资产 jar 名 /
+     `build.js` 与 `dev-server.js` 的引用（15 处声明必须同版本）
+   - **模板镜像**：`create-yeow/templates/default/sitemap.md` 必须与 `yeow-doc-website/docs/cn/sitemap.md`
+     一致（后者由 `npm run build` 复制过去；它是提交物，滞后会让新项目拿到过期站点地图）
+
+   单侧例外（如 `permissionCheck` 仅存在于 API、Folia 嵌套 switch 的配方形状）显式声明且**必须精确**：
+   例外一旦不再需要也会失败，避免白名单掩盖后续真实漂移。改这三处中的任何一处时，本步会直接指出
+   缺了哪个键、哪一处的版本对不上。
+3. **QuickJS 桥测试组件**（`tests/quickjs/`）：零依赖 Runner，编译并驱动构建出的 wrapper。
    - Java 用例（`Cases.java`）：上下文生命周期、值映射、上行/下行、`bindGlobal`/`callHandle`/`callHandleArgs`、`drainJobs`/Promise、异常、线程亲和、不可中断、自引用/超深对象转换有界、二进制编解码原语。
    - JS 语料（`cases/*.js`）：通过注入的 `test()`/`testAsync()`/`assert` 编写。
    - 每个用例使用独立 `QuickJSContext`。退出码反映结果。
-3. **runtime 单元测试**：`mvn -q test`（`yeow-runtime/jvm`，core/paper/folia）。需要本地 Maven 仓库已安装 `wiki.yexin:yeow-quickjs`（见 `CONTRIBUTING.md`）。
-4. `--api`：`tsc -p yeow-api`（默认不执行，避免依赖网络）。
+4. **runtime 单元测试**：`mvn -q test`（`yeow-runtime/jvm`，core/paper/folia）。需要本地 Maven 仓库已安装 `wiki.yexin:yeow-quickjs`（见 `CONTRIBUTING.md`）。
+5. `--api`：`tsc -p yeow-api`（默认不执行，避免依赖网络）。
 
 > 桥层用例**不得**依赖由运行时 `init.js` 注入的全局（`console`、`$dev`、`$binary`、`__plugin` 等），这些属于 `full` 层。
 
@@ -147,9 +160,10 @@ node tests/run.mjs full --server-log --timeout=300
 | 端点 | 方向 | 用途 |
 |---|---|---|
 | `GET /config` | 插件 → 套件 | 取测试配置：`{ blockBench, clients, mcVersion, protocol, caps }`（是否跑方块基准、期望几个假玩家、协议能力） |
-| `POST /ready` | 插件 → 套件 | 声明已就绪（可带自建 http server 端口），套件据此做外部可达性校验 |
+| `POST /ready` | 插件 → 套件 | 声明已就绪（可带自建 http server 端口），套件据此做外部可达性校验（仅首次） |
 | `POST /event` | 插件 → 套件 | 协同事件 ack（事件到达时上报，供客户端脚本闭合回路） |
 | `POST /client-next` | 插件 → 套件 | **逐用例请求**：套件（主进程）运行下一个客户端用例并回传结果（用例顺序由主进程持有） |
+| `POST /console` | 插件 → 套件 | 让套件把一条**服务器控制台指令**写进服务器 stdin（覆盖 `/yeow` 管理命令的唯一途径） |
 | `POST /report` | 插件 → 套件 | 回传断言结果 JSON（`{plugin, ok, fail, results[], joined?, bench?, blocks?, tps?, logMarkers?}`） |
 
 - **服务器日志不再承载测试结果**（旧的 `[YEOW-E2E]` 哨兵已移除），只用于诊断与 **log 通道标记校验**：
@@ -318,7 +332,7 @@ assets/e2e-asset.txt      # assets 通道读取用例（经 getAssetsPath 定位
 ```js
 adapter = {
   name,
-  async start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), [kill()] },
+  async start({ pluginPackages, onLine, onReady, onExit, options }) -> { stop(), kill(), exited()? },
   // 可选 connectClients(ctx) 覆盖默认假玩家；平台完全不兼容时用
 }
 ```
@@ -326,6 +340,49 @@ adapter = {
 `pluginPackages` 为 `[{ name, path }]`（套件构建好的 `.yeow.zip`），适配器负责加载并**写入端点文件**；
 `onLine(line)` 逐行回传日志，`onReady()` 通知就绪（此后套件连接默认假玩家）。
 服务器初始化 / 运行时构件 / 插件包加载 / 停止全部由适配器实现。
+
+**停止语义**：`stop()` 请求优雅停止、`kill()` 强制结束；`exited()`（可选）返回进程是否已退出；
+`command(line)`（可选）向服务器控制台写一条指令。套件在测试结束后调用 `stop()`，**宽限期（20s）内未退出则自动 `kill()`**
+——否则卡住的子 JVM 会在测试进程 `process.exit()` 后变成孤儿，占着端口并锁住 `plugins/Yeow/*.yeow.zip`，
+让下一次运行以 `EPERM` / 端口占用的形式失败。
+
+> **超时时限覆盖启动阶段**：套件在调用 `adapter.start(...)` **之前**就武装 `--timeout`，
+> 因此服务端 jar 的下载/解析与 JVM 启动同样受时限保护（此前 timer 在 `start` 返回后才设置，
+> 最容易挂住的阶段反而没有任何时限）。
+
+### 重载探针（`--no-reload-probe` 关闭）
+
+所有插件报告到齐之后、停止服务器之前，套件会对每个已上报的插件执行一次
+`/yeow reload <plugin>`，并要求它在 30s 内**重新执行入口**，记为套件侧断言
+`reload:re-ready`。判据取先满足者：插件在 `/report` 里声明的 `reloadMarker` 日志行再次出现
+（最快）→ 再次 `/ready` → 再次 `/report`。这一条覆盖了此前完全没有 e2e 的整条链路：
+控制台指令通道（适配器 stdin）→ 运行时卸载/重建插件实体（含平台资源清理）→ 插件重新注册
+事件/命令并重新执行入口。探针放在报告之后执行，不会打断任何既有断言。
+
+紧随其后还有 **HTTP 清扫探针**（`http:sweep-after-reload`）：向插件自建 server 上一个
+**永不应答**的路径发请求，断言运行时在 `http.pending-timeout-ms` 之后回 503 并关闭连接。
+适配器会把运行时配置的 `http.pending-timeout-ms` / `http.sweep-interval-ms` 压到 2s / 500ms，
+所以只需几秒。**覆盖边界**：它走的是 `/yeow reload`（新建插件实体）；"清扫只注册一次且守卫
+不随 `run()` 重置"这一历史缺陷只在 `reloadInternal`（dev 热重载，复用同一对象）上暴露，
+由 core 的 `PluginThreadReloadTest` 守护——两条路径不可互相替代。
+
+**跨插件同名命令注销探针**（`cmd:shared-before-unload` / `cmd:shared-survives-unload`）排在
+**重载探针之前**（`/yeow reload` 会摘除命令条目，缺陷会提前显形而落不到判定点上）：`e2e-tests`
+与 `minimal` 都注册名为 `e2eshared` 的命令（Bukkit 让同名命令并存，第二个注册者落到
+`fallbackPrefix:name` 键下），探针以**完全限定名** `e2e-tests:e2eshared` 在 `/yeow unload minimal`
+前后各派发一次，要求卸载后仍可解析（按名字匹配注册表的旧实现会把这一份也摘掉）。它会真正
+卸载 `minimal`，因此重载探针据 `unloadedByProbe` 跳过该插件。实测记录：两插件同名时**裸名**
+从控制台派发不到任何一个，只有 `<plugin>:<name>` 可用于观测。
+
+**`console.*` 与 `log.*` 两条日志路径分别核验**：`log` 套件同时经 `log.info/warn/error` 与
+`console.log/warn/error` 各输出一条标记，`logMarkers` 支持同一级别声明多条（`rec.addLogMarker`）。
+`console` 由引导脚本 `init.js` 注入，与 `yeow-api` 的 `log.*` 是两个独立入口。
+
+> **未落地的守护（如实记录）**：**并发 Tab 补全**。插件侧能收到两个并发请求（实测 2/2、token 正确），
+> 但新加入的**辅助假客户端收不到任何 `tab_complete` 响应包**（`E2E_CLIENT_TRACE` 下亦无入站包），
+> 疑为夹具的客户端就绪度问题而非运行时缺陷。需要先让辅助客户端"热"起来、或在客户端阶段内
+> 用已就绪的客户端发起，才能建立判定点。`Batch B #4` 的修复目前只有 `command.ts` 的
+> `_reqId` 契约与单测层面的间接覆盖。
 
 - `adapters/minecraft.mjs`：Minecraft JVM 系（Paper/Folia）的共享实现（准备目录、部署 runtime + `.yeow.zip`、
   写 `e2e.json`、**每次运行重建世界数据**、spawn `java`、日志、停止）。

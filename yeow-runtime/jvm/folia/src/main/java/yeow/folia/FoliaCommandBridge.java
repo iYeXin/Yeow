@@ -3,6 +3,7 @@ package yeow.folia;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.defaults.BukkitCommand;
 import org.bukkit.entity.Player;
@@ -23,8 +24,14 @@ public class FoliaCommandBridge {
     static final Gson gson = new Gson();
     private static FoliaRuntime runtime;
     private static FoliaScheduler scheduler;
-    private static final Map<String, List<String>> pluginCommands = new ConcurrentHashMap<>();
+    /**
+     * 插件 → 该插件注册的命令**实例**（注销时按身份匹配，不按名字——Bukkit 允许同名命令并存，
+     * 按名字匹配会连带摘掉其它插件的同名命令）。
+     */
+    private static final Map<String, java.util.Set<Command>> pluginCommands = new ConcurrentHashMap<>();
     private static volatile long timeoutMs = 1000;
+    /** Tab 补全请求序号（每次请求一个独立等待键，见 tabComplete）。 */
+    private static final java.util.concurrent.atomic.AtomicLong tabReqSeq = new java.util.concurrent.atomic.AtomicLong();
 
     public static void init(FoliaRuntime rt, FoliaScheduler sched) {
         runtime = rt;
@@ -77,17 +84,23 @@ public class FoliaCommandBridge {
                 if (compCbId == null || compCbId.isEmpty()) return super.tabComplete(s, l, a);
                 var pt = runtime.core().getPlugin(pluginName);
                 if (pt == null) return super.tabComplete(s, l, a);
-                var pend = SyncCallbackHelper.register(compCbId);
+                // 每次补全请求一个**独立**的等待键（同事件桥的 eventId 手法）：compCbId 是
+                // "每条命令一个"的持久 id，以它作 pend 键时并发请求会互相覆盖（先到者永远
+                // 等不到 complete，双方一起等到超时，补全结果错位/丢失）。
+                var reqId = "tab:" + cmdName + "#" + tabReqSeq.incrementAndGet();
+                var pend = SyncCallbackHelper.register(reqId);
                 pt.postMessage(SyncCallbackHelper.cbMessageObject(compCbId, Map.of(
                     "sender", Map.of("name", s.getName(),
                         "uuid", s instanceof Player p ? p.getUniqueId().toString() : "CONSOLE",
                         "isPlayer", s instanceof Player),
-                    "args", List.of(a))));
+                    "args", List.of(a),
+                    // JS 侧须把该值原样回传到 command.tabComplete 的 callbackId
+                    "_reqId", reqId)));
                 // 进入补全模式（与通用执行器互斥；与事件/其他补全可并发），只取本插件任务
                 SpinPump.spin(scheduler, java.util.Set.of(pluginName), pend::isDone, timeoutMs);
                 var result = (pend.isDone() && pend.getResult() instanceof java.util.List<?> list)
                     ? list.stream().map(Object::toString).toList() : null;
-                SyncCallbackHelper.remove(compCbId);
+                SyncCallbackHelper.remove(reqId);
                 if (result != null) return result;
                 return super.tabComplete(s, l, a);
             }
@@ -105,19 +118,20 @@ public class FoliaCommandBridge {
             FoliaPermissionRegistry.register(perm, permDefault);
         }
         map.register(pluginName.toLowerCase(), cmd);
-        pluginCommands.computeIfAbsent(pluginName, k -> new ArrayList<>()).add(cmdName);
+        // 记录命令**实例**（注销时按身份匹配，见 unregisterAll）
+        pluginCommands.computeIfAbsent(pluginName, k -> ConcurrentHashMap.newKeySet()).add(cmd);
         // 注册后立即同步建议树（旧版不会隐式更新派发树；否则客户端 declare_commands 里没有该命令）
         syncCommands();
         return true;
     }
 
     public static Object unregisterAll(String pluginName) {
-        var names = pluginCommands.remove(pluginName);
-        if (names == null || names.isEmpty()) return true;
+        var owned = pluginCommands.remove(pluginName);
+        if (owned == null || owned.isEmpty()) return true;
         var map = Bukkit.getCommandMap();
         if (map == null) return true;
-        var known = map.getKnownCommands();
-        known.values().removeIf(c -> c instanceof BukkitCommand && names.contains(c.getName()));
+        // 按**条目身份**移除（同 Paper 侧）：按名字匹配会连带摘掉其它插件的同名命令。
+        yeow.util.OwnedEntries.removeAll(map.getKnownCommands(), owned);
         syncCommands();
         return true;
     }

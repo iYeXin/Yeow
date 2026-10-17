@@ -225,26 +225,46 @@ public class PaperScheduler implements TaskScheduler {
      */
     public void mainTickPump() {
         long t0 = System.nanoTime();
-        long budget = effectiveBudgetNs();
-        long deadline = System.nanoTime() + budget;
-        drainPools(budget, deadline);
-        drain(deadline);
-        idleSpin(deadline);
-
-        ProfileSink s = sink;
-        if (s != null) {
-            s.onTick(new TickMetric(System.currentTimeMillis(), System.nanoTime() - t0,
-                highPool.size(), normalPool.size(), lowPool.size()));
+        try {
+            long budget = effectiveBudgetNs();
+            long deadline = System.nanoTime() + budget;
+            drainPools(budget, deadline);
+            drain(deadline);
+            idleSpin(deadline);
+        } catch (Throwable t) {
+            // 顶层保护：本方法是 runTaskTimer 注册的**常驻**任务。异常一旦逃进宿主调度器，
+            // 后续 tick 不再执行任务 —— Yeow 的全部游戏任务就此停摆，而插件侧只表现为
+            // "任务不再返回"（没有错误、没有线索）。宁可跳过一个 tick 并留痕。
+            LOG.log(java.util.logging.Level.SEVERE, "[Yeow] scheduler pump tick failed — tick skipped", t);
         }
-        BudgetScaler sc = budgetScaler;
-        if (sc != null) sc.onTick(!highPool.isEmpty() || !normalPool.isEmpty());
+        tickInstrumentation(t0);
+    }
 
-        int lowSize = lowPool.size();
-        if (lowSize > LOW_QUEUE_WARN_THRESHOLD && System.currentTimeMillis() - lastLowQueueWarnMs > LOW_QUEUE_WARN_INTERVAL_MS) {
-            lastLowQueueWarnMs = System.currentTimeMillis();
-            LOG.warning("[Yeow] LOW priority queue is critically backed up: " + lowSize
-                + " pending tasks (>100k) - a plugin is flooding low-priority async tasks;"
-                + " check scheduler saturation and plugin health");
+    /**
+     * tick 收尾插桩：Profile 样本 + 预算缩放器 + LOW 队列积压告警。
+     *
+     * <p>独立成包内可见方法，便于单测注入会抛异常的 {@link ProfileSink} 验证顶层保护
+     * （插桩属于"只读观测"，其故障绝不能影响调度本身）。
+     */
+    void tickInstrumentation(long t0) {
+        try {
+            ProfileSink s = sink;
+            if (s != null) {
+                s.onTick(new TickMetric(System.currentTimeMillis(), System.nanoTime() - t0,
+                    highPool.size(), normalPool.size(), lowPool.size()));
+            }
+            BudgetScaler sc = budgetScaler;
+            if (sc != null) sc.onTick(!highPool.isEmpty() || !normalPool.isEmpty());
+
+            int lowSize = lowPool.size();
+            if (lowSize > LOW_QUEUE_WARN_THRESHOLD && System.currentTimeMillis() - lastLowQueueWarnMs > LOW_QUEUE_WARN_INTERVAL_MS) {
+                lastLowQueueWarnMs = System.currentTimeMillis();
+                LOG.warning("[Yeow] LOW priority queue is critically backed up: " + lowSize
+                    + " pending tasks (>100k) - a plugin is flooding low-priority async tasks;"
+                    + " check scheduler saturation and plugin health");
+            }
+        } catch (Throwable t) {
+            LOG.log(java.util.logging.Level.WARNING, "[Yeow] tick instrumentation failed — metrics skipped", t);
         }
     }
 

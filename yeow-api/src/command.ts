@@ -64,26 +64,30 @@ export function registerCommand(name: string, options: CommandOptions, taskOptio
       completerFn = completer as CompleterFn;
     }
 
-    const releaseTab = (completions: string[]) => {
-      $send('task', 'command.tabComplete', { params: { callbackId: compCbId, completions }, cb: '' });
+    // 释放补全（回传**本次请求**的 id）。运行时为每次补全请求生成独立 `_reqId`
+    //（注册时的 compCbId 是每条命令一个的持久 id，用它作等待键会让并发 Tab 请求互相覆盖）；
+    // 未下发 `_reqId`（旧运行时）时回退到 compCbId。
+    const releaseTab = (completions: string[], reqId?: string) => {
+      $send('task', 'command.tabComplete', { params: { callbackId: reqId ?? compCbId, completions }, cb: '' });
     };
     compCbId = _registerCallback((data: any) => {
+      const reqId = typeof data?._reqId === 'string' ? data._reqId : undefined;
       try {
         const sender = adaptSender(data.sender);
         if (manualRelease) {
-          completerFn(sender, data.args, (result: string[]) => releaseTab(result));
+          completerFn(sender, data.args, (result: string[]) => releaseTab(result, reqId));
         } else {
           const result = completerFn(sender, data.args);
           if (result && typeof result.then === 'function') {
             // 自动模式不等待 Promise（与事件处理一致）：收到 Promise 视为无补全，
             // 立即释放（空补全）；异步补全请使用手动模式 complete(res)
-            releaseTab([]);
+            releaseTab([], reqId);
           } else {
-            releaseTab(result || []);
+            releaseTab(result || [], reqId);
           }
         }
       } catch (_e) {
-        releaseTab([]);
+        releaseTab([], reqId);
       }
     }, { persistent: true });
   }

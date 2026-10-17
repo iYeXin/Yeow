@@ -29,11 +29,27 @@ class YeowConfigTest {
         assertTrue(cfg.assetsCacheEnabled());
         assertEquals(30L * 1024 * 1024, cfg.assetsCacheMaxBytes());
         assertTrue(cfg.nativeServiceAllowUntrusted());
+        // http 通道挂起清扫：从未 respond 的请求 30s 后 503 关闭，10s 扫一次
+        assertEquals(30_000L, cfg.httpPendingTimeoutMs());
+        assertEquals(10_000L, cfg.httpSweepIntervalMs());
+    }
+
+    /** 清扫时限可配置（e2e 靠它把 40s 级的等待压到几秒，从而覆盖"清扫是否生效"这条路径）。 */
+    @Test
+    void httpSweepTimingsAreConfigurable() throws Exception {
+        var dir = tmp.resolve("http").toFile();
+        var runtime = new File(dir, "runtime");
+        runtime.mkdirs();
+        Files.writeString(new File(runtime, "config.yml").toPath(),
+            "http:\n  pending-timeout-ms: 2000\n  sweep-interval-ms: 500\n");
+        var cfg = new YeowConfig(dir, false);
+        assertEquals(2000L, cfg.httpPendingTimeoutMs());
+        assertEquals(500L, cfg.httpSweepIntervalMs());
+        assertEquals(20_000_000L, cfg.tickBudgetNs()); // 其余默认值仍被补齐（平滑升级）
     }
 
     @Test
-    void foliaDefaults() throws Exception {
-        var cfg = new YeowConfig(tmp.resolve("folia").toFile(), true);
+    void foliaDefaults() throws Exception {        var cfg = new YeowConfig(tmp.resolve("folia").toFile(), true);
         // Folia：预算/自旋语义不同，读 folia section
         assertEquals(20_000_000L, cfg.tickBudgetNs());
         assertEquals(100, cfg.maxInflight());

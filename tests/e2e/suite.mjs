@@ -32,6 +32,16 @@ const MAX_TAIL = 100;
 /** 插件经 log 通道输出的标记行（套件据插件上报的 logMarkers 校验其可见性）。 */
 const LOG_MARKER = /\[e2e-log\]\s+(INFO|WARN|ERROR)\s+(\S+)/;
 
+/** 轮询等待条件成立（重载探针用；插件侧另有一份等价的 lib/wait.ts）。 */
+async function waitFor(pred, timeoutMs, stepMs = 200) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try { if (pred()) return true; } catch { /* 视为未满足 */ }
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
 /**
  * 运行一次 e2e：构建插件包 → 启动上报端口 → 交给适配器启动 → 假玩家协同 → 收集报告 → 聚合。
  * @param {object} adapter 平台适配器
@@ -98,6 +108,140 @@ export async function runSuite(adapter, opts) {
     ? CLIENT_CASE_ORDER.filter((c) => !opts.suites || opts.suites.includes(c) || c === 'quit')
     : [];
   let clientCaseIndex = 0;
+  /** 插件名 → 收到 `/ready` 的次数（重载探针据此判定"重载后再次执行入口"）。 */
+  const readyCount = new Map();
+  /** 插件名 → 收到 `/report` 的次数（含被忽略的重复上报；同上）。 */
+  const reportCount = new Map();
+  /** 插件声明的"重新进入入口"日志标记 → 注册后出现次数（重载探针用，单调递增）。 */
+  const markerHits = new Map();
+  /** 插件名 → 其声明的重载标记（null = 未声明，回退到 /ready 与 /report 判据）。 */
+  const reloadMarkers = new Map();
+  /** 插件名 → 最近一次上报的自建 http server 端口（清扫探针用；重载后端口会变）。 */
+  const pluginHttpPorts = new Map();
+  /** 插件名 → 端口上报次数（清扫探针据此等到**重载之后**的新端口再发挂起请求）。 */
+  const pluginHttpPortUpdates = new Map();
+  /**
+   * 已被"命令归属探针"卸载的插件：后续探针（重载探针）必须跳过它们——
+   * 对已卸载的插件发 `/yeow reload` 只会白等 30s 超时，产生假失败。
+   */
+  const unloadedByProbe = new Set();
+
+  /**
+   * HTTP 挂起清扫探针：请求一个**永不应答**的路径，断言运行时在
+   * `http.pending-timeout-ms` 之后回 503 并关闭连接。
+   *
+   * <p>运行在重载之后，覆盖"重载之后清扫仍然有效"；适配器把运行时配置的
+   * `http.pending-timeout-ms` / `http.sweep-interval-ms` 压到 2s / 500ms，因此只需几秒。
+   *
+   * <p><b>覆盖边界（据实说明）</b>：这里走的是 `/yeow reload`，它会**新建** PluginThread 实体；
+   * 而"清扫只注册一次且守卫不随 run() 重置"这个历史缺陷只在
+   * `PluginThread.reloadInternal`（dev WebSocket 热重载，**复用同一对象**）上暴露——
+   * 本探针**抓不到**它（已用负向测试确认）。那条路径由 core 的
+   * `PluginThreadReloadTest#httpSweepSurvivesReloadInternal` 守护。
+   */
+  const httpSweepProbe = async (portUpdatesBefore) => {
+    for (const name of expected) {
+      if (!pluginHttpPorts.has(name)) continue; // 该插件没有自建 http server
+      // 等到**重载之后**的端口上报：重载会重建监听，旧端口在卸载时已被停止（连不上，
+      // 会得到 fetch failed 而不是我们想验证的 503）。
+      const target = (portUpdatesBefore.get(name) || 0) + 1;
+      const fresh = await waitFor(() => (pluginHttpPortUpdates.get(name) || 0) >= target, 20_000);
+      if (!fresh) {
+        addClientResults(name, [{ name: 'http:sweep-after-reload', ok: false, detail: 'plugin did not report a fresh http port within 20s after the reload' }]);
+        continue;
+      }
+      const port = pluginHttpPorts.get(name);
+      const url = `http://127.0.0.1:${port}/hang`;
+      const t0 = Date.now();
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+        // 正常路径：清扫回 503 并关闭
+        if (res.status !== 503) throw new Error(`expected 503 from the sweep, got ${res.status}`);
+        addClientResults(name, [{ name: 'http:sweep-after-reload', ok: true, info: `503 after ${Date.now() - t0}ms` }]);
+      } catch (e) {
+        addClientResults(name, [{
+          name: 'http:sweep-after-reload', ok: false,
+          detail: `never-answered request was not swept within 15s (${e?.message ?? e}) — `
+            + '请求应在 http.pending-timeout-ms 后被 503 关闭；热重载后失效是该路径的历史缺陷',
+        }]);
+      }
+    }
+  };
+
+  /**
+   * 跨插件**同名命令的注销归属**探针（集成守护 Batch A #3）。
+   *
+   * 两个测试插件都注册名为 `e2eshared` 的命令——Bukkit 的 `SimpleCommandMap` 让同名命令并存
+   * （第二个注册者落到 `fallbackPrefix:name` 键下）。此前注销按 `cmd.getName()` 匹配注册表的**值**，
+   * 于是 `/yeow unload minimal` 会把 e2e-tests 的 `e2e-tests:e2eshared` 一并摘掉。
+   *
+   * 判据用**完全限定名** `e2e-tests:e2eshared` 派发，从而与两个插件的加载先后无关：
+   * 修复后卸载 minimal 只移除它自己的条目，该名字仍可解析（after 标记出现）；
+   * 缺陷存在时解析不到 → 命令不会执行 → after 标记永不出现 → 断言失败。
+   *
+   * 必须放在 `reloadProbe` **之前**：`/yeow reload` 自身就会摘除并重注册命令条目，缺陷会提前显形，
+   * 导致本探针的"卸载前基线"失效（实测过：报错会落在前置检查上而不是判定点上）。
+   * 本探针会真正卸载 minimal，随后的重载探针据 `unloadedByProbe` 跳过它。
+   *
+   * 实测补充（2026-10-17，Paper 1.21.4）：两个插件注册同名命令时，**裸名**从控制台派发**不到任何一个**
+   * （`e2eshared` 不触发任何执行体），只有 `<plugin>:<name>` 完全限定名可观测到——这也是本探针
+   * 选用完全限定名的另一个原因（同样名冲突时的裸名可达性属 Bukkit 命令表行为，不在本仓库范围内）。
+   */
+  const commandOwnershipProbe = async () => {
+    if (typeof handle?.command !== 'function') {
+      op(ui.color.yellow('command-ownership probe skipped: adapter has no console channel'));
+      return;
+    }
+    // 两个插件都在、且 command 套件确实跑过（`e2eshared` 由它注册）才有意义
+    if (!(expected.includes('e2e-tests') && expected.includes('minimal'))) return;
+    if (opts.suites && !opts.suites.includes('command')) return;
+
+    const label = 'e2e-tests:e2eshared';
+    const results = [];
+    const dispatch = (phase) => {
+      handle.command(`${label} ${phase}`);
+      op(`console ${ui.color.dim(`${label} ${phase}`)}`);
+    };
+
+    // ① 基线：卸载前完全限定名可解析
+    dispatch('before');
+    const sawBefore = await waitFor(() => logMarkers.has('INFO:e2eshared-before'), 5_000);
+    if (!sawBefore) {
+      // 基线就不通 → 探针结论无意义，如实报告而不是伪造通过
+      addClientResults('e2e-tests', [{
+        name: 'cmd:shared-survives-unload', ok: false,
+        detail: `${label} did not run even before unloading minimal — probe precondition failed`,
+      }]);
+      return;
+    }
+    results.push({ name: 'cmd:shared-before-unload', ok: true, info: `${label} resolved` });
+
+    // ② 卸载注册了同名命令的 minimal（它自己的卸载信号作为栅栏）
+    handle.command('yeow unload minimal');
+    op(`console ${ui.color.dim('yeow unload minimal')}`);
+    const gone = await waitFor(() => logMarkers.has('INFO:minimal-unloaded'), 30_000);
+    if (!gone) {
+      addClientResults('e2e-tests', [{
+        name: 'cmd:shared-survives-unload', ok: false,
+        detail: 'minimal did not report its unload within 30s — cannot judge command ownership',
+      }]);
+      return;
+    }
+    unloadedByProbe.add('minimal'); // 后续探针不得再对它发 /yeow reload
+
+    // ③ 卸载后：e2e-tests 注册的同名命令必须仍然可解析
+    dispatch('after');
+    const sawAfter = await waitFor(() => logMarkers.has('INFO:e2eshared-after'), 5_000);
+    results.push(sawAfter
+      ? { name: 'cmd:shared-survives-unload', ok: true, info: `${label} still resolved after unloading minimal` }
+      : {
+        name: 'cmd:shared-survives-unload', ok: false,
+        detail: `${label} stopped resolving after /yeow unload minimal — `
+          + 'the unload removed another plugin\'s same-named command (name-based removal)',
+      });
+    addClientResults('e2e-tests', results);
+  };
+
   let settleTimer = null;
   let resolveDone;
   const done = new Promise((r) => { resolveDone = r; });
@@ -150,6 +294,9 @@ export async function runSuite(adapter, opts) {
     const url = req.url || '/';
     try {
       if (req.method === 'GET' && url.startsWith('/config')) {
+        // `?plugin=<name>`：套件**已经收到过**该插件的报告 ⇒ 本次入口是重载探针触发的重进入。
+        // 插件据此跳过交互等待与客户端循环（重进入时没有假玩家），从而快速重新就绪。
+        const who = new URL(url, 'http://127.0.0.1').searchParams.get('plugin');
         return json(res, 200, {
           blockBench: !!opts.blockBench,
           clients: clientCount,
@@ -157,6 +304,7 @@ export async function runSuite(adapter, opts) {
           suites: opts.suites ?? null,
           protocol: opts.protocol ?? null,
           caps: opts.caps ?? null,
+          reentry: !!(who && reports.has(who)),
         });
       }
       if (req.method === 'POST' && url.startsWith('/event')) {
@@ -174,6 +322,22 @@ export async function runSuite(adapter, opts) {
           return json(res, 200, { done: false, error: String(e?.message ?? e) });
         }
       }
+      if (req.method === 'POST' && url.startsWith('/console')) {
+        // 插件 → 主进程：把一条**服务器控制台指令**写进服务器 stdin。
+        // 这是覆盖 `/yeow` 管理命令（reload / unload / install…）的唯一途径，
+        // 此前套件无法向服务器发指令（文档里 `serverCommand` 也因此列为未覆盖）。
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const line = String(body.cmd || '').trim();
+        if (!line) return json(res, 400, { ok: false, err: 'cmd is required' });
+        if (typeof handle?.command !== 'function') return json(res, 200, { ok: false, err: 'adapter has no console channel' });
+        try {
+          handle.command(line);
+          op(`console ${ui.color.dim(line)}`);
+          return json(res, 200, { ok: true });
+        } catch (e) {
+          return json(res, 200, { ok: false, err: String(e?.message ?? e) });
+        }
+      }
       if (req.method === 'POST' && url.startsWith('/ready')) {
         const body = JSON.parse((await readBody(req)) || '{}');
         json(res, 200, { ok: true });
@@ -183,6 +347,13 @@ export async function runSuite(adapter, opts) {
       if (req.method === 'POST' && url.startsWith('/report')) {
         const body = JSON.parse((await readBody(req)) || '{}');
         json(res, 200, { ok: true });
+        if (body && body.plugin) reportCount.set(body.plugin, (reportCount.get(body.plugin) || 0) + 1);
+        // 插件声明的"重新进入入口"标记（可选）：重载探针据此**快速**判定插件已回来。
+        // 没有它就只能等下一次 /ready 或 /report——对入口中间有等待的插件可能要几十秒。
+        if (body && typeof body.reloadMarker === 'string' && body.reloadMarker && !markerHits.has(body.reloadMarker)) {
+          markerHits.set(body.reloadMarker, 0);
+        }
+        reloadMarkers.set(body.plugin, typeof body.reloadMarker === 'string' ? body.reloadMarker : null);
         if (body && body.plugin && !reports.has(body.plugin)) {
           reports.set(body.plugin, body);
           const bad = Number(body.fail || 0);
@@ -212,14 +383,63 @@ export async function runSuite(adapter, opts) {
   /** 插件就绪：校验自建 http server 的外部可达性 + 驱动假客户端协同脚本。 */
   const onPluginReady = async (body) => {
     const plugin = String(body.plugin || 'unknown');
-    op(`ready   ${ui.color.bold(plugin)}${body.httpServerPort ? ui.color.dim(`  httpServer:${body.httpServerPort}`) : ''}`);
+    const first = !readyCount.has(plugin);
+    readyCount.set(plugin, (readyCount.get(plugin) || 0) + 1);
+    op(`ready   ${ui.color.bold(plugin)}${body.httpServerPort ? ui.color.dim(`  httpServer:${body.httpServerPort}`) : ''}`
+      + (first ? '' : ui.color.dim(`  (#${readyCount.get(plugin)})`)));
 
-    // httpServer 可达性校验不依赖假玩家，任何就绪插件都做
+    // httpServer 可达性校验不依赖假玩家，任何就绪插件都做（**仅首次**：重载后端口相同，重复校验无意义）
     if (body.httpServerPort) {
-      addClientResults(plugin, [await checkHttpReachable(body.httpServerPort)]);
+      pluginHttpPorts.set(plugin, body.httpServerPort); // 重载后端口可能变化 → 清扫探针用最新值
+      pluginHttpPortUpdates.set(plugin, (pluginHttpPortUpdates.get(plugin) || 0) + 1);
+      if (first) addClientResults(plugin, [await checkHttpReachable(body.httpServerPort)]);
     }
     // 客户端用例不再在这里一次性跑完：插件就绪后经 /client-next **逐用例请求**，
     // 由 nextClientCase()（测试主进程）驱动——用例独立、单例失败不影响后续。
+  };
+
+  /**
+   * 重载探针：`/yeow reload <plugin>` → 插件必须重新执行入口（再次 `/ready` 或再次 `/report`）。
+   *
+   * <p>覆盖此前完全没有 e2e 的整条链路：控制台指令通道（适配器 stdin）→ 运行时卸载/重建插件实体
+   * （含平台资源清理）→ 插件重新注册事件/命令并重新执行入口。放在所有报告到齐之后执行：
+   * 此刻插件空闲，重载它不会打断任何断言。
+   *
+   * <p>判据（取先满足者）：① 插件在 `/report` 里声明的 `reloadMarker` 日志行**再次出现**
+   * （最快，推荐——对入口中间有等待的插件可能在毫秒级即可确认）；② 再次 `/ready`；③ 再次 `/report`。
+   * 三者都等价于"插件重新执行了入口"，不同测试插件按自身形态选择。
+   */
+  const reloadProbe = async () => {
+    if (typeof handle?.command !== 'function') {
+      op(ui.color.yellow('reload probe skipped: adapter has no console channel'));
+      return;
+    }
+    for (const name of expected) {
+      if (!reports.has(name)) continue; // 没上报（未加载）的插件不重载
+      if (unloadedByProbe.has(name)) {
+        op(ui.color.dim(`reload probe skipped for ${name}: already unloaded by an earlier probe`));
+        continue;
+      }
+      const r0 = readyCount.get(name) || 0;
+      const p0 = reportCount.get(name) || 0;
+      const marker = reloadMarkers.get(name) || null;
+      const m0 = marker ? (markerHits.get(marker) || 0) : 0;
+      const now = Date.now();
+      const back = () => (marker != null && (markerHits.get(marker) || 0) > m0)
+        || (readyCount.get(name) || 0) > r0
+        || (reportCount.get(name) || 0) > p0;
+      try {
+        handle.command(`/yeow reload ${name}`);
+        op(`console /yeow reload ${ui.color.bold(name)}`);
+      } catch (e) {
+        addClientResults(name, [{ name: 'reload:console-command', ok: false, detail: e.message }]);
+        continue;
+      }
+      const ok = await waitFor(back, 30_000);
+      addClientResults(name, [ok
+        ? { name: 'reload:re-ready', ok: true, info: `reloaded + re-entered in ${Date.now() - now}ms${marker ? ' (log marker)' : ''}` }
+        : { name: 'reload:re-ready', ok: false, detail: `plugin did not re-enter within 30s after /yeow reload ${name}` }]);
+    }
   };
 
   const onLine = (line) => {
@@ -228,6 +448,9 @@ export async function runSuite(adapter, opts) {
     if (opts.serverLog) process.stdout.write(line + '\n');
     else { tail.push(line); if (tail.length > MAX_TAIL) tail.shift(); }
 
+    // 重载探针的"重新进入入口"信号（插件在 /report 里声明的 reloadMarker）：
+    // 只累加**注册之后**出现的行，因此天然是单调计数、不会与旧行混淆。
+    for (const [marker, n] of markerHits) if (line.includes(marker)) markerHits.set(marker, n + 1);
     const m = line.match(LOG_MARKER);
     if (m) logMarkers.add(`${m[1]}:${m[2]}`);
 
@@ -258,23 +481,58 @@ export async function runSuite(adapter, opts) {
   };
 
   let handle = null;
-  let timer = null;
+  // 超时**必须在 adapter.start 之前武装**：服务端 jar 的定位/下载与 JVM 启动都在 start 内
+  // 完成（可能访问网络），此前 timer 在 start 返回之后才设置，最容易挂住的阶段反而没有任何
+  // 时限——配合下载无超时会永久卡死。
+  const timer = setTimeout(() => { op(ui.color.yellow(`timeout after ${opts.timeout}s`)); finish(); }, opts.timeout * 1000);
   try {
     handle = await adapter.start({ pluginPackages: packages, onLine, onReady: connectClients, onExit: (code) => { op(ui.color.dim(`server exit ${code}`)); finish(); }, options: opts });
-    timer = setTimeout(() => { op(ui.color.yellow(`timeout after ${opts.timeout}s`)); finish(); }, opts.timeout * 1000);
     await done;
-    clearTimeout(timer);
-    if (!opts.keep) { try { handle.stop(); } catch (e) { op(ui.color.yellow(`stop failed: ${e.message}`)); } }
   } catch (e) {
+    clearTimeout(timer);
     report.hint(`start failed: ${e.message}`);
     if (handle) { try { handle.kill?.() ?? handle.stop(); } catch { /* ignore */ } }
     reportServer.close();
     return 1;
   }
+  clearTimeout(timer);
+  // 重载探针（见 reloadProbe）：所有报告到齐后、停服之前执行；
+  // 紧随其后的清扫探针覆盖"热重载后 HTTP 挂起清扫仍然生效"（曾经失效的那条路径）。
+  if (opts.reloadProbe) {
+    const portUpdatesBefore = new Map(expected.map((n) => [n, pluginHttpPortUpdates.get(n) || 0]));
+    // 顺序：命令归属探针依赖"插件**首次入口**注册的命令"，因此必须排在重载探针之前
+    //（`/yeow reload` 会摘除命令与补全回调，缺陷会提前显形、落不到本探针的判定点上）。
+    // 它会真正卸载 minimal，故重载探针据 unloadedByProbe 跳过它。
+    await commandOwnershipProbe();
+    await reloadProbe();
+    await httpSweepProbe(portUpdatesBefore);
+  }
+  if (!opts.keep) await stopServer(handle, op);
   for (const c of clients) { try { c.disconnect(); } catch { /* ignore */ } }
   reportServer.close();
 
   return aggregate({ reports: [...reports.values()], expected, opts, log, tail, clients, clientCount, clientResults, logMarkers });
+}
+
+/**
+ * 优雅停止服务器，并在宽限期内没退出时**强制结束**。
+ *
+ * <p>`stop()` 只是往 stdin 写 `stop\n`：服务器卡住（例如插件把主线程堵死）时它不会退出，
+ * 而子 JVM 会在测试进程 `process.exit()` 后继续存活——占着端口、锁着
+ * `plugins/Yeow/*.yeow.zip`，下次运行就会以难解释的 `EPERM` / 端口占用失败。
+ * 适配器提供 `exited()` 时按它判定；未提供则直接强杀（保守起见不无限等）。
+ */
+async function stopServer(handle, log, graceMs = 20_000) {
+  try { handle.stop(); } catch (e) { log(ui.color.yellow(`stop failed: ${e.message}`)); }
+  if (typeof handle.exited !== 'function') {
+    try { handle.kill?.(); } catch { /* ignore */ }
+    return;
+  }
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline && !handle.exited()) await new Promise((r) => setTimeout(r, 200));
+  if (handle.exited()) return;
+  log(ui.color.yellow(`server did not stop within ${graceMs}ms — killing it`));
+  try { handle.kill?.(); } catch { /* ignore */ }
 }
 
 /** 校验插件自建 HTTP server 的外部可达性（协同：插件侧断言 handler 收到请求，套件侧断言可被外部访问）。 */
@@ -363,11 +621,14 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     // 套件侧断言：假客户端协同 + httpServer 可达性 + log 通道标记可见性
     const suiteSide = [...(clientResults.get(rep.plugin) || [])];
     if (rep.logMarkers && typeof rep.logMarkers === 'object') {
-      for (const [level, payload] of Object.entries(rep.logMarkers)) {
-        const hit = logMarkers.has(`${level}:${payload}`);
-        suiteSide.push(hit
-          ? { name: `log:${level}`, ok: true, info: `[e2e-log] ${level} ${payload} observed` }
-          : { name: `log:${level}`, ok: false, detail: `marker not found in server output: [e2e-log] ${level} ${payload}` });
+      for (const [level, declared] of Object.entries(rep.logMarkers)) {
+        // 同一级别可声明多条（如 log.* API 与 console.* 各一条），逐条独立核验
+        for (const payload of Array.isArray(declared) ? declared : [declared]) {
+          const hit = logMarkers.has(`${level}:${payload}`);
+          suiteSide.push(hit
+            ? { name: `log:${level}`, ok: true, info: `[e2e-log] ${level} ${payload} observed` }
+            : { name: `log:${level}`, ok: false, detail: `marker not found in server output: [e2e-log] ${level} ${payload}` });
+        }
       }
     }
     if (suiteSide.length) {

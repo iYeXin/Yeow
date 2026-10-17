@@ -3,6 +3,7 @@ package yeow.paper;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.defaults.BukkitCommand;
@@ -24,9 +25,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CommandBridge {
     static final Gson gson = new Gson();
     private final YeowRuntime runtime;
-    private final Map<String, List<String>> pluginCommands = new ConcurrentHashMap<>();
+    /**
+     * 插件 → 该插件注册的命令**实例**（注销时按身份匹配，不按名字——Bukkit 允许同名命令并存，
+     * 按名字匹配会连带摘掉其它插件的同名命令）。
+     */
+    private final Map<String, java.util.Set<Command>> pluginCommands = new ConcurrentHashMap<>();
     private volatile ProfileSink sink;
     private volatile long timeoutMs = 1000;
+    /** Tab 补全请求序号（每次请求一个独立等待键，见 tabComplete）。 */
+    private static final java.util.concurrent.atomic.AtomicLong tabReqSeq = new java.util.concurrent.atomic.AtomicLong();
 
     public CommandBridge(YeowRuntime runtime) {
         this.runtime = runtime;
@@ -83,10 +90,17 @@ public class CommandBridge {
                 var pt = runtime.getPlugin(pluginName);
                 if (pt == null) return super.tabComplete(s, l, a);
                 long t0 = System.nanoTime();
-                var pend = SyncCallbackHelper.register(compCbId);
+                // 每次补全请求一个**独立**的等待键（同事件桥的 eventId 手法）。
+                // 补全回调 compCbId 是"每条命令一个"的持久 id：以它作 pend 键时，同一命令的
+                // 并发请求（两名玩家同时按 Tab）会互相覆盖——先注册者的 Pending 再也等不到
+                // complete，双方都要在主线程上自旋满超时，且补全结果错位/丢失。
+                var reqId = "tab:" + cmdName + "#" + tabReqSeq.incrementAndGet();
+                var pend = SyncCallbackHelper.register(reqId);
                 pt.postMessage(SyncCallbackHelper.cbMessageObject(compCbId, Map.of(
                     "sender", Map.of("name",s.getName(),"uuid",s instanceof Player p?p.getUniqueId().toString():"CONSOLE","isPlayer",s instanceof Player),
-                    "args", List.of(a))));
+                    "args", List.of(a),
+                    // JS 侧须把该值原样回传到 command.tabComplete 的 callbackId
+                    "_reqId", reqId)));
                 long timeout = timeoutMs;
                 var deadline = System.nanoTime() + timeout * 1_000_000;
                 while (System.nanoTime() < deadline && !pend.isDone()) {
@@ -104,7 +118,7 @@ public class CommandBridge {
                 if (ps != null) ps.onCommand(new CommandMetric(pluginName, cmdName, elapsedNs, timedOut));
                 var result = (pend.isDone() && pend.getResult() instanceof java.util.List<?> list)
                     ? list.stream().map(Object::toString).toList() : null;
-                SyncCallbackHelper.remove(compCbId);
+                SyncCallbackHelper.remove(reqId);
                 if (result != null) return result;
                 return super.tabComplete(s, l, a);
             }
@@ -120,7 +134,8 @@ public class CommandBridge {
             } catch (Exception ignored) {}
         }
         map.register(pluginName.toLowerCase(), cmd);
-        pluginCommands.computeIfAbsent(pluginName, k -> new ArrayList<>()).add(cmdName);
+        // 记录命令**实例**（注销时按身份匹配，见 unregisterAll）
+        pluginCommands.computeIfAbsent(pluginName, k -> ConcurrentHashMap.newKeySet()).add(cmd);
         // 注册后**立即同步建议树**：1.21.x 的命令表会隐式更新派发树，旧版（≤1.20.4）不会，
         // 必须显式 syncCommands()，否则客户端的 declare_commands 里没有该命令 → Tab 补全无响应。
         syncCommands();
@@ -128,12 +143,14 @@ public class CommandBridge {
     }
 
     public Object unregisterAll(String pluginName) {
-        var names = pluginCommands.remove(pluginName);
-        if (names == null || names.isEmpty()) return true;
+        var owned = pluginCommands.remove(pluginName);
+        if (owned == null || owned.isEmpty()) return true;
         var map = getBukkitCommandMap();
         if (map == null) return true;
-        var known = map.getKnownCommands();
-        known.values().removeIf(cmd -> cmd instanceof BukkitCommand && names.contains(cmd.getName()));
+        // 按**条目身份**移除：此前按 `cmd.getName()` 匹配注册表的值，会把其它插件注册的**同名**
+        // 命令（SimpleCommandMap 以 `fallbackPrefix:name` 让同名命令并存，裸名键只属于先到者）
+        // 一并摘掉，随后 syncCommands() 还会把它从客户端补全列表里抹掉。
+        yeow.util.OwnedEntries.removeAll(map.getKnownCommands(), owned);
         syncCommands();
         return true;
     }
