@@ -82,3 +82,6 @@ report.md
 rep.md
 *.md.e2e
 *.md.json
+
+# 模板工程的构建中间产物（src 下不应有编译输出）
+create-yeow/templates/default/src/index.js
