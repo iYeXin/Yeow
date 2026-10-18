@@ -6,13 +6,13 @@ Event subscription, cancellation, and completion notifications.
 
 ## Overview
 
-The Yeow event system uses `event.subscribe` to register event listeners and `event.complete` to reply with the processing result, connecting the plugin and game events synchronously/asynchronously.
+The Yeow event system registers listeners with `event.subscribe`. Registration has two modes: **observe** (`mode: "watch"`, read-only, not awaited by the runtime) and **intercept** (default: writable, released with `event.complete`).
 
 ## `event.subscribe`
 
 Subscribes to a game event.
 
-- **Request**: `{ "pluginName": "<name>", "eventType": "<eventType>", "callbackId": "<cbId>" }`
+- **Request**: `{ "pluginName": "<name>", "eventType": "<eventType>", "callbackId": "<cbId>", "mode": "watch"? }`
 - **Return**: `true`
 
 | Field         | Required | Description                                                                                 |
@@ -20,8 +20,9 @@ Subscribes to a game event.
 | `pluginName` | Yes   | Owning plugin name                                                                           |
 | `eventType`  | Yes   | Event name (camelCase, e.g. `playerJoin`), see the [event name table](../event/index.md#事件名称表) |
 | `callbackId` | Yes   | Event handler callback ID (must be registered with `persistent: true`)                                  |
+| `mode`       | No    | `"watch"` = observer (read-only, not awaited); omitted = intercept (writable, waits for `event.complete`) |
 
-**Trigger timing:** When a game event occurs, the runtime delivers event data to `callbackId` (via the `cb` channel, with `r` being the event data object). The event data includes the `_cancellable` boolean field marking whether it can be cancelled, and `_eventId` (**a unique id per dispatch**, see below); the top-level `eventId` field has the same value.
+**Trigger timing:** When a game event occurs, the runtime delivers event data to `callbackId` (via the `cb` channel, with `r` being the event data object). The data includes the `_cancellable` boolean field marking whether it can be cancelled. Intercept deliveries additionally carry `_eventId` (**a unique id per dispatch**, see below) and a top-level `eventId` with the same value; observer deliveries do not generate `_eventId`.
 
 ## `event.unsubscribe`
 
@@ -32,9 +33,13 @@ Unsubscribes from an event.
 
 The implementation should also remove the corresponding event listener, to avoid events continuing to be sent to JS callbacks that no longer respond.
 
+## Observer mode (`mode: "watch"`)
+
+Observers serve read-only use cases (logging, statistics, forwarding). The runtime delivers the event data and continues immediately: it registers no pending wait, generates no `_eventId`, and applies no write-back; an observer neither needs to nor can send `event.complete`. Because it does not participate in waiting, an observer neither extends the event's stay on the main thread nor triggers `event.timeout`.
+
 ## `event.complete`
 
-The event handler completion signal — the plugin informs the runtime that event handling has finished and subsequent steps can be scheduled.
+**Intercept** handler completion signal — the plugin informs the runtime that event handling has finished and subsequent steps can be scheduled. This task has no meaning for observers.
 
 - **Request**: `{ "eventId": "<eventId>", "mods": { "cancelled": <bool> } }`
 - **Return**: `true`
@@ -53,10 +58,11 @@ The event handler completion signal — the plugin informs the runtime that even
 
 ```
 1. A game event triggers
-2. The runtime finds the plugins subscribed to this event and their callbackIds
-3. Event data is delivered through the cb channel → $hm(t="cb", p=callbackId, r={...event data, _cancellable:bool, _eventId})
+2. The runtime finds the plugins subscribed to this event and their callbackIds (observers and interceptors are handled separately)
+3. Interceptors: event data is delivered through the cb channel → $hm(t="cb", p=callbackId, r={...event data, _cancellable:bool, _eventId});
+   observers: the same data is delivered (without _eventId) and not awaited
 4. The JS-side event handler executes
-5. The JS side sends event.complete (params contain eventId) → received by the runtime
+5. The interceptor sends event.complete (containing eventId) → received by the runtime
 6. The runtime matches this dispatch by eventId and applies mods (e.g. cancelled)
 ```
 

@@ -73,7 +73,7 @@ Paper 启动
     → 自动扫描 plugins/Yeow/*.yeow.zip → registerPlugin（与 JAR 行为一致）
     → 注册 /yeow 管理命令
     → 注册每 tick 调度器
-    → 向每个插件发送 {t:"LOAD"} 消息
+    → 向每个插件投递 LOAD 控制帧
 ```
 
 JS 线程启动：
@@ -84,20 +84,20 @@ PluginThread.run()
   ② inject() → $_send
   ③ ctx.evaluate(init.js)    → console, _cbs, fetch, $hm
   ④ ctx.evaluate(userCode)   → registerCommand, eventWatch, onInit/onLoad 注册
-  ⑤ 直接调 $hm({t:"INIT"})   → onInit 回调执行（不入队，保证先于所有消息）
+  ⑤ 直接调用 $hm("INIT", null, null) → onInit 回调执行（不入队，保证先于所有消息）
   ⑥ 消息循环开始
   ...
-  ⑦ 收到 {t:"LOAD"}         → onLoad 回调执行
+  ⑦ 收到 LOAD 控制帧      → onLoad 回调执行
 ```
 
 ## 线程模型
 
 | 线程                     | 职责                                               |
 | ------------------------ | -------------------------------------------------- |
-| **Paper 系主线程**        | 每 tick 50ms 调度 Scheduler.tick()，处理游戏任务   |
-| **JS 线程**（每插件）    | 运行插件 JS，处理消息循环，直接处理 fs/http/assets |
+| **Paper 系主线程**        | 每 tick 调用 `PaperScheduler.mainTickPump()`，在预算内执行游戏任务 |
+| **JS 线程**（每插件）    | 运行插件 JS，处理消息循环；fs/http/assets 同步调用就地处理，异步调用交给 IO 线程池 |
 | **Timer 线程**（每插件） | 定时器到期后发消息到 JS 线程                       |
-| **Fetch 线程**           | HTTP 请求（每次请求一个线程）                      |
+| **IO 线程池**（每插件 `io-<插件名>`） | fs / assets / util 的异步操作、HTTP 请求与服务端处理 |
 
 消息队列（MsgQueue，**消息驱动**）：
 
@@ -105,7 +105,7 @@ PluginThread.run()
 Java → 插件: postMessage(msg) → 入队（原子）→ 唤醒插件消息循环
           插件线程阻塞等待消息（零轮询）；收到即处理；处理完有剩余立即取，
           无剩余回到阻塞等待（"消息循环停止"，仅语义上的等待态）
-JS  → Java: $_send 通道消息 → Scheduler tick() 处理 game 任务 / 插件线程直接处理 fs 等
+JS  → Java: $_send 通道消息 → 主线程 pump 处理 game 任务 / 插件线程直接处理 fs 等
 ```
 
 ### 定时器资源管理
@@ -177,7 +177,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 
 | 系统       | 接入方式                                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------------------- |
-| 调度器     | Worker 内 `call/post` 走 task 通道，`_plugin` 注入注册名——独立队列统计与 purge                            |
+| 调度器     | Worker 内 `post` 走 task 通道，`_plugin` 注入注册名——独立队列统计与 purge                            |
 | 事件桥     | `eventWatch` 以注册名订阅（EventBridge.subs 按注册名）；卸载时 `unsubscribeAll`                              |
 | 命令桥     | `registerCommand` 以注册名注册；卸载时 `unregisterAll`                                                    |
 | Service    | `registerService` 以注册名注册（`ServiceManager.requestPlugin` 经实体投递）；卸载时 `purgePluginServices` |

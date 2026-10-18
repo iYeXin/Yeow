@@ -103,4 +103,7 @@ let ok = true;
 for (const site of sites) {
   if (!(await publishSite(site))) ok = false;
 }
-process.exit(ok ? 0 : 1);
+// 不要用 process.exit()：Windows + Node 24 下，fetch/undici 的句柄仍在关闭中时
+// 强制退出会触发 libuv 断言（HTTP 已成功后进程却以非零码结束）。设置 exitCode
+// 让事件循环自然排空即可。
+process.exitCode = ok ? 0 : 1;

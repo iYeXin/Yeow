@@ -6,6 +6,8 @@ In addition to the `task` channel (which goes through the scheduler), Yeow also 
 
 All channels use the same `$send(channel, t, p)` entry point, where `t` is the operation/type (nullable) and `p` is the params object (nullable).
 
+> The per-channel pages below show `{ "t": ..., "p": ... }` as the logical shape of a request. On the wire the call is `$send(channel, t, p)`: `t` is the second argument, `p` is the third, and `cb` (when present) is a field of `p`, not a top-level field.
+
 ---
 
 ## Channel List
@@ -40,7 +42,7 @@ All channels use the same `$send(channel, t, p)` entry point, where `t` is the o
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.5.0" },
+  "yeow": { "platform": "paper", "version": "0.8.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

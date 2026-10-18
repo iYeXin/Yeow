@@ -8,7 +8,7 @@ PluginThread 在 JS 上下文只注册一个底层函数，**init.js 以闭包�
 
 | 函数                          | 签名                                 | 说明                                   |
 | ----------------------------- | ------------------------------------ | -------------------------------------- |
-| `$_send(channel, t, p)` | `(string, string) => string \| null` | JS→Java 唯一通信入口（内部实现，全局不暴露） |
+| `$_send(channel, t, p)` | `(string, string \| null, string \| null) => string \| number \| null` | JS→Java 唯一通信入口（内部实现，全局不暴露） |
 
 支持的消息通道：
 

@@ -416,7 +416,7 @@ console.info(...args: any[]): void
 
 `onInit` 回调队列。运行时在插件代码执行完毕后、消息循环开始前，通过 `INIT` 消息触发遍历执行。
 
-此时调度器尚未启动，**不可**调用 `call()` 执行同步游戏操作。可执行 `console.log`、`fetch`、`fs.*` 等非调度器操作。
+此时调度器尚未启动，不能执行游戏任务；可执行 `console.log`、`fetch`、`fs.*` 等不经过调度器的操作。
 
 ### `__yeowLoadCbs`
 
@@ -426,7 +426,7 @@ console.info(...args: any[]): void
 
 `onLoad` 回调队列。运行时在调度器就绪后（即游戏状态可安全访问时），通过 `LOAD` 消息触发遍历执行。
 
-此时可安全调用所有 `call()` 同步游戏操作。
+此时可以提交游戏任务（`task` 通道），游戏状态可安全访问。
 
 ### `__yeowUnloadCbs`
 
@@ -484,7 +484,7 @@ string[]
 | `assets`    | 内置资源                | 直接处理。异步时使用 IO 线程 | 是      | [assets 通道](../message/assets.md)       |
 | `lifecycle` | 生命周期确认 / 资源回收 | 直接处理                     | 否      | [lifecycle 通道](../message/lifecycle.md) |
 | `log`       | 日志                    | 直接处理                     | 否      | [log 通道](../message/log.md)             |
-| `env`       | 运行时环境信息 + 毫秒时间戳（微秒精度） | 直接处理（同步）         | 否      | —                                         |
+| `env`       | 运行时环境信息（静态快照，不含时间戳） | 直接处理（同步）         | 否      | —                                         |
 | `debug`     | 调试 / 错误上报 / Ping  | 直接处理                     | 否      | —                                         |
 | `service`   | 服务注册/请求/订阅/发布 | 直接处理 / 跨线程路由        | 是      | [service 通道](../message/service.md)     |
 | `util`      | gzip + UTF-8 ↔ 字节转换 | 直接处理。异步时使用 IO 线程 | 是      | [util 通道](../message/util.md)           |
@@ -527,7 +527,7 @@ string[]
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.5.0" },
+  "yeow": { "platform": "paper", "version": "0.8.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

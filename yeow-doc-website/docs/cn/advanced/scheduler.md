@@ -11,7 +11,7 @@ await player.sendMessage('Hello', { priority: 'high' });   // 高优先级
 registerCommand('back', {...}, { priority: 'low' });        // options 已被占用的方法用 taskOptions 第三参
 ```
 
-`TaskOptions`：`{ priority?: 'high' | 'normal' | 'low' }`（未来可扩展）。属性访问器（`player.ping` 等）无法携带配置，请使用对应的方法形式。
+`TaskOptions`：`{ priority?: 'high' | 'normal' | 'low' }`。少数纯本地 getter（如 `player.inventory`）不经过 task 通道，无需任务配置。
 
 ## 异步任务
 
@@ -100,7 +100,7 @@ Yeow 的调度器采用三级优先级队列 + 时间片预算 + 自动降级的
                 ┌──────────────────┐
                 │    HIGH Pool     │  ← 高优先级（`priority: 'high'`）
                 ├──────────────────┤
-                │   NORMAL Pool    │  ← 默认优先级（未指定 `priority` 时；`call`/`post` 都是这一档）
+                │   NORMAL Pool    │  ← 默认优先级（未指定 `priority` 时）
                 ├──────────────────┤
                 │     LOW Pool     │  ← 自动降级或手动指定 `low`
                 └──────────────────┘
@@ -109,7 +109,7 @@ Yeow 的调度器采用三级优先级队列 + 时间片预算 + 自动降级的
 每个 tick 的执行流程：
 
 ```
-tick() 每 50ms 被 Paper 系主线程调用:
+tick 主线程 pump 每 50ms 被调用:
 
   ① 第一轮（按预算比例分配）
      HIGH   50% 预算 → 用不完溢出给 NORMAL
@@ -127,7 +127,7 @@ tick() 每 50ms 被 Paper 系主线程调用:
 
 每个 tick 的总预算默认 20ms（`tick-budget-ms: 20`），由 `plugins/Yeow/runtime/config.yml` 配置。超过 deadline 的任务排队到下一 tick。
 
-> **优先级参数**：API 层经 `TaskOptions` 传入（见上文「任务配置」）；底层 `call`/`post` 也接受旧式字符串优先级（`'high'` / `'normal'` / `'low'`）。
+> **优先级参数**：API 层经 `TaskOptions` 传入（见上文「任务配置」）；底层 `post` 也接受旧式字符串优先级（`'high'` / `'normal'` / `'low'`）。
 
 ### 自动降级算法
 
@@ -226,6 +226,6 @@ $send('assets', 'read', {"path":"assets/config.a1b2c3d4.yml"})
   → 同步返回
 ```
 
-路径安全：所有文件操作限制在 `plugins/<插件名>/` 下，`resolvePath()` 拦截 `../` 穿越。
+路径安全：`plugin` 级限制在 `plugins/<插件名>/` 下并拦截 `../` 穿越；`server` / `outer` 级需要声明对应权限（见 [fs 规范](../specifications/message/fs.md)）。
 
 **资源命名空间**：构建时每个依赖项（主项目与满足条件的 npm 包）的 `assets/` 分配唯一命名空间 id，内容原样复制到 JAR `assets/<id>/`（不哈希改名，相对引用永远有效）。JS 侧应始终通过 `getAssetsPath()`（来自 `yeow-dev`）获取路径，而非硬编码。详见 [Assets API](/api/assets)。

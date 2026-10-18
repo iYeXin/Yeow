@@ -36,7 +36,7 @@ Task priority can be controlled via the message **top-level** `priority` field (
 | Value | Budget share | Description |
 |----|---------|------|
 | `high` | 50% | High priority (must be requested explicitly) |
-| `normal` | 30% | Default priority (both `call` and `post` land here unless specified) |
+| `normal` | 30% | Default priority (`post` lands here unless specified) |
 | `low` | 20% | Low priority |
 
 ```json

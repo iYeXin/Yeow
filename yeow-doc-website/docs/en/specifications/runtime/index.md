@@ -419,7 +419,7 @@ Implementations **must** inject this global; when absent, `getEnv()` returns a r
 
 `onInit` callback queue. The runtime triggers iteration after plugin code execution completes and before the message loop starts, via the `INIT` message.
 
-At this point the scheduler has not yet started, so you **cannot** call `call()` to execute synchronous game operations. You can execute `console.log`, `fetch`, `fs.*` and other non-scheduler operations.
+At this point the scheduler has not yet started, so game tasks cannot be executed. You can execute `console.log`, `fetch`, `fs.*` and other non-scheduler operations.
 
 ### `__yeowLoadCbs`
 
@@ -429,7 +429,7 @@ At this point the scheduler has not yet started, so you **cannot** call `call()`
 
 `onLoad` callback queue. The runtime triggers iteration after the scheduler is ready (i.e., game state can be safely accessed), via the `LOAD` message.
 
-At this point it is safe to call all `call()` synchronous game operations.
+At this point game tasks (`task` channel) can be submitted and game state can be safely accessed.
 
 ### `__yeowUnloadCbs`
 
@@ -530,7 +530,7 @@ Synchronously returns runtime environment information (JSON, `$send('env', null,
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.5.0" },
+  "yeow": { "platform": "paper", "version": "0.8.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

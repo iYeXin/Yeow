@@ -11,7 +11,7 @@ await player.sendMessage('Hello', { priority: 'high' });   // High priority
 registerCommand('back', {...}, { priority: 'low' });        // For methods where options is already used, use taskOptions as the third parameter
 ```
 
-`TaskOptions`: `{ priority?: 'high' | 'normal' | 'low' }` (extensible in the future). Property accessors (`player.ping`, etc.) cannot carry configuration; use the corresponding method form instead.
+`TaskOptions`: `{ priority?: 'high' | 'normal' | 'low' }`. A few purely local getters (e.g. `player.inventory`) do not go through the task channel and need no task configuration.
 
 ## Async Tasks
 
@@ -89,7 +89,7 @@ Yeow's scheduler uses a three-level priority queue + time-slice budget + auto-de
                 ┌──────────────────┐
                 │    HIGH Pool     │  ← High priority (`priority: 'high'`)
                 ├──────────────────┤
-                │   NORMAL Pool    │  ← Default priority (when no `priority` is given; both `call` and `post` land here)
+                │   NORMAL Pool    │  ← Default priority (when no `priority` is given)
                 ├──────────────────┤
                 │     LOW Pool     │  ← Auto-demoted or manually set to `low`
                 └──────────────────┘
@@ -98,7 +98,7 @@ Yeow's scheduler uses a three-level priority queue + time-slice budget + auto-de
 Per-tick execution flow:
 
 ```
-tick() called every 50ms by Paper main thread:
+tick main-thread pump called every 50ms:
 
   ① First round (allocated by budget proportion)
      HIGH   50% budget → if unused, overflows to NORMAL
@@ -116,7 +116,7 @@ tick() called every 50ms by Paper main thread:
 
 Per-tick total budget defaults to 20ms (`tick-budget-ms: 20`), configured in `plugins/Yeow/runtime/config.yml`. Tasks exceeding the deadline are queued to the next tick.
 
-> **Priority parameter**: passed in at the API layer via `TaskOptions` (see "Task Configuration" above); the underlying `call`/`post` also accept legacy string priorities (`'high'` / `'normal'` / `'low'`).
+> **Priority parameter**: passed in at the API layer via `TaskOptions` (see "Task Configuration" above); the underlying `post` also accepts legacy string priorities (`'high'` / `'normal'` / `'low'`).
 
 ### Auto-Demotion Algorithm
 
@@ -216,7 +216,7 @@ $send('assets', 'read', {"path":"assets/config.a1b2c3d4.yml"})
   → Returns synchronously
 ```
 
-Path safety: all file operations are restricted to `plugins/<pluginName>/`; `resolvePath()` blocks `../` traversal.
+Path safety: `plugin`-level access is restricted to `plugins/<pluginName>/` and blocks `../` traversal; `server` / `outer` levels require the corresponding permissions (see the [fs specification](../specifications/message/fs.md)).
 
 **Resource namespaces**: at build time, each dependency (the main project and qualifying npm packages) is assigned a unique namespace id for its `assets/`, and contents are copied verbatim into the JAR `assets/<id>/` (no hash renaming, so relative references are always valid). The JS side should always use `getAssetsPath()` (from `yeow-dev`) to obtain paths rather than hardcoding. See [Assets API](/api/assets).
 

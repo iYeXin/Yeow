@@ -121,9 +121,9 @@ The standard flow for a runtime loading a Yeow package:
 5. Inject global functions (see "JS Runtime Injections" below)
 6. evaluate(bootstrap script)   → Define $send, _registerCallback, console, $hm, etc.
 7. evaluate(plugin code)        → Register onInit/onLoad/onUnload, commands, events
-8. Synchronously call $hm('{"t":"INIT"}')   → Trigger onInit callback (not queued, before all messages)
+8. Call $hm("INIT", null, null)   → Trigger onInit callback (not queued, before all messages)
 9. Start message loop
-10. Deliver {"t":"LOAD"}        → Trigger onLoad callback (game operations are now available)
+10. Deliver $hm("LOAD", null, null) → Trigger onLoad callback (game operations are now available)
 ```
 
 **Loading Sources** (all behave identically, following the above flow):

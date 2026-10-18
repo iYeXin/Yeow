@@ -83,7 +83,7 @@
 
 ### 测试体系：跨语言一致性 + 仓库级 CI + 新探针
 
-- **跨语言一致性校验**（`tests/consistency.mjs`，纯 Node 零依赖，挂在 `quickjs` 层）：事件键三方（Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` `EventMap`）、任务类型三方 + API 引用是否都已实现、可回写字段（Paper / Folia / 文档 cn+en）、**版本同构 15 处**、模板资产 jar 集合、**模板 `sitemap.md` 与 `docs/cn/sitemap.md` 一致**。白名单须精确匹配（条目消失时也会报错），避免掩盖后续漂移。
+- **跨语言一致性校验**（`tests/consistency.mjs`，纯 Node 零依赖，挂在 `quickjs` 层）：事件键三方（Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` `EventMap`）、任务类型三方 + API 引用是否都已实现、可回写字段（Paper / Folia / 文档 cn+en）、**版本同构 16 处**、模板资产 jar 集合、**模板 `sitemap.md` 与 `docs/cn/sitemap.md` 一致**。白名单须精确匹配（条目消失时也会报错），避免掩盖后续漂移。
 - **仓库级 CI**（`.github/workflows/ci.yml`）：此前根仓库**没有任何 workflow**，`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。
 - **新增 e2e 探针**：① **控制台指令通道**（适配器 `command()` → 套件 `POST /console`，顺带解开文档中"`serverCommand` 未覆盖"的盲区）；② **重载探针**（报告到齐后 `/yeow reload <plugin>`，要求插件重新执行入口）；③ **HTTP 清扫探针**（永不应答路径必须在 `http.pending-timeout-ms` 后收到 503；该值与 `http.sweep-interval-ms` 进运行时配置）；④ **跨插件同名命令注销探针**（两插件同名注册 → `/yeow unload` 其一 → 以完全限定名复核另一份仍可解析）。
 - **`console.*` 与 `log.*` 两条路径分别核验**：`console` 由引导脚本 `init.js` 注入、与 `yeow-api` 的 `log.*` 是两个不同入口，此前只有后者有测试覆盖。
@@ -126,7 +126,7 @@
 
 ### 版本 0.7.0 → 0.8.0（开发线）
 
-- 版本同构 **15 处**整体升到 **0.8.0**（由 `tests/consistency.mjs` 校验）：runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身版本 + `yeow-runtime` 依赖）、`yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 依赖范围、`quickjs-wrapper/CHANGELOG.md`、`build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
+- 版本同构 **16 处**整体升到 **0.8.0**（由 `tests/consistency.mjs` 校验）：runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身版本 + `yeow-runtime` 依赖）、`yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 依赖范围、`quickjs-wrapper/CHANGELOG.md`、`build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
 - **桥 0.8.0**：桥源码在本线**未变**（无 API / 行为变更），构件按同一源码重新构建并重装到本地 m2（`wiki.yexin:yeow-quickjs:0.8.0`）；条目在 `quickjs-wrapper/CHANGELOG.md` 中如实记录。
 - 模板资产重命名为 `yeow-runtime-0.8.0.jar` / `yeow-runtime-folia-0.8.0.jar` / `yeow-template-0.8.0.jar`，旧的 0.7.0 三个已删除——`consistency.mjs` 的"资产 jar 集合必须**恰好**等于三个版本一致的 jar"即守此约束（防止陈旧 jar 被提交）。
 - 文档中的具体 jar 名同步（`README` / `CONTRIBUTING` / `getting-started` / `folia`，cn + en）、`AGENTS.md` 的"当前版本"同步。

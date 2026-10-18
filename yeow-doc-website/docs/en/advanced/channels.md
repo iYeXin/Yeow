@@ -8,7 +8,7 @@ PluginThread registers a single underlying function in the JS context; **init.js
 
 | Function                      | Signature                            | Description                                        |
 | ----------------------------- | ------------------------------------ | -------------------------------------------------- |
-| `$_send(channel, t, p)` | `(string, string) => string \| null` | The sole JS→Java communication entry (internal implementation, not exposed globally) |
+| `$_send(channel, t, p)` | `(string, string \| null, string \| null) => string \| number \| null` | The sole JS→Java communication entry (internal implementation, not exposed globally) |
 
 Supported message channels:
 

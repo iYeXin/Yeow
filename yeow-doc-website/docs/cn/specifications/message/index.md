@@ -6,6 +6,8 @@
 
 所有通道使用相同的 `$send(channel, t, p)` 入口，`t` 为操作/类型（可空），`p` 为参数对象（可空）。
 
+> 下文各通道页面用 `{ "t": ..., "p": ... }` 表示一次请求的逻辑结构。线缆上的实际调用是 `$send(channel, t, p)`：`t` 是第二个参数，`p` 是第三个参数；`cb`（若存在）是 `p` 的一个字段，不是顶层字段。
+
 ---
 
 ## 通道列表
@@ -19,7 +21,7 @@
 | `assets`    | 插件的内置资源读取      | [assets 通道](assets.md)          |
 | `lifecycle` | 生命周期确认 + 资源回收 | [lifecycle 通道](lifecycle.md)    |
 | `log`       | 日志                    | [log 通道](log.md)                |
-| `env`       | 运行时环境信息 + 毫秒时间戳（微秒精度） | 见下方                         |
+| `env`       | 运行时环境信息（静态快照，不含时间戳） | 见下方                         |
 | `debug`     | 调试 / 错误上报 / Ping  | [debug 通道](debug.md)            |
 | `service`   | 服务注册/请求/订阅/发布 | [service 通道](service.md)        |
 | `util`      | gzip + UTF-8 ↔ 字节转换 | [util 通道](util.md)              |
@@ -40,7 +42,7 @@
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.5.0" },
+  "yeow": { "platform": "paper", "version": "0.8.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

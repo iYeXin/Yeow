@@ -25,4 +25,4 @@ The payload uses a `tasks` array instead of a single `{type, params}`, submittin
 
 - A single task failing does not interrupt the batch — the corresponding result item is an error object `{"err": "<msg>", "type": "<exception class>", "task": "<taskType>"}` (same shape as a single-task error; `type`/`task` are best-effort filled; only `err` may be present when entry parsing fails)
 - `_plugin` attribution is automatically injected by the runtime for each task (aligned with single tasks)
-- JS-side wrappers: `callBatch(tasks)` (synchronous, returns the result array) / `postBatch(tasks)` (async, Promise of the result array)
+- JS-side wrapper: `postBatch(tasks)` (async, Promise of the result array)

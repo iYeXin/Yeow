@@ -17,7 +17,7 @@ console.log(env.arch, env.minecraftVersion, env.yeow.version);
 | `memory`           | number                | JVM 总内存（字节，加载时快照）                                                    |
 | `arch`             | string                | 系统架构（如 `windows-x64` / `linux-x64` / `linux-arm64`）                        |
 | `minecraftVersion` | string                | Minecraft 版本（如 `1.21.4`）                                                     |
-| `yeow`             | { platform, version } | 运行时信息（如 `{ platform: 'paper', version: '0.5.0' }`）                        |
+| `yeow`             | { platform, version } | 运行时信息（如 `{ platform: 'paper', version: '0.8.0' }`）                        |
 | `pluginDir`        | string                | 插件数据目录路径（Paper/Folia 平台如 `plugins/my-plugin`；Worker 中为主插件目录） |
 
 > 环境信息是运行时在加载时注入的静态快照，读取不经过任何通道；需要时间请用

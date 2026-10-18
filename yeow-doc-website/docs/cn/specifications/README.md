@@ -121,9 +121,9 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 5. 注入全局函数（见下文"JS 运行时注入"）
 6. evaluate(引导脚本)      → 定义 $send、_registerCallback、console、$hm 等
 7. evaluate(插件代码)      → 注册 onInit/onLoad/onUnload、命令、事件
-8. 同步调用 $hm('{"t":"INIT"}')   → 触发 onInit 回调（不入队，先于一切消息）
+8. 调用 `$hm("INIT", null, null)` → 触发 onInit 回调（不入队，先于一切消息）
 9. 启动消息循环
-10. 投递 {"t":"LOAD"}        → 触发 onLoad 回调（此时游戏操作可用）
+10. 投递 `$hm("LOAD", null, null)` → 触发 onLoad 回调（此时游戏操作可用）
 ```
 
 **加载来源**（行为一致，均走上述流程）：

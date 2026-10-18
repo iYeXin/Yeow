@@ -127,7 +127,7 @@ node tests/run.mjs quickjs --api                # 追加 yeow-api 类型检查�
    - **任务类型**：Paper `Tasks.execute` ↔ Folia 任务 switch ↔ `yeow-api` 调用的任务类型
    - **可回写字段（mods）**：Paper `applyMods` ↔ Folia `applyMods` ↔ `api/event.md` 的字段表（cn + en）
    - **版本同构**：pom / 两个 `package.json` / 模板依赖范围 / 桥 `CHANGELOG` / 三个资产 jar 名 /
-     `build.js` 与 `dev-server.js` 的引用（15 处声明必须同版本）
+     `build.js` 与 `dev-server.js` 的引用（全部相关声明必须同版本）
    - **模板镜像**：`create-yeow/templates/default/sitemap.md` 必须与 `yeow-doc-website/docs/cn/sitemap.md`
      一致（后者由 `npm run build` 复制过去；它是提交物，滞后会让新项目拿到过期站点地图）
 

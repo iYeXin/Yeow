@@ -75,7 +75,7 @@ Paper startup
     → Auto-scan plugins/Yeow/*.yeow.zip → registerPlugin (same as JAR behavior)
     → Register /yeow admin command
     → Register per-tick scheduler
-    → Send {t:"LOAD"} message to each plugin
+    → Deliver the LOAD control frame to each plugin
 ```
 
 JS thread startup:
@@ -86,20 +86,20 @@ PluginThread.run()
   ② inject() → $_send
   ③ ctx.evaluate(init.js)    → console, _cbs, fetch, $hm
   ④ ctx.evaluate(userCode)   → registerCommand, eventWatch, onInit/onLoad registrations
-  ⑤ Directly call $hm({t:"INIT"}) → onInit callback executes (not enqueued, guaranteed before all messages)
+  ⑤ Call $hm("INIT", null, null) → onInit callback executes (not enqueued, guaranteed before all messages)
   ⑥ Message loop starts
   ...
-  ⑦ Receive {t:"LOAD"}      → onLoad callback executes
+  ⑦ Receive the LOAD control frame → onLoad callback executes
 ```
 
 ## Threading Model
 
 | Thread                      | Responsibility                                        |
 | --------------------------- | ----------------------------------------------------- |
-| **Paper main thread**       | Calls Scheduler.tick() every tick (50ms), processes game tasks |
-| **JS thread** (per plugin)  | Runs plugin JS, handles message loop, directly handles fs/http/assets |
+| **Paper main thread**       | Calls `PaperScheduler.mainTickPump()` every tick; executes game tasks within the budget |
+| **JS thread** (per plugin)  | Runs plugin JS and the message loop; synchronous fs/http/assets calls run in place, async calls go to the IO pool |
 | **Timer thread** (per plugin) | Sends messages to JS thread when timers expire       |
-| **Fetch thread**            | HTTP requests (one thread per request)                |
+| **IO thread pool** (per plugin, `io-<plugin>`) | Async fs / assets / util operations, HTTP requests and HTTP server handling |
 
 Message queue (MsgQueue, **message-driven**):
 
@@ -108,7 +108,7 @@ Java → Plugin: postMessage(msg) → enqueue (atomic) → wake up plugin messag
           Plugin thread blocks waiting for messages (zero polling); processes immediately upon receipt;
           if more messages remain after processing, takes next one immediately;
           if none remain, returns to blocking wait ("message loop stopped", only a semantic wait state)
-JS  → Java: $_send channel messages → Scheduler tick() processes game tasks / plugin thread directly handles fs etc.
+JS  → Java: $_send channel messages → the main-thread pump processes game tasks / the plugin thread directly handles fs etc.
 ```
 
 ### Timer Resource Management
@@ -180,7 +180,7 @@ Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
 
 | System        | Integration                                                                                                      |
 | ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Scheduler     | Worker's `call/post` goes through the task channel; `_plugin` is injected with the registered name — independent queue stats and purge |
+| Scheduler     | Worker's `post` goes through the task channel; `_plugin` is injected with the registered name — independent queue stats and purge |
 | Event Bridge  | `eventWatch` subscribes under the registered name (EventBridge.subs keyed by registered name); `unsubscribeAll` on unload |
 | Command Bridge | `registerCommand` registers under the registered name; `unregisterAll` on unload                                |
 | Service       | `registerService` registers under the registered name (`ServiceManager.requestPlugin` delivers via entity); `purgePluginServices` on unload |
