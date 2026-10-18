@@ -46,12 +46,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # 与 tests/run.mjs 的 --api 步骤同源，保证"本地怎么查、CI 就怎么查"
+      # 与 tests/run.mjs 的 --api 步骤同源，保证"本地怎么查、CI 就怎么查"。
+      # 必须是 TypeScript 7+：yeow-api 使用 Uint8Array.toBase64/fromBase64（ES2026），
+      # 旧版 lib 没有这些声明，会报 TS2339。
       - name: yeow-api
-        run: npx --yes typescript@5 tsc -p yeow-api
+        run: npx --yes --package=typescript@7 tsc -p yeow-api
       # e2e 插件的 yeow.config.json 是 typecheck:false（避免构建走网络），此处显式补上类型检查
       - name: e2e test plugin
-        run: npx --yes typescript@5 tsc --noEmit -p tests/e2e/plugins/e2e-tests
+        run: npx --yes --package=typescript@7 tsc --noEmit -p tests/e2e/plugins/e2e-tests
 
   # ── 3. Java：QuickJS 桥 + core/paper/folia 单元测试 ───────────────────────
   java:

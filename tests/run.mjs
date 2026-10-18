@@ -114,7 +114,7 @@ async function runQuickjs(args) {
   step('cross-language consistency', () => nodeScript('tests/consistency.mjs', []));
   step('quickjs bridge tests', () => nodeScript('tests/quickjs/build.mjs', args.filter((a) => a !== '--api')));
   step('runtime JUnit (maven)', () => sh('mvn', ['-q', 'test'], join(ROOT, 'yeow-runtime', 'jvm')));
-  if (has('--api')) step('yeow-api typecheck (tsc)', () => sh('npx', ['--yes', 'typescript@5', 'tsc', '-p', 'yeow-api'], ROOT));
+  if (has('--api')) step('yeow-api typecheck (tsc)', () => sh('npx', ['--yes', '--package=typescript@7', 'tsc', '-p', 'yeow-api'], ROOT));
   return 0;
 }
 
