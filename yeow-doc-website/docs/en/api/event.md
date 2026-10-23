@@ -46,8 +46,8 @@ eventIntercept('blockBreak', (e) => {
 // async decision: with manualRelease you receive complete()
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
   fetchPermission(result => {
-    e.cancelled = !result.allowed;
-    complete({ cancelled: e.cancelled });
+    e.cancelled = !result.allowed;   // direct assignment merges with complete()'s argument
+    complete();
   });
 });
 ```
@@ -83,7 +83,7 @@ In TS mode there are complete type definitions:
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
 eventWatch('playerJoin', (e: PlayerJoinEvent) => {
-    console.log(e.player.name);   // Player object
+    console.log(await e.player.getName());   // payload carries only the uuid; the name is one round trip
     console.log(e.joinMessage);
 });
 ```
@@ -239,11 +239,13 @@ After setting `{ manualRelease: true }`, handler receives `(event, complete)`, c
 ```js
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck((result) => {
-        e.cancelled = result;
-        complete({ cancelled: result });
+        e.cancelled = result;   // field writes are merged with complete()'s argument
+        complete();             // you decide when the event ends
     });
 });
 ```
+
+`complete(result)`'s argument is **merged** with any fields the handler assigned directly (`e.cancelled = true`, …) before being written back; for the same field the **direct assignment wins** (same rule as auto-intercept mode). So `complete()` / `complete({})` still submits everything assigned so far — pass a `complete({...})` object only for mods that are awkward to express as field writes.
 
 `complete` only takes effect once, subsequent calls ignored.
 

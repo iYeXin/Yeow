@@ -37,7 +37,7 @@
 | `player`   | string (UUID)  | The interacting player |
 | `action`   | string         | The interaction type (`LEFT_CLICK_AIR`, `RIGHT_CLICK_BLOCK`, etc.) |
 | `material` | string \| null | The material key of the item in hand |
-| `block`    | object \| null | `{ "x": <int>, "y": <int>, "z": <int>, "type": "<key>" }` |
+| `block`    | object \| null | `{ "x": <int>, "y": <int>, "z": <int>, "type": "<key>", "world": "<name>" }` |
 
 ## `playerCommand`
 

@@ -95,8 +95,8 @@ eventIntercept('blockBreak', async (e) => {
 // 手动模式 — 完全控制 complete 时机
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck(result => {
-        e.cancelled = result;
-        complete({ cancelled: result });
+        e.cancelled = result;   // 与 complete() 的参数合并后回写
+        complete();
     });
 });
 ```

@@ -9,6 +9,7 @@
 | `x`     | number        | X coordinate                       |
 | `y`     | number        | Y coordinate                       |
 | `z`     | number        | Z coordinate                       |
+| `world` | string | World name |
 
 ## `blockPlace`
 
@@ -20,6 +21,7 @@
 | `x`          | number        | X coordinate                            |
 | `y`          | number        | Y coordinate                            |
 | `z`          | number        | Z coordinate                            |
+| `world` | string | World name |
 
 ## `blockFade`
 
@@ -29,6 +31,7 @@
 | `x`     | number | X coordinate                          |
 | `y`     | number | Y coordinate                          |
 | `z`     | number | Z coordinate                          |
+| `world` | string | World name |
 
 ## `blockGrow`
 
@@ -38,6 +41,7 @@
 | `x`     | number | X coordinate                          |
 | `y`     | number | Y coordinate                          |
 | `z`     | number | Z coordinate                          |
+| `world` | string | World name |
 
 ## `blockSpread`
 
@@ -47,6 +51,7 @@
 | `x`     | number | X coordinate                           |
 | `y`     | number | Y coordinate                           |
 | `z`     | number | Z coordinate                           |
+| `world` | string | World name |
 
 ## `blockExplode`
 
@@ -56,3 +61,4 @@
 | `x`     | number | X coordinate                           |
 | `y`     | number | Y coordinate                           |
 | `z`     | number | Z coordinate                           |
+| `world` | string | World name |

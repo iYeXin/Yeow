@@ -44,8 +44,8 @@ eventIntercept('blockBreak', (e) => {
 // 异步决策：manualRelease 时拿 complete() 归还事件
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
   fetchPermission(result => {
-    e.cancelled = !result.allowed;
-    complete({ cancelled: e.cancelled });
+    e.cancelled = !result.allowed;   // 直接赋值与 complete() 的参数合并回写
+    complete();
   });
 });
 ```
@@ -82,8 +82,8 @@ TS 模式下有完整类型定义：
 ```ts
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
-eventWatch('playerJoin', (e: PlayerJoinEvent) => {
-    console.log(e.player.name);   // Player 对象
+eventWatch('playerJoin', async (e: PlayerJoinEvent) => {
+    console.log(await e.player.getName());   // 载荷只有 uuid，取名是一次往返
     console.log(e.joinMessage);
 });
 ```
@@ -165,7 +165,7 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 > **权限检查不是事件**：`permissionCheck` 已从事件体系抽离为独立的请求/响应 API
 > [`onPermissionCheck`](permission.md)（没有事件对象、不可取消、也没有观察者模式）。
 
-> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（直接构造，零往返；`name` 首次访问时惰性获取并缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
+> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（本地构造，零往返）。**载荷不含玩家名**：需要时用 `await e.player.getName()`（拦截器若必须在同步段拿到名字，请用 `manualRelease` 或在别处缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
 
 ## 事件回写
 
@@ -240,11 +240,13 @@ eventIntercept('blockBreak', (e) => {
 ```js
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck((result) => {
-        e.cancelled = result;
-        complete({ cancelled: result });
+        e.cancelled = result;   // 字段赋值与 complete() 的参数合并后一起回写
+        complete();             // 结束时机由你决定
     });
 });
 ```
+
+`complete(result)` 的参数与 handler 内的字段直接赋值（`e.cancelled = true` 等）**合并后一起回写**；同名字段以**直接赋值**为准（与自动拦截模式一致）。因此 `complete()` / `complete({})` 也会把已写入的字段提交上去，只有在不方便写成字段赋值时才需要经 `complete({...})` 传。
 
 `complete` 只会生效一次，后续调用被忽略。
 

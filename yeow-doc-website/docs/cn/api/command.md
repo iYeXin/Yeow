@@ -12,7 +12,7 @@ import { registerCommand } from 'yeow-api';
 | `description` | `string`                                         | 描述       |
 | `permission`  | `string \| Permission \| { node, default? }` | 权限节点（字符串兼容 / 权限节点对象 / `registerPermission` 返回值）；注册进 Paper 系权限系统供管理；**执行时检查**——权限检查（`onPermissionCheck`）优先，无处理时回退 `hasPermission` |
 | `aliases`     | `string[]`                                       | 别名       |
-| `completer`   | `(sender, args) => string[] \| Promise<string[]>` / `ManualCompleter` | Tab 补全器（自动模式：同步返回数组立即回传；返回 Promise **不等待**（视为无补全立即释放）；异步补全请使用手动模式 `complete(res)`，见下） |
+| `completer`   | `(sender, args) => string[] \| Promise<string[]>` / `ManualCompleter` | Tab 补全器。**自动模式返回 Promise 会被当作"无补全"立即释放**（结果永远不会回传；dev 模式会打一次 warn）；异步补全必须用 `ManualCompleter` 的 `complete(res)`，见下 |
 
 ```js
 // 声明权限节点 + 普通玩家默认可执行（服主可用权限插件撤销）
@@ -36,6 +36,14 @@ interface ManualCompleter {
 }
 ```
 
+**必须调用 `complete(result)`**：运行时最多等 **1 秒**（`command.tabComplete` 的等待窗口）。到时间仍未调用，补全请求超时（`tab.timeout` 告警）、按**空列表**回传，并且**玩家每按一次 Tab 都要重走一遍这个超时**。
+
+> [!WARNING]
+> `{ manualRelease: true, handler: () => {} }` 是纯负收益：既不返回结果，又让每次按键等待满 1 秒。
+> 没有异步需求时用自动模式（同步返回数组）；需要异步查询时才用 `complete(...)`。
+
+**`args` 不含命令名**：命令名与别名在 `label` 字段，`args` 只是参数（`/home foo bar` → `label='home'`、`args=['foo','bar']`）。
+
 **`sender`（CommandSender）**：玩家执行时为**真正的 `Player` 对象**（异步 `sendMessage` 等全部方法）；控制台为字符串 `'CONSOLE'`：
 
 ```js
@@ -55,8 +63,8 @@ registerCommand('hello', {
     completer: (sender, args) => ['opt1', 'opt2'],
 });
 
-// 自动模式 + async — 返回 Promise 不等待（与事件处理一致：视为无补全，立即释放）。
-// 需要异步查询请使用手动模式：
+// ⚠ 反例：自动模式 + async —— Promise 不会被等待，结果被丢弃（dev 模式会打一次 warn）
+// 需要异步查询请使用下面的手动模式：
 registerCommand('hello', {
     executor: (p) => p.sender.sendMessage('Hi!'),
     completer: async (sender, args) => {

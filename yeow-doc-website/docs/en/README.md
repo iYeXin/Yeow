@@ -29,7 +29,7 @@ npm run build                    # Output standard Paper JAR + platform-independ
 - **Independent JS thread per plugin** (independent QuickJS context) — Global isolation between plugins, a crash in one plugin does not affect others
 - **JS logic separated from game main thread** — Plugin code does not block the server main thread
 - **Three-level priority scheduler** (HIGH/NORMAL/LOW) — Time slice budget + automatic demotion + idle spin, preventing a single plugin from monopolizing the global tick
-- **Async-first API** — `Promise` by default, synchronous operations add `Sync` suffix, choose as needed
+- **Fully async API** — every cross-thread operation returns a `Promise`, so plugin code blocks neither its JS thread nor the server main thread; when you need many fields at once, use the [read-only snapshot](api/player.md#read-only-snapshot-snap)
 
 ### Cross-Platform
 

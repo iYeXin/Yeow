@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-10-23
+
+> 0.8.1: a patch line — one API semantics fix, scaffolding hardening and documentation corrections. No protocol break; the runtime's Java side is unchanged. See the repository `changelog.md` for details.
+
+- **API**: for manual interception (`{ manualRelease: true }`) the `complete(result)` payload is now **merged** with fields assigned in the handler (direct assignment wins on conflicts); an auto-mode completer returning a `Promise` now warns once per command in dev mode instead of failing silently
+- **Scaffolding**: `create-yeow` accepts a positional project name; the banner prints the real version; `.gitignore` is completed rather than overwritten; dev-server removes `yeow-runtime-*.jar` of other versions
+- **Docs**: block event payloads documented as carrying `world` (spec gap), command completer failure modes and `args` semantics, `fs` existence/directory semantics, stale "synchronous operations add a `Sync` suffix" wording removed
+- **Version**: the 16 version-identity spots raised to 0.8.1; the bridge is rebuilt from the same source for alignment
+- **Tests**: new `intercept-manual-merge` regression case in `full` (manual interception + field write-back)
+
 ## 2026-10-17
 
 > 0.8.0: sync API removed (breaking), event registration split into subscribe/intercept, permission checks extracted; the test suite gained parallel multi-version matrices and fake-client payloads. See the repository `changelog.md` for details.

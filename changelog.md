@@ -4,6 +4,59 @@
 
 ---
 
+## 2026-10-23
+
+### 0.8.1：语义修复、脚手架健壮性与文档校准（补丁）
+
+> 无协议破坏：运行时 Java 侧未变；本线是一处 API 语义修复 + 脚手架修复 + 文档校准。
+
+**API**
+
+- **手动拦截不再吞掉字段赋值**：`eventIntercept(type, { manualRelease: true }, (e, complete) => …)` 下，
+  `complete(result)` 的参数此前会**整体替换**回写内容——handler 里写的 `e.cancelled = true` 被静默丢弃，
+  只有把它塞进 `complete({...})` 才生效。现在两者**合并**后一起回写，同名字段以**直接赋值**为准
+  （与自动拦截模式的既有规则一致）。
+- `registerCommand` 的 completer 在自动模式下返回 `Promise` 时，**dev 模式每个命令告警一次**：
+  此前完全静默——补全被当作空列表释放，作者只能看到"Tab 没反应"。
+
+**脚手架（create-yeow）**
+
+- 支持**位置参数**指定项目名（`npm create yeow my-plugin`）；此前该参数被忽略，只能靠 `-y --name=`。
+- 横幅打印**真实版本**（此前固定渲染成 "Yeow v" 后直接接空格）。
+- `.gitignore` 由"无条件覆盖"改为**补齐缺失条目**（保留文件已有内容）。
+- dev-server 启动前清理 `plugins/` 中**其他版本**的 `yeow-runtime-*.jar`：运行时文件名带版本，
+  升级后旧 jar 会被 Paper 一并加载（重复注册、命令冲突、事件双发），现象隐晦且很难与"升级"关联。
+
+**文档（cn 源 + en 镜像）**
+
+- `api/event.md`：手动模式的 `complete(result)` 语义按上文修正（示例同时更新）；
+  事件示例改用 `await e.player.getName()`，并注明事件载荷**不含玩家名**。
+- `specifications/event/block-events.md`：补 `world` 字段（方块事件载荷**实际携带** `world`，规范漏写）；
+  `player-events.md` 的 `playerInteract.block` 同步补 `world`。
+- `api/command.md`：completer 返回 `Promise` = 空补全（自动模式不等待、dev 模式告警）；
+  `ManualCompleter` 必须在 **1s** 内调用 `complete(result)`（超时 `tab.timeout`，回空列表并在每次按键重复计时）；
+  补 `{ manualRelease: true, handler: () => {} }` 反例警告；明确 `args` **不含命令名**（名字/别名在 `label`）。
+- `api/fs.md`：补 `exists` / `isDirectory` / `deleteFile` / `mkdir` / `list` 语义表——`mkdir` 等同
+  `mkdir -p`（目录已存在不报错）、`deleteFile` 传目录时**递归删除**、单个条目删除失败被忽略但仍返回 `true`。
+- `advanced/sync-api-removal.md`（cn+en）清理两处"预填/惰性"残留表述；`README`（cn+en）的
+  "同步操作加 `Sync` 后缀"改为"全面异步"；`api/world`（en）与 `overview`（en）清理残留同步措辞与一处残句。
+
+**版本**
+
+- 版本同构 **16 处**整体升到 **0.8.1**（口径与 0.8.0 相同，由 `tests/consistency.mjs` 校验）：
+  runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身 + 依赖）、
+  `yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 范围、`quickjs-wrapper/CHANGELOG.md`、
+  `build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
+- **桥 0.8.1**：桥源码未变，构件按同一源码重建并重装为 `wiki.yexin:yeow-quickjs:0.8.1`（仅版本对齐）。
+- 模板资产重命名为 `yeow-runtime-0.8.1.jar` / `yeow-runtime-folia-0.8.1.jar` / `yeow-template-0.8.1.jar`。
+
+**测试**
+
+- `full` 新增 `intercept-manual-merge` 用例（`events` 套件）：探针实体挨一次伤害，拦截器写 `e.damage = 0`
+  后用**无参** `complete()` 归还——旧实现会丢掉字段赋值（探针掉血 ⇒ 用例失败），因此该用例是本次修复的回归护栏。
+
+---
+
 ## 2026-10-17
 
 ### 0.8.0：移除同步 API（破坏性）

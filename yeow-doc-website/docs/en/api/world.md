@@ -6,7 +6,7 @@ import { World } from 'yeow-api';
 
 ## Static Methods
 
-Default is async (`Promise`), synchronous version adds `Sync` suffix.
+All async (`Promise`).
 
 | Method | Return | Description |
 | ------ | ------ | ----------- |
@@ -28,7 +28,7 @@ Default is async (`Promise`), synchronous version adds `Sync` suffix.
 
 ## Methods
 
-Default is async (`Promise`), synchronous version adds `Sync` suffix.
+All async (`Promise`).
 
 ### Game Rules
 

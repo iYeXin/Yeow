@@ -1,4 +1,4 @@
-import { eventWatch, LivingEntity, Location, World } from 'yeow-api';
+import { eventIntercept, eventWatch, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -13,6 +13,9 @@ const PIG_X = 6.5, PIG_Z = 6.5;
 // TNT 也要落在**被服务端 tick 的区块**里：引信/爆炸靠 tick 推进，远离玩家/出生点的区块不 tick，
 // 会表现为"TNT 生成了但永不爆炸"。这里与已通过的猪同区块（世界出生点附近）。
 const TNT_X = 10.5, TNT_Z = 10.5;
+
+// 探针实体坐标：与首只猪、TNT 都错开（TNT 在 (10.5,10.5) 附近爆炸，会把同处的猪带走）。
+const PROBE_X = 2.5, PROBE_Z = 2.5;
 
 interface MoveObs { x: number; y: number; z: number; world: string }
 
@@ -105,6 +108,19 @@ export const eventsSuite: Suite = {
       state.observed.entityExplode = { entity: e.entity, blockCount: e.blockCount, world: (e as unknown as { location?: { world?: string } }).location?.world ?? null };
     });
 
+    // ── 手动拦截（manualRelease）的字段回写回归 ────────────────────────────
+    // `complete()` 的参数必须与 handler 内的**字段赋值**合并后回写：这里用 `e.damage = 0` 表达
+    // "这一击无效"，然后调用**不带参数**的 complete()。旧实现只回传 complete() 的参数，
+    // 字段赋值被整体丢弃 ⇒ 探针实体照常掉血 ⇒ 本用例失败（0.8.1 修复）。
+    // 只对探针实体改写；其余伤害事件原样释放（空 mods ⇒ 行为不变），不干扰本套件的击杀断言。
+    eventIntercept('entityDamage', { manualRelease: true }, (e, complete) => {
+      if (state.observed.mergeProbeUuid && e.entity === state.observed.mergeProbeUuid) {
+        state.observed.mergeProbeSeen = true;
+        e.damage = 0;
+      }
+      complete();
+    });
+
     // 插件自触发：在玩家附近生成猪（被动，不会攻击玩家）→ 击杀 → damage/death 事件
     void (async () => {
       try {
@@ -149,6 +165,37 @@ export const eventsSuite: Suite = {
         if (!uuid) throw new Error('spawnEntity(tnt) returned null');
       } catch (e) {
         rec.fail('entity-explode-trigger', e);
+      }
+    })();
+
+    // 插件自触发：手动拦截探针——生成一只独立的猪，给它一次 6 点伤害；
+    // 拦截器（上面注册）把 `e.damage` 写成 0 并用无参 complete() 归还 ⇒ 生命值必须**不变**。
+    // 与 TNT 的爆炸点错开（PROBE_X/Z），避免爆炸伤害污染断言。
+    void (async () => {
+      try {
+        const w = await World.get('world');
+        if (!w) throw new Error('world not found');
+        const spot = await safeStand(w, PROBE_X, PROBE_Z);
+        const uuid = await w.spawnEntity('minecraft:pig', spot.x, spot.y, spot.z);
+        if (!uuid) throw new Error('spawnEntity(probe pig) returned null');
+        state.observed.mergeProbeUuid = uuid;
+        const ent = await waitAdaptiveAsync(async () => await LivingEntity.get(uuid), 10000);
+        if (!ent) throw new Error(`probe LivingEntity.get(${uuid}) returned null; spot=${spot.note}`);
+        // 基准要**稳定**才可用：出生瞬间的坠落伤害会让读数漂移（探针测的是"这一击不生效"，
+        // 不是"生命值恰好是 20"）。等两次相邻读数一致再取基准。
+        let before = await ent.getHealth();
+        for (let i = 0; i < 20; i++) {
+          await sleep(150);
+          const now = await ent.getHealth();
+          if (now === before) break;
+          before = now;
+        }
+        await ent.damage(6);
+        await sleep(600); // 事件回写经游戏线程应用，留一点余量再读
+        const after = await ent.getHealth();
+        state.observed.mergeProbe = { before, after, seen: state.observed.mergeProbeSeen === true };
+      } catch (e) {
+        rec.fail('intercept-merge-trigger', e);
       }
     })();
   },
@@ -203,6 +250,17 @@ export const eventsSuite: Suite = {
     });
 
     rec.requireRecorded('player.quit-event', 'PlayerQuitEvent never fired (fake client did not disconnect cleanly)');
+
+    // 手动拦截的字段回写：complete() 无参也必须带上 handler 里写入的 `damage = 0`
+    rec.check('intercept-manual-merge', () => {
+      const o = state.observed.mergeProbe as { before: number; after: number; seen: boolean } | undefined;
+      if (!o) throw new Error('manualRelease merge probe never completed (entity spawn/damage failed)');
+      if (!o.seen) throw new Error('manualRelease interceptor was never invoked for the probe entity');
+      if (Math.abs(o.after - o.before) > 0.001) {
+        throw new Error(`complete() dropped the field write: health ${o.before} -> ${o.after} (expected unchanged with damage=0)`);
+      }
+      return `health ${o.before} -> ${o.after} (e.damage=0 applied via parameterless complete())`;
+    });
 
     rec.check('player-teleport-event', () => {
       const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;

@@ -20,6 +20,11 @@ export interface ManualCompleter {
   handler: (sender: CommandSender, args: string[], complete: (result: string[]) => void) => void;
 }
 
+/** dev 模式判定（`$dev` 由运行时注入；未注入时不视为 dev）。 */
+function _isDev(): boolean {
+  try { return (globalThis as any).$dev === true; } catch { return false; }
+}
+
 export interface CommandOptions {
   description?: string;
   usage?: string;
@@ -57,6 +62,7 @@ export async function registerCommand(name: string, options: CommandOptions, tas
   let compCbId = '';
   if (completer) {
     let manualRelease = false;
+    let promisedWarned = false;
     let completerFn: Function;
     if (typeof completer === 'object' && (completer as any).manualRelease) {
       manualRelease = true;
@@ -82,7 +88,16 @@ export async function registerCommand(name: string, options: CommandOptions, tas
           const result = completerFn(sender, data.args);
           if (result && typeof result.then === 'function') {
             // 自动模式不等待 Promise（与事件处理一致）：收到 Promise 视为无补全，
-            // 立即释放（空补全）；异步补全请使用手动模式 complete(res)
+            // 立即释放（空补全）；异步补全请使用手动模式 complete(res)。
+            // dev 模式下每个命令只告警一次——否则每次按 Tab 都会刷一条。
+            if (!promisedWarned && _isDev()) {
+              promisedWarned = true;
+              console.warn(
+                `[yeow] 命令 "${name}" 的 completer 在自动模式下返回了 Promise：补全不会被等待，本次已回空。` +
+                '需要异步补全请改用 { manualRelease: true, handler(sender, args, complete) }，' +
+                '并在 1 秒内调用 complete(result)。',
+              );
+            }
             releaseTab([], reqId);
           } else {
             releaseTab(result || [], reqId);

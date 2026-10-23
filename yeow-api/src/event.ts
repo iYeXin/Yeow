@@ -338,7 +338,7 @@ function adaptEvent<K extends keyof EventMap>(type: K, data: RawEvent): { event:
     'playerAdvancementDone', 'playerToggleSneak', 'playerToggleFlight',
     'inventoryClick', 'playerResourcePackStatus',
   ] as K[];
-  // 直接以 uuid 构造 Player（零往返）；name 在首次访问时惰性获取（见 Player.name）
+  // 直接以 uuid 构造 Player（本地构造，零往返）；载荷不含玩家名，取名需 await getName()
   if (hasPlayer.includes(type) && data.player) initial.player = new Player(data.player as string);
   if (data.from) initial.from = loc(data.from as Record<string, unknown>);
   if (data.to) initial.to = loc(data.to as Record<string, unknown>);
@@ -440,7 +440,10 @@ function _registerEvent<K extends keyof EventMap>(
     };
 
     if (manualRelease) {
-      const complete = (result?: Record<string, unknown>) => release(result);
+      // complete() 的参数与 handler 内直接赋值（e.cancelled = true …）合并后再回写。
+      // 此前手动模式只回传 complete() 的参数，字段赋值被静默丢弃（0.8.1 修复）。
+      const complete = (result?: Record<string, unknown>) =>
+        release({ ...(result ?? {}), ...mutatedMods });
       try {
         (handler as ManualHandler<typeof eventType>)(wrapped, complete);
       } catch (e) {

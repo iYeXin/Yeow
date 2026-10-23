@@ -34,7 +34,7 @@ const HEADLESS = process.argv.includes('--eula') || process.argv.includes('--tim
   || process.argv.includes('--wait') || process.argv.includes('--outfile') || KEEP;
 
 const cfg = JSON.parse(readFileSync(resolve(ROOT, 'yeow.config.json'), 'utf-8'));
-const RUNTIME = resolve(ROOT, '.yeow', 'assets', 'yeow-runtime-0.8.0.jar');
+const RUNTIME = resolve(ROOT, '.yeow', 'assets', 'yeow-runtime-0.8.1.jar');
 
 // Dev server config (optional, from yeow.config.json)
 const devCfg = cfg.dev || {};
@@ -317,6 +317,24 @@ function removeStaleDevJar() {
     }
 }
 
+/**
+ * 清掉 plugins/ 里**其他版本**的运行时 jar。
+ *
+ * 运行时文件名带版本（`yeow-runtime-<v>.jar`），升级运行时后旧 jar 会留在 plugins/ 里，
+ * Paper 会同时加载两个运行时插件（重复注册、命令冲突、事件双发），而现象通常只是
+ * "行为诡异"，很难联想到是旧 jar 没删。
+ */
+function removeStaleRuntimeJars() {
+    const d = resolve(SERVER, 'plugins');
+    if (!existsSync(d)) return;
+    const current = basename(RUNTIME);
+    for (const f of readdirSync(d)) {
+        if (!/^yeow-runtime(-folia)?-.*\.jar$/.test(f) || f === current) continue;
+        rmSync(resolve(d, f), { force: true });
+        warn(`Removed stale runtime JAR: ${f}`);
+    }
+}
+
 async function initServer() {
     const jar = resolve(SERVER, PAPER_JAR);
     if (!existsSync(jar)) copyFileSync(PAPER_PATH, jar);
@@ -575,6 +593,7 @@ async function main() {
     serverProps(cfg.dev?.port || 17367);
     buildPlugin();
     removeStaleDevJar();
+    removeStaleRuntimeJars();
     copyToYeowDir(resolve(ROOT, 'dist', 'plugins', `${cfg.name}-${cfg.version}.yeow.zip`), 'Plugin (.yeow.zip → plugins/Yeow/)');
     copyToPlugins(RUNTIME, 'Runtime');
 
@@ -614,6 +633,7 @@ async function runHeadless() {
     serverProps(cfg.dev?.port || 17367);
     buildPlugin();
     removeStaleDevJar();
+    removeStaleRuntimeJars();
     copyToYeowDir(resolve(ROOT, 'dist', 'plugins', `${cfg.name}-${cfg.version}.yeow.zip`), 'Plugin (.yeow.zip → plugins/Yeow/)');
     copyToPlugins(RUNTIME, 'Runtime');
 

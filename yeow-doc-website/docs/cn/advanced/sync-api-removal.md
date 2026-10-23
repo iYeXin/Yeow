@@ -154,7 +154,7 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | 仍无响应 | `auto-reload-hung-seconds` 120s | **自动重载该插件** |
 
 检测器给出的处置建议原文就是"**避免长时间同步操作，改用异步 API 或分片执行**"。也就是说：**运行时在劝插件别用同步 API，而 API 表面有一半是同步的**——包括**无法写成异步的属性读写**（共 81 个访问器；65 处 `@yeow-sync-warning` 一个都没覆盖它们，`bar.progress = 0.5` 就是一次阻塞的游戏线程调用）。
-顺带一个隐蔽的：事件载荷不带玩家名，`Player.name` 是**惰性同步获取**——`eventWatch('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**
+顺带一个隐蔽的：事件载荷不带玩家名，而 0.7 时代的 `Player.name` 是**惰性同步获取**——`eventWatch('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**（0.8 起改为 `await e.player.getName()`。）
 
 ---
 
@@ -230,7 +230,7 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | 现状 | 迁移后 |
 |---|---|
 | `p.health` | `await p.getHealth()` |
-| `e.player.name` | 事件载荷**预填**玩家名（`e.player.name` 变成纯字段读取，零往返） |
+| `e.player.name` | `await e.player.getName()`；拦截器同步段需要名字时用 `manualRelease`（或在事件外缓存） |
 | `bar.progress = 0.5` | `await bar.setProgress(0.5)` |
 | `world.time = 6000` | `await world.setTime(6000)` |
 | `Material.isSolidSync(t)` | `await Material.isSolid(t)`（或改为对**已缓存**材料表的纯本地查询） |

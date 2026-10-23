@@ -9,6 +9,7 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |
 
 ## `blockPlace`
 
@@ -20,6 +21,7 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |
 
 ## `blockFade`
 
@@ -29,6 +31,7 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |
 
 ## `blockGrow`
 
@@ -38,6 +41,7 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |
 
 ## `blockSpread`
 
@@ -47,6 +51,7 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |
 
 ## `blockExplode`
 
@@ -56,3 +61,4 @@
 | `x` | number | X 坐标 |
 | `y` | number | Y 坐标 |
 | `z` | number | Z 坐标 |
+| `world` | string | 所在世界名 |

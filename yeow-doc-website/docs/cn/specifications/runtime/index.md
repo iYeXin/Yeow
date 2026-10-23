@@ -527,7 +527,7 @@ string[]
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.8.0" },
+  "yeow": { "platform": "paper", "version": "0.8.1" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

@@ -503,7 +503,7 @@ A: no. It only handles tasks that are already dispatched and whose target is the
 
 **Identical to Paper**:
 
-1. Put the Folia runtime jar (`yeow-runtime-folia-0.8.0.jar`) into the server's `plugins/`;
+1. Put the Folia runtime jar (`yeow-runtime-folia-0.8.1.jar`) into the server's `plugins/`;
 2. Put plugin packages (`.yeow.zip` or template JARs) into `plugins/Yeow/` (auto-scanned) or load them with
    `/yeow load <path>`;
 3. Plugin data, `/yeow` admin commands and hot reload behave exactly as on Paper;

@@ -30,7 +30,7 @@ npm run dev        # Paper test server + hot reload
 npm run build      # dist/<name>.yeow.zip + standard JAR
 ```
 
-Install the runtime on the server: put **`yeow-runtime-0.8.0.jar`** (or `yeow-runtime-folia-0.8.0.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
+Install the runtime on the server: put **`yeow-runtime-0.8.1.jar`** (or `yeow-runtime-folia-0.8.1.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
 
 ![Create Project](https://cdn.jsdelivr.net/npm/yeow-docs@0.1.1/assets/create-yeow-1.png)
 
@@ -77,9 +77,13 @@ registerCommand('heal', {
 
 ---
 
-## Upgrading to 0.8.0
+## Upgrading
 
-0.8.0 removes the entire synchronous API surface. Highlights:
+**0.8.1 — patch, no migration needed.** `eventIntercept` with `{ manualRelease: true }` now **merges** the fields
+you assigned on the event (`e.cancelled = true`, …) with the argument passed to `complete()`, instead of
+silently dropping the assignments.
+
+**0.8.0 removes the entire synchronous API surface.** Highlights:
 
 - no `*Sync` methods and no synchronous property access — use `await player.getHealth()` / `await player.setHealth(20)`
 - `eventOn` → `eventWatch` (subscribe); modify events with the new `eventIntercept`

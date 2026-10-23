@@ -155,7 +155,7 @@ Two consequences: **(i)** every event callback ends with the JS thread blocking 
 | Still unresponsive | `auto-reload-hung-seconds` 120s | **the plugin is auto-reloaded** |
 
 The remediation text those detectors print literally says "**avoid long synchronous operations; switch to async APIs or chunk the work**". In other words: **the runtime tells plugins not to use the sync API, while half the API surface is synchronous** - including the parts that **cannot** be written asynchronously: the 81 property accessors. None of the 65 `@yeow-sync-warning` sites covers them, yet `bar.progress = 0.5` is a blocking game-thread call.
-One of them is easy to miss: event payloads carry no player name, so `Player.name` performs a **lazy synchronous fetch** - `eventWatch('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
+One of them is easy to miss: event payloads carry no player name, so the 0.7-era `Player.name` performed a **lazy synchronous fetch** - `eventWatch('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
 
 ---
 
@@ -231,7 +231,7 @@ Without the sync API, "submit -> execute -> post back -> resume the microtask" m
 | Today | After |
 |---|---|
 | `p.health` | `await p.getHealth()` |
-| `e.player.name` | event payloads **pre-fill** the player name (so `e.player.name` becomes a plain field read, zero round trip) |
+| `e.player.name` | `await e.player.getName()`; interceptors that need the name in the synchronous phase use `manualRelease` (or cache it outside the event) |
 | `bar.progress = 0.5` | `await bar.setProgress(0.5)` |
 | `world.time = 6000` | `await world.setTime(6000)` |
 | `Material.isSolidSync(t)` | `await Material.isSolid(t)`, or better: a purely local lookup over an **already cached** material table |

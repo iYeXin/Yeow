@@ -37,7 +37,7 @@
 | `player`   | string (UUID)  | 互动的玩家                                                |
 | `action`   | string         | 互动类型（`LEFT_CLICK_AIR`、`RIGHT_CLICK_BLOCK` 等）      |
 | `material` | string \| null | 手中物品 material key                                     |
-| `block`    | object \| null | `{ "x": <int>, "y": <int>, "z": <int>, "type": "<key>" }` |
+| `block`    | object \| null | `{ "x": <int>, "y": <int>, "z": <int>, "type": "<key>", "world": "<name>" }` |
 
 ## `playerCommand`
 

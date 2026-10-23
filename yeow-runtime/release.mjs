@@ -29,7 +29,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const API_BASE = 'https://hangar.papermc.io/api/v1';
 // 版本 Pin 只有内部端点（Hangar 前端同款）；公开 API 未提供替代。
 const API_INTERNAL = 'https://hangar.papermc.io/api/internal';
-const USER_AGENT = 'yeow-release/0.8.0 (+https://github.com/iyexin/yeow)';
+const USER_AGENT = 'yeow-release/0.8.1 (+https://github.com/iyexin/yeow)';
 
 // 平台版本兜底（沿用项目既有做法：列出具体小版本；可用 --platform-versions 覆盖）
 const FALLBACK_PLATFORM_VERSIONS = [

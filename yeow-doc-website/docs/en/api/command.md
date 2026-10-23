@@ -12,7 +12,7 @@ import { registerCommand } from 'yeow-api';
 | `description` | `string`                                       | Description  |
 | `permission` | `string \| Permission \| { node, default? }` | Permission node (string compatible / permission node object / `registerPermission` return value); registered into Paper system permission system for management; **checked at execution** — permission check (`onPermissionCheck`) priority, falls back to `hasPermission` when no handler |
 | `aliases`   | `string[]`                                       | Aliases      |
-| `completer` | `(sender, args) => string[] \| Promise<string[]>` / `ManualCompleter` | Tab completer (auto mode: synchronous return array immediately echoed; returning Promise **doesn't wait** (treated as no completion, immediately released); async completion use manual mode `complete(res)`, see below) |
+| `completer` | `(sender, args) => string[] \| Promise<string[]>` / `ManualCompleter` | Tab completer. **In auto mode a returned Promise is treated as "no completions" and released immediately** (its result is never delivered; dev mode logs one warning); for async completions use the `ManualCompleter` `complete(res)` form below |
 
 ```js
 // Declare permission node + regular players executable by default (server admin can revoke with permission plugin)
@@ -35,6 +35,17 @@ interface ManualCompleter {
     handler: (sender: CommandSender, args: string[], complete: (result: string[]) => void) => void;
 }
 ```
+
+**`complete(result)` is mandatory**: the runtime waits at most **1 second** (the `command.tabComplete` window).
+If it is never called, the request times out (`tab.timeout` warning), an **empty list** is returned, and the player
+pays that timeout again on *every* Tab press.
+
+> [!WARNING]
+> `{ manualRelease: true, handler: () => {} }` is pure cost: it returns nothing and makes every keypress wait the
+> full second. Use auto mode (return an array) unless you genuinely need an async lookup.
+
+**`args` excludes the command name**: the name/alias is in `label`, `args` holds only the arguments
+(`/home foo bar` → `label='home'`, `args=['foo','bar']`).
 
 **`sender` (CommandSender)**: When player executes it's **real `Player` object** (async `sendMessage` etc. all methods); console is string `'CONSOLE'`:
 

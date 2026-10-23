@@ -82,9 +82,9 @@ fs.appendFile('out.bin', bytes): Promise<void>
 fs.appendFile('from.b64', base64str, 'base64'): Promise<void>
 ```
 
-## Others
+## Existence Checks and Directory Operations
 
-Default is async (`Promise`), synchronous version adds `Sync` suffix.
+All async (`Promise`).
 
 ```ts
 fs.exists(path): Promise<boolean>
@@ -94,7 +94,15 @@ fs.mkdir(path): Promise<void>
 fs.list(path): Promise<string[]>
 ```
 
-`list` returns directory entry names (without path prefix, consistent with Node `fs.readdir`); `path` is directory path (throws error if doesn't exist or not directory).
+| API | When the path does not exist | Notes |
+| --- | --- | --- |
+| `exists` | returns `false` | Query only, never throws; still rejects on insufficient permission |
+| `isDirectory` | returns `false` | Also `false` when the path is a file |
+| `deleteFile` | returns `false` | **Passing a directory deletes it recursively** (deepest entries first, then the directory itself); returns `true` on success |
+| `mkdir` | creates it, including every missing parent | Equivalent to `mkdir -p`; an existing directory is **not an error** — it resolves normally |
+| `list` | throws | Also throws when the path is a file; returns entry names (without path prefix, consistent with Node `fs.readdir`) |
+
+`deleteFile` ignores per-entry failures (for example a file locked by another process) yet still returns `true` — so `true` only means the deletion pass completed, not that the directory is now empty. Re-check with `exists` if it matters.
 
 > Async file operations don't block JS thread — operations execute in independent IO thread, notify via callback when complete.
 

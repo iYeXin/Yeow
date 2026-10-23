@@ -97,8 +97,8 @@ eventIntercept('blockBreak', async (e) => {
 // Manual mode — full control over complete timing
 eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
     doAsyncCheck(result => {
-        e.cancelled = result;
-        complete({ cancelled: result });
+        e.cancelled = result;   // merged with complete()'s argument before write-back
+        complete();
     });
 });
 ```

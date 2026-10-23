@@ -82,9 +82,10 @@ fs.appendFile('out.bin', bytes): Promise<void>
 fs.appendFile('from.b64', base64str, 'base64'): Promise<void>
 ```
 
-## 其他
+## 存在性判断与目录操作
 
 全部异步（返回 `Promise`）。
+
 ```ts
 fs.exists(path): Promise<boolean>
 fs.isDirectory(path): Promise<boolean>
@@ -93,7 +94,15 @@ fs.mkdir(path): Promise<void>
 fs.list(path): Promise<string[]>
 ```
 
-`list` 返回目录条目名（不含路径前缀，与 Node `fs.readdir` 一致）；`path` 为目录路径（不存在或非目录时抛错）。
+| API | 路径不存在时 | 说明 |
+| --- | --- | --- |
+| `exists` | 返回 `false` | 只查询、不抛错；权限不足仍会 reject |
+| `isDirectory` | 返回 `false` | 路径是文件时同样返回 `false` |
+| `deleteFile` | 返回 `false` | **传入目录时递归删除**（先删最深条目，再删目录自身），成功返回 `true` |
+| `mkdir` | 创建，并补齐所有缺失的父目录 | 等价 `mkdir -p`；目录已存在**不报错**，直接 resolve |
+| `list` | 抛错 | 路径是文件时也抛错；返回条目名（不含路径前缀，与 Node `fs.readdir` 一致） |
+
+`deleteFile` 会忽略删除单个条目时的失败（例如文件被其他进程占用），但依旧返回 `true`——所以「返回 `true`」只表示删除流程正常走完，不等于目录已被彻底清空。需要确认时用 `exists` 复检。
 
 > 异步文件操作不阻塞 JS 线程——操作在独立 IO 线程中执行，完成后通过回调通知。
 
