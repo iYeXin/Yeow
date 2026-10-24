@@ -204,6 +204,23 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── pdc（持久化键值；值为字符串，JSON 序列化由 API 层负责）────────
+
+    /** 读；不存在返回 null。 */
+    String pdcGet(PdcTarget target, String key);
+
+    boolean pdcSet(PdcTarget target, String key, String value);
+
+    boolean pdcHas(PdcTarget target, String key);
+
+    boolean pdcRemove(PdcTarget target, String key);
+
+    /** 全部完整 key（含命名空间）。 */
+    List<String> pdcKeys(PdcTarget target);
+
+    /** 某插件命名空间下的键值（key 不含命名空间前缀）。 */
+    Map<String, String> pdcGetAll(PdcTarget target, String plugin);
+
     // ── scoreboard ───────────────────────────────────────────────
 
     /** 创建自定义计分板实例（返回 id）。board 为 null/空 表示主计分板。 */
@@ -348,5 +365,6 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
 
 

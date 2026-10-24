@@ -148,6 +148,14 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── pdc ──────────────────────────────────────────────────
+            case "pdc.get" -> ops.pdcGet(pdcTarget(p), pdcKey(p));
+            case "pdc.set" -> ops.pdcSet(pdcTarget(p), pdcKey(p), str(p, "value"));
+            case "pdc.has" -> ops.pdcHas(pdcTarget(p), pdcKey(p));
+            case "pdc.remove" -> ops.pdcRemove(pdcTarget(p), pdcKey(p));
+            case "pdc.keys" -> ops.pdcKeys(pdcTarget(p));
+            case "pdc.getAll" -> ops.pdcGetAll(pdcTarget(p), pluginOf(p));
+
             // ── scoreboard ───────────────────────────────────────────
             case "scoreboard.createBoard" -> ops.createBoard(str(p, "id"));
             case "scoreboard.deleteBoard" -> ops.deleteBoard(str(p, "id"));
@@ -325,6 +333,32 @@ public final class TaskTable implements TaskExecutor {
 
     private static String optString(JsonObject p, String key) { return str(p, key); }
 
+    /** PDC 寻址：uuid → 方块（world+x+y+z）→ 世界。 */
+    private static PdcTarget pdcTarget(JsonObject p) {
+        var uuid = optString(p, "uuid");
+        if (uuid != null && !uuid.isEmpty()) return PdcTarget.ofEntity(uuid);
+        if (p.has("x") && p.has("y") && p.has("z")
+            && !p.get("x").isJsonNull() && !p.get("y").isJsonNull() && !p.get("z").isJsonNull()) {
+            return PdcTarget.ofBlock(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+        }
+        return PdcTarget.ofWorld(world(p));
+    }
+
+    /** PDC key：`namespace:key`；裸 key 用插件命名空间（`_plugin`，缺省 `yeow`）；小写 + 字符校验。 */
+    static String pdcKey(JsonObject p) {
+        var raw = str(p, "key");
+        if (raw == null || raw.isEmpty()) throw new IllegalArgumentException("pdc key required");
+        var full = (raw.contains(":") ? raw : pluginOf(p) + ":" + raw).toLowerCase(java.util.Locale.ROOT);
+        if (!full.matches("[a-z0-9/._-]+:[a-z0-9/._-]+")) {
+            throw new IllegalArgumentException("Invalid pdc key: " + raw);
+        }
+        return full;
+    }
+
+    private static String pluginOf(JsonObject p) {
+        return p.has("_plugin") && !p.get("_plugin").isJsonNull() ? p.get("_plugin").getAsString() : "yeow";
+    }
+
     /** 计分板寻址：`board` 字段（自定义 id）；缺省/空 → 主计分板。 */
     private static String board(JsonObject p) { return optString(p, "board"); }
 
@@ -411,6 +445,7 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 
 
 

@@ -8,7 +8,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.fml.loading.FMLPaths;
+import yeow.neoforge.common.PdcTarget;
 import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
@@ -68,6 +73,8 @@ import java.util.UUID;
 // LIMITATION(26.1): 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。
 // LIMITATION(26.1): scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。
 // LIMITATION(26.1): 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。
+// LIMITATION(26.1): 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。
+// LIMITATION(26.1): 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -477,6 +484,130 @@ final class V26McOps implements McOps {
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
         return m;
+    }
+
+    // ── pdc ───────────────────────────────────────────────────────
+
+    private static final String PDC_ROOT = "yeow_pdc";
+    private static final Gson PDC_GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    @Override public String pdcGet(PdcTarget target, String key) {
+        if (target.isWorld()) {
+            var m = loadWorldPdc(worldName(target));
+            return m.containsKey(key) ? m.get(key) : null;
+        }
+        var store = pdcStore(target);
+        return store.contains(key) ? store.getStringOr(key, null) : null;
+    }
+
+    @Override public boolean pdcSet(PdcTarget target, String key, String value) {
+        if (target.isWorld()) {
+            var m = loadWorldPdc(worldName(target));
+            m.put(key, value == null ? "" : value);
+            saveWorldPdc(worldName(target), m);
+            return true;
+        }
+        var store = pdcStore(target);
+        store.putString(key, value == null ? "" : value);
+        markPdcDirty(target);
+        return true;
+    }
+
+    @Override public boolean pdcHas(PdcTarget target, String key) {
+        if (target.isWorld()) return loadWorldPdc(worldName(target)).containsKey(key);
+        return pdcStore(target).contains(key);
+    }
+
+    @Override public boolean pdcRemove(PdcTarget target, String key) {
+        if (target.isWorld()) {
+            var m = loadWorldPdc(worldName(target));
+            m.remove(key);
+            saveWorldPdc(worldName(target), m);
+            return true;
+        }
+        pdcStore(target).remove(key);
+        markPdcDirty(target);
+        return true;
+    }
+
+    @Override public List<String> pdcKeys(PdcTarget target) {
+        if (target.isWorld()) return new ArrayList<>(loadWorldPdc(worldName(target)).keySet());
+        return new ArrayList<>(pdcStore(target).keySet());
+    }
+
+    @Override public Map<String, String> pdcGetAll(PdcTarget target, String plugin) {
+        var prefix = plugin + ":";
+        var out = new LinkedHashMap<String, String>();
+        if (target.isWorld()) {
+            for (var e : loadWorldPdc(worldName(target)).entrySet()) {
+                if (e.getKey().startsWith(prefix)) out.put(e.getKey().substring(prefix.length()), e.getValue());
+            }
+            return out;
+        }
+        var store = pdcStore(target);
+        for (var k : store.keySet()) {
+            if (k.startsWith(prefix)) out.put(k.substring(prefix.length()), store.getStringOr(k, ""));
+        }
+        return out;
+    }
+
+    /** 实体/方块实体：`getPersistentData()` 的 `yeow_pdc` 子标签（随 NBT 持久化）。 */
+    private static CompoundTag pdcStore(PdcTarget target) {
+        CompoundTag holder;
+        if (target.isEntity()) {
+            holder = requireEntity(UUID.fromString(target.uuid())).getPersistentData();
+        } else if (target.isBlock()) {
+            var lvl = level(target.world());
+            var be = lvl.getBlockEntity(new BlockPos(target.x(), target.y(), target.z()));
+            if (be == null) {
+                throw new IllegalArgumentException("Block at " + target.x() + "," + target.y() + "," + target.z()
+                    + " is not a tile entity (no block entity to hold pdc)");
+            }
+            holder = be.getPersistentData();
+        } else {
+            throw new IllegalArgumentException("pdc target requires uuid / world+xyz / world");
+        }
+        if (!holder.contains(PDC_ROOT)) holder.put(PDC_ROOT, new CompoundTag());
+        return holder.getCompoundOrEmpty(PDC_ROOT);
+    }
+
+    private static void markPdcDirty(PdcTarget target) {
+        if (!target.isBlock()) return;
+        var be = level(target.world()).getBlockEntity(new BlockPos(target.x(), target.y(), target.z()));
+        if (be != null) be.setChanged();
+    }
+
+    private static String worldName(PdcTarget target) {
+        return target.world() == null || target.world().isEmpty() ? "world" : target.world();
+    }
+
+    private static java.nio.file.Path worldPdcPath(String world) {
+        var safe = world.replaceAll("[^a-zA-Z0-9._-]", "_");
+        return FMLPaths.GAMEDIR.get().resolve("yeow").resolve("pdc").resolve(safe + ".json");
+    }
+
+    private static LinkedHashMap<String, String> loadWorldPdc(String world) {
+        var p = worldPdcPath(world);
+        if (!java.nio.file.Files.isRegularFile(p)) return new LinkedHashMap<>();
+        try (var r = java.nio.file.Files.newBufferedReader(p)) {
+            var type = new com.google.gson.reflect.TypeToken<LinkedHashMap<String, String>>() { }.getType();
+            LinkedHashMap<String, String> m = PDC_GSON.fromJson(r, type);
+            return m != null ? m : new LinkedHashMap<>();
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to read pdc file: " + p, e);
+        }
+    }
+
+    private static void saveWorldPdc(String world, Map<String, String> map) {
+        var p = worldPdcPath(world);
+        try {
+            java.nio.file.Files.createDirectories(p.getParent());
+            var tmp = p.resolveSibling(p.getFileName() + ".tmp");
+            try (var w = java.nio.file.Files.newBufferedWriter(tmp)) { PDC_GSON.toJson(map, w); }
+            java.nio.file.Files.move(tmp, p, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to write pdc file: " + p, e);
+        }
     }
 
     // ── scoreboard ────────────────────────────────────────────────
@@ -1159,6 +1290,8 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
 
 
 

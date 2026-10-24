@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 138 / 218 | 63% |
-| 游戏任务（含 Paper 扩展） | 139 / 222 | 63% |
+| 规范游戏任务 | 144 / 218 | 66% |
+| 游戏任务（含 Paper 扩展） | 145 / 222 | 65% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 34 / 41 | 83% |
 
@@ -148,16 +148,16 @@
 | `material.isAir` | ⬜ | H | ✓ |
 | `material.isSolid` | ⬜ | H | ✓ |
 
-## pdc.*（0/6）
+## pdc.*（6/6）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `pdc.get` | ⬜ | ✓ | ✓ |
-| `pdc.getAll` | ⬜ | ✓ | ✓ |
-| `pdc.has` | ⬜ | ✓ | ✓ |
-| `pdc.keys` | ⬜ | ✓ | ✓ |
-| `pdc.remove` | ⬜ | ✓ | ✓ |
-| `pdc.set` | ⬜ | ✓ | ✓ |
+| `pdc.get` | ✅ | ✓ | ✓ |
+| `pdc.getAll` | ✅ | ✓ | ✓ |
+| `pdc.has` | ✅ | ✓ | ✓ |
+| `pdc.keys` | ✅ | ✓ | ✓ |
+| `pdc.remove` | ✅ | ✓ | ✓ |
+| `pdc.set` | ✅ | ✓ | ✓ |
 
 ## player.*（42/54）
 
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（26 项 · 待统一处理）
+## 已知限制（28 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -401,20 +401,22 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:71` | playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:72` | blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:73` | 无上游事件的 7 个键：blockFade/blockSpread/blockExplode/inventoryClick/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:57` | world.getWorldType 没有对应物（返回 null）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:58` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:59` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:60` | worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:61` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:62` | entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:63` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:64` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:65` | world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:66` | player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:67` | pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:68` | 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:69` | scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:70` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:62` | world.getWorldType 没有对应物（返回 null）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:63` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:64` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:65` | worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:66` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:67` | entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:68` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:69` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:70` | world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:71` | player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:72` | pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:73` | 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:74` | scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:75` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:76` | 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:77` | 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 
