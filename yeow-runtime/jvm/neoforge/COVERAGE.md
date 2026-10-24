@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 114 / 218 | 52% |
-| 游戏任务（含 Paper 扩展） | 115 / 222 | 52% |
+| 规范游戏任务 | 138 / 218 | 63% |
+| 游戏任务（含 Paper 扩展） | 139 / 222 | 63% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 34 / 41 | 83% |
 
@@ -226,34 +226,34 @@
 | `recipe.getForItem` | ⬜ | ✓ | ✓ |
 | `recipe.remove` | ⬜ | ✓ | ✓ |
 
-## scoreboard.*（0/24）
+## scoreboard.*（24/24）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `scoreboard.createBoard` | ⬜ | ✓ | ✓ |
-| `scoreboard.createObjective` | ⬜ | ✓ | ✓ |
-| `scoreboard.createTeam` | ⬜ | ✓ | ✓ |
-| `scoreboard.deleteBoard` | ⬜ | ✓ | ✓ |
-| `scoreboard.deleteObjective` | ⬜ | ✓ | ✓ |
-| `scoreboard.deleteTeam` | ⬜ | ✓ | ✓ |
-| `scoreboard.getObjectives` | ⬜ | ✓ | ✓ |
-| `scoreboard.getScore` | ⬜ | ✓ | ✓ |
-| `scoreboard.getTeam` | ⬜ | ✓ | ✓ |
-| `scoreboard.getTeams` | ⬜ | ✓ | ✓ |
-| `scoreboard.resetScore` | ⬜ | ✓ | ✓ |
-| `scoreboard.setObjectiveDisplay` | ⬜ | ✓ | ✓ |
-| `scoreboard.setPlayerBoard` | ⬜ | ✓ | ✓ |
-| `scoreboard.setScore` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamColor` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamDisplayName` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamFriendlyFire` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamOption` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamPrefix` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamSeeInvisible` | ⬜ | ✓ | ✓ |
-| `scoreboard.setTeamSuffix` | ⬜ | ✓ | ✓ |
-| `scoreboard.teamAddEntry` | ⬜ | ✓ | ✓ |
-| `scoreboard.teamGetEntries` | ⬜ | ✓ | ✓ |
-| `scoreboard.teamRemoveEntry` | ⬜ | ✓ | ✓ |
+| `scoreboard.createBoard` | ✅ | ✓ | ✓ |
+| `scoreboard.createObjective` | ✅ | ✓ | ✓ |
+| `scoreboard.createTeam` | ✅ | ✓ | ✓ |
+| `scoreboard.deleteBoard` | ✅ | ✓ | ✓ |
+| `scoreboard.deleteObjective` | ✅ | ✓ | ✓ |
+| `scoreboard.deleteTeam` | ✅ | ✓ | ✓ |
+| `scoreboard.getObjectives` | ✅ | ✓ | ✓ |
+| `scoreboard.getScore` | ✅ | ✓ | ✓ |
+| `scoreboard.getTeam` | ✅ | ✓ | ✓ |
+| `scoreboard.getTeams` | ✅ | ✓ | ✓ |
+| `scoreboard.resetScore` | ✅ | ✓ | ✓ |
+| `scoreboard.setObjectiveDisplay` | ✅ | ✓ | ✓ |
+| `scoreboard.setPlayerBoard` | ✅ | ✓ | ✓ |
+| `scoreboard.setScore` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamColor` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamDisplayName` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamFriendlyFire` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamOption` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamPrefix` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamSeeInvisible` | ✅ | ✓ | ✓ |
+| `scoreboard.setTeamSuffix` | ✅ | ✓ | ✓ |
+| `scoreboard.teamAddEntry` | ✅ | ✓ | ✓ |
+| `scoreboard.teamGetEntries` | ✅ | ✓ | ✓ |
+| `scoreboard.teamRemoveEntry` | ✅ | ✓ | ✓ |
 
 ## server.*（6/9）
 
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（23 项 · 待统一处理）
+## 已知限制（26 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -401,17 +401,20 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:71` | playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:72` | blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:73` | 无上游事件的 7 个键：blockFade/blockSpread/blockExplode/inventoryClick/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:45` | world.getWorldType 没有对应物（返回 null）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:46` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:47` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:48` | worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:49` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:50` | entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:51` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:52` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:53` | world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:54` | player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:55` | pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:57` | world.getWorldType 没有对应物（返回 null）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:58` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:59` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:60` | worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:61` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:62` | entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:63` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:64` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:65` | world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:66` | player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:67` | pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:68` | 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:69` | scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:70` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

@@ -204,6 +204,64 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── scoreboard ───────────────────────────────────────────────
+
+    /** 创建自定义计分板实例（返回 id）。board 为 null/空 表示主计分板。 */
+    String createBoard(String id);
+
+    boolean deleteBoard(String id);
+
+    /** `{name, criteria, displayName}`。 */
+    Map<String, Object> createObjective(String board, String name, String criteria, String displayName);
+
+    boolean deleteObjective(String board, String name);
+
+    /** `[{name, criteria, displaySlot}]`。 */
+    List<Map<String, Object>> getObjectives(String board);
+
+    /** slot：BELOW_NAME / PLAYER_LIST / SIDEBAR；null 清除。 */
+    boolean setObjectiveDisplay(String board, String name, String slot);
+
+    Integer getScore(String board, String objective, String entry);
+
+    boolean setScore(String board, String objective, String entry, int value);
+
+    boolean resetScore(String board, String objective, String entry);
+
+    /** `{name}`。 */
+    Map<String, Object> createTeam(String board, String name);
+
+    boolean deleteTeam(String board, String name);
+
+    /** TeamInfo（name/displayName/prefix/suffix/color/allowFriendlyFire/canSeeFriendlyInvisibles/
+     *  entries/options）；不存在返回 null。 */
+    Map<String, Object> getTeam(String board, String name);
+
+    List<Map<String, Object>> getTeams(String board);
+
+    boolean setTeamDisplayName(String board, String name, String displayName);
+
+    boolean setTeamPrefix(String board, String name, String prefix);
+
+    boolean setTeamSuffix(String board, String name, String suffix);
+
+    boolean setTeamColor(String board, String name, String color);
+
+    boolean setTeamFriendlyFire(String board, String name, boolean allow);
+
+    boolean setTeamSeeInvisible(String board, String name, boolean canSee);
+
+    boolean setTeamOption(String board, String name, String option, String value);
+
+    boolean teamAddEntry(String board, String name, String entry);
+
+    boolean teamRemoveEntry(String board, String name, String entry);
+
+    List<String> teamGetEntries(String board, String name);
+
+    /** 把玩家切到自定义计分板（下发 objective/score/team/display 包）；board 为空 → 主计分板。 */
+    boolean setPlayerBoard(UUID uuid, String board);
+
     // ── entity ───────────────────────────────────────────────────
 
     /** `{uuid}`；不存在返回 null。 */
@@ -290,4 +348,5 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
 

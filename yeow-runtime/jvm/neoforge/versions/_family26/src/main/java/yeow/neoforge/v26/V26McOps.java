@@ -8,7 +8,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.ScoreHolder;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.Team;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
@@ -53,6 +65,9 @@ import java.util.UUID;
 // LIMITATION(26.1): world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。
 // LIMITATION(26.1): player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。
 // LIMITATION(26.1): pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。
+// LIMITATION(26.1): 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。
+// LIMITATION(26.1): scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。
+// LIMITATION(26.1): 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -461,6 +476,229 @@ final class V26McOps implements McOps {
         for (var r : gr.availableRules().toList()) rules.put(camel(r.id()), String.valueOf(gr.get(r)));
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
+        return m;
+    }
+
+    // ── scoreboard ────────────────────────────────────────────────
+
+    private final Map<String, Scoreboard> boards = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private Scoreboard board(String id) {
+        if (id == null || id.isEmpty()) return server().getScoreboard();
+        var b = boards.get(id);
+        if (b == null) throw new IllegalArgumentException("Scoreboard not found: " + id);
+        return b;
+    }
+
+    @Override public String createBoard(String id) {
+        if (id == null || id.isEmpty()) throw new IllegalArgumentException("Scoreboard id required");
+        boards.put(id, new Scoreboard());
+        return id;
+    }
+
+    @Override public boolean deleteBoard(String id) {
+        boards.remove(id);
+        return true;
+    }
+
+    @Override public Map<String, Object> createObjective(String board, String name, String criteria, String displayName) {
+        var b = board(board);
+        var crit = ObjectiveCriteria.byName(criteria == null || criteria.isEmpty() ? "dummy" : criteria).orElse(null);
+        if (crit == null) throw new IllegalArgumentException("Unknown criteria: " + criteria);
+        var obj = b.addObjective(name, crit, Component.literal(displayName == null || displayName.isEmpty() ? name : displayName),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
+        return objectiveMap(b, obj);
+    }
+
+    @Override public boolean deleteObjective(String board, String name) {
+        var b = board(board);
+        var obj = b.getObjective(name);
+        if (obj == null) return false;
+        for (var slot : DisplaySlot.values()) {
+            if (b.getDisplayObjective(slot) == obj) b.setDisplayObjective(slot, null);
+        }
+        b.removeObjective(obj);
+        return true;
+    }
+
+    @Override public List<Map<String, Object>> getObjectives(String board) {
+        var b = board(board);
+        return b.getObjectives().stream().map(o -> objectiveMap(b, o)).toList();
+    }
+
+    @Override public boolean setObjectiveDisplay(String board, String name, String slot) {
+        var b = board(board);
+        var obj = b.getObjective(name);
+        if (obj == null) return false;
+        if (slot == null || slot.isEmpty()) {
+            for (var s : DisplaySlot.values()) if (b.getDisplayObjective(s) == obj) b.setDisplayObjective(s, null);
+            return true;
+        }
+        b.setDisplayObjective(DisplaySlot.valueOf(slot.toUpperCase(java.util.Locale.ROOT)), obj);
+        return true;
+    }
+
+    @Override public Integer getScore(String board, String objective, String entry) {
+        var b = board(board);
+        var obj = requireObjective(b, objective);
+        var info = b.getPlayerScoreInfo(ScoreHolder.forNameOnly(entry), obj);
+        return info != null ? info.value() : null;
+    }
+
+    @Override public boolean setScore(String board, String objective, String entry, int value) {
+        var b = board(board);
+        b.getOrCreatePlayerScore(ScoreHolder.forNameOnly(entry), requireObjective(b, objective)).set(value);
+        return true;
+    }
+
+    @Override public boolean resetScore(String board, String objective, String entry) {
+        var b = board(board);
+        b.resetSinglePlayerScore(ScoreHolder.forNameOnly(entry), requireObjective(b, objective));
+        return true;
+    }
+
+    @Override public Map<String, Object> createTeam(String board, String name) {
+        var b = board(board);
+        b.addPlayerTeam(name);
+        return Map.of("name", name);
+    }
+
+    @Override public boolean deleteTeam(String board, String name) {
+        var b = board(board);
+        var team = b.getPlayerTeam(name);
+        if (team != null) b.removePlayerTeam(team);
+        return true;
+    }
+
+    @Override public Map<String, Object> getTeam(String board, String name) {
+        var team = board(board).getPlayerTeam(name);
+        return team != null ? teamMap(team) : null;
+    }
+
+    @Override public List<Map<String, Object>> getTeams(String board) {
+        return board(board).getPlayerTeams().stream().map(V26McOps::teamMap).toList();
+    }
+
+    @Override public boolean setTeamDisplayName(String board, String name, String displayName) {
+        requireTeam(board, name).setDisplayName(Component.literal(displayName == null ? "" : displayName));
+        return true;
+    }
+
+    @Override public boolean setTeamPrefix(String board, String name, String prefix) {
+        requireTeam(board, name).setPlayerPrefix(Component.literal(prefix == null ? "" : prefix));
+        return true;
+    }
+
+    @Override public boolean setTeamSuffix(String board, String name, String suffix) {
+        requireTeam(board, name).setPlayerSuffix(Component.literal(suffix == null ? "" : suffix));
+        return true;
+    }
+
+    @Override public boolean setTeamColor(String board, String name, String color) {
+        ScoreboardHooks.setTeamColor(requireTeam(board, name), color);
+        return true;
+    }
+
+    @Override public boolean setTeamFriendlyFire(String board, String name, boolean allow) {
+        requireTeam(board, name).setAllowFriendlyFire(allow);
+        return true;
+    }
+
+    @Override public boolean setTeamSeeInvisible(String board, String name, boolean canSee) {
+        requireTeam(board, name).setSeeFriendlyInvisibles(canSee);
+        return true;
+    }
+
+    @Override public boolean setTeamOption(String board, String name, String option, String value) {
+        var team = requireTeam(board, name);
+        var v = String.valueOf(value).toUpperCase(java.util.Locale.ROOT);
+        switch (String.valueOf(option).toUpperCase(java.util.Locale.ROOT)) {
+            case "NAME_TAG_VISIBILITY" -> team.setNameTagVisibility(Team.Visibility.valueOf(v));
+            case "DEATH_MESSAGE_VISIBILITY" -> team.setDeathMessageVisibility(Team.Visibility.valueOf(v));
+            case "COLLISION_RULE" -> team.setCollisionRule(Team.CollisionRule.valueOf(v));
+            default -> throw new IllegalArgumentException("Unknown team option: " + option);
+        }
+        return true;
+    }
+
+    @Override public boolean teamAddEntry(String board, String name, String entry) {
+        var team = requireTeam(board, name);
+        board(board).addPlayerToTeam(entry, team);
+        return true;
+    }
+
+    @Override public boolean teamRemoveEntry(String board, String name, String entry) {
+        var team = requireTeam(board, name);
+        board(board).removePlayerFromTeam(entry, team);
+        return true;
+    }
+
+    @Override public List<String> teamGetEntries(String board, String name) {
+        return new ArrayList<>(requireTeam(board, name).getPlayers());
+    }
+
+    @Override public boolean setPlayerBoard(UUID uuid, String board) {
+        if (board == null || board.isEmpty()) return true; // 主计分板是默认状态
+        var pl = requirePlayer(uuid);
+        var b = board(board);
+        for (var obj : b.getObjectives()) {
+            pl.connection.send(new ClientboundSetObjectivePacket(obj, ClientboundSetObjectivePacket.METHOD_ADD));
+            for (var entry : b.listPlayerScores(obj)) {
+                pl.connection.send(new ClientboundSetScorePacket(entry.owner(), obj.getName(), entry.value(),
+                    java.util.Optional.empty(), java.util.Optional.empty()));
+            }
+        }
+        for (var team : b.getPlayerTeams()) {
+            pl.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+            for (var entry : team.getPlayers()) {
+                pl.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entry,
+                    ClientboundSetPlayerTeamPacket.Action.ADD));
+            }
+        }
+        for (var slot : DisplaySlot.values()) {
+            var obj = b.getDisplayObjective(slot);
+            if (obj != null) pl.connection.send(new ClientboundSetDisplayObjectivePacket(slot, obj));
+        }
+        return true;
+    }
+
+    private Objective requireObjective(Scoreboard b, String name) {
+        var obj = b.getObjective(name);
+        if (obj == null) throw new IllegalArgumentException("Objective not found: " + name);
+        return obj;
+    }
+
+    private PlayerTeam requireTeam(String board, String name) {
+        var team = board(board).getPlayerTeam(name);
+        if (team == null) throw new IllegalArgumentException("Team not found: " + name);
+        return team;
+    }
+
+    private static Map<String, Object> objectiveMap(Scoreboard b, Objective obj) {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("name", obj.getName());
+        m.put("criteria", obj.getCriteria().getName());
+        String slot = null;
+        for (var s : DisplaySlot.values()) if (b.getDisplayObjective(s) == obj) slot = s.name();
+        m.put("displaySlot", slot);
+        return m;
+    }
+
+    private static Map<String, Object> teamMap(PlayerTeam team) {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("name", team.getName());
+        m.put("displayName", team.getDisplayName().getString());
+        m.put("prefix", team.getPlayerPrefix().getString());
+        m.put("suffix", team.getPlayerSuffix().getString());
+        m.put("color", ScoreboardHooks.teamColor(team));
+        m.put("allowFriendlyFire", team.isAllowFriendlyFire());
+        m.put("canSeeFriendlyInvisibles", team.canSeeFriendlyInvisibles());
+        m.put("entries", new ArrayList<>(team.getPlayers()));
+        var options = new LinkedHashMap<String, Object>();
+        options.put("nameTagVisibility", team.getNameTagVisibility().name());
+        options.put("deathMessageVisibility", team.getDeathMessageVisibility().name());
+        options.put("collisionRule", team.getCollisionRule().name());
+        m.put("options", options);
         return m;
     }
 
@@ -921,6 +1159,10 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
 
 
 

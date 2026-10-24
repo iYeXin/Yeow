@@ -148,6 +148,36 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── scoreboard ───────────────────────────────────────────
+            case "scoreboard.createBoard" -> ops.createBoard(str(p, "id"));
+            case "scoreboard.deleteBoard" -> ops.deleteBoard(str(p, "id"));
+            case "scoreboard.createObjective" -> ops.createObjective(board(p), str(p, "name"),
+                str(p, "criteria"), str(p, "displayName"));
+            case "scoreboard.deleteObjective" -> ops.deleteObjective(board(p), str(p, "name"));
+            case "scoreboard.getObjectives" -> ops.getObjectives(board(p));
+            case "scoreboard.setObjectiveDisplay" -> ops.setObjectiveDisplay(board(p), str(p, "name"), optString(p, "slot"));
+            case "scoreboard.getScore" -> ops.getScore(board(p), str(p, "objective"), str(p, "entry"));
+            case "scoreboard.setScore" -> ops.setScore(board(p), str(p, "objective"), str(p, "entry"),
+                p.get("value").getAsInt());
+            case "scoreboard.resetScore" -> ops.resetScore(board(p), str(p, "objective"), str(p, "entry"));
+            case "scoreboard.createTeam" -> ops.createTeam(board(p), str(p, "name"));
+            case "scoreboard.deleteTeam" -> ops.deleteTeam(board(p), str(p, "name"));
+            case "scoreboard.getTeam" -> ops.getTeam(board(p), str(p, "name"));
+            case "scoreboard.getTeams" -> ops.getTeams(board(p));
+            case "scoreboard.setTeamDisplayName" -> ops.setTeamDisplayName(board(p), str(p, "name"), str(p, "displayName"));
+            case "scoreboard.setTeamPrefix" -> ops.setTeamPrefix(board(p), str(p, "name"), str(p, "prefix"));
+            case "scoreboard.setTeamSuffix" -> ops.setTeamSuffix(board(p), str(p, "name"), str(p, "suffix"));
+            case "scoreboard.setTeamColor" -> ops.setTeamColor(board(p), str(p, "name"), str(p, "color"));
+            case "scoreboard.setTeamFriendlyFire" -> ops.setTeamFriendlyFire(board(p), str(p, "name"),
+                p.get("allow").getAsBoolean());
+            case "scoreboard.setTeamSeeInvisible" -> ops.setTeamSeeInvisible(board(p), str(p, "name"),
+                p.get("canSee").getAsBoolean());
+            case "scoreboard.setTeamOption" -> ops.setTeamOption(board(p), str(p, "name"), str(p, "option"), str(p, "value"));
+            case "scoreboard.teamAddEntry" -> ops.teamAddEntry(board(p), str(p, "name"), str(p, "entry"));
+            case "scoreboard.teamRemoveEntry" -> ops.teamRemoveEntry(board(p), str(p, "name"), str(p, "entry"));
+            case "scoreboard.teamGetEntries" -> ops.teamGetEntries(board(p), str(p, "name"));
+            case "scoreboard.setPlayerBoard" -> ops.setPlayerBoard(requireUuid(p), optString(p, "board"));
+
             // ── entity ───────────────────────────────────────────────
             case "entity.get" -> {
                 var u = entityUuid(p);
@@ -295,6 +325,9 @@ public final class TaskTable implements TaskExecutor {
 
     private static String optString(JsonObject p, String key) { return str(p, key); }
 
+    /** 计分板寻址：`board` 字段（自定义 id）；缺省/空 → 主计分板。 */
+    private static String board(JsonObject p) { return optString(p, "board"); }
+
     private static int intOr(JsonObject p, String key, int dflt) {
         return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsInt() : dflt;
     }
@@ -378,5 +411,6 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 
 

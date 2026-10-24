@@ -177,11 +177,16 @@
   生成用 `EntityType#spawn(…, EntitySpawnReason.COMMAND)`、速度用 `setDeltaMovement`、药水用
   `MobEffectInstance`。顺带修了 26.x 的 gamerule 改名（`doDaylightCycle`→`advanceTime` 等，已加别名，
   e2e 的 roundtrip 因此转绿）。
-- **首个真实版本分叉**：26.3 把 `Entity#setInvulnerable` 改成 `setPermanentlyInvulnerable`——
-  家族共享层用 `_family26/src/compat/java` + 版本目录同名覆盖（`EntityHooks`）解决，其余代码三行共用；
+- **计分板任务（26.x）**：`scoreboard.*` **24 项全量**——自定义板（内存注册表）/ Objective（创建/删除/查询/
+  DisplaySlot）/ Score（读写/重置）/ Team（属性/选项/成员）/ `setPlayerBoard`（通过下发
+  objective+score+team+display 包实现 per-player 展示）。映射：`Scoreboard#addObjective` /
+  `getOrCreatePlayerScore` / `addPlayerTeam` / `addPlayerToTeam`。
+- **版本分叉（两处）**：26.3 的 `Entity#setInvulnerable`→`setPermanentlyInvulnerable`；
+  **26.2+ 的队伍颜色改成 `Optional<TeamColor>`**（26.1 还是 `ChatFormatting`）。家族共享层只放能同时编译的
+  代码，单点差异写成小 hook 放版本目录（`EntityHooks` / `ScoreboardHooks`）；
   **不要用 `sourceSets.exclude`**（会连版本自己的同名文件一起排除）。
-- **已知限制清单（23 项）**：源码里的 `// LIMITATION(26.1): …` 由 `coverage.mjs` 汇总进 COVERAGE，覆盖
-  事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、pdc/inventory/scoreboard/bossbar 未实现等；
+- **已知限制清单（26 项）**：源码里的 `// LIMITATION(26.1): …` 由 `coverage.mjs` 汇总进 COVERAGE，覆盖
+  事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、自定义计分板不持久化、pdc/inventory/bossbar 未实现等；
   改实现时同步删标记，避免清单漂移。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
@@ -199,7 +204,7 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），剩余失败集中在未实现的
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），剩余失败集中在未实现的
   `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
@@ -1243,6 +1248,7 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
 
 
 

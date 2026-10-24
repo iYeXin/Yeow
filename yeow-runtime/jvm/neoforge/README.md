@@ -119,21 +119,24 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 114 / 218 | 52% |
+| 规范游戏任务 | 138 / 218 | 63% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（`yeow-api` 的 `EventMap`） | 34 / 41 | 83% |
 
 改完实现后重跑生成器即可（`--check` 用于提交前校验是否漂移）。**不要手改 `COVERAGE.md`**。
 
 > **已知限制**：源码里的 `// LIMITATION(26.1): …` 会被生成器汇总到 COVERAGE 的「已知限制」一节
-> （当前 23 项：事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、pdc/inventory/scoreboard/bossbar 未实现等）。
-> 改实现时同步删标记——这些是**待统一处理**的清单。
+> （当前 26 项：事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、自定义计分板不持久化、
+> pdc/inventory/bossbar 未实现等）。改实现时同步删标记——这些是**待统一处理**的清单。
 
-## 版本分叉（唯一一处）
+## 版本分叉（两处）
 
-26.3 把 `Entity#setInvulnerable` 改名为 `setPermanentlyInvulnerable`：家族共享目录**不含**该文件，
-26.1/26.2 用 `_family26/src/compat/java` 的实现，26.3 用 `versions/26.3/src/main/java` 的同名覆盖。
-新增分叉照此办理（小文件 + compat 目录），不要把整包复制成 family。
+1. **`EntityHooks`**：26.3 把 `Entity#setInvulnerable` 改名为 `setPermanentlyInvulnerable`。
+2. **`ScoreboardHooks`**：26.1 的队伍颜色是 `ChatFormatting`，**26.2+ 改成 `Optional<TeamColor>`**。
+
+做法：家族共享目录只放能同时编译的代码；单点 API 差异写成小 hook，按版本放在
+`versions/<mc>/src/main/java`（必要时 `_family26/src/compat/java` 供多版本共用），
+**不要**把整包复制成 family。注意 `sourceSets.exclude` 会连版本目录自己的同名文件一起排除，不能用。
 核心机制（事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值）的
 现状与落点也在这份文件里。
 
@@ -144,7 +147,8 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 | 平台桥 | 数据目录 `<gameDir>/yeow`、游戏线程、JUL→log4j、卸载清理、命令树同步 |
 | 调度器 | 三级优先级队列，每 tick 预算消费；事件/补全自旋排空；Profile 插桩；插件卸载清理 |
 | 任务 | `server.*`（version/maxPlayers/motd/broadcast/tps/getBlocks）；`player.*`（get/getAll/snap/sendMessage/getLocation/getWorld/getHealth/setHealth/getPing/getGamemode/setGamemode/getFood/setFood/getSaturation/getExp/setExp/getLevel/setLevel/getTotalExperience/giveExp/getWalkSpeed/setWalkSpeed/getFlySpeed/setFlySpeed/getAllowFlight/setAllowFlight/getFlying/setFlying/getDisplayName/setDisplayName/isSneaking/isSprinting/getBedLocation/teleport/performCommand/kick/getItemInMainHand/setItemInMainHand/getItemInOffHand/setItemInOffHand/isOnline/hasPermission）；`world.*`（get/getAll/snap/getBlock/setBlock/getTime/setTime/getEnvironment/getHighestBlockY/getSeed/getGameRules/getGameRule/setGameRule/getBorder/getDifficulty/setDifficulty/getStorm/setStorm/getThundering/setThundering/getSpawnLocation） |
-| 实体 | ntity.* **39 项全量**（查找/属性/位置/状态/骑乘/生命/药水/速度/伤害/目标/装填）
+| 实体 | `entity.*` **39 项全量**（查找/属性/位置/状态/骑乘/生命/药水/速度/伤害/目标/装填） |
+| 计分板 | `scoreboard.*` **24 项全量**（自定义板/Objective/Score/Team/玩家绑定；设置玩家板通过下发记分板包实现） |
 | 事件 | 34/41：玩家 19 + 实体 7 + 方块 2 + 库存 2 + 服务器 1；拦截 + 只读订阅 + 可回写 |
 | 命令 | `command.register/unregisterAll/dispatch/tabComplete` + `/yeow` |
 | 权限 | `permission.register/subscribeCheck/unsubscribeCheck/complete`；`player.hasPermission` 与命令执行共用 |
@@ -162,7 +166,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 - 未实现的任务返回明确错误（`Not implemented on neoforge: <type>`），绝不静默 null/假结果。
 - 每个暂缺能力都要有可落地映射（例：世界时间用 WorldClock；插件命令用 Brigadier）。
-- 尚未实现（都有映射路径，属工作量）：`inventory.*`、`pdc`/`scoreboard`/`bossbar`/`recipe`/`advancement`/
+- 尚未实现（都有映射路径，属工作量）：`inventory.*`、`pdc`/`bossbar`/`recipe`/`advancement`/
   `service.registerNative`、`player` 的 `playSound`/`sendTitle`/`sendActionBar`/`setPlayerListName`
   （26.1 的 tab 列表名没有对应 setter，需要换映射）、`world` 的 `getBiome`/`getChunkAt`/区块加载/
   `dropItem`/`setBorder*`/特效、`server.setMotd`。
@@ -190,8 +194,8 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   （26.3 的 `EntityHooks`，见上）外零改动——分层成立。
 - 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过；任务面扩展后 26.1 冒烟 **16/16**
   （新增 `world.snap` / `getHighestBlockY` / `getGameRules` / `getBorder` 断言），命令载荷与 Paper 同形。
-- `full-neoforge` e2e：**116 passed / 22 failed**（133s）。剩余失败集中在未实现的
-  `inventory.*` / `pdc` / `scoreboard` / `bossbar` / `world.getBiome|getChunkAt|dropItem`、
+- `full-neoforge` e2e：**117 passed / 21 failed**（119s）。剩余失败集中在未实现的
+  `inventory.*` / `pdc` / `bossbar` / `world.getBiome|getChunkAt|dropItem`、
   无上游事件的 5 项（`projectileLaunch`/`blockExplode`/`inventoryClick` 等），以及
   `player.setPlayerListName` / `player.performCommand`（待查）/ `client-sneak`（待查）。
 - 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
@@ -216,6 +220,9 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
+
+
 
 
 
