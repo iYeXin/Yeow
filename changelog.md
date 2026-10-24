@@ -133,7 +133,9 @@
   `common/`（平台中立：调度器 / 事件等待 / 权限 / 命令注册表 / 任务 switch，**不 import MC**）+
   `versions/_family26/`（`@Mod` 入口与 4 个 SPI 实现）+ `versions/<mc>/`（`build.gradle` + `mods.toml`）。
   插件仍是单一 `.yeow.zip`，放 `<gameDir>/yeow/`；数据根与 `runtime/config.yml` 同目录。
-- **规范覆盖**：任务 **215/218（99%）**、控制帧 **11/11**、事件 **35/41**；余下 `recipe.add` / `recipe.remove`
+- **运行环境**：纯客户端（无集成服务端）**不初始化运行时、不扫描/加载插件**——运行时延迟到服务端生命周期事件
+  （`RegisterCommandsEvent` / `ServerStartedEvent`）才创建；单人 / 局域网随集成服务端正常加载；退出世界 / 关服时
+  关闭并丢弃运行时，重进重建。- **规范覆盖**：任务 **215/218（99%）**、控制帧 **11/11**、事件 **35/41**；余下 `recipe.add` / `recipe.remove`
   （需数据包 + `/reload`）与 `player.setPlayerListName`（26.1 无 setter）。已实现面覆盖
   `server` / `player` / `world` / `entity` / `scoreboard` / `pdc` / `inventory` / `bossbar` / `advancement` /
   `chunk` / `material` / `block` 与 `recipe.getForItem`。逐条对照见 `neoforge/COVERAGE.md`（生成器

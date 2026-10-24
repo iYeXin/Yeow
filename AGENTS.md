@@ -110,6 +110,9 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
   `wiki.yexin:yeow-runtime-core:<v>`；改 core 后必须 `mvn install` 再 `gradle :versions:<mc>:build`。
 - **契约同步**：改 core 的 `PlatformHost` / `TaskScheduler` 契约时，common 的
   `NeoForgePlatform` / `SchedulerCore` 会编译失败——按新契约补齐；**不要**把 MC 调用写回 common。
+- **客户端 / 服务端**：运行时在**服务端生命周期事件**里惰性创建（`RegisterCommandsEvent` / `ServerStartedEvent`），
+  纯客户端不加载插件；单人 / 局域网随集成服务端加载，退出世界/关服时关闭并丢弃运行时（`ServerStoppingEvent`）。
+  不要把初始化放回 `@Mod` 构造函数。
 - **多版本**：一个 MC 行一个 jar（`yeow-neoforge-<mc>-<v>.jar`），`mods.toml` 的 `versionRange` 锁到该行；
   新版本优先只改 `versions/<mc>`；家族能编译就复用 `_family26`，否则复制成 `_family27`（**不要**两个
   来源目录同时提供同名类）。未来 1.20/1.21 需要 mappings + JDK 21，但 common 与四个 SPI 接口不变。

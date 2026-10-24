@@ -16,6 +16,13 @@
 | 事件（`yeow-api` 的 `EventMap`） | **35 / 41（85%）** | 余下 6 个无上游事件（`blockFade`/`blockSpread`/`blockExplode`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）——**开发预览阶段不补 mixin**，订阅时明确告警 |
 | 已知限制标记 | 30 项 | 源码 `// LIMITATION(26.1): …` 的汇总（事件近似、命名差异、物品 meta 子集等） |
 
+**运行环境**：
+
+- **专用服务端**：正常加载插件；
+- **单人 / 局域网**：随集成服务端启动加载（同一个模组、同一套插件）；
+- **纯客户端**（仅加入别人的服务器）：**不初始化运行时、不扫描/加载插件**——运行时延迟到服务端生命周期事件
+  （`RegisterCommandsEvent` / `ServerStartedEvent`）才创建；退出世界时关闭并丢弃，重进重建。
+
 **测试**（`full-neoforge` 档；不以通过率为目标，未实现项如实失败）：
 
 | 项 | 结果 |
