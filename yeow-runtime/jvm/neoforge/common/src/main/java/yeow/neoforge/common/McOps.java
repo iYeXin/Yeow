@@ -253,6 +253,24 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── recipe ───────────────────────────────────────────────────
+
+    /** `recipe.getForItem`：以该物品为结果的配方 key 列表。 */
+    List<String> recipesForItem(String itemType);
+
+    // ── advancement ──────────────────────────────────────────────
+
+    boolean advancementGrant(UUID uuid, String key);
+
+    boolean advancementRevoke(UUID uuid, String key);
+
+    boolean advancementAwardCriteria(UUID uuid, String key, String criteria);
+
+    boolean advancementRevokeCriteria(UUID uuid, String key, String criteria);
+
+    /** `{awardedCriteria, remainingCriteria}`；进度不存在返回 null。 */
+    Map<String, Object> advancementProgress(UUID uuid, String key);
+
     // ── player（消息/音效/标题/客户端侧）────────────────────────────
 
     boolean playerIsOp(UUID uuid);
@@ -532,6 +550,8 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
+
 
 
 

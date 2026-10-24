@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 209 / 218 | 96% |
-| 游戏任务（含 Paper 扩展） | 213 / 222 | 96% |
+| 规范游戏任务 | 215 / 218 | 99% |
+| 游戏任务（含 Paper 扩展） | 219 / 222 | 99% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 35 / 41 | 85% |
 
@@ -34,15 +34,15 @@
 | 定时器 / Worker / fs / http / assets / util | ✅ | core 通道（平台无关） |
 | 二进制传输 | ⬜ | `BinaryCodec.ENABLED=false`（core 级开关，与平台无关） |
 
-## advancement.*（0/5）
+## advancement.*（5/5）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `advancement.awardCriteria` | ⬜ | ✓ | ✓ |
-| `advancement.getProgress` | ⬜ | ✓ | ✓ |
-| `advancement.grant` | ⬜ | ✓ | ✓ |
-| `advancement.revoke` | ⬜ | ✓ | ✓ |
-| `advancement.revokeCriteria` | ⬜ | ✓ | ✓ |
+| `advancement.awardCriteria` | ✅ | ✓ | ✓ |
+| `advancement.getProgress` | ✅ | ✓ | ✓ |
+| `advancement.grant` | ✅ | ✓ | ✓ |
+| `advancement.revoke` | ✅ | ✓ | ✓ |
+| `advancement.revokeCriteria` | ✅ | ✓ | ✓ |
 
 ## block.*（1/1）
 
@@ -218,12 +218,12 @@
 | `player.stopSound` | ✅ | ✓ | ✓ |
 | `player.teleport` | ✅ | ✓ | ✓ |
 
-## recipe.*（0/3）
+## recipe.*（1/3）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
 | `recipe.add` | ⬜ | ✓ | ✓ |
-| `recipe.getForItem` | ⬜ | ✓ | ✓ |
+| `recipe.getForItem` | ✅ | ✓ | ✓ |
 | `recipe.remove` | ⬜ | ✓ | ✓ |
 
 ## scoreboard.*（24/24）
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（33 项 · 待统一处理）
+## 已知限制（34 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -422,6 +422,7 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:91` | world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:92` | player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:93` | player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:94` | recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

@@ -148,6 +148,16 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── recipe ───────────────────────────────────────────────
+            case "recipe.getForItem" -> ops.recipesForItem(itemSpec(p, "item") == null ? "" : itemSpec(p, "item").type());
+
+            // ── advancement ──────────────────────────────────────────
+            case "advancement.grant" -> ops.advancementGrant(requireUuid(p), str(p, "key"));
+            case "advancement.revoke" -> ops.advancementRevoke(requireUuid(p), str(p, "key"));
+            case "advancement.awardCriteria" -> ops.advancementAwardCriteria(requireUuid(p), str(p, "key"), str(p, "criteria"));
+            case "advancement.revokeCriteria" -> ops.advancementRevokeCriteria(requireUuid(p), str(p, "key"), str(p, "criteria"));
+            case "advancement.getProgress" -> ops.advancementProgress(requireUuid(p), str(p, "key"));
+
             // ── player 消息/音效/客户端侧 ────────────────────────────
             case "player.isOp" -> ops.playerIsOp(requireUuid(p));
             case "player.isFlying" -> ops.playerFlying(requireUuid(p));
@@ -616,6 +626,8 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
+
 
 
 

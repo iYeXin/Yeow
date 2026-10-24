@@ -91,6 +91,7 @@ import java.util.UUID;
 // LIMITATION(26.1): world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。
 // LIMITATION(26.1): player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。
 // LIMITATION(26.1): player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。
+// LIMITATION(26.1): recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -576,6 +577,89 @@ final class V26McOps implements McOps {
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
         return m;
+    }
+
+    // ── recipe ───────────────────────────────────────────────────
+
+    @Override public List<String> recipesForItem(String itemType) {
+        var id = Identifier.tryParse(normalizeKey(itemType));
+        if (id == null) throw new IllegalArgumentException("Invalid item: " + itemType);
+        var item = BuiltInRegistries.ITEM.getValue(id);
+        if (item == null) throw new IllegalArgumentException("Unknown item: " + itemType);
+        var out = new ArrayList<String>();
+        for (var holder : server().getRecipeManager().getRecipes()) {
+            if (matchesResult(holder.value(), item)) out.add(holder.id().identifier().toString());
+        }
+        return out;
+    }
+
+    /** 26.1 移除了 `Recipe#getResultItem`：结果在 `display()` 的 `SlotDisplay` 里（item 访问器按版本分叉）。 */
+    private static boolean matchesResult(net.minecraft.world.item.crafting.Recipe<?> recipe,
+                                         net.minecraft.world.item.Item item) {
+        for (var display : recipe.display()) {
+            if (RecipeHooks.resultMatches(display.result(), item)) return true;
+        }
+        return false;
+    }
+
+    // ── advancement ──────────────────────────────────────────────
+
+    @Override public boolean advancementGrant(UUID uuid, String key) {
+        var pl = requirePlayer(uuid);
+        var holder = advancement(key);
+        if (holder == null) return false;
+        var progress = pl.getAdvancements().getOrStartProgress(holder);
+        for (var c : copyCriteria(progress.getRemainingCriteria())) {
+            pl.getAdvancements().award(holder, c);
+        }
+        return true;
+    }
+
+    @Override public boolean advancementRevoke(UUID uuid, String key) {
+        var pl = requirePlayer(uuid);
+        var holder = advancement(key);
+        if (holder == null) return false;
+        var progress = pl.getAdvancements().getOrStartProgress(holder);
+        for (var c : copyCriteria(progress.getCompletedCriteria())) {
+            pl.getAdvancements().revoke(holder, c);
+        }
+        return true;
+    }
+
+    @Override public boolean advancementAwardCriteria(UUID uuid, String key, String criteria) {
+        var pl = requirePlayer(uuid);
+        var holder = advancement(key);
+        return holder != null && pl.getAdvancements().award(holder, criteria);
+    }
+
+    @Override public boolean advancementRevokeCriteria(UUID uuid, String key, String criteria) {
+        var pl = requirePlayer(uuid);
+        var holder = advancement(key);
+        return holder != null && pl.getAdvancements().revoke(holder, criteria);
+    }
+
+    @Override public Map<String, Object> advancementProgress(UUID uuid, String key) {
+        var pl = requirePlayer(uuid);
+        var holder = advancement(key);
+        if (holder == null) return null;
+        var progress = pl.getAdvancements().getOrStartProgress(holder);
+        if (!progress.hasProgress()) return null;
+        var m = new LinkedHashMap<String, Object>();
+        m.put("awardedCriteria", copyCriteria(progress.getCompletedCriteria()));
+        m.put("remainingCriteria", copyCriteria(progress.getRemainingCriteria()));
+        return m;
+    }
+
+    private static List<String> copyCriteria(Iterable<String> criteria) {
+        var out = new ArrayList<String>();
+        for (var c : criteria) out.add(c);
+        return out;
+    }
+
+    private net.minecraft.advancements.AdvancementHolder advancement(String key) {
+        var id = Identifier.tryParse(normalizeKey(key));
+        if (id == null) throw new IllegalArgumentException("Invalid advancement key: " + key);
+        return server().getAdvancements().get(id);
     }
 
     // ── player 消息/音效/客户端侧 ────────────────────────────────
@@ -2083,6 +2167,12 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
+
+
 
 
 

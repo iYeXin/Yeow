@@ -119,14 +119,14 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 209 / 218 | 96% |
+| 规范游戏任务 | 215 / 218 | 99% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（`yeow-api` 的 `EventMap`） | 34 / 41 | 83% |
 
 改完实现后重跑生成器即可（`--check` 用于提交前校验是否漂移）。**不要手改 `COVERAGE.md`**。
 
 > **已知限制**：源码里的 `// LIMITATION(26.1): …` 会被生成器汇总到 COVERAGE 的「已知限制」一节
-> （当前 33 项：事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、自定义计分板不持久化、
+> （当前 34 项：事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、自定义计分板不持久化、
 > pdc/inventory/bossbar 未实现等）。改实现时同步删标记——这些是**待统一处理**的清单。
 
 ## 版本分叉（两处）
@@ -198,7 +198,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   （26.3 的 `EntityHooks`，见上）外零改动——分层成立。
 - 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过；任务面扩展后 26.1 冒烟 **16/16**
   （新增 `world.snap` / `getHighestBlockY` / `getGameRules` / `getBorder` 断言），命令载荷与 Paper 同形。
-- `full-neoforge` e2e：**132 passed / 6 failed**（97s）。剩余失败集中在未实现的
+- `full-neoforge` e2e：**131 passed / 7 failed**（101s；`entity-target-event` 为偶发）。剩余失败集中在未实现的
   `world.getBiome|getChunkAt|dropItem`、
   无上游事件的 4 项（`projectileLaunch`/`blockExplode` 等）、`inventoryClick` 仅自定义 Inventory，以及
   `player.setPlayerListName` / `player.performCommand`（待查）/ `client-sneak`（待查）。
@@ -224,6 +224,7 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
 
 
 
