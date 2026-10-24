@@ -204,7 +204,7 @@ registerCommand('back', {
       return;
     }
     await player.teleport(toLocation(stored));
-    await player.sendMessage('§a已返回上一次的位置');
+    await player.sendMessage('<green>已返回上一次的位置');
   },
 });
 
@@ -314,7 +314,7 @@ registerCommand('heal', {
     await target.setHealth(max);
     await target.setFood(20);
     const name = await target.getName();
-    await target.sendMessage(`§a已回满生命与饱食度`);
+    await target.sendMessage(`<green>已回满生命与饱食度`);
     if (self && self.uuid !== target.uuid) {
       await self.sendMessage(`§a已治疗 §f${name}§r`);
     }

@@ -47,6 +47,9 @@ dependencies {
     implementation project(':common')
     bundle project(':common')
     bundle "wiki.yexin:yeow-runtime-core:${project.yeow_version}"
+    // MiniMessage 文本解析（Adventure；MC/NeoForge 不带 net.kyori，随模组打包）
+    bundle 'net.kyori:adventure-text-minimessage:4.24.0'
+    bundle 'net.kyori:adventure-text-serializer-gson:4.24.0'
 }
 
 def mcLine = '26.2'

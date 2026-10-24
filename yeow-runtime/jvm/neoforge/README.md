@@ -14,7 +14,7 @@
 | 规范游戏任务 | **215 / 218（99%）** | 余下 3 项：`recipe.add` / `recipe.remove`（需数据包 + `/reload`）、`player.setPlayerListName`（26.1 无 setter，需 accessor/mixin） |
 | 控制帧（event/command/permission） | 11 / 11 | 事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值 |
 | 事件（`yeow-api` 的 `EventMap`） | **35 / 41（85%）** | 余下 6 个无上游事件（`blockFade`/`blockSpread`/`blockExplode`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）——**开发预览阶段不补 mixin**，订阅时明确告警 |
-| 已知限制标记 | 31 项 | 源码 `// LIMITATION(26.1): …` 的汇总（事件近似、命名差异、物品 meta 子集等） |
+| 已知限制标记 | 30 项 | 源码 `// LIMITATION(26.1): …` 的汇总（事件近似、命名差异、物品 meta 子集等） |
 
 **测试**（`full-neoforge` 档；不以通过率为目标，未实现项如实失败）：
 

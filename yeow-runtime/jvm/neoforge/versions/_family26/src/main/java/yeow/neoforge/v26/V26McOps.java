@@ -89,7 +89,6 @@ import java.util.UUID;
 // LIMITATION(26.1): player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。
 // LIMITATION(26.1): player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。
 // LIMITATION(26.1): recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。
-// LIMITATION(26.1): 文本消息支持旧式 §/& 颜色（与 Paper 的 sendMessage(String) 对齐）；MiniMessage（<red>…</red>）未解析——NeoForge 不带 Adventure，插件请用 § 或纯文本。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -210,7 +209,7 @@ final class V26McOps implements McOps {
     }
 
     @Override public boolean sendMessage(UUID uuid, String message) {
-        requirePlayer(uuid).sendSystemMessage(legacyText(message));
+        requirePlayer(uuid).sendSystemMessage(richText(message));
         return true;
     }
 
@@ -699,24 +698,24 @@ final class V26McOps implements McOps {
         var pl = requirePlayer(uuid);
         pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(fadeIn, stay, fadeOut));
         if (title != null) {
-            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(legacyText(title)));
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(richText(title)));
         }
         if (subtitle != null) {
-            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(legacyText(subtitle)));
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(richText(subtitle)));
         }
         return true;
     }
 
     @Override public boolean playerSendActionBar(UUID uuid, String message) {
         requirePlayer(uuid).connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
-            legacyText(message)));
+            richText(message)));
         return true;
     }
 
     @Override public boolean playerSendTabHeader(UUID uuid, String header, String footer) {
         var pl = requirePlayer(uuid);
-        var h = legacyText(header);
-        var f = legacyText(footer);
+        var h = richText(header);
+        var f = richText(footer);
         pl.setTabListHeaderFooter(h, f);
         pl.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(h, f));
         return true;
@@ -834,7 +833,7 @@ final class V26McOps implements McOps {
 
     /**
      * 旧式 `§`（也接受 `&`）颜色/格式解析，与 Paper 的 `sendMessage(String)` 语义对齐。
-     * **MiniMessage（`<red>…</red>`）不解析**——NeoForge 不带 Adventure，见 LIMITATION。
+     * 含 `<…>` 的 MiniMessage 走 {@link #richText(String)}（Adventure 随模组打包）。
      */
     private static Component legacyText(String text) {
         if (text == null || text.isEmpty()) return Component.empty();
@@ -862,6 +861,28 @@ final class V26McOps implements McOps {
         return out;
     }
 
+    /**
+     * 富文本：含 `<…>` 时按 **MiniMessage**（Adventure，随模组打包）解析，再序列化成 MC 组件；
+     * 否则按旧式 `§`/`&` 解析（与 Paper 的 `sendMessage(String)` 对齐）。解析失败回退旧式。
+     */
+    private static Component richText(String text) {
+        if (text == null || text.isEmpty()) return Component.empty();
+        if (text.indexOf('<') < 0) return legacyText(text);
+        try {
+            var adv = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(text);
+            var json = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(adv);
+            var element = com.google.gson.JsonParser.parseString(json);
+            return net.minecraft.network.chat.ComponentSerialization.CODEC
+                .parse(com.mojang.serialization.JsonOps.INSTANCE, element)
+                .result().orElseGet(() -> {
+                    Logging.logger().warning("[Yeow] MiniMessage → MC 组件转换失败，回退 § 解析");
+                    return legacyText(text);
+                });
+        } catch (Throwable t) {
+            Logging.logger().warning("[Yeow] MiniMessage 解析失败，回退 § 解析: " + t);
+            return legacyText(text);
+        }
+    }
     // ── bossbar ──────────────────────────────────────────────────
 
     record BossEntry(net.minecraft.server.level.ServerBossEvent bar, String plugin) {}

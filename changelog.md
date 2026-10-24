@@ -142,13 +142,13 @@
   由示例插件 `test/practical-tools` 的实测暴露（`/sethome`、`/heal` 在开发服务器上必现）。
 - **示例插件 `test/practical-tools` 单人游戏实测通过**：`/rtp`、`/back`、`/sethome`、`/home`、
   `/delhome`、`/homes`、`/heal` 与连锁挖矿全部按预期工作（服务端正确性另由 e2e 覆盖）。
-  同时 NeoForge 的文本消息改为**旧式 `§`/`&` 颜色解析**（与 Paper 的 `sendMessage(String)` 对齐），
-  示例插件也随之改用 `§`；**MiniMessage（`<red>…</red>`）仍不解析**——NeoForge 不带 Adventure，
-  已在 COVERAGE 记为限制。- **示例插件 `test/practical-tools`（0.9.0）**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、
+  文本消息现在同时支持 **MiniMessage**（Adventure 随模组打包：`adventure-text-minimessage` +
+  `adventure-text-serializer-gson` → MC 组件）与**旧式 `§`/`&`**（Paper 语义）；含 `<` 走 MiniMessage，
+  否则走 `§`，解析失败自动回退。实测 `/heal`、`/back` 的 `<green>…` 消息无回退告警。- **示例插件 `test/practical-tools`（0.9.0）**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、
   `/heal` 与连锁挖矿；`yeow-api` 直接指向仓库源码（`file:` + esbuild alias），构建脚本无 npm install
   也能跑（回退 `tests/node_modules`）。
 - **状态文档化**：`neoforge/README.md` 新增「状态（开发预览）」一节——规范任务 **215/218（99%）**、
-  事件 **35/41**、控制帧 11/11、已知限制 31 项；构建矩阵（26.1/26.2/26.3）与 `full-neoforge`
+  事件 **35/41**、控制帧 11/11、已知限制 30 项；构建矩阵（26.1/26.2/26.3）与 `full-neoforge`
   结果（**132 passed / 6 failed**）及剩余失败性质逐条列出。**开发预览阶段不补 mixin**：6 个无上游事件
   保持「订阅时告警」，不做静默降级。
 - **修复 `player.performCommand` 的 e2e 误报**：根因是**测试竞态**（假玩家可能在静态套件注册命令之前

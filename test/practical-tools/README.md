@@ -35,9 +35,12 @@
 
 ## 文本格式
 
-消息统一使用**旧式 `§` 颜色码**（如 `§a已设置家`）——Paper 与 NeoForge 都支持。
-**MiniMessage（`<red>…</red>`）当前不解析**（NeoForge 运行时不带 Adventure）；
-如果需要跨平台一致，请用 `§` 或纯文本。
+两种写法都支持：
+
+- **MiniMessage**：`<green>已设置家</green>`（NeoForge 运行时随模组打包了 Adventure 的 MiniMessage）；
+- **旧式颜色码**：`§a已设置家`（与 Paper 的 `sendMessage(String)` 对齐）。
+
+含 `<` 的字符串按 MiniMessage 解析，否则按 `§`/`&` 解析；解析失败会自动回退到 `§`。
 
 ## 数据
 
