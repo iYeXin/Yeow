@@ -148,6 +148,37 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── player 消息/音效/客户端侧 ────────────────────────────
+            case "player.isOp" -> ops.playerIsOp(requireUuid(p));
+            case "player.isFlying" -> ops.playerFlying(requireUuid(p));
+            case "player.playSound" -> ops.playerPlaySound(requireUuid(p), str(p, "sound"),
+                p.has("volume") ? p.get("volume").getAsFloat() : 1f,
+                p.has("pitch") ? p.get("pitch").getAsFloat() : 1f);
+            case "player.stopSound" -> ops.playerStopSound(requireUuid(p), str(p, "sound"));
+            case "player.stopAllSounds" -> ops.playerStopAllSounds(requireUuid(p));
+            case "player.sendTitle" -> ops.playerSendTitle(requireUuid(p), optString(p, "title"), optString(p, "subtitle"),
+                p.has("fadeIn") ? p.get("fadeIn").getAsInt() : 10,
+                p.has("stay") ? p.get("stay").getAsInt() : 70,
+                p.has("fadeOut") ? p.get("fadeOut").getAsInt() : 20);
+            case "player.sendActionBar" -> ops.playerSendActionBar(requireUuid(p), messageText(p));
+            case "player.sendTabHeader" -> ops.playerSendTabHeader(requireUuid(p), optString(p, "header"), optString(p, "footer"));
+            case "player.sendBlockChange" -> ops.playerSendBlockChange(requireUuid(p), optString(p, "world"),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                str(p, "blockType"), stateMap(p, "state"));
+            case "player.sendResourcePack" -> ops.playerSendResourcePack(requireUuid(p), str(p, "url"), optString(p, "hash"),
+                messageText(p, "prompt"), boolOr(p, "force", false));
+            case "player.setBorder" -> ops.playerSetBorder(requireUuid(p), p.get("size").getAsDouble());
+
+            // ── server / block / material 杂项 ──────────────────────
+            case "server.getItems" -> ops.itemTypes();
+            case "server.getMaterials" -> ops.materialTypes();
+            case "server.setMotd" -> ops.setMotd(str(p, "motd"));
+            case "block.breakNaturally" -> ops.breakNaturally(world(p),
+                p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+            case "material.isAir" -> ops.materialIsAir(str(p, "type"));
+            case "material.isSolid" -> ops.materialIsSolid(str(p, "type"));
+            case "material.getMaxDurability" -> ops.materialMaxDurability(str(p, "type"));
+
             // ── bossbar ──────────────────────────────────────────────
             case "bossbar.create" -> ops.bossbarCreate(str(p, "id"), str(p, "title"),
                 str(p, "color"), str(p, "style"),
@@ -489,6 +520,23 @@ public final class TaskTable implements TaskExecutor {
         return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsBoolean() : dflt;
     }
 
+    /** Message 对象：`{text}` / 纯文本 / null → 空串。 */
+    private static String messageText(JsonObject p, String field) {
+        if (!p.has(field) || p.get(field).isJsonNull()) return null;
+        var el = p.get(field);
+        if (el.isJsonObject()) {
+            var o = el.getAsJsonObject();
+            return o.has("text") && !o.get("text").isJsonNull() ? o.get("text").getAsString() : "";
+        }
+        return el.getAsString();
+    }
+
+    private static String messageText(JsonObject p) { return messageText(p, "message"); }
+
+    private static Map<String, Object> stateMap(JsonObject p, String field) {
+        return p.has(field) && p.get(field).isJsonObject() ? toMap(p.getAsJsonObject(field)) : null;
+    }
+
     private static double dbl0(JsonObject p, String key) {
         return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsDouble() : 0.0;
     }
@@ -568,6 +616,7 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 
 
 

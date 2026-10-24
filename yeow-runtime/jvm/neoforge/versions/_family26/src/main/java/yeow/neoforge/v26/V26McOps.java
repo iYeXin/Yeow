@@ -89,6 +89,8 @@ import java.util.UUID;
 // LIMITATION(26.1): BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。
 // LIMITATION(26.1): 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。
 // LIMITATION(26.1): world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。
+// LIMITATION(26.1): player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。
+// LIMITATION(26.1): player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -574,6 +576,176 @@ final class V26McOps implements McOps {
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
         return m;
+    }
+
+    // ── player 消息/音效/客户端侧 ────────────────────────────────
+
+    @Override public boolean playerIsOp(UUID uuid) {
+        var pl = requirePlayer(uuid);
+        return server().getPlayerList().isOp(new net.minecraft.server.players.NameAndId(pl.getGameProfile()));
+    }
+
+    @Override public boolean playerPlaySound(UUID uuid, String sound, float volume, float pitch) {
+        var pl = requirePlayer(uuid);
+        var ev = soundEvent(sound);
+        // 在玩家自身位置播放（规范：无坐标）
+        pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+            net.minecraft.core.Holder.direct(ev), net.minecraft.sounds.SoundSource.MASTER,
+            pl.getX(), pl.getY(), pl.getZ(), volume, pitch, pl.getRandom().nextLong()));
+        return true;
+    }
+
+    @Override public boolean playerStopSound(UUID uuid, String sound) {
+        var pl = requirePlayer(uuid);
+        var id = Identifier.tryParse(normalizeKey(sound));
+        if (id == null) throw new IllegalArgumentException("Invalid sound: " + sound);
+        if (BuiltInRegistries.SOUND_EVENT.getValue(id) == null) {
+            throw new IllegalArgumentException("Unknown sound: " + sound);
+        }
+        pl.connection.send(new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(id, null));
+        return true;
+    }
+
+    @Override public boolean playerStopAllSounds(UUID uuid) {
+        requirePlayer(uuid).connection.send(new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(null, null));
+        return true;
+    }
+
+    @Override public boolean playerSendTitle(UUID uuid, String title, String subtitle, int fadeIn, int stay, int fadeOut) {
+        var pl = requirePlayer(uuid);
+        pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(fadeIn, stay, fadeOut));
+        if (title != null) {
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(Component.literal(title)));
+        }
+        if (subtitle != null) {
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.literal(subtitle)));
+        }
+        return true;
+    }
+
+    @Override public boolean playerSendActionBar(UUID uuid, String message) {
+        requirePlayer(uuid).connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+            Component.literal(message == null ? "" : message)));
+        return true;
+    }
+
+    @Override public boolean playerSendTabHeader(UUID uuid, String header, String footer) {
+        var pl = requirePlayer(uuid);
+        var h = Component.literal(header == null ? "" : header);
+        var f = Component.literal(footer == null ? "" : footer);
+        pl.setTabListHeaderFooter(h, f);
+        pl.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(h, f));
+        return true;
+    }
+
+    @Override public boolean playerSendBlockChange(UUID uuid, String world, double x, double y, double z,
+                                                   String blockType, Map<String, Object> state) {
+        var pl = requirePlayer(uuid);
+        var lvl = world == null || world.isEmpty() ? (ServerLevel) pl.level() : level(world);
+        var id = Identifier.tryParse(normalizeKey(blockType));
+        if (id == null) throw new IllegalArgumentException("Invalid block type: " + blockType);
+        var block = BuiltInRegistries.BLOCK.getValue(id);
+        if (block == null) throw new IllegalArgumentException("Unknown block: " + blockType);
+        var pos = new BlockPos((int) x, (int) y, (int) z);
+        pl.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+            pos, stateFrom(block, state)));
+        // 仅客户端视觉；不改真实世界（lvl 只用于默认世界解析）
+        return true;
+    }
+
+    @Override public boolean playerSendResourcePack(UUID uuid, String url, String hash, String prompt, boolean force) {
+        var pl = requirePlayer(uuid);
+        java.util.Optional<Component> opt = prompt == null
+            ? java.util.Optional.empty() : java.util.Optional.of(Component.literal(prompt));
+        pl.connection.send(new net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket(
+            UUID.randomUUID(), url, hash == null ? "" : hash, force, opt));
+        return true;
+    }
+
+    @Override public boolean playerSetBorder(UUID uuid, double size) {
+        // 规范已移除客户端边界（见 world.md），Paper 参考实现也不提供：明确不支持
+        throw new UnsupportedOperationException("player.setBorder 已从规范移除（客户端边界）；请用 world.setBorderSize");
+    }
+
+    // ── server / block / material 杂项 ───────────────────────────
+
+    @Override public List<String> itemTypes() {
+        return BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString).toList();
+    }
+
+    @Override public List<String> materialTypes() {
+        var out = new java.util.LinkedHashSet<String>();
+        for (var id : BuiltInRegistries.BLOCK.keySet()) out.add(id.toString());
+        for (var id : BuiltInRegistries.ITEM.keySet()) out.add(id.toString());
+        return new ArrayList<>(out);
+    }
+
+    @Override public boolean setMotd(String motd) {
+        server().setMotd(motd == null ? "" : motd);
+        return true;
+    }
+
+    @Override public boolean breakNaturally(String world, int x, int y, int z) {
+        return level(world).destroyBlock(new BlockPos(x, y, z), true);
+    }
+
+    @Override public boolean materialIsAir(String type) {
+        var id = Identifier.tryParse(normalizeKey(type));
+        if (id == null) return false;
+        return id.getPath().equals("air") || id.getPath().equals("cave_air") || id.getPath().equals("void_air");
+    }
+
+    @Override public boolean materialIsSolid(String type) {
+        var block = block(type, "material");
+        return block.defaultBlockState().canOcclude();
+    }
+
+    @Override public int materialMaxDurability(String type) {
+        var id = Identifier.tryParse(normalizeKey(type));
+        if (id == null) throw new IllegalArgumentException("Invalid material: " + type);
+        var item = BuiltInRegistries.ITEM.getValue(id);
+        if (item == null) throw new IllegalArgumentException("Unknown item: " + type);
+        return new ItemStack(item).getMaxDamage();
+    }
+
+    private static net.minecraft.world.level.block.Block block(String type, String what) {
+        var id = Identifier.tryParse(normalizeKey(type));
+        if (id == null) throw new IllegalArgumentException("Invalid " + what + ": " + type);
+        var block = BuiltInRegistries.BLOCK.getValue(id);
+        if (block == null) throw new IllegalArgumentException("Unknown " + what + ": " + type);
+        return block;
+    }
+
+    /** `blockType[state...]` 形态：默认状态 + 逐属性覆写（未知属性忽略）。 */
+    private static net.minecraft.world.level.block.state.BlockState stateFrom(
+            net.minecraft.world.level.block.Block block, Map<String, Object> state) {
+        var st = block.defaultBlockState();
+        if (state == null) return st;
+        for (var e : state.entrySet()) {
+            net.minecraft.world.level.block.state.properties.Property<?> prop = null;
+            for (var candidate : st.getProperties()) {
+                if (candidate.getName().equals(e.getKey())) { prop = candidate; break; }
+            }
+            if (prop == null) continue;
+            var v = prop.getValue(String.valueOf(e.getValue()));
+            if (v.isPresent()) st = applyProp(st, prop, v.get());
+        }
+        return st;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static net.minecraft.world.level.block.state.BlockState applyProp(
+            net.minecraft.world.level.block.state.BlockState st,
+            net.minecraft.world.level.block.state.properties.Property prop, Comparable value) {
+        return st.setValue(prop, value);
+    }
+
+    private static net.minecraft.sounds.SoundEvent soundEvent(String sound) {
+        var id = Identifier.tryParse(normalizeKey(sound));
+        if (id == null) throw new IllegalArgumentException("Invalid sound: " + sound);
+        var ev = BuiltInRegistries.SOUND_EVENT.getValue(id);
+        if (ev == null) throw new IllegalArgumentException("Unknown sound: " + sound);
+        return ev;
     }
 
     // ── bossbar ──────────────────────────────────────────────────
@@ -1911,6 +2083,10 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
 
 
 

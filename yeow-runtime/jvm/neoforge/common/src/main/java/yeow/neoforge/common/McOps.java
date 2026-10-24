@@ -253,6 +253,48 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── player（消息/音效/标题/客户端侧）────────────────────────────
+
+    boolean playerIsOp(UUID uuid);
+
+    boolean playerPlaySound(UUID uuid, String sound, float volume, float pitch);
+
+    boolean playerStopSound(UUID uuid, String sound);
+
+    boolean playerStopAllSounds(UUID uuid);
+
+    boolean playerSendTitle(UUID uuid, String title, String subtitle, int fadeIn, int stay, int fadeOut);
+
+    boolean playerSendActionBar(UUID uuid, String message);
+
+    boolean playerSendTabHeader(UUID uuid, String header, String footer);
+
+    boolean playerSendBlockChange(UUID uuid, String world, double x, double y, double z,
+                                  String blockType, Map<String, Object> state);
+
+    boolean playerSendResourcePack(UUID uuid, String url, String hash, String prompt, boolean force);
+
+    /** 客户端边界：26.1 规范已移除（Paper 也不实现）；返回 false。 */
+    boolean playerSetBorder(UUID uuid, double size);
+
+    // ── server / block / material 杂项 ───────────────────────────
+
+    /** 物品注册表 key 列表（`server.getItems`）。 */
+    List<String> itemTypes();
+
+    /** 方块 + 物品合并去重（`server.getMaterials`）。 */
+    List<String> materialTypes();
+
+    boolean setMotd(String motd);
+
+    boolean breakNaturally(String world, int x, int y, int z);
+
+    boolean materialIsAir(String type);
+
+    boolean materialIsSolid(String type);
+
+    int materialMaxDurability(String type);
+
     // ── bossbar ──────────────────────────────────────────────────
 
     String bossbarCreate(String id, String title, String color, String style, double progress,
@@ -490,6 +532,7 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
 
 
 

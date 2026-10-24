@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 194 / 218 | 89% |
-| 游戏任务（含 Paper 扩展） | 195 / 222 | 88% |
+| 规范游戏任务 | 209 / 218 | 96% |
+| 游戏任务（含 Paper 扩展） | 213 / 222 | 96% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 35 / 41 | 85% |
 
@@ -44,11 +44,11 @@
 | `advancement.revoke` | ⬜ | ✓ | ✓ |
 | `advancement.revokeCriteria` | ⬜ | ✓ | ✓ |
 
-## block.*（0/1）
+## block.*（1/1）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `block.breakNaturally` | ⬜ | ✓ | ✓ |
+| `block.breakNaturally` | ✅ | ✓ | ✓ |
 
 ## bossbar.*（12/12）
 
@@ -140,13 +140,13 @@
 | `inventory.setItem` | ✅ | ✓ | ✓ |
 | `inventory.setItems` | ✅ | ✓ | ✓ |
 
-## material.*（0/3）
+## material.*（3/3）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `material.getMaxDurability` | ⬜ | H | ✓ |
-| `material.isAir` | ⬜ | H | ✓ |
-| `material.isSolid` | ⬜ | H | ✓ |
+| `material.getMaxDurability` | ✅ | H | ✓ |
+| `material.isAir` | ✅ | H | ✓ |
+| `material.isSolid` | ✅ | H | ✓ |
 
 ## pdc.*（6/6）
 
@@ -159,7 +159,7 @@
 | `pdc.remove` | ✅ | ✓ | ✓ |
 | `pdc.set` | ✅ | ✓ | ✓ |
 
-## player.*（42/54）
+## player.*（53/54）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
@@ -185,22 +185,22 @@
 | `player.getWorld` | ✅ | ✓ | ✓ |
 | `player.giveExp` | ✅ | ✓ | ✓ |
 | `player.hasPermission` | ✅ | ✓ | ✓ |
-| `player.isFlying` | ⬜ | ✓ | ✓ |
+| `player.isFlying` | ✅ | ✓ | ✓ |
 | `player.isOnline` | ✅ | ✓ | ✓ |
-| `player.isOp` | ⬜ | ✓ | ✓ |
+| `player.isOp` | ✅ | ✓ | ✓ |
 | `player.isSneaking` | ✅ | ✓ | ✓ |
 | `player.isSprinting` | ✅ | ✓ | ✓ |
 | `player.kick` | ✅ | ✓ | ✓ |
 | `player.performCommand` | ✅ | ✓ | ✓ |
-| `player.playSound` | ⬜ | ✓ | ✓ |
-| `player.sendActionBar` | ⬜ | ✓ | ✓ |
-| `player.sendBlockChange` | ⬜ | ✓ | ✓ |
+| `player.playSound` | ✅ | ✓ | ✓ |
+| `player.sendActionBar` | ✅ | ✓ | ✓ |
+| `player.sendBlockChange` | ✅ | ✓ | ✓ |
 | `player.sendMessage` | ✅ | ✓ | ✓ |
-| `player.sendResourcePack` | ⬜ | ✓ | ✓ |
-| `player.sendTabHeader` | ⬜ | ✓ | ✓ |
-| `player.sendTitle` | ⬜ | ✓ | ✓ |
+| `player.sendResourcePack` | ✅ | ✓ | ✓ |
+| `player.sendTabHeader` | ✅ | ✓ | ✓ |
+| `player.sendTitle` | ✅ | ✓ | ✓ |
 | `player.setAllowFlight` | ✅ | ✓ | ✓ |
-| `player.setBorder` | ⬜ | ✓ | — |
+| `player.setBorder` | ✅ | ✓ | — |
 | `player.setDisplayName` | ✅ | ✓ | ✓ |
 | `player.setExp` | ✅ | ✓ | ✓ |
 | `player.setFlySpeed` | ✅ | ✓ | ✓ |
@@ -214,8 +214,8 @@
 | `player.setPlayerListName` | ⬜ | ✓ | ✓ |
 | `player.setWalkSpeed` | ✅ | ✓ | ✓ |
 | `player.snap` | ✅ | ✓ | ✓ |
-| `player.stopAllSounds` | ⬜ | ✓ | ✓ |
-| `player.stopSound` | ⬜ | ✓ | ✓ |
+| `player.stopAllSounds` | ✅ | ✓ | ✓ |
+| `player.stopSound` | ✅ | ✓ | ✓ |
 | `player.teleport` | ✅ | ✓ | ✓ |
 
 ## recipe.*（0/3）
@@ -255,19 +255,19 @@
 | `scoreboard.teamGetEntries` | ✅ | ✓ | ✓ |
 | `scoreboard.teamRemoveEntry` | ✅ | ✓ | ✓ |
 
-## server.*（6/9）
+## server.*（9/9）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
 | `server.broadcast` | ✅ | ✓ | ✓ |
 | `server.getBlocks` | ✅ | ✓ | ✓ |
-| `server.getItems` | ⬜ | ✓ | ✓ |
-| `server.getMaterials` | ⬜ | ✓ | ✓ |
+| `server.getItems` | ✅ | ✓ | ✓ |
+| `server.getMaterials` | ✅ | ✓ | ✓ |
 | `server.getMaxPlayers` | ✅ | ✓ | ✓ |
 | `server.getMotd` | ✅ | ✓ | ✓ |
 | `server.getTps` | ✅ | ✓ | ✓ |
 | `server.getVersion` | ✅ | ✓ | ✓ |
-| `server.setMotd` | ⬜ | ✓ | ✓ |
+| `server.setMotd` | ✅ | ✓ | ✓ |
 
 ## world.*（47/47）
 
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（31 项 · 待统一处理）
+## 已知限制（33 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -420,6 +420,8 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:89` | BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:90` | 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:91` | world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:92` | player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:93` | player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 
