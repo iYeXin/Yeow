@@ -1,6 +1,6 @@
 # 运行时警告指南
 
-Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`），以每秒一次的窗口聚合检测异常行为，在控制台输出**双语警告**（中英文），帮助开发者和服主快速定位性能问题。
+Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`），以每秒一次的窗口聚合检测异常行为，在控制台输出**双语警告**（中英文），帮助开发者和服主快速定位性能问题。同类告警**最多提醒 3 次并附带计数**（见[提醒与计数机制](#提醒与计数机制三次提醒)）。
 
 > **所有警告都不是致命错误**，不会导致服务器崩溃。如果你不是对应插件的开发者，可以忽略它们。
 
@@ -72,22 +72,27 @@ Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`）
 **含义：** 事件处理逻辑阻塞了主线程。主线程自旋等待 JS 结果期间无法执行其他任务。
 
 **解决方案：**
-1. 使用 `async` handler（立即释放事件，逻辑异步执行）
-2. 将重逻辑拆分到 `setTimeout` / `await` 后分段执行
+1. 只观察、不改事件 → 用 `event.subscribe`（运行时**完全不等待**，怎么做重活都不会拖住事件桥）
+2. 必须改事件 → `event.on` 的 handler **只做同步段的工作**；耗时逻辑放到返回的 Promise 里
+   （返回 Promise 即立即归还事件），确需"异步查完再决定"用 `event.manual`
 
 ```js
-// ❌ 长同步操作阻塞主线程
-eventSubscribe('playerJoin', (e) => {
+// ❌ event.on 的同步段里做重活：事件桥要等它跑完 → event.slow
+eventOn('playerJoin', (e) => {
     const data = heavySyncCalculation(); // 耗时 3s → event.slow
     e.player.sendMessage(data);
 });
 
-// ✅ 返回 Promise，立即释放事件
-eventSubscribe('playerJoin', (e) => {
-    return Promise.resolve().then(() => {
-        const data = heavySyncCalculation();
-        e.player.sendMessage(data);
-    });
+// ✅ 只读观察：用 event.subscribe，运行时不等待
+eventSubscribe('playerJoin', async (e) => {
+    const data = await heavyCalculation();   // 不阻塞事件桥
+    await e.player.sendMessage(data);
+});
+
+// ✅ 必须改事件：同步段立即归还，重活放到 await 之后
+eventOn('playerJoin', (e) => {
+    e.joinMessage = '<green>欢迎！</green>';
+    return (async () => { await heavyWork(); })();   // 事件已归还
 });
 ```
 
@@ -136,7 +141,8 @@ eventSubscribe('playerJoin', (e) => {
 ```yaml
 profile:
   warnings-enabled: true            # 预警引擎（默认开启；与全量分析独立）
-  warn-cooldown-seconds: 1800       # 同类告警冷却（30min）
+  warn-cooldown-seconds: 1800       # 提醒窗口（30min）；窗口内最多提醒 warn-max-prints 次
+  warn-max-prints: 3                # 同一 (code, 插件) 每个窗口的输出上限；超出后只计数（0 = 从不输出）
   latency-warn-threshold-ms: 200    # 心跳超时阈值（ms）
   event-slow-threshold-ms: 2000     # 事件响应警告阈值（ms；超时仍为 5000）
   tab-slow-threshold-ms: 500        # 补全响应警告阈值（ms；超时仍为 1000）
@@ -152,9 +158,31 @@ profile:
 
 ---
 
-## 告警冷却机制
+## 提醒与计数机制（三次提醒）
 
-按 **(code, 插件)** 粒度冷却：同插件同 code 的告警在冷却时间内最多输出一次；不同插件/不同 code 互不影响。冷却默认 30 分钟。
+统计与节流按 **(告警 code, 插件)** 粒度；`warn-cooldown-seconds` 是**提醒窗口**（默认 1800s = 30 分钟）：
+
+- **窗口内最多提醒 `warn-max-prints` 次（默认 3）**，每次输出都附带累计触发次数：
+  `提醒 2/3：30 分钟窗口内已触发 5 次`；
+- **超出上限后只计数、不再输出**（避免刷屏）；第 3 次输出会注明"已达上限，此后只计数不再输出"；
+- **下一个窗口的首次输出附带上一窗口的合计**：
+  `上轮：30 分钟内触发 90 次（其中 87 次未输出）`——这是"被静默掉的次数"唯一的出口，
+  因此持续高频触发时窗口也会**按自身时长**每 30 分钟滚动一次；
+- **连续一个窗口（默认 30 分钟）没有再次触发 → 计数归零**（"安静即恢复"，不留历史）；
+- 不同插件、不同 code 互不影响（同一插件的 `event.slow` 与 `event.timeout` 各自计数）；
+- 同一窗口内同一 key 的多条告警（如同一插件的多个事件类型）**合并为一次触发**，
+  只在统计里体现条数（`本窗口同类告警 N 条`），不会一次烧光提醒额度。
+
+> 把 `warn-max-prints` 设为 `0` 可完全静默告警输出（仍然计数，可在下一个窗口的合计里看到真实频率）。
+
+告警框示例（第 2 次提醒、本窗口合并了 2 条同类告警）：
+
+```text
+  [Yeow] event.slow · event response slow  - my-plugin
+  提醒 2/3：30 分钟窗口内已触发 5 次；本窗口同类告警 2 条。
+  事件 blockBreak 单次响应最长 2500ms（警告阈值 2000ms，超时 5000ms）。
+  ...
+```
 
 ---
 
@@ -191,7 +219,7 @@ profile:
 
 ### Q: 心跳超时 200ms 很严格，应该放宽吗？
 
-200ms 是合理的：异步 IO 与异步 API 不影响心跳响应。若确定无问题，可忽略冷却期内的单次警告，或调大 `latency-warn-threshold-ms`。
+200ms 是合理的：异步 IO 与异步 API 不影响心跳响应。若确定无问题，可以忽略这类提醒（每个窗口最多 3 条，附带的计数会告诉你真实频率），或调大 `latency-warn-threshold-ms`。
 
 ### Q: 事件 2s 警告是不是太严格？
 

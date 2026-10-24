@@ -26,8 +26,6 @@ public final class PluginHungDetector implements WarningDetector {
     }
 
     @Override public String code() { return "plugin.hung"; }
-    @Override public WarningLevel level() { return WarningLevel.SEVERE; }
-    @Override public long cooldownMs() { return cfg.warnCooldownSec() * 1000L; }
 
     @Override
     public List<Warning> check(WindowMetrics w) {
@@ -67,7 +65,7 @@ public final class PluginHungDetector implements WarningDetector {
                     lines.add(" 恢复方法：重启服务器，或 /yeow reload 该插件。");
                     lines.add(String.format(" （自恢复已关闭：profile.auto-reload-enabled=false；重载阈值 %ds）", cfg.autoReloadHungSec()));
                 }
-                out.add(new Warning(level(), code(), plugin, "plugin thread hung", List.copyOf(lines)));
+                out.add(new Warning(WarningLevel.SEVERE, "plugin.hung", plugin, "plugin thread hung", List.copyOf(lines)));
             }
         }
         return out;

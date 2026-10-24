@@ -60,7 +60,8 @@ assets:
 profile:
   enabled: false                 # Full performance analysis (per-task collection), disabled by default
   warnings-enabled: true         # Early warning engine (enabled by default, independent of full analysis)
-  warn-cooldown-seconds: 1800    # Same-type warning cooldown (30min)
+  warn-cooldown-seconds: 1800    # Reminder window (30min): at most warn-max-prints outputs per window
+  warn-max-prints: 3             # Output limit per (code, plugin) per window; beyond it only counts (0 = never print)
   latency-warn-threshold-ms: 200 # Heartbeat timeout threshold (ms)
   event-slow-threshold-ms: 2000  # Event response warning threshold (ms; timeout still 5000)
   tab-slow-threshold-ms: 500     # Completion response warning threshold (ms; timeout still 1000)

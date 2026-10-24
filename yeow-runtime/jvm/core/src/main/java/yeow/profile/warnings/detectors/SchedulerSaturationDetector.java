@@ -20,15 +20,13 @@ public final class SchedulerSaturationDetector implements WarningDetector {
     }
 
     @Override public String code() { return "scheduler.saturated"; }
-    @Override public WarningLevel level() { return WarningLevel.WARN; }
-    @Override public long cooldownMs() { return cfg.warnCooldownSec() * 1000L; }
 
     @Override
     public List<Warning> check(WindowMetrics w) {
         if (w.tickDurationSumNs() <= 0) return List.of();
         double pct = w.hnExecSumNs() * 100.0 / w.tickDurationSumNs();
         if (pct < cfg.saturationPct()) return List.of();
-        return List.of(new Warning(level(), code(), null, "scheduler saturated",
+        return List.of(new Warning(WarningLevel.WARN, "scheduler.saturated", null, "scheduler saturated",
             List.of(
                 String.format(" HIGH/NORMAL 执行占 tick 时长的 %.0f%%（阈值 %d%%）。",
                     pct, cfg.saturationPct()),

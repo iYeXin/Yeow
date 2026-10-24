@@ -60,7 +60,8 @@ assets:
 profile:
   enabled: false                 # 全量性能分析（逐任务采集），默认关闭
   warnings-enabled: true         # 预警引擎（默认开启，与全量分析独立）
-  warn-cooldown-seconds: 1800    # 同类警告冷却时间（30min）
+  warn-cooldown-seconds: 1800    # 提醒窗口（30min）：窗口内最多提醒 warn-max-prints 次
+  warn-max-prints: 3             # 同一 (code, 插件) 每个窗口的输出上限；超出后只计数（0 = 从不输出）
   latency-warn-threshold-ms: 200 # 心跳超时阈值（ms）
   event-slow-threshold-ms: 2000  # 事件响应警告阈值（ms；超时仍为 5000）
   tab-slow-threshold-ms: 500     # 补全响应警告阈值（ms；超时仍为 1000）

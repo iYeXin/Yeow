@@ -40,6 +40,26 @@
 - 新增 `event` 命名空间（`event.on` / `event.manual` / `event.subscribe` / `event.off`）；
   所有命名空间成员都保留等价的顶层导出。
 
+**预警引擎（三次提醒 + 计数）**
+
+- **提醒策略重做**：统计与节流粒度改为 **(告警 code, 插件)**——此前用的是**检测器**的 code，
+  于是 `event.slow`/`event.timeout`、`tab.slow`/`tab.timeout`、`budget.congested`/`budget.restored`
+  三对告警共用一个节流键、互相顶掉提醒。现在每个**提醒窗口**（`profile.warn-cooldown-seconds`，默认 30 分钟）
+  内最多输出 `profile.warn-max-prints` 次（默认 **3**），每次附带累计触发次数；超出上限只计数、不再输出，
+  **下一个窗口的首次输出附带上一窗口合计**（"30 分钟内触发 N 次（其中 M 次未输出）"）；连续一个窗口没有
+  再次触发即计数归零；持续高频触发时窗口也会按自身时长滚动（否则超限后的合计永远看不到）。
+- 同一窗口内同一 key 的多条告警（如同一插件的多个事件类型）合并为**一次触发**，只在统计里体现条数
+  （`本窗口同类告警 N 条`），不会一个窗口烧光提醒额度；全局告警（积压/饱和）按 `*` 伪插件计数。
+- **遗留修复**：插件卸载时清理其提醒计数（此前按插件累积且从不释放）；`warn-cooldown-seconds` 的代码默认值
+  60 → **1800**（与生成的 config.yml / 文档一致）；`profile.enabled` 代码默认值 true → **false**
+  （与"默认关闭逐任务采集"一致）；删除从未被读取的 `latency-degraded-multiplier` 配置键；
+  `WarningDetector` 去掉无人使用的 `level()` / `cooldownMs()`（输出频率统一归引擎）；
+  窗口判定改用单调时钟（`nanoTime`），不受系统时间跳变影响。
+- **文案对齐 0.9.0 事件模型**：`event.slow` / `event.timeout` 的建议改为"只观察用 `event.subscribe`、
+  必须改事件就只做同步段工作、异步决定用 `event.manual`"；心跳告警去掉"分片执行"等旧说法。
+- **测试**：新增 `WarningEngineTest`（假时钟 + 日志捕获）覆盖三次提醒、超限只计数、跨窗口合计、
+  安静归零、按 code / 插件独立计数、同窗口合并、卸载清理、窗口按时长滚动。
+
 **脚手架（create-yeow）**
 
 - 支持位置参数指定项目名（`npm create yeow my-plugin`）；横幅打印真实版本；

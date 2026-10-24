@@ -94,6 +94,8 @@ public final class Profiler implements AutoCloseable {
     public void unregisterPlugin(String name) {
         plugins.remove(name);
         collector.removePlugin(name);
+        // 提醒计数同样按插件持有：不清理会随"加载/卸载循环"泄漏，且下次加载会读到陈旧统计
+        warnings.forget(name);
         recovery.onPluginRemoved(name);
     }
 

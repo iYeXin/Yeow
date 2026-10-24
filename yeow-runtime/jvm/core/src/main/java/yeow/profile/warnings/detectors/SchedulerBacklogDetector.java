@@ -30,8 +30,6 @@ public final class SchedulerBacklogDetector implements WarningDetector {
     }
 
     @Override public String code() { return "budget.congested"; }
-    @Override public WarningLevel level() { return WarningLevel.WARN; }
-    @Override public long cooldownMs() { return cfg.warnCooldownSec() * 1000L; }
 
     @Override
     public List<Warning> check(WindowMetrics w) {
@@ -43,7 +41,7 @@ public final class SchedulerBacklogDetector implements WarningDetector {
         if (!congested && backlogCount >= cfg.backlogThreshold()) {
             congested = true;
             clearTicks = 0;
-            out.add(new Warning(level(), code(), null, "scheduler backlog",
+            out.add(new Warning(WarningLevel.WARN, "budget.congested", null, "scheduler backlog",
                 List.of(
                     String.format(" HIGH/NORMAL 队列在最近 %d tick 中积压 %d 次（阈值 %d）。",
                         cfg.backlogWindowTicks(), backlogCount, cfg.backlogThreshold()),

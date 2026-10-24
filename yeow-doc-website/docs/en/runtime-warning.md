@@ -1,6 +1,6 @@
 # Runtime Warning Guide
 
-Yeow has a built-in **early warning engine** (enabled by default, `profile.warnings-enabled: true`), detecting abnormal behavior with a once-per-second window aggregation, outputting **bilingual warnings** (Chinese and English) in the console, helping developers and server owners quickly locate performance issues.
+Yeow has a built-in **early warning engine** (enabled by default, `profile.warnings-enabled: true`), detecting abnormal behavior with a once-per-second window aggregation, outputting **bilingual warnings** (Chinese and English) in the console, helping developers and server owners quickly locate performance issues. Same-type warnings are **reminded at most 3 times with a running count** (see [Reminder and Counting Mechanism](#reminder-and-counting-mechanism-three-reminders)).
 
 > **All warnings are not fatal errors** and will not cause server crashes. If you're not the developer of the corresponding plugin, you can ignore them.
 
@@ -72,22 +72,29 @@ Two independent alerts: slow but completed → `event.slow`; timeout → `event.
 **Meaning:** Event processing logic blocked main thread. Main thread cannot execute other tasks while spinning waiting for JS results.
 
 **Solutions:**
-1. Use `async` handler (immediately releases event, logic executes asynchronously)
-2. Split heavy logic into segments after `setTimeout` / `await`
+1. Observation only, never changing the event → use `event.subscribe` (the runtime **never waits**, so heavy work
+   cannot hold up the event bridge)
+2. Must change the event → keep the `event.on` handler to its **synchronous phase**; move heavy work into a
+   returned Promise (returning one releases the event immediately), and use `event.manual` when the decision
+   itself needs an async result
 
 ```js
-// ❌ Long synchronous operation blocks main thread
-eventSubscribe('playerJoin', (e) => {
-    const data = heavySyncCalculation(); // Takes 3s → event.slow
+// ❌ Heavy work inside event.on's synchronous phase: the bridge waits for it → event.slow
+eventOn('playerJoin', (e) => {
+    const data = heavySyncCalculation(); // takes 3s → event.slow
     e.player.sendMessage(data);
 });
 
-// ✅ Returns Promise, immediately releases event
-eventSubscribe('playerJoin', (e) => {
-    return Promise.resolve().then(() => {
-        const data = heavySyncCalculation();
-        e.player.sendMessage(data);
-    });
+// ✅ Read-only observation: use event.subscribe, the runtime does not wait
+eventSubscribe('playerJoin', async (e) => {
+    const data = await heavyCalculation();   // does not block the event bridge
+    await e.player.sendMessage(data);
+});
+
+// ✅ Must change the event: release it in the synchronous phase, do heavy work after the await
+eventOn('playerJoin', (e) => {
+    e.joinMessage = '<green>Welcome!</green>';
+    return (async () => { await heavyWork(); })();   // the event is already released
 });
 ```
 
@@ -136,7 +143,8 @@ All thresholds and strategies configured in `plugins/Yeow/runtime/config.yml`:
 ```yaml
 profile:
   warnings-enabled: true            # Early warning engine (enabled by default; independent of full analysis)
-  warn-cooldown-seconds: 1800       # Same-type alert cooldown (30min)
+  warn-cooldown-seconds: 1800       # Reminder window (30min); at most warn-max-prints outputs per window
+  warn-max-prints: 3                # Output limit per (code, plugin) per window; beyond it only counts (0 = never print)
   latency-warn-threshold-ms: 200    # Heartbeat timeout threshold (ms)
   event-slow-threshold-ms: 2000     # Event response warning threshold (ms; timeout still 5000)
   tab-slow-threshold-ms: 500        # Completion response warning threshold (ms; timeout still 1000)
@@ -152,10 +160,35 @@ profile:
 
 ---
 
-## Alert Cooldown Mechanism
+## Reminder and Counting Mechanism (Three Reminders)
 
-Cools down by **(code, plugin)** granularity: Same plugin same code alert outputs at most once during cooldown period; different plugins/different codes don't affect each other. Cooldown defaults to 30 minutes.
+Counting and throttling are per **(warning code, plugin)**; `warn-cooldown-seconds` is the **reminder window**
+(default 1800s = 30 minutes):
 
+- **at most `warn-max-prints` outputs per window (default 3)**, each carrying the running trigger count:
+  `提醒 2/3：30 分钟窗口内已触发 5 次`;
+- **beyond that limit it only counts, never prints** (no log spam); the third output states
+  "已达上限，此后只计数不再输出";
+- **the first output of the next window carries the previous window's total**:
+  `上轮：30 分钟内触发 90 次（其中 87 次未输出）` — the only place suppressed counts surface, which is why a
+  continuously noisy warning also rolls its window **once per window length**;
+- **30 minutes (one window) without another trigger resets the counters** ("quiet means recovered", no history);
+- different plugins and different codes are independent (a plugin's `event.slow` and `event.timeout` are counted
+  separately);
+- several warnings sharing one (code, plugin) inside the same window **merge into a single trigger** (the box lists
+  the count as `本窗口同类告警 N 条`), so a burst cannot burn the whole reminder budget at once.
+
+> Set `warn-max-prints` to `0` to silence the output entirely (counting continues, and the next window's summary
+> still reports the real rate).
+
+Example box (second reminder, with two same-type warnings merged into this window):
+
+```text
+  [Yeow] event.slow · event response slow  - my-plugin
+  提醒 2/3：30 分钟窗口内已触发 5 次；本窗口同类告警 2 条。
+  事件 blockBreak 单次响应最长 2500ms（警告阈值 2000ms，超时 5000ms）。
+  ...
+```
 ---
 
 ## Dynamic Expansion
@@ -191,7 +224,7 @@ Early warning engine does not depend on this switch.
 
 ### Q: Heartbeat timeout 200ms is very strict, should it be relaxed?
 
-200ms is reasonable: Async IO and async API don't affect heartbeat response. If confirmed no issue, ignore single warnings within cooldown period, or increase `latency-warn-threshold-ms`.
+200ms is reasonable: async IO and async APIs never affect the heartbeat response. If you are sure it is harmless, ignore these reminders (at most 3 per window, and the attached count tells you the real rate) or raise `latency-warn-threshold-ms`.
 
 ### Q: Is event 2s warning too strict?
 

@@ -11,6 +11,7 @@
 - **事件**：默认 `event.on`（可改事件、运行时等待；返回 Promise 即立即归还、同步段写入生效）、按需 `event.manual`（`complete(result)` 与字段赋值合并回写）、进阶 `event.subscribe`（只读、不阻塞）；`eventOff` 通用
 - **命令**：新增 `command.register`（与 `registerCommand` 同物）；`manualRelease` → `manualComplete`；自动模式 completer 返回 Promise 时 dev 模式告警一次
 - **命名空间**：`Material`→`material`、`Gzip`→`gzip`；新增 `event` 命名空间；命名空间成员都保留等价顶层导出
+- **预警**：同类告警改为**每个 30 分钟窗口最多提醒 3 次（可配）并附带计数**，超限只计数、下个窗口附带合计；粒度改为 (code, 插件)；顺带清理提醒状态泄漏、失效的配置默认值与死配置键
 - **脚手架**：位置参数项目名、横幅真实版本、`.gitignore` 补齐而非覆盖、dev-server 清理旧版本运行时 jar
 - **文档**：事件 API 与事件桥/协议页按三种注册重写；命令补全失败模式与 `args` 语义；`fs` 存在性/目录语义；方块事件补 `world`；清理残留同步措辞
 - **测试**：`full` 新增 `event-manual-merge` 回归用例；e2e 插件迁移到新 API

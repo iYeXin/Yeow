@@ -22,15 +22,13 @@ public final class TabSlowDetector implements WarningDetector {
     }
 
     @Override public String code() { return "tab.slow"; }
-    @Override public WarningLevel level() { return WarningLevel.WARN; }
-    @Override public long cooldownMs() { return cfg.warnCooldownSec() * 1000L; }
 
     @Override
     public List<Warning> check(WindowMetrics w) {
         var out = new ArrayList<Warning>();
         for (var c : w.commands()) {
             if (c.slowCount() > 0) {
-                out.add(new Warning(level(), code(), c.plugin(),
+                out.add(new Warning(WarningLevel.WARN, "tab.slow", c.plugin(),
                     "tab-complete slow",
                     List.of(
                         String.format(" 命令 %s 补全最长 %.0fms（警告阈值 %dms，超时 %dms）。",

@@ -9,6 +9,7 @@ public final class ProfileConfig {
     private final boolean fullEnabled;
     private final boolean warningsEnabled;
     private final int warnCooldownSec;
+    private final int warnMaxPrints;
     private final int latencyWarnMs;
     private final int eventSlowMs;
     private final int tabSlowMs;
@@ -30,6 +31,7 @@ public final class ProfileConfig {
         this.fullEnabled = c.profileEnabled();
         this.warningsEnabled = c.profileWarningsEnabled();
         this.warnCooldownSec = c.profileWarnCooldownSeconds();
+        this.warnMaxPrints = c.profileWarnMaxPrints();
         this.latencyWarnMs = c.profileLatencyWarnThresholdMs();
         this.eventSlowMs = c.profileEventSlowThresholdMs();
         this.tabSlowMs = c.profileTabSlowThresholdMs();
@@ -59,6 +61,9 @@ public final class ProfileConfig {
     public boolean warningsEnabled() { return warningsEnabled; }
 
     public int warnCooldownSec() { return warnCooldownSec; }
+
+    /** 同一 (code, 插件) 每个提醒窗口的输出次数上限（默认 3；0 = 从不输出，仅计数）。 */
+    public int warnMaxPrints() { return warnMaxPrints; }
     public int latencyWarnMs() { return latencyWarnMs; }
 
     /** 事件响应警告阈值（默认 2000ms；超时仍为 callbackTimeoutEventMs）。 */

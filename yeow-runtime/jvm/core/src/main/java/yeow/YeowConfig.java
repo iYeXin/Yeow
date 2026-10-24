@@ -91,15 +91,22 @@ public class YeowConfig {
     public int demoteThreshold() { return getInt("demote-threshold", 200); }
     public int idleSpinUs() { return getInt("idle-spin-us", 100); }
     public boolean concurrentEvents() { return getBool("concurrent-events", true); }
-    public boolean profileEnabled() { return getBool("profile.enabled", true); }
+    public boolean profileEnabled() { return getBool("profile.enabled", false); }
     public boolean profileWarningsEnabled() { return getBool("profile.warnings-enabled", true); }
     public int profileLatencyWarnThresholdMs() { return getInt("profile.latency-warn-threshold-ms", 200); }
-    public double profileLatencyDegradedMultiplier() { return getDouble("profile.latency-degraded-multiplier", 5.0); }
     public int profileCallbackTimeoutEventMs() { return getInt("profile.callback-timeout-event-ms", 5000); }
     public int profileCallbackTimeoutTabCompleteMs() { return getInt("profile.callback-timeout-tabcomplete-ms", 1000); }
     public int profileEventSlowThresholdMs() { return getInt("profile.event-slow-threshold-ms", 2000); }
     public int profileTabSlowThresholdMs() { return getInt("profile.tab-slow-threshold-ms", 500); }
-    public int profileWarnCooldownSeconds() { return getInt("profile.warn-cooldown-seconds", 60); }
+
+    /**
+     * 告警提醒窗口（秒，默认 1800 = 30 分钟）：同一 (code, 插件) 的告警在一个窗口内最多提醒
+     * {@link #profileWarnMaxPrints()} 次，超出后只计数；连续一个窗口没有再次触发即归零。
+     */
+    public int profileWarnCooldownSeconds() { return getInt("profile.warn-cooldown-seconds", 1800); }
+
+    /** 每个提醒窗口内同一 (code, 插件) 的输出次数上限（默认 3；0 = 从不输出，仅计数）。 */
+    public int profileWarnMaxPrints() { return getInt("profile.warn-max-prints", 3); }
     public int profileSuspendWarnSeconds() { return getInt("profile.suspend-warn-seconds", 30); }
     public int profileBacklogThreshold() { return getInt("profile.backlog-threshold", 35); }
     public int profileBacklogWindowTicks() { return getInt("profile.backlog-window-ticks", 40); }
@@ -182,15 +189,15 @@ public class YeowConfig {
         scaler.put("max-multiplier", 3.0);
 
         var profile = new LinkedHashMap<String, Object>();
-        profile.put("enabled", false);
-        profile.put("warnings-enabled", true);
+        profile.put("enabled", false);                 // 全量分析（逐任务采集）默认关闭：/yeow profile|track 需要它
+        profile.put("warnings-enabled", true);         // 预警引擎默认开启（与全量分析独立）
         profile.put("latency-warn-threshold-ms", 200);
-        profile.put("latency-degraded-multiplier", 5.0);
         profile.put("callback-timeout-event-ms", 5000);
         profile.put("callback-timeout-tabcomplete-ms", 1000);
         profile.put("event-slow-threshold-ms", 2000);
         profile.put("tab-slow-threshold-ms", 500);
-        profile.put("warn-cooldown-seconds", 1800);
+        profile.put("warn-cooldown-seconds", 1800);    // 提醒窗口（30min）：窗口内最多提醒 warn-max-prints 次
+        profile.put("warn-max-prints", 3);             // 同一 (code, 插件) 每个窗口的输出上限；超出后只计数
         profile.put("suspend-warn-seconds", 30);
         profile.put("auto-reload-enabled", true);
         profile.put("auto-reload-hung-seconds", 120);
