@@ -157,7 +157,7 @@ registerCommand('rtp', {
     if (!player) return;
     const from = await player.getLocation();
     if (!from) {
-      await player.sendMessage('<red>拿不到你的位置');
+      await player.sendMessage('§c拿不到你的位置');
       return;
     }
     const min = clamp(parseNumber(payload.args[0], 500), 16, 8000);
@@ -165,10 +165,10 @@ registerCommand('rtp', {
     const worldName = from.world ?? (await player.getWorld());
     const world = await World.get(worldName);
     if (!world) {
-      await player.sendMessage(`<red>世界不可用：${worldName}`);
+      await player.sendMessage(`§c世界不可用：${worldName}`);
       return;
     }
-    await player.sendMessage(`<gray>正在寻找落点（${min}–${max} 格）…`);
+    await player.sendMessage(`§7正在寻找落点（${min}–${max} 格）…`);
     for (let i = 0; i < RTP_TRIES; i++) {
       const angle = Math.random() * Math.PI * 2;
       const dist = min + Math.random() * (max - min);
@@ -181,11 +181,11 @@ registerCommand('rtp', {
         new Location(x + 0.5, y, z + 0.5, from.yaw, from.pitch, worldName),
       );
       await player.sendMessage(
-        `<green>已传送：<white>${x} ${y} ${z}</white>（${Math.round(dist)} 格）<gray>用 /back 返回`,
+        `§a已传送：§f${x} ${y} ${z}§r（${Math.round(dist)} 格）§7用 /back 返回`,
       );
       return;
     }
-    await player.sendMessage('<red>没找到安全落点，换个范围再试');
+    await player.sendMessage('§c没找到安全落点，换个范围再试');
   },
 });
 
@@ -200,11 +200,11 @@ registerCommand('back', {
     if (!player) return;
     const stored = await player.getPdc<StoredLocation>('back');
     if (!stored) {
-      await player.sendMessage('<red>没有可返回的位置');
+      await player.sendMessage('§c没有可返回的位置');
       return;
     }
     await player.teleport(toLocation(stored));
-    await player.sendMessage('<green>已返回上一次的位置');
+    await player.sendMessage('§a已返回上一次的位置');
   },
 });
 
@@ -220,20 +220,20 @@ registerCommand('sethome', {
     const name = homeName(payload.args[0]);
     const loc = await player.getLocation();
     if (!loc) {
-      await player.sendMessage('<red>拿不到你的位置');
+      await player.sendMessage('§c拿不到你的位置');
       return;
     }
     if (!(await player.hasPdc(HOME_PREFIX + name))) {
       const names = await homeNames(player);
       if (names.length >= MAX_HOMES && !(await player.hasPermission('practical.homes.unlimited'))) {
         await player.sendMessage(
-          `<red>家数量已达上限（${MAX_HOMES}），先 /delhome 删一个`,
+          `§c家数量已达上限（${MAX_HOMES}），先 /delhome 删一个`,
         );
         return;
       }
     }
     await player.setPdc(HOME_PREFIX + name, toStored(loc, loc.world ?? (await player.getWorld())));
-    await player.sendMessage(`<green>已设置家 <white>${name}</white>`);
+    await player.sendMessage(`§a已设置家 §f${name}§r`);
   },
 });
 
@@ -247,11 +247,11 @@ registerCommand('home', {
     const name = homeName(payload.args[0]);
     const stored = await player.getPdc<StoredLocation>(HOME_PREFIX + name);
     if (!stored) {
-      await player.sendMessage(`<red>没有叫 <white>${name}</white> 的家（用 /sethome 设置）`);
+      await player.sendMessage(`§c没有叫 §f${name}§r 的家（用 /sethome 设置）`);
       return;
     }
     await teleportKeepingBack(player, toLocation(stored));
-    await player.sendMessage(`<green>已回到家 <white>${name}</white>`);
+    await player.sendMessage(`§a已回到家 §f${name}§r`);
   },
 });
 
@@ -264,11 +264,11 @@ registerCommand('delhome', {
     if (!player) return;
     const name = homeName(payload.args[0]);
     if (!(await player.hasPdc(HOME_PREFIX + name))) {
-      await player.sendMessage(`<red>没有叫 <white>${name}</white> 的家`);
+      await player.sendMessage(`§c没有叫 §f${name}§r 的家`);
       return;
     }
     await player.removePdc(HOME_PREFIX + name);
-    await player.sendMessage(`<green>已删除家 <white>${name}</white>`);
+    await player.sendMessage(`§a已删除家 §f${name}§r`);
   },
 });
 
@@ -281,10 +281,10 @@ registerCommand('homes', {
     if (!player) return;
     const names = await homeNames(player);
     if (names.length === 0) {
-      await player.sendMessage('<gray>还没有家，用 /sethome 设置一个');
+      await player.sendMessage('§7还没有家，用 /sethome 设置一个');
       return;
     }
-    await player.sendMessage(`<gray>你的家（${names.length}/${MAX_HOMES}）：<white>${names.join('</white>, <white>')}`);
+    await player.sendMessage(`§7你的家（${names.length}/${MAX_HOMES}）：§f${names.join('§r, §f')}`);
   },
 });
 
@@ -301,11 +301,11 @@ registerCommand('heal', {
     if (who) {
       target = await Player.get(who);
       if (!target) {
-        await self?.sendMessage(`<red>玩家不在线：${who}`);
+        await self?.sendMessage(`§c玩家不在线：${who}`);
         return;
       }
       if (self && target.uuid !== self.uuid && !(await self.hasPermission('practical.heal.others'))) {
-        await self.sendMessage('<red>你没有治疗其他玩家的权限');
+        await self.sendMessage('§c你没有治疗其他玩家的权限');
         return;
       }
     }
@@ -314,9 +314,9 @@ registerCommand('heal', {
     await target.setHealth(max);
     await target.setFood(20);
     const name = await target.getName();
-    await target.sendMessage(`<green>已回满生命与饱食度`);
+    await target.sendMessage(`§a已回满生命与饱食度`);
     if (self && self.uuid !== target.uuid) {
-      await self.sendMessage(`<green>已治疗 <white>${name}</white>`);
+      await self.sendMessage(`§a已治疗 §f${name}§r`);
     }
   },
 });
@@ -367,7 +367,7 @@ eventOn('blockBreak', async (event) => {
     chaining.delete(player.uuid);
   }
   if (broken > 0) {
-    await player.sendMessage(`<gray>连锁挖掘：<white>${broken}</white> 个方块`);
+    await player.sendMessage(`§7连锁挖掘：§f${broken}§r 个方块`);
   }
 });
 

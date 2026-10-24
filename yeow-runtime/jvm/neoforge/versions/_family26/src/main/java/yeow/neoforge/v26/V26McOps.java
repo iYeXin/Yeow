@@ -89,6 +89,7 @@ import java.util.UUID;
 // LIMITATION(26.1): player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。
 // LIMITATION(26.1): player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。
 // LIMITATION(26.1): recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。
+// LIMITATION(26.1): 文本消息支持旧式 §/& 颜色（与 Paper 的 sendMessage(String) 对齐）；MiniMessage（<red>…</red>）未解析——NeoForge 不带 Adventure，插件请用 § 或纯文本。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -209,7 +210,7 @@ final class V26McOps implements McOps {
     }
 
     @Override public boolean sendMessage(UUID uuid, String message) {
-        requirePlayer(uuid).sendSystemMessage(Component.literal(message == null ? "" : message));
+        requirePlayer(uuid).sendSystemMessage(legacyText(message));
         return true;
     }
 
@@ -698,24 +699,24 @@ final class V26McOps implements McOps {
         var pl = requirePlayer(uuid);
         pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(fadeIn, stay, fadeOut));
         if (title != null) {
-            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(Component.literal(title)));
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(legacyText(title)));
         }
         if (subtitle != null) {
-            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.literal(subtitle)));
+            pl.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(legacyText(subtitle)));
         }
         return true;
     }
 
     @Override public boolean playerSendActionBar(UUID uuid, String message) {
         requirePlayer(uuid).connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
-            Component.literal(message == null ? "" : message)));
+            legacyText(message)));
         return true;
     }
 
     @Override public boolean playerSendTabHeader(UUID uuid, String header, String footer) {
         var pl = requirePlayer(uuid);
-        var h = Component.literal(header == null ? "" : header);
-        var f = Component.literal(footer == null ? "" : footer);
+        var h = legacyText(header);
+        var f = legacyText(footer);
         pl.setTabListHeaderFooter(h, f);
         pl.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(h, f));
         return true;
@@ -829,6 +830,36 @@ final class V26McOps implements McOps {
         var ev = BuiltInRegistries.SOUND_EVENT.getValue(id);
         if (ev == null) throw new IllegalArgumentException("Unknown sound: " + sound);
         return ev;
+    }
+
+    /**
+     * 旧式 `§`（也接受 `&`）颜色/格式解析，与 Paper 的 `sendMessage(String)` 语义对齐。
+     * **MiniMessage（`<red>…</red>`）不解析**——NeoForge 不带 Adventure，见 LIMITATION。
+     */
+    private static Component legacyText(String text) {
+        if (text == null || text.isEmpty()) return Component.empty();
+        var out = Component.empty();
+        var style = net.minecraft.network.chat.Style.EMPTY;
+        var sb = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if ((ch == '\u00A7' || ch == '&') && i + 1 < text.length()) {
+                var fmt = ChatFormatting.getByCode(Character.toLowerCase(text.charAt(i + 1)));
+                if (fmt != null) {
+                    if (sb.length() > 0) {
+                        out.append(Component.literal(sb.toString()).setStyle(style));
+                        sb.setLength(0);
+                    }
+                    style = fmt == ChatFormatting.RESET
+                        ? net.minecraft.network.chat.Style.EMPTY : style.applyLegacyFormat(fmt);
+                    i++;
+                    continue;
+                }
+            }
+            sb.append(ch);
+        }
+        if (sb.length() > 0) out.append(Component.literal(sb.toString()).setStyle(style));
+        return out;
     }
 
     // ── bossbar ──────────────────────────────────────────────────

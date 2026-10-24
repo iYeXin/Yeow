@@ -33,6 +33,12 @@
 
 权限在 `yeow.config.json` 的 `permissions` 中声明；运行时会在加载时注册这些节点。
 
+## 文本格式
+
+消息统一使用**旧式 `§` 颜色码**（如 `§a已设置家`）——Paper 与 NeoForge 都支持。
+**MiniMessage（`<red>…</red>`）当前不解析**（NeoForge 运行时不带 Adventure）；
+如果需要跨平台一致，请用 `§` 或纯文本。
+
 ## 数据
 
 全部存放在玩家 **PDC**（由 API 自动按插件命名空间隔离）：
