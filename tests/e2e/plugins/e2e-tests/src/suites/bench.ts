@@ -1,3 +1,4 @@
+import { post } from 'yeow-api';
 import type { Suite } from '../lib/suite.js';
 
 const BENCH_ITERS = 5000;
@@ -35,6 +36,32 @@ function benchOne(name: string, payload: unknown): BenchRow {
 }
 
 /**
+ * 纯 JS / 单侧操作基准（**不含协议往返**）：用来把"QuickJS 自身成本"与"桥成本"分开。
+ * 协议行（上表）≈ JS 操作 + JNI + JSON + 调度；这些行只有 JS 侧那一段。
+ */
+function benchFn(name: string, fn: () => void): BenchRow {
+  for (let i = 0; i < BENCH_WARMUP; i++) fn();
+  const samples = new Array<number>(BENCH_ITERS);
+  for (let i = 0; i < BENCH_ITERS; i++) {
+    const t0 = performance.now();
+    fn();
+    samples[i] = performance.now() - t0;
+  }
+  return { name, ...summarize(samples) };
+}
+
+/** 微任务（await）单跳成本：衡量 async/await 在 QuickJS 上的固定开销。 */
+async function benchAwait(name: string): Promise<BenchRow> {
+  const samples = new Array<number>(BENCH_ITERS);
+  for (let i = 0; i < BENCH_ITERS; i++) {
+    const t0 = performance.now();
+    await Promise.resolve();
+    samples[i] = performance.now() - t0;
+  }
+  return { name, ...summarize(samples) };
+}
+
+/**
  * 异步往返基准：object 载荷内嵌 `cb`，测 Java→JS 的 `(t, p, r)` 下行回调路径
  * （与同步基准共用 debug.payload 回显，但结果经回调而非返回）。标量载荷无法内嵌 cb，故仅限 object。
  */
@@ -59,8 +86,9 @@ const NESTED = {
   arr: [1, 2, 3, 4, 5, 6, 7, 8], obj: { a: 'x', b: 'y', c: { d: 'z' } },
 };
 const FLAT8 = { a: 1, b: 2, c: 3, d: 'x', e: 'y', f: true, g: false, h: null };
+const NESTED_JSON = JSON.stringify(NESTED);
 
-/** 通信层基准：同步（6 种载荷）+ 异步下行（3 种载荷），结果随报告回传。 */
+/** 通信层基准：同步（6 种载荷）+ 异步下行（3 种载荷）+ 纯 JS 基线，结果随报告回传。 */
 export const benchSuite: Suite = {
   name: 'bench',
   heavy: true,
@@ -72,6 +100,13 @@ export const benchSuite: Suite = {
       benchOne('array x100', Array.from({ length: 100 }, (_, i) => i)),
       benchOne('string 1KB', 'a'.repeat(1024)),
       benchOne('world.setBlock', { type: 'world.setBlock', params: { world: 'world', x: 100, y: 60, z: 100, blockType: 'minecraft:air' } }),
+      // 纯 JS 基线：把"桥成本"扣掉后 QuickJS 自身的固定开销
+      benchFn('js json.stringify', () => { JSON.stringify(NESTED); }),
+      benchFn('js json.parse', () => { JSON.parse(NESTED_JSON); }),
+      benchFn('js stack capture', () => { new Error().stack; }),
+      benchFn('js cb register', () => { const id = _registerCallback(() => { }); _unregisterCallback(id); }),
+      benchFn('task server.getVersion', () => { post('server.getVersion', {}); }),
+      await benchAwait('js await tick'),
     ];
     for (const [n, pl] of [['empty', {}], ['nested', NESTED], ['flat8', FLAT8]] as [string, Record<string, unknown>][]) {
       rows.push(await new Promise<BenchRow>((res) => benchOneAsync(n, pl, res)));
@@ -84,3 +119,4 @@ export const benchSuite: Suite = {
     });
   },
 };
+
