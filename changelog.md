@@ -83,16 +83,13 @@
 
 - **`/yeow` 管理命令**：分派逻辑从 `paper/YeowRuntime` 提炼到 core 的 `AdminCommand`（含用法文本、Tab 补全、
   `Sender` 适配），Folia 用 `BukkitCommand` 注册**同一份实现**——`load / install / update / unload / uninstall /
-  reload / profile / track` 在 Folia 上可用（此前 Folia 完全没有该命令，`reload` / `unload` 相关 e2e 探针全灭）。
-- **Folia 插桩装配**：`FoliaEventBridge.setSink` / `FoliaCommandBridge.setProfileSink` 接入 Profiler——
-  此前 Folia 上 `event.slow` / `event.timeout` / `tab.slow` / `tab.timeout` **永不触发**，
-  `/yeow profile` 也没有事件/补全数据（已与 Paper 对齐：超时同样记录样本、按插件分别上报耗时）。
+  reload / profile / track` 在 Folia 上可用（`reload` / `unload` 相关 e2e 探针通过）。
+- **Folia 插桩装配**：`FoliaEventBridge.setSink` / `FoliaCommandBridge.setProfileSink` 接入 Profiler，与 Paper 对齐（超时同样记录样本、按插件分别上报耗时）：`event.slow` / `event.timeout` /
+  `tab.slow` / `tab.timeout` 在 Folia 上可触发，`/yeow profile` 带事件/补全数据。
 - **预警/自恢复时间源接通（tick 插桩）**：`FoliaScheduler` 在每个 tick 边界向 Profiler 上报
   「本 tick 跨区域任务执行时间合计 + 三级队列深度」（`noteTaskTime` / `tickInstrumentation`，
-  把原有"每 tick 全局任务"扩为职责四合一）。此前 Folia **从不调用 `onTick`**，而 `WindowCollector`
-  要凑满 20 tick 才收口一个 1s 窗口——窗口回调才是心跳 ping、告警检测、挂起自恢复与 `/yeow profile`
-  环形数据的**唯一来源**，于是 `heartbeat.timeout`、`plugin.hung`、事件与补全告警、挂起自动重载、
-  窗口报告在 Folia 上**全部静默失效**（连提示都没有）。现与 Paper 同口径；
+  把原有"每 tick 全局任务"扩为职责四合一），与 Paper 同口径（心跳 ping、告警检测、挂起自恢复与
+  `/yeow profile` 环形数据都由每 tick 窗口驱动）。
   单测 `FoliaSchedulerInstrumentationTest`（5 例：累加 / 每 tick 清零 / 负数忽略 / 无 sink / 插桩抛错不影响调度）。
 - **`scheduler.saturated` 按平台分流（指标口径）**：该判定的分母 `tickDurationSumNs` 在 Paper 上是
   pump 的**墙钟**（tick 预算占用，HIGH+NORMAL 耗时为子集 ⇒ 比值 ≤100% 有明确含义），在 Folia 上是
@@ -103,21 +100,21 @@
   `TickMetric` / `WindowMetrics` / `ProfileConfig` 补平台口径说明；`DetectorTest` 新增 2 例守住分流。
 - **e2e 新增 profiler 探针**（`profile:window-data`）：`/yeow profile` 必须报告 ≥5 个 1s 窗口
   （适配器写入 `profile.enabled: true`）。窗口只能由每 tick 的 `onTick` 驱动，因此这是
-  「插桩已接线」的端到端证据——Folia 上此前恒为 `Not enough data yet (0/5 windows)`。
+  「插桩已接线」的端到端证据。
 - **`debug` 通道 command 节点（fill 基准）**：Folia 按区块把 fill 投递到各自的 region 线程执行，
-  与 Paper 同口径返回 `{count, elapsedMs, blocksPerSec}`（此前 `not implemented`，Folia 的方块基准缺失）。
+  与 Paper 同口径返回 `{count, elapsedMs, blocksPerSec}`。
 - **停用阶段资源清理**：`FoliaRuntime.onGameThread` 在插件已停用（关服/重载）时就地执行清理，
   不再因 `IllegalPluginAccessException` 把事件订阅 / 命令表 / BossBar 留在原地；`purgePlatformResources`
   同时退订**权限检查**回调（否则重载后 `permission.subscribeCheck` 会与旧回调串线）。
 - **e2e 平台差异显式化**：新增 `rec.skip()` 与套件侧 `skipped` 统计（不计通过也不计失败，原因随报告展示，
   终端为灰色 `−`、Markdown 为 ⏭）；Folia 的两项**上游能力缺失**（全局记分板目标创建、`PlayerTeleportEvent`
-  不派发）改为 skipped——它们仍会出现在多版本矩阵里，但不再与真正的回归混在一起；`/yeow` 探针因此转为通过。
-- 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（新增 `profile:window-data` 探针通过——34 个 1s 窗口；
-  此前 133/6，且 155s → 60s：不再有 30s 的重载探针超时），Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
+  不派发）改为 skipped；`/yeow` 探针通过。
+- 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（`profile:window-data` 探针通过，34 个 1s 窗口），
+  Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
 
 **等待策略：100µs 自旋 ↔ 100µs park（`yeow.util.AdaptiveWait`）**
 
-- 事件、Tab 补全、权限检查等待完成帧此前是**纯自旋**，handler 慢时烧满一个核。统一改为混合等待：
+- 事件、Tab 补全、权限检查等待完成帧统一改为混合等待：
   100µs 自旋窗口内一旦排空到任务就**重新计时**；窗口内没有任务则 `parkNanos(100µs)`，醒来先排空——
   排到任务就回到自旋，否则继续 park，直到超时。100µs 内到达的 `event.complete` 仍走低延迟快路径，
   静默期把 CPU 让出来。
@@ -127,133 +124,45 @@
 - `PaperScheduler.idleSpin` **保持原样**：它等的是"新任务"而不是完成信号，没有 unpark 钩子时贸然 park
   会让 `for await` 热循环每轮多等 100µs（注释里已写明该权衡）。
 - 验证：`mvn test`（含 `AdaptiveWaitTest`）通过；Paper `full` **143/0**、Folia `full-folia` **141/0**；
-  NeoForge 26.1 冒烟 **12/12**（含 `playerJoin`/`playerQuit` 与权限检查全链路）。
+  NeoForge 26.1 冒烟 **16/16**（含 `playerJoin`/`playerQuit` 与权限检查全链路）。
 
 **NeoForge 开发预览（新平台，0.9.0，不发布）**
-- **命名：PoC → 开发预览**：对外不再称「概念验证 / PoC」；文档、e2e 适配器提示、冒烟插件标识统一改为
-  **开发预览**（内部测试标识也一并从 `poc*` 改为 `preview*`）。
-- **修复 module path 上的 gson 冲突（26.3 客户端启动崩溃）**：模组 jar 不再打包 `com.google.gson`
-  （MC/NeoForge 已自带）——否则客户端在 `Minecraft.<init>` 读资源包元数据时抛
-  `ClassCastException: JsonObject cannot be cast to JsonElement`（`JsonObject` 来自 `yeow` 模块、
-  `JsonElement` 来自 app 加载器）。`snakeyaml` 仍随模组打包（MC/NeoForge 不自带）。
-  模组体积 3.9 MB → 3.6 MB。
-- **修复玩家实体查找**：`findEntity` 优先走 `PlayerList`（26.x 的 `Level#getEntityInAnyDimension` 对
-  `ServerPlayer` 不保证可见），修掉 `pdc.*` / `entity.*` 对在线玩家偶发 `Entity not found` 的问题。
-  由示例插件 `test/practical-tools` 的实测暴露（`/sethome`、`/heal` 在开发服务器上必现）。
-- **示例插件 `test/practical-tools` 单人游戏实测通过**：`/rtp`、`/back`、`/sethome`、`/home`、
-  `/delhome`、`/homes`、`/heal` 与连锁挖矿全部按预期工作（服务端正确性另由 e2e 覆盖）。
-  文本消息现在同时支持 **MiniMessage**（Adventure 随模组打包：`adventure-text-minimessage` +
-  `adventure-text-serializer-gson` → MC 组件）与**旧式 `§`/`&`**（Paper 语义）；含 `<` 走 MiniMessage，
-  否则走 `§`，解析失败自动回退。实测 `/heal`、`/back` 的 `<green>…` 消息无回退告警。- **示例插件 `test/practical-tools`（0.9.0）**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、
-  `/heal` 与连锁挖矿；`yeow-api` 直接指向仓库源码（`file:` + esbuild alias），构建脚本无 npm install
-  也能跑（回退 `tests/node_modules`）。
-- **状态文档化**：`neoforge/README.md` 新增「状态（开发预览）」一节——规范任务 **215/218（99%）**、
-  事件 **35/41**、控制帧 11/11、已知限制 30 项；构建矩阵（26.1/26.2/26.3）与 `full-neoforge`
-  结果（**132 passed / 6 failed**）及剩余失败性质逐条列出。**开发预览阶段不补 mixin**：6 个无上游事件
-  保持「订阅时告警」，不做静默降级。
-- **修复 `player.performCommand` 的 e2e 误报**：根因是**测试竞态**（假玩家可能在静态套件注册命令之前
-  加入，5s 等待窗口不够），不是运行时缺陷——冒烟里用 persistent 回调验证了执行体确实被调用
-  （`sender=玩家`、args/label 正确）。等待窗口放宽到 20s。
-- **已知测试问题**：`client-sneak-event` —— 假客户端的 `player_input` 在 26.1 未被服务端采纳
-  （`entity_action` 已被 26.x 忽略）；运行时的事件推导（`PlayerTickEvent` 状态对比）本身正确。
 
-- **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148`），不进 Maven reactor——
-  `mvn install` 仍只构建 core/paper/folia，Gradle 侧从 `mavenLocal()` 消费 `yeow-runtime-core`。
-- **多版本分层（一个 MC 行一个 jar）**：NeoForge 没有 Bukkit 那种跨版本稳定的插件 API（平台层直接编译到
-  MC 内部类），因此 `yeow-neoforge-<mc>-<v>.jar` 按 MC 行发布、`mods.toml` 的 `versionRange` 锁到该行；
-  **插件包 `.yeow.zip` 仍然只有一份**，跨 Paper/Folia/NeoForge 通用。结构：
-  `common/`（平台中立：调度器 / 事件等待 / 权限模型 / 命令注册表 / 任务 switch，**不 import MC**）+
-  `versions/_family26/`（26.x 家族共享的版本层：@Mod 入口 + 4 个 SPI 实现）+
-  `versions/<mc>/`（仅 `build.gradle` + `mods.toml`）。当前矩阵 **26.1 / 26.2 / 26.3**。
-- **形态**：运行时是 NeoForge **模组**（前置），Yeow 插件**只有 `.yeow.zip`**（不做模板 JAR），
-  放在 `<gameDir>/yeow/` 并由启动扫描加载；数据根与 `runtime/config.yml` 也在该目录。
-- **平台适配**：版本层 5 个文件（入口 / `ServerAccess` / `McOps` / `Events` / `Commands` + log4j sink）；
-  其余全在 common（`SchedulerCore` / `EventDispatcher` / `PermissionModel` / `CommandBridge` / `TaskTable`）。
-- **任务面扩展（26.x）**：`world.*` 补 `snap`/`getEnvironment`/`getHighestBlockY`/`getSeed`/`getGameRules`/
-  `getGameRule`/`setGameRule`/`getBorder`/`getDifficulty`/`setDifficulty`/`getStorm`/`setStorm`/
-  `getThundering`/`setThundering`/`getSpawnLocation`；`player.*` 补 `snap`/`getPing`/`getGamemode`/
-  `setGamemode`/`getFood`/`setFood`/`getSaturation`/`getExp`/`setExp`/`getLevel`/`setLevel`/
-  `getTotalExperience`/`giveExp`/`getWalkSpeed`/`setWalkSpeed`/`getFlySpeed`/`setFlySpeed`/
-  `getAllowFlight`/`setAllowFlight`/`getFlying`/`setFlying`/`getDisplayName`/`setDisplayName`/
-  `isSneaking`/`isSprinting`/`getBedLocation`/`teleport`/`performCommand`/`kick`/`getItemInMainHand`/
-  `setItemInMainHand`/`getItemInOffHand`/`setItemInOffHand`；`server.getBlocks`。口径与 Paper 对齐：
-  game rule 出参 **camelCase**（26.1 的 `GameRule.id()` 是 snake_case）、快照里的规则值统一成**字符串**、
-  `getHighestBlockY` 先取区块（未加载区块的高度图返回 minY）、物品映射 `type/amount` +
-  `displayName/lore/damage/unbreakable`。顺带修了 `player.get` 的 `identifier` 未先按 UUID 解析
-  （`Player.get(uuid)` 取不到）与 `performCommand`（26.1 的 `performPrefixedCommand` 返回 void，
-  改走 dispatcher 才能拿到成功/失败）。
-- **规范覆盖清单 + 机制补强**：新增 `yeow-runtime/jvm/neoforge/COVERAGE.md`（生成器 `coverage.mjs`，
-  把规范任务页 / `yeow-api` 的 `EventMap` / Paper 参考实现 / NeoForge 实现四方对照，`--check` 防漂移）——
-  当前规范任务 69/218（32%）、控制帧 11/11、事件 3/41。按规范补齐机制细节：事件载荷带 `_cancellable`
-  与顶层 `eventId`、`event.unsubscribe` 支持按 `callbackId` 退订、`command.dispatch` 返回真实结果
-  （26.1 的 `performPrefixedCommand` 是 void，改走 dispatcher）、Tab 补全 `args` 末位保留空串
-  （"正在输入的参数"语义）。
-- **事件层补齐（26.x）**：从 3 个扩到 **34/41**——玩家（聊天 / 命令 / 死亡 / 重生 / 传送 / 消耗 / 丢弃 /
-  拾取 / 经验 / 等级 / 游戏模式 / 进度 / 交互 / 移动 / 潜行 / 飞行 / 饥饿 / 桶）、实体（伤害 / 死亡 /
-  生成 / 回血 / 目标 / 爆炸 / 弹射命中）、方块（放置 / 生长）、库存（打开 / 关闭）、服务器（控制台命令）。
-  26.1 没有独立事件的（移动 / 潜行 / 飞行 / 饥饿）用 `PlayerTickEvent` 与上次状态对比产生；
-  可回写字段按事件能力映射（`message` / `to` / `damage` / `amount` / `target` / `newFoodLevel` 等），
-  不可取消的事件用等价手段（伤害归零、清空爆炸方块、关闭容器）并在代码里注明；`joinMessage`/`quitMessage`
-  在 26.1 的事件里已不存在，形状保持为空串。余下 7 个（`blockFade`/`blockSpread`/`blockExplode`/
-  `inventoryClick`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）NeoForge 26.1 无上游事件，
-  需要 mixin——**订阅时明确告警，不静默降级**。
-- **实体与世界观测任务（26.x）**：`entity.*` **39 项全量**（查找 / 属性 / 位置 / 状态 / 骑乘 / 生命 /
-  药水 / 速度 / 火焰 / 生存刻 / 伤害 / 目标 / 装填）；`world.spawnEntity`/`spawnItem`/`getEntities`/
-  `getPlayers`/`getNearbyEntities`/`createExplosion`。映射：实体查找用 `Level#getEntityInAnyDimension`、
-  生成用 `EntityType#spawn(…, EntitySpawnReason.COMMAND)`、速度用 `setDeltaMovement`、药水用
-  `MobEffectInstance`。顺带修了 26.x 的 gamerule 改名（`doDaylightCycle`→`advanceTime` 等，已加别名，
-  e2e 的 roundtrip 因此转绿）。
-- **计分板任务（26.x）**：`scoreboard.*` **24 项全量**——自定义板（内存注册表）/ Objective（创建/删除/查询/
-  DisplaySlot）/ Score（读写/重置）/ Team（属性/选项/成员）/ `setPlayerBoard`（通过下发
-  objective+score+team+display 包实现 per-player 展示）。映射：`Scoreboard#addObjective` /
-  `getOrCreatePlayerScore` / `addPlayerTeam` / `addPlayerToTeam`。
-- **advancement / recipe 任务（26.x）**：`advancement.*` **5/5**（grant/revoke 遍历全部条件、award/revokeCriteria、getProgress 返回 awarded/remaining）；`recipe.getForItem` 通过 `Recipe#display()` 的 `SlotDisplay` 反查结果。26.1 移除了 `Recipe#getResultItem`；**26.3 的 `SlotDisplay` item 访问器变成 `Holder<Item>`** → 第三处分叉 `RecipeHooks`。`recipe.add/remove` 与 `player.setPlayerListName` 记为限制（分别需要数据包重载与 accessor/mixin）。
-- **player / server / block / material 小项（26.x）**：`player` 补 isOp / isFlying / playSound / stopSound / stopAllSounds / sendTitle / sendActionBar / sendTabHeader / sendBlockChange / sendResourcePack（客户端包：`ClientboundSoundPacket`、`ClientboundStopSoundPacket`、`ClientboundSetTitle(Subtitle)TextPacket`、`ClientboundTabListPacket`、`ClientboundBlockUpdatePacket`、`ClientboundResourcePackPushPacket`）；`server` 补 getItems / getMaterials / setMotd；`block.breakNaturally`；`material` isAir / isSolid / getMaxDurability。`player.setPlayerListName` 与 `player.setBorder` 记为限制。
-- **世界余下任务（26.x）**：`world.*` **47/47**——生物群系/光照/区块（加载/生成判定/强制加载/卸载/`getChunkAt`）/区块快照（完整 + top，`short[]` 小端 base64，索引与 `server.getBlocks` 同源）/音效/粒子/掉落物/闪电（含 effect-only）/边界（center/size/damage/warning/lerp）/出生点（`RespawnData`）。26.2+ 移除了 `EntityType.LIGHTNING_BOLT` 常量（改走注册表）。
-- **BossBar 任务（26.x）**：`bossbar.*` **12 项全量**——create/destroy、title/progress/color/style/visible、addPlayer/removePlayer/removeAll、addFlag/removeFlag（DARKEN_SKY / PLAY_BOSS_MUSIC / CREATE_FOG）；用自建 `ServerBossEvent`，JS GC 回收经 `InstanceRegistry` 释放，插件卸载时 `bossbarDestroyAllOf`。
-- **Inventory 任务（26.x）**：`inventory.*` **17 项全量**——三寻址（玩家物品栏 / 容器方块 / 自定义 GUI），
-  覆盖 get/set/setItems/fill/add/remove/clear/size/type/contents/setContents 与自定义生命周期
-  （create/open/close/closePlayer/getViewers/destroy）。自定义 Inventory 用 `SimpleContainer` +
-  `AbstractContainerMenu` 子类（`YeowMenu`），槽位点击在 `clicked(...)` 里拦截并可回写 `cancelled`；
-  26.1 的点击枚举是 `ContainerInput`（不是 ClickType）、`SimpleMenuProvider` 在 `net.minecraft.world`；
-  插件卸载时自动 `invDestroyAllOf`。`inventoryClick` 只对自定义 Inventory 生效（原版容器点击无上游钩子）。- **PDC 任务（26.x）**：`pdc.*` **6 项全量**——玩家/实体/方块实体走 `getPersistentData()` 的 `yeow_pdc`
-  子标签（随 NBT 持久化），世界级用 `<gameDir>/yeow/pdc/<world>.json` 落盘；key 支持 `namespace:key`、
-  裸 key 用插件命名空间（`_plugin`）、自动小写 + 字符校验；方块没有方块实体时明确报错（不静默写入）。- **版本分叉（两处）**：26.3 的 `Entity#setInvulnerable`→`setPermanentlyInvulnerable`；
-  **26.2+ 的队伍颜色改成 `Optional<TeamColor>`**（26.1 还是 `ChatFormatting`）。家族共享层只放能同时编译的
-  代码，单点差异写成小 hook 放版本目录（`EntityHooks` / `ScoreboardHooks`）；
-  **不要用 `sourceSets.exclude`**（会连版本自己的同名文件一起排除）。
-- **已知限制清单（28 项）**：源码里的 `// LIMITATION(26.1): …` 由 `coverage.mjs` 汇总进 COVERAGE，覆盖
-  事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、自定义计分板不持久化、世界 PDC 落 JSON、inventory/bossbar 未实现等；
-  改实现时同步删标记，避免清单漂移。
-- **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
-  `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
-  **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
-  `permission.register` 不再是无操作，`player.hasPermission` 与命令执行共用这条链路。
-- **26.1 API 迁移**（开发预览踩坑记录）：`ResourceLocation`→`Identifier`、`Registry#get` 返回 `Optional<Holder>`
-  （取方块用 `getValue`）、`CommandSourceStack` 改为 `permissions().hasPermission(Permissions.…)`、
-  `BlockEvent.BreakEvent`→`event.level.block.BreakBlockEvent`、世界时间改为 **WorldClock**
-  （`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`，因此 `world.getTime/setTime` 照常实现）。
-- **e2e 接入（`full-neoforge`）**：新增 `tests/e2e/adapters/neoforge.mjs`——用 **Gradle 开发服务器**
-  启动（无独立 server jar，`-PyeowRunDir=<隔离目录>`），插件包直放 `<gameDir>/yeow/`，
-  插件数据目录 `<gameDir>/plugins/<name>`、运行时配置 `<gameDir>/yeow/runtime/config.yml`；
-  版本参数 `--mc-version=26.1.2` 映射到 MC 行。**Gradle 不转发 stdin ⇒ 无控制台通道**，
-  套件显式跳过 `/yeow` 相关探针（RCON 是后续补齐方式）。首跑 69/67；补 `world.get`、
-  **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
-  后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
-  与只实现了 3 个事件——开发预览阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），补 Inventory 后为 **128 passed / 10 failed**（85s），补 BossBar 后为 **129 passed / 9 failed**（90s），补完 world 余下与区块快照后为 **132 passed / 6 failed**（105s），补完 player/server/block/material 小项后仍 **132 passed / 6 failed**（97s），补完 advancement 与 recipe 查询后为 **131 passed / 7 failed**（101s，entity-target 偶发），剩余失败集中在未实现的
-  `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
-- **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
-  `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
-  触发假的 `scheduler.saturated`（e2e 实测暴露）。
-- **原则**：规范全覆盖是目标；未实现的任务返回明确错误（`Not implemented on neoforge: …`），
-  且每个暂缺能力都必须有可落地映射，不允许因 API 变化变成死路。
-- **验证**：三个 MC 行**共用同一份** `_family26` 源码、零 Java 改动即编译通过；
-  `gradle :versions:{26.1,26.2,26.3}:build` 全绿，产物校验无 `net/minecraft`、`net/neoforged` 类泄漏；
-  三条 `runServer` 冒烟各 **12/12** 通过（任务往返、未实现任务错误、世界时间读/写/回读、
-  命令注册 + 控制台派发、事件订阅），命令载荷与 Paper 同形；26.1 另验证了 `playerJoin`/`playerQuit`
-  端到端投递（假客户端补 configuration 阶段 `pong` 后）与权限默认策略 `all`→true、`none`→false、
-  未注册→false。
+- **形态与分层**：独立 Gradle 工程（ModDevGradle `2.0.148`），不进 Maven reactor；一个 MC 行一个模组
+  （`yeow-neoforge-<mc>-<v>.jar`，`mods.toml` 的 `versionRange` 锁行），当前 **26.1 / 26.2 / 26.3**。
+  `common/`（平台中立：调度器 / 事件等待 / 权限 / 命令注册表 / 任务 switch，**不 import MC**）+
+  `versions/_family26/`（`@Mod` 入口与 4 个 SPI 实现）+ `versions/<mc>/`（`build.gradle` + `mods.toml`）。
+  插件仍是单一 `.yeow.zip`，放 `<gameDir>/yeow/`；数据根与 `runtime/config.yml` 同目录。
+- **规范覆盖**：任务 **215/218（99%）**、控制帧 **11/11**、事件 **35/41**；余下 `recipe.add` / `recipe.remove`
+  （需数据包 + `/reload`）与 `player.setPlayerListName`（26.1 无 setter）。已实现面覆盖
+  `server` / `player` / `world` / `entity` / `scoreboard` / `pdc` / `inventory` / `bossbar` / `advancement` /
+  `chunk` / `material` / `block` 与 `recipe.getForItem`。逐条对照见 `neoforge/COVERAGE.md`（生成器
+  `coverage.mjs`，`--check` 防漂移）；源码里的 `// LIMITATION(26.1): …` 汇总为 **30 项**已知限制。
+- **事件**：玩家 19 + 实体 7 + 方块 2 + 库存 2 + 服务器 1；可回写字段按事件能力映射
+  （`message` / `to` / `damage` / `amount` / `target` / `newFoodLevel` 等）。移动 / 潜行 / 飞行 / 饥饿用
+  `PlayerTickEvent` 状态对比产生；不可取消的事件用等价手段（伤害归零、清空爆炸方块、关闭容器）并注明；
+  `inventoryClick` 仅自定义 Inventory（原版容器点击无上游钩子）。余下 6 个无上游事件（`blockFade` /
+  `blockSpread` / `blockExplode` / `serverPing` / `projectileLaunch` / `playerResourcePackStatus`）
+  订阅时明确告警，需要 mixin。
+- **文本**：`player.sendMessage` / `sendActionBar` / `sendTitle` / `sendTabHeader` 同时支持 **MiniMessage**
+  （Adventure 的 `adventure-text-minimessage` + `adventure-text-serializer-gson` 随模组打包）与
+  **旧式 `§` / `&`**；含 `<` 走 MiniMessage，否则走 `§`，解析失败自动回退。
+- **版本分叉**：`EntityHooks`（26.3 `setPermanentlyInvulnerable`）、`ScoreboardHooks`（26.2+ 队伍颜色
+  `Optional<TeamColor>`）、`RecipeHooks`（26.3 `SlotDisplay` 返回 `Holder<Item>`）——单点差异写成小 hook
+  放版本目录（必要时 `_family26/src/compat/java`），**不要**用 `sourceSets.exclude`。
+- **打包策略**：不打包 gson（MC / NeoForge 自带，避免 module path 上的 split package）；打包 snakeyaml
+  与 Adventure（MC 均不自带）。
+- **26.1 API 迁移**：`ResourceLocation` → `Identifier`、`Registry#get` 返回 `Optional<Holder>`、
+  `CommandSourceStack.permissions()`、`BreakBlockEvent` 换包、世界时间改 WorldClock、gamerule 改名
+  （`doDaylightCycle` → `advanceTime` 等，已别名兼容）、`performPrefixedCommand` 返回 void（改走 dispatcher）。
+- **权限**：统一走 Yeow 模型（`{node, default}` 注册表 + `onPermissionCheck` → 默认值 `all` / `op` / `none`，
+  控制台恒允许），不依赖 NeoForge 权限。
+- **验证**：三个 MC 行共用同一份家族源码（仅 3 处小分叉）编译通过，产物无 `net/minecraft` / `net/neoforged`
+  泄漏；26.1 冒烟 **16/16**；`full-neoforge` e2e **132 passed / 6 failed**（剩余为：`setPlayerListName` 未实现、
+  2 个无上游事件、假客户端 `player_input` 未被 26.1 采纳、1 项偶发、无控制台通道导致 reload 探针跳过）。
+  e2e 适配器使用 Gradle 开发服务器（无独立 server jar），**不转发 stdin ⇒ 无控制台通道**，`/yeow` 探针跳过。
+- **示例插件 `test/practical-tools`**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、`/heal`
+  与连锁挖矿；`yeow-api` 指向源码（`file:` + esbuild alias）。单人游戏实测通过，服务端正确性另由 e2e 覆盖。
 
 **脚手架（create-yeow）**
 
