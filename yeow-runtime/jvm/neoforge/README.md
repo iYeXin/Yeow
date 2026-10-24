@@ -1,9 +1,39 @@
-# Yeow Runtime · NeoForge（概念验证）
+# Yeow Runtime · NeoForge（开发预览）
 
-> **状态：概念验证（PoC），不发布。** 服务端功能，当前覆盖 Minecraft **26.1 / 26.2 / 26.3**
-> （NeoForge `26.1.2.122` / `26.2.0.93` / `26.3.0.97`）。目标是验证「同一份 `yeow-runtime-core`
-> + 同一份 `yeow-api` 插件，换平台/换 MC 版本也能跑」这条链路成立——不是补全所有能力。
-> 版本号与运行时一致（`0.9.0`）。
+> **状态：开发预览（dev preview），不发布。** 服务端功能，当前覆盖 Minecraft **26.1 / 26.2 / 26.3**
+> （NeoForge `26.1.2.122` / `26.2.0.93` / `26.3.0.97`）。目标是把「同一份 `yeow-runtime-core`
+> + 同一份 `yeow-api` 插件，换平台/换 MC 版本也能跑」这条链路跑通，并把**还没对齐规范的部分**逐条
+> 标出来（见下方「状态」与 `COVERAGE.md`）。版本号与运行时一致（`0.9.0`）。
+
+## 状态（开发预览）
+
+**规范覆盖**（`COVERAGE.md` 由 `coverage.mjs` 生成，`--check` 防漂移）：
+
+| 维度 | 覆盖 | 说明 |
+|---|---:|---|
+| 规范游戏任务 | **215 / 218（99%）** | 余下 3 项：`recipe.add` / `recipe.remove`（需数据包 + `/reload`）、`player.setPlayerListName`（26.1 无 setter，需 accessor/mixin） |
+| 控制帧（event/command/permission） | 11 / 11 | 事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值 |
+| 事件（`yeow-api` 的 `EventMap`） | **35 / 41（85%）** | 余下 6 个无上游事件（`blockFade`/`blockSpread`/`blockExplode`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）——**开发预览阶段不补 mixin**，订阅时明确告警 |
+| 已知限制标记 | 30 项 | 源码 `// LIMITATION(26.1): …` 的汇总（事件近似、命名差异、物品 meta 子集等） |
+
+**测试**（`full-neoforge` 档；不以通过率为目标，未实现项如实失败）：
+
+| 项 | 结果 |
+|---|---|
+| 构建矩阵 | 26.1 / 26.2 / 26.3 全部通过；家族层 3 处分叉（`EntityHooks` / `ScoreboardHooks` / `RecipeHooks`） |
+| 冒烟（26.1） | **16 / 16** |
+| e2e `full-neoforge` | **132 passed / 6 failed**（~96s） |
+
+剩余 6 项失败的性质：
+
+1. `player-display` —— `player.setPlayerListName` 未实现（同上）；
+2. `projectile-launch-event` / `block-explode-event` —— 无上游事件（需 mixin，暂不补）；
+3. `client-sneak-event` —— 假客户端的 `player_input` 未被 26.1 服务端采纳（测试客户端/协议问题；
+   运行时的事件推导本身正确）；
+4. `entity-target-event` —— 偶发（僵尸生成失败，与运行时无关）；
+5. `http:sweep-after-reload` —— 无控制台通道 → 重载探针被跳过（Gradle 开发服务器不转发 stdin）。
+
+> 这些都在 `COVERAGE.md` 的「已知限制」或本节有记录；**不静默降级**。
 
 ## 多版本策略（NeoForge 与 Paper 的根本差异）
 
@@ -94,7 +124,7 @@ node build.mjs --mc=26.1         # 只构建一个
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
 | JDK | **25**（26.x 版本层）；common 用 **21** | `java.toolchain` 已声明，Gradle 自动探测常见安装位置 |
-| Gradle | 9.x（本机 9.4.1） | ModDevGradle `2.0.148`；仓库未带 wrapper（PoC 不引入二进制） |
+| Gradle | 9.x（本机 9.4.1） | ModDevGradle `2.0.148`；仓库未带 wrapper（开发预览不引入二进制） |
 | 网络 | 首次构建需要 | NeoForge/Minecraft 产物。代理在 `gradle.properties`（`systemProp.http(s).proxy*`），另需 `HTTP(S)_PROXY` 供 NeoFormRuntime 使用 |
 
 ## 运行（开发服务器）
@@ -140,7 +170,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 核心机制（事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值）的
 现状与落点也在这份文件里。
 
-## 已实现（PoC 范围）
+## 已实现（开发预览范围）
 
 | 层 | 内容 |
 | --- | --- |
@@ -222,8 +252,9 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 插件数据目录 = `<gameDir>/plugins/<name>/`（core 的平台无关约定），运行时数据仍是 `<gameDir>/yeow/`；
 - **无控制台通道**：Gradle 不转发 stdin → 套件跳过 `/yeow` 相关探针（RCON 是后续补齐方式）；
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
-  `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
+  `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——开发预览阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
 
 
 

@@ -1,4 +1,4 @@
-// Yeow 运行时 · NeoForge 平台（概念验证）
+// Yeow 运行时 · NeoForge 平台（开发预览）
 //
 // 多工程：common（平台中立业务，不 import MC）+ versions/<mc>（每个 MC 行一个薄版本层）。
 // 这是**独立 Gradle 工程**，不进入 yeow-runtime/jvm 的 Maven reactor：
@@ -17,3 +17,4 @@ include ':common'
 include ':versions:26.1'
 include ':versions:26.2'
 include ':versions:26.3'
+

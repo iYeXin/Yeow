@@ -19,7 +19,7 @@ sourceSets.main.java.srcDir project.file('../_family26/src/compat/java')
 neoForge {
     enable {
         version = '26.1.2.122'
-        // 概念验证只需要能编译/能跑：跳过反编译-重编译流水线（26.1 起 MC 不再混淆）
+        // 念念验证只需要能编译/能跑：跳过反编译-重编译流水线（26.1 起 MC 不再混淆）
         disableRecompilation = true
     }
     runs {
@@ -75,6 +75,8 @@ tasks.named('jar', Jar) {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+
 
 
 

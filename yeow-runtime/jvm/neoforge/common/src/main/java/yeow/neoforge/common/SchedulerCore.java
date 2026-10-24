@@ -22,7 +22,7 @@ import java.util.logging.Logger;
  * <p>版本层只负责"每 tick 调一次 {@link #tick()}"（26.x：`ServerTickEvent.Post`），
  * 以及"事件/补全等待期间调 {@link #drainDuringWait()}"。队列、预算、Profile 插桩、清理都在这里。
  *
- * <p>与 Paper 的差异（PoC 范围）：没有 `BudgetScaler` 自动扩容、没有 NORMAL→LOW 高频降级、
+ * <p>与 Paper 的差异（开发预览范围）：没有 `BudgetScaler` 自动扩容、没有 NORMAL→LOW 高频降级、
  * 没有 idle-spin——这些是 Paper 侧针对其主线程 pump 的优化，需要时再按同样口径补。
  */
 public final class SchedulerCore implements TaskScheduler {
@@ -201,4 +201,7 @@ public final class SchedulerCore implements TaskScheduler {
         }
     }
 }
+
+
+
 

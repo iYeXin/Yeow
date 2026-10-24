@@ -5,7 +5,7 @@ issueTrackerURL="https://github.com/iYeXin/Yeow/issues"
 
 [[mods]]
 modId="yeow"
-# 由 processResources 从版本子工程的 build.gradle 展开（与 core 的版本同号；概念验证阶段不发布）
+# 由 processResources 从版本子工程的 build.gradle 展开（与 core 的版本同号；开发预览阶段不发布）
 version="${mod_version}"
 displayName="Yeow"
 description='''Run Yeow JavaScript / TypeScript plugins on NeoForge.
@@ -28,3 +28,4 @@ type="required"
 versionRange="[${mc_line},${mc_upper})"
 ordering="NONE"
 side="SERVER"
+

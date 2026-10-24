@@ -129,7 +129,18 @@
 - 验证：`mvn test`（含 `AdaptiveWaitTest`）通过；Paper `full` **143/0**、Folia `full-folia` **141/0**；
   NeoForge 26.1 冒烟 **12/12**（含 `playerJoin`/`playerQuit` 与权限检查全链路）。
 
-**NeoForge 概念验证（新平台，0.9.0，不发布）**
+**NeoForge 开发预览（新平台，0.9.0，不发布）**
+- **命名：PoC → 开发预览**：对外不再称「概念验证 / PoC」；文档、e2e 适配器提示、冒烟插件标识统一改为
+  **开发预览**（内部测试标识也一并从 `poc*` 改为 `preview*`）。
+- **状态文档化**：`neoforge/README.md` 新增「状态（开发预览）」一节——规范任务 **215/218（99%）**、
+  事件 **35/41**、控制帧 11/11、已知限制 30 项；构建矩阵（26.1/26.2/26.3）与 `full-neoforge`
+  结果（**132 passed / 6 failed**）及剩余失败性质逐条列出。**开发预览阶段不补 mixin**：6 个无上游事件
+  保持「订阅时告警」，不做静默降级。
+- **修复 `player.performCommand` 的 e2e 误报**：根因是**测试竞态**（假玩家可能在静态套件注册命令之前
+  加入，5s 等待窗口不够），不是运行时缺陷——冒烟里用 persistent 回调验证了执行体确实被调用
+  （`sender=玩家`、args/label 正确）。等待窗口放宽到 20s。
+- **已知测试问题**：`client-sneak-event` —— 假客户端的 `player_input` 在 26.1 未被服务端采纳
+  （`entity_action` 已被 26.x 忽略）；运行时的事件推导（`PlayerTickEvent` 状态对比）本身正确。
 
 - **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148`），不进 Maven reactor——
   `mvn install` 仍只构建 core/paper/folia，Gradle 侧从 `mavenLocal()` 消费 `yeow-runtime-core`。
@@ -203,7 +214,7 @@
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
   `permission.register` 不再是无操作，`player.hasPermission` 与命令执行共用这条链路。
-- **26.1 API 迁移**（PoC 踩坑记录）：`ResourceLocation`→`Identifier`、`Registry#get` 返回 `Optional<Holder>`
+- **26.1 API 迁移**（开发预览踩坑记录）：`ResourceLocation`→`Identifier`、`Registry#get` 返回 `Optional<Holder>`
   （取方块用 `getValue`）、`CommandSourceStack` 改为 `permissions().hasPermission(Permissions.…)`、
   `BlockEvent.BreakEvent`→`event.level.block.BreakBlockEvent`、世界时间改为 **WorldClock**
   （`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`，因此 `world.getTime/setTime` 照常实现）。
@@ -214,7 +225,7 @@
   套件显式跳过 `/yeow` 相关探针（RCON 是后续补齐方式）。首跑 69/67；补 `world.get`、
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
-  与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
+  与只实现了 3 个事件——开发预览阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
   补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），补 Inventory 后为 **128 passed / 10 failed**（85s），补 BossBar 后为 **129 passed / 9 failed**（90s），补完 world 余下与区块快照后为 **132 passed / 6 failed**（105s），补完 player/server/block/material 小项后仍 **132 passed / 6 failed**（97s），补完 advancement 与 recipe 查询后为 **131 passed / 7 failed**（101s，entity-target 偶发），剩余失败集中在未实现的
   `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的

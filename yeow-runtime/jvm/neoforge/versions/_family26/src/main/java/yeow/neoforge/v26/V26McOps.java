@@ -41,6 +41,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import yeow.neoforge.common.EventSink;
 import yeow.neoforge.common.InvTarget;
 import yeow.neoforge.common.ItemSpec;
+import yeow.neoforge.common.Logging;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -70,7 +71,6 @@ import java.util.UUID;
  * 游戏规则是 `world.level.gamerules.GameRules`（`availableRules()` / `get` / `set`）；
  * 天气状态在 `WeatherData` 上。
  */
-// LIMITATION(26.1): world.getWorldType 没有对应物（返回 null）。
 // LIMITATION(26.1): 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。
 // LIMITATION(26.1): player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。
 // LIMITATION(26.1): worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。
@@ -78,9 +78,6 @@ import java.util.UUID;
 // LIMITATION(26.1): entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。
 // LIMITATION(26.1): world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。
 // LIMITATION(26.1): 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。
-// LIMITATION(26.1): world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。
-// LIMITATION(26.1): player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。
-// LIMITATION(26.1): pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。
 // LIMITATION(26.1): 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。
 // LIMITATION(26.1): scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。
 // LIMITATION(26.1): 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。
@@ -327,12 +324,14 @@ final class V26McOps implements McOps {
     @Override public boolean performPlayerCommand(UUID uuid, String command) {
         var pl = requirePlayer(uuid);
         var src = pl.createCommandSourceStack();
+
         try {
             // 26.1 的 `Commands.performPrefixedCommand` 返回 void（未知命令只发给 source），
             // 直接走 dispatcher 才能拿到成功/失败；与 Bukkit `performCommand` 的 boolean 语义一致。
-            server().getCommands().getDispatcher()
-                .execute(command.startsWith("/") ? command.substring(1) : command, src);
-            return true;
+            // 26.1 的 `Commands.performPrefixedCommand` 返回 void（未知命令只发给 source），
+            // 直接走 dispatcher 才能拿到成功/失败；与 Bukkit `performCommand` 的 boolean 语义一致。
+            return server().getCommands().getDispatcher()
+                .execute(command.startsWith("/") ? command.substring(1) : command, src) > 0;
         } catch (Exception e) {
             return false;
         }
@@ -407,7 +406,7 @@ final class V26McOps implements McOps {
         var m = new LinkedHashMap<String, Object>();
         m.put("type", BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString());
         m.put("x", x); m.put("y", y); m.put("z", z);
-        m.put("state", Map.of()); // PoC：方块属性 map 暂不展开，形状保持
+        m.put("state", Map.of()); // 开发预览：方块属性 map 暂不展开，形状保持
         m.put("world", levelName(lvl));
         return m;
     }
@@ -2167,6 +2166,11 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
+
 
 
 

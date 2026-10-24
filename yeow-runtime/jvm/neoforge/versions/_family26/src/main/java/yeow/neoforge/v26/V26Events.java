@@ -70,7 +70,7 @@ import java.util.concurrent.ConcurrentHashMap;
 // LIMITATION(26.1): entityDamage.cause 用 DamageSource.getMsgId()（与 Bukkit 的 DamageCause 枚举命名不同）。
 // LIMITATION(26.1): playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。
 // LIMITATION(26.1): blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。
-// LIMITATION(26.1): 无上游事件的 7 个键：blockFade/blockSpread/blockExplode/inventoryClick/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）。
+// LIMITATION(26.1): 无上游事件的 6 个键：blockFade/blockSpread/blockExplode/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）；inventoryClick 仅对自定义 Inventory 生效。
 final class V26Events implements EventAdapter {
     /** 26.1 没有独立事件、由 PlayerTickEvent 对比产生的键（coverage 生成器也读这一行）。 */
     static final Set<String> TICK_DIFF_EVENTS = Set.of("playerMove", "playerToggleSneak", "playerToggleFlight", "foodLevelChange");
@@ -557,6 +557,8 @@ final class V26Events implements EventAdapter {
             "entityExplode", "projectileHit", "blockBreak", "blockPlace"));
     }
 }
+
+
 
 
 

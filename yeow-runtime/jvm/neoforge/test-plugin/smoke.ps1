@@ -1,4 +1,4 @@
-# NeoForge PoC 冒烟：启动指定 MC 行的开发服务器 → 等插件自检 → （可选）假客户端登录 → 停服并输出结果。
+# NeoForge 开发预览 冒烟：启动指定 MC 行的开发服务器 → 等插件自检 → （可选）假客户端登录 → 停服并输出结果。
 # 用法：pwsh -File test-plugin/smoke.ps1 -Mc 26.1 [-Client] [-TimeoutSec 180]
 param(
     [string]$Mc = '26.1',
@@ -52,6 +52,8 @@ if (-not $p.HasExited) { try { Stop-Process -Id $p.Id -Force } catch { } }
 Start-Sleep -Seconds 2
 
 Write-Output "[$Mc] result:"
-Select-String -Path $log -Pattern 'SMOKE-RESULT|SMOKE-ERROR|command poccmd|playerJoin:|playerQuit:|hasPermission\(' |
+Select-String -Path $log -Pattern 'SMOKE-RESULT|SMOKE-ERROR|command previewcmd|playerJoin:|playerQuit:|hasPermission\(' |
     Select-Object -Last 10 | ForEach-Object { "  " + $_.Line }
 if (-not $found) { exit 1 }
+
+

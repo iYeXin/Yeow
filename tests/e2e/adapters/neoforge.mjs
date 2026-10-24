@@ -1,4 +1,4 @@
-// NeoForge 适配器（概念验证）：以**开发模式**启动 NeoForge 服务器。
+// NeoForge 适配器（开发预览）：以**开发模式**启动 NeoForge 服务器。
 //
 // 与 Paper/Folia 的根本差异：
 //   · 没有独立的 server jar —— 服务器由 `gradle :versions:<mc>:runServer` 启动，
@@ -151,3 +151,4 @@ export function neoforgeAdapter() {
     },
   };
 }
+

@@ -28,7 +28,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 
 插件侧（开发期，与上面解耦）：`yeow-api`（TS 源）由 `create-yeow` 的 esbuild 打包进插件；`yeow-dev` 是构建期虚拟模块，由 `.yeow/yeow-assets.mjs` 拦截，不实际加载。
 
-**NeoForge（概念验证，不发布，多 MC 行）** 是**独立 Gradle 工程** `yeow-runtime/jvm/neoforge`，
+**NeoForge（开发预览，不发布，多 MC 行）** 是**独立 Gradle 工程** `yeow-runtime/jvm/neoforge`，
 **不在**上面的 Maven reactor 里：先 `mvn install` 让 core 进 m2，再
 `cd yeow-runtime/jvm/neoforge && gradle :versions:26.1:build`（ModDevGradle 2.0.148；当前构建矩阵
 **26.1 / 26.2 / 26.3**，版本层需 JDK 25，common 用 JDK 21）。产物是**每个 MC 行一个 NeoForge 模组**
@@ -101,7 +101,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - **预警/告警**：检测器只负责"报告窗口内的事实"，**输出频率统一由 `WarningEngine` 按 (告警 code, 插件) 决定**——提醒窗口 `profile.warn-cooldown-seconds`（默认 30min）+ 每窗口输出上限 `profile.warn-max-prints`（默认 3）；超限只计数，下一个窗口的首次输出附带上一窗口合计（"xx 分钟内触发 xx 次"），连续一个窗口无触发即归零。新增检测器**不要**再自带冷却/级别判定（`WarningDetector` 只有 `code()` 与 `check()`）；改默认值需同步 `YeowConfig.defaults()`、`docs/{cn,en}/runtime-warning.md`（含 `operations.md` 的配置示例）与 `WarningEngineTest`。
 - **二进制传输**：`BinaryCodec.ENABLED = false`（默认纯 JSON）；代码隔离保留。若要重新启用，改该开关（注入 `$binary`），并跑 `full`。
 
-**NeoForge（PoC，多 MC 行）**
+**NeoForge（开发预览，多 MC 行）**
 - **分层（先判断改哪层）**：`yeow-runtime/jvm/neoforge/common/` 是**平台中立**层（不 import MC：
   调度器 / 事件分发等待 / 权限模型 / 命令注册表 / 任务 switch）；`versions/_family26/` 是 26.x
   家族共享的**版本层**（@Mod 入口 + `ServerAccess`/`McOps`/`EventAdapter`/`CommandAdapter` 实现）；
@@ -183,7 +183,7 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 - `quickjs`：协议能力层自检 + **跨语言一致性校验**（`tests/consistency.mjs`：事件键 / 任务类型 / 可回写字段 / 版本同构 / 模板 sitemap 镜像）+ QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层（`simple` 为旧名，2026-09-25 更名）。
 - `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言（含通信层基准、方块基准）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）；世界数据每次运行重建（`--keep-world` 保留）。
 - `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
-- `full-neoforge`：NeoForge（概念验证），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败，**不以通过率为目标**（当前 131/7；进度以 `neoforge/COVERAGE.md` 为准）。
+- `full-neoforge`：NeoForge（开发预览），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败，**不以通过率为目标**（当前 132/6；进度以 `neoforge/COVERAGE.md` 为准）。
 
 **CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
 

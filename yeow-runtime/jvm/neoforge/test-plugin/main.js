@@ -1,4 +1,4 @@
-// NeoForge PoC 冒烟插件（手写 JS，不依赖 yeow-api）：验证「插件加载 → 任务往返 → 事件注册」闭环。
+// NeoForge 开发预览 冒烟插件（手写 JS，不依赖 yeow-api）：验证「插件加载 → 任务往返 → 事件注册」闭环。
 // 日志以 [neoforge-smoke] 前缀输出，结果行 SMOKE-RESULT {...} 供宿主机侧 grep。
 const send = globalThis.$send;
 const log = (m) => send('log', 'INFO', { message: '[neoforge-smoke] ' + m });
@@ -67,8 +67,11 @@ globalThis.__yeowLoadCbs = [() => {
         // ── 命令注册（协议与 Paper 一致；权限走 Yeow 自己的模型）──────────
         let compCb = null;
         const cmdCb = _registerCallback((payload) => {
-            log('command poccmd executed: ' + JSON.stringify(payload));
-        });
+            log('command previewcmd executed: ' + JSON.stringify(payload));
+            if (payload.args && payload.args[0] === 'fromplayer') {
+                globalThis.__playerCmdSeen = payload.label + ' ' + payload.args.join(' ');
+            }
+        }, { persistent: true });
         compCb = _registerCallback((data) => {
             send('task', 'command.tabComplete', {
                 params: { callbackId: data._reqId || compCb, completions: ['alpha', 'beta'] }, noReply: true,
@@ -76,26 +79,32 @@ globalThis.__yeowLoadCbs = [() => {
         });
         expect('command.register', () => task('command.register', {
             pluginName: __plugin.name,
-            commandName: 'poccmd',
+            commandName: 'previewcmd',
             callbackId: cmdCb,
             completerCbId: compCb,
-            permission: { node: 'neoforge.poc.cmd', default: 'all' },
-            description: 'Yeow NeoForge PoC command',
-            aliases: ['pocalias'],
+            permission: { node: 'neoforge.preview.cmd', default: 'all' },
+            description: 'Yeow NeoForge 开发预览 command',
+            aliases: ['previewalias'],
         }), (v) => v === true);
         // 控制台（CONSOLE 恒允许）派发一次，验证执行链路
-        expect('command.dispatch', () => task('command.dispatch', { command: 'poccmd hello world' }),
+        expect('command.dispatch', () => task('command.dispatch', { command: 'previewcmd hello world' }),
             (v) => v === true);
 
         // 事件注册：无玩家时不会触发，只验证注册路径与事件桥的监听器安装
         const cb = _registerCallback((data) => {
             log('event playerJoin: ' + JSON.stringify(data));
             // 权限模型：节点默认值 all → 允许；none → 拒绝（无需 OP，也无需权限管理插件）
-            task('permission.register', { node: 'neoforge.poc.all', default: 'all' });
-            task('permission.register', { node: 'neoforge.poc.none', default: 'none' });
-            log('hasPermission(all)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.poc.all' }));
-            log('hasPermission(none)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.poc.none' }));
-            log('hasPermission(unregistered)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.poc.unregistered' }));
+            task('permission.register', { node: 'neoforge.preview.all', default: 'all' });
+            task('permission.register', { node: 'neoforge.preview.none', default: 'none' });
+            log('hasPermission(all)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.preview.all' }));
+            log('hasPermission(none)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.preview.none' }));
+            log('hasPermission(unregistered)=' + task('player.hasPermission', { uuid: data.player, permission: 'neoforge.preview.unregistered' }));
+            log('about to call player.performCommand');
+            const pc = task('player.performCommand', { uuid: data.player, command: 'previewcmd fromplayer' });
+            log('player.performCommand returned ' + JSON.stringify(pc));
+            setTimeout(() => {
+                log('PLAYERCMD-RESULT seen=' + JSON.stringify(globalThis.__playerCmdSeen || null));
+            }, 4500);
             send('task', 'event.complete', { params: { eventId: data._eventId, mods: {} }, noReply: true });
         });
         expect('event.subscribe', () => task('event.subscribe',
@@ -118,6 +127,12 @@ globalThis.__yeowLoadCbs = [() => {
       }
     }, 1500);
 }];
+
+
+
+
+
+
 
 
 

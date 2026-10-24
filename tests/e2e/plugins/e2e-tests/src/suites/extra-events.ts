@@ -110,7 +110,7 @@ async function trigger(rec: { fail(name: string, e: unknown): void }): Promise<v
     if (!w || !p) return;
     // playerCommand：插件侧派发命令 → 断言执行体到达（事件面由客户端命令覆盖）
     // 注意：假玩家可能在静态套件跑完**之前**就加入（onJoin 早于 /ready），必须等命令注册完成
-    await waitFor(() => state.observed.commandRegistered === true, 5000);
+    await waitFor(() => state.observed.commandRegistered === true, 20000);
     await p.performCommand('e2ecmd perform-check');
 
     // entityRegainHealth：先受伤再给再生效果
@@ -174,3 +174,4 @@ await waitAdaptive(() => !!(state.observed.regain && state.observed.targets && s
     rec.fail('extra-events-trigger', e);
   }
 }
+

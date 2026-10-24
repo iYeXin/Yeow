@@ -16,7 +16,7 @@ import yeow.neoforge.common.NeoForgePlatform;
 import yeow.neoforge.common.YeowRuntime;
 
 /**
- * Yeow NeoForge 运行时入口（**26.x 版本层**，概念验证，仅服务端）。
+ * Yeow NeoForge 运行时入口（**26.x 版本层**，念念验证，仅服务端）。
  *
  * <p>这里只做"宿主生命周期 + 构造适配器"，业务全在 {@code yeow.neoforge.common}：
  * <ul>
@@ -94,5 +94,7 @@ public final class YeowNeoForge {
         runtime.onRegisterCommands();
     }
 }
+
+
 
 

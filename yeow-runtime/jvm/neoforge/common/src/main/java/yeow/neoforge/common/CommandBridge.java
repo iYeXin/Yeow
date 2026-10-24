@@ -168,6 +168,7 @@ public final class CommandBridge implements CommandExecutor {
 
     @Override
     public int execute(CommandSpec spec, Map<String, Object> sender, String[] args, String label) {
+
         if (spec.permission() != null && !spec.permission().isEmpty()) {
             var target = isConsole(sender) ? "CONSOLE" : String.valueOf(sender.get("uuid"));
             var answer = permissions.check(target, spec.permission());
@@ -230,3 +231,5 @@ public final class CommandBridge implements CommandExecutor {
         catch (Exception e) { return new java.util.UUID(0, 0); }
     }
 }
+
+

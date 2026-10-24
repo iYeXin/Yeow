@@ -1,4 +1,4 @@
-# NeoForge PoC 冒烟插件打包：main.js + yeow.json → versions/<mc>/run/yeow/*.yeow.zip
+# NeoForge 开发预览 冒烟插件打包：main.js + yeow.json → versions/<mc>/run/yeow/*.yeow.zip
 # 手写插件（不依赖 yeow-api），只用于验证运行时闭环。
 param(
     [string]$Mc = '26.1',
@@ -19,3 +19,4 @@ Remove-Item $Out -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $Out -CompressionLevel Optimal
 Remove-Item $stage -Recurse -Force
 Write-Output "packed -> $Out"
+

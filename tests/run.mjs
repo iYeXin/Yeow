@@ -122,7 +122,7 @@ const tiers = {
   quickjs: runQuickjs,
   full: async (args) => { step('paper e2e', () => nodeScript('tests/e2e/harness.mjs', args)); return 0; },
   'full-folia': async (args) => { step('folia e2e', () => nodeScript('tests/e2e/harness.mjs', ['--platform=folia', ...args])); return 0; },
-  // 概念验证：NeoForge 用**开发模式服务器**（Gradle :versions:<mc>:runServer），只支持 .yeow.zip。
+  // 开发预览：NeoForge 用**开发模式服务器**（Gradle :versions:<mc>:runServer），只支持 .yeow.zip。
   // 首次运行会先编译，启动明显慢于 Paper/Folia；建议配 --no-block-bench、--timeout=300。
   'full-neoforge': async (args) => { step('neoforge e2e', () => nodeScript('tests/e2e/harness.mjs', ['--platform=neoforge', ...args])); return 0; },
 };
@@ -266,3 +266,4 @@ const code = firstFail ?? 0;
 report.stepsSummary(`${tier} tier`, steps.ok, steps.fail,
   [secs(startedAt), steps.warn > 0 ? `${steps.warn} 个步骤已跑完但存在未通过断言（预计结果）` : ''].filter(Boolean).join('  ·  '));
 process.exit(code);
+

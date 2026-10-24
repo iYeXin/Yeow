@@ -14,7 +14,7 @@
 - **上报**：`debug.reportError` → `debug.report`（`type` = `jserror` / `warning`，旧名仍兼容）；新增 `reportWarning()`；yeow-api 自动检测"事件结束后写字段 / 只读订阅写字段"并上报 `event.write-after-release` / `event.write-readonly`
 - **预警**：同类告警改为**每个 30 分钟窗口最多提醒 3 次（可配）并附带计数**，超限只计数、下个窗口附带合计；粒度改为 (code, 插件)；顺带清理提醒状态泄漏、失效的配置默认值与死配置键
 - **Folia**：补齐 `/yeow` 管理命令（core `AdminCommand`，两平台共用）、事件/补全插桩与 fill 基准；**预警/自恢复时间源接通**（`FoliaScheduler` 每 tick 上报 tick 耗时与队列深度，此前窗口从未产出）；`scheduler.saturated` 在 Folia 上停用（指标口径不同）、积压告警文案按平台改写；停用阶段资源清理、权限检查退订；e2e 平台差异改为 skipped 并新增 `profile:window-data` 探针（`full-folia` 141/0/2、Paper `full` 143/0）
-- **NeoForge（概念验证，不发布）**：新增独立 Gradle 工程 `yeow-runtime/jvm/neoforge`——运行时是 NeoForge **模组**（前置），Yeow 插件只支持 `.yeow.zip`；分层为**平台中立的 `common`** + **每 MC 行一个薄版本层**（26.1 / 26.2 / 26.3 共用同一份版本层源码，一版一 jar，`mods.toml` 锁行）；权限收拢到 Yeow 模型（`onPermissionCheck` → 节点默认值）、命令走 Brigadier；三个版本各 12/12 冒烟通过
+- **NeoForge（开发预览，不发布）**：新增独立 Gradle 工程 `yeow-runtime/jvm/neoforge`——运行时是 NeoForge **模组**（前置），Yeow 插件只支持 `.yeow.zip`；分层为**平台中立的 `common`** + **每 MC 行一个薄版本层**（26.1 / 26.2 / 26.3 共用同一份版本层源码，一版一 jar，`mods.toml` 锁行）；权限收拢到 Yeow 模型（`onPermissionCheck` → 节点默认值）、命令走 Brigadier；三个版本各 12/12 冒烟通过
 - **脚手架**：位置参数项目名、横幅真实版本、`.gitignore` 补齐而非覆盖、dev-server 清理旧版本运行时 jar
 - **文档**：事件 API 与事件桥/协议页按三种注册重写；命令补全失败模式与 `args` 语义；`fs` 存在性/目录语义；方块事件补 `world`；清理残留同步措辞
 - **测试**：`full` 新增 `event-manual-merge` 回归用例；e2e 插件迁移到新 API
