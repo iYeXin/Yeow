@@ -63,8 +63,11 @@ const CONTROL = new Set([
   'permission.register', 'permission.subscribeCheck', 'permission.unsubscribeCheck', 'permission.complete',
 ]);
 
+/** 规范页里提到但不是"任务"的名字（例：`event.timeout` 是 profiler 的告警 code）。 */
+const NON_TASK = new Set(['event.timeout']);
+
 const allTasks = [...new Set([...specT, ...paperTasks, ...nfTasks])].sort();
-const gameTasks = allTasks.filter((t) => !CONTROL.has(t));
+const gameTasks = allTasks.filter((t) => !CONTROL.has(t) && !NON_TASK.has(t));
 const specGameTasks = gameTasks.filter((t) => specT.has(t));
 const paperOnlyTasks = gameTasks.filter((t) => !specT.has(t));
 const events = [...new Set([...apiE, ...paperEvents, ...nfEvents])].sort();
@@ -175,3 +178,4 @@ if (process.argv.includes('--check')) {
 writeFileSync(OUT, text);
 console.log(`wrote ${OUT}`);
 console.log(`spec game ${specGame[1]}/${specGame[0]} · all game ${allGame[1]}/${allGame[0]} · control ${ctl[1]}/${ctl[0]} · events ${evc[1]}/${evc[0]}`);
+

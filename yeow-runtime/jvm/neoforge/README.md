@@ -119,7 +119,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 69 / 219 | 32% |
+| 规范游戏任务 | 69 / 218 | 32% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（`yeow-api` 的 `EventMap`） | 3 / 41 | 7% |
 
@@ -200,4 +200,5 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
 

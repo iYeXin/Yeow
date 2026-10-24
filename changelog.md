@@ -158,7 +158,7 @@
   改走 dispatcher 才能拿到成功/失败）。
 - **规范覆盖清单 + 机制补强**：新增 `yeow-runtime/jvm/neoforge/COVERAGE.md`（生成器 `coverage.mjs`，
   把规范任务页 / `yeow-api` 的 `EventMap` / Paper 参考实现 / NeoForge 实现四方对照，`--check` 防漂移）——
-  当前规范任务 69/219（32%）、控制帧 11/11、事件 3/41。按规范补齐机制细节：事件载荷带 `_cancellable`
+  当前规范任务 69/218（32%）、控制帧 11/11、事件 3/41。按规范补齐机制细节：事件载荷带 `_cancellable`
   与顶层 `eventId`、`event.unsubscribe` 支持按 `callbackId` 退订、`command.dispatch` 返回真实结果
   （26.1 的 `performPrefixedCommand` 是 void，改走 dispatcher）、Tab 补全 `args` 末位保留空串
   （"正在输入的参数"语义）。
@@ -1222,3 +1222,4 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
