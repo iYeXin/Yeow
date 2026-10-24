@@ -115,6 +115,20 @@
 - 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（新增 `profile:window-data` 探针通过——34 个 1s 窗口；
   此前 133/6，且 155s → 60s：不再有 30s 的重载探针超时），Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
 
+**等待策略：100µs 自旋 ↔ 100µs park（`yeow.util.AdaptiveWait`）**
+
+- 事件、Tab 补全、权限检查等待完成帧此前是**纯自旋**，handler 慢时烧满一个核。统一改为混合等待：
+  100µs 自旋窗口内一旦排空到任务就**重新计时**；窗口内没有任务则 `parkNanos(100µs)`，醒来先排空——
+  排到任务就回到自旋，否则继续 park，直到超时。100µs 内到达的 `event.complete` 仍走低延迟快路径，
+  静默期把 CPU 让出来。
+- 落点：Paper（`EventBridge` 两个等待点、`CommandBridge` Tab、`PermissionBridge`）、
+  Folia（`SpinPump`：事件 + 补全 + 权限检查共用）、NeoForge（`EventDispatcher` / `PermissionModel` /
+  `CommandBridge`）。`drainDuringWait` / `drainForPlugins` 返回执行任务数，供"是否排到活"判断。
+- `PaperScheduler.idleSpin` **保持原样**：它等的是"新任务"而不是完成信号，没有 unpark 钩子时贸然 park
+  会让 `for await` 热循环每轮多等 100µs（注释里已写明该权衡）。
+- 验证：`mvn test`（含 `AdaptiveWaitTest`）通过；Paper `full` **143/0**、Folia `full-folia` **141/0**；
+  NeoForge 26.1 冒烟 **12/12**（含 `playerJoin`/`playerQuit` 与权限检查全链路）。
+
 **NeoForge 概念验证（新平台，0.9.0，不发布）**
 
 - **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148`），不进 Maven reactor——

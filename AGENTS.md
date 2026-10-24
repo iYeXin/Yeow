@@ -97,6 +97,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - **强杀/线程亲和**：`QuickJSContext` 有 owner-thread 守卫（除 `interrupt()` 外跨线程调用抛错）；中断不可捕获（`catch`/`finally` 吞不掉）；终止失败时遗弃+隔离是**临时**的（卡住调用返回后自回收）。不要移除这些不变量。
 - **`/yeow` 与平台管理面**：管理命令的分派、用法文本、Tab 补全在 core 的 `AdminCommand`——平台只把 `CommandSender` 适配成 `AdminCommand.Sender` 并注册命令（Paper/Folia 各一处）。改子命令/权限/文案只改这一处；新增平台时实现 `PlatformHost` 后按同样方式注册即可。`PlatformHost.debugCommand` 是可选的开发基准入口（Paper 切主线程；Folia 按区块投递 region 线程）。
 - **Profile 插桩**：检测点通过 `ProfileSink` 判空短路调用（`if (s != null) …`），聚合/告警逻辑放在 `collector`/`warnings`，运行时组件不直接依赖 Profiler（见 `CONTRIBUTING.md`）。
+- **等待完成帧**：事件 / Tab 补全 / 权限检查等待 `pend`/`latch` 统一用 `yeow.util.AdaptiveWait`（100µs 自旋 ↔ 100µs park；排空到任务就重新计时，静默期让出 CPU）——**不要再写纯自旋循环**，新增等待点同时让 drain 返回"是否排到了任务"。`PaperScheduler.idleSpin` 是例外（等的是新任务，没有 unpark 钩子时 park 会给 `for await` 每轮加 100µs）。
 - **预警/告警**：检测器只负责"报告窗口内的事实"，**输出频率统一由 `WarningEngine` 按 (告警 code, 插件) 决定**——提醒窗口 `profile.warn-cooldown-seconds`（默认 30min）+ 每窗口输出上限 `profile.warn-max-prints`（默认 3）；超限只计数，下一个窗口的首次输出附带上一窗口合计（"xx 分钟内触发 xx 次"），连续一个窗口无触发即归零。新增检测器**不要**再自带冷却/级别判定（`WarningDetector` 只有 `code()` 与 `check()`）；改默认值需同步 `YeowConfig.defaults()`、`docs/{cn,en}/runtime-warning.md`（含 `operations.md` 的配置示例）与 `WarningEngineTest`。
 - **二进制传输**：`BinaryCodec.ENABLED = false`（默认纯 JSON）；代码隔离保留。若要重新启用，改该开关（注入 `$binary`），并跑 `full`。
 
