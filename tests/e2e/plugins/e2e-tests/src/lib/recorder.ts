@@ -4,6 +4,8 @@ export interface Result {
   ok: boolean;
   detail?: string;
   info?: string;
+  /** 本平台不可测 / 上游限制：不计入通过，也不计入失败（套件单独统计并展示）。 */
+  skipped?: boolean;
 }
 
 /** 统一的错误描述（消息 + 栈），便于定位失败断言。 */
@@ -35,6 +37,14 @@ export class Recorder {
     } catch (e) {
       this.results.push({ name, ok: false, detail: detail(e) });
     }
+  }
+
+  /**
+   * 记录一条**跳过**（本平台不可测 / 上游限制）：不计入通过也不计入失败，reason 会显示在报告里。
+   * 用于"能力确实不存在"的平台差异，避免把已知项混进失败里掩盖新回归。
+   */
+  skip(name: string, reason: string): void {
+    this.results.push({ name, ok: true, skipped: true, info: reason });
   }
 
   /** 直接记录成功/失败（事件驱动断言用）。 */

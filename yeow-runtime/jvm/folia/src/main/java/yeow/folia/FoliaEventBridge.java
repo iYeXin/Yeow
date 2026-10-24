@@ -66,6 +66,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.logging.Logger;
 
+import yeow.profile.instrumentation.EventMetric;
+import yeow.profile.instrumentation.ProfileSink;
+
 /**
  * Folia 事件桥（实验性，最小实现）。
  *
@@ -94,6 +97,10 @@ public class FoliaEventBridge implements Listener {
     /** 事件类型 → 是否已注册 Bukkit 监听器（一经注册永久保留，unsubscribe 不移除）。 */
     private static final Map<String, Boolean> reg = new ConcurrentHashMap<>();
     private static final java.util.concurrent.atomic.AtomicLong dispatchSeq = new java.util.concurrent.atomic.AtomicLong();
+    /** 插桩口（Profiler）：事件回调耗时/超时，供预警引擎与 /yeow profile 使用（与 Paper 对齐）。 */
+    private static volatile ProfileSink sink;
+
+    public static void setSink(ProfileSink s) { sink = s; }
 
     /** 一次 dispatch 的派发单元：eventId 按（插件, 回调）逐个生成，latch 计数与实际投递数一致。 */
     private record Dispatch(String plugin, String cb, String eventId) {}
@@ -381,11 +388,17 @@ public class FoliaEventBridge implements Listener {
         }
         if (dispatches.isEmpty()) return;
         var latch = new CountDownLatch(dispatches.size());
+        // 插桩：每个（插件, 回调）的实际完成时刻（自旋结束后逐个上报耗时/超时）
+        long t0 = System.nanoTime();
+        var completedAt = sink != null ? new ConcurrentHashMap<String, Long>(dispatches.size()) : null;
 
         for (var d : dispatches) {
             // serverPing/serverCommand 无目标（null）：不记录——event.complete 回退 GLOBAL
             if (target != null) eventTargets.put(d.eventId(), target);
-            SyncCallbackHelper.register(d.eventId(), latch::countDown);
+            final var id = d.eventId();
+            SyncCallbackHelper.register(id, completedAt != null
+                ? () -> { completedAt.putIfAbsent(id, System.nanoTime()); latch.countDown(); }
+                : latch::countDown);
             var pt = runtime.core().getPlugin(d.plugin());
             if (pt == null) { latch.countDown(); continue; }
             var r = new java.util.HashMap<>(data);
@@ -406,6 +419,7 @@ public class FoliaEventBridge implements Listener {
                 + " target=" + target + " pending=" + latch.getCount()
                 + " (JS thread may be blocked)");
         }
+        long spinEnd = System.nanoTime();
 
         // 应用 mods + 清理（无论成功/超时/投递异常——eventTargets 与 pend 绝无泄漏）
         for (var d : dispatches) {
@@ -413,6 +427,13 @@ public class FoliaEventBridge implements Listener {
             SyncCallbackHelper.remove(d.eventId());
             eventTargets.remove(d.eventId());
             if (r instanceof Map<?, ?> m) applyMods(ev, m);
+            // 插桩（与 Paper 同口径）：未完成的按自旋结束时刻计、并标记超时
+            var s = sink;
+            if (s != null) {
+                var finished = completedAt == null ? null : completedAt.get(d.eventId());
+                long elapsedNs = (finished != null ? finished : spinEnd) - t0;
+                s.onEvent(new EventMetric(d.plugin(), et, elapsedNs, finished == null));
+            }
         }
     }
 

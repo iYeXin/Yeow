@@ -8,6 +8,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.defaults.BukkitCommand;
 import org.bukkit.entity.Player;
 import yeow.channel.SyncCallbackHelper;
+import yeow.profile.instrumentation.CommandMetric;
+import yeow.profile.instrumentation.ProfileSink;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +34,10 @@ public class FoliaCommandBridge {
     private static volatile long timeoutMs = 1000;
     /** Tab 补全请求序号（每次请求一个独立等待键，见 tabComplete）。 */
     private static final java.util.concurrent.atomic.AtomicLong tabReqSeq = new java.util.concurrent.atomic.AtomicLong();
+    /** 插桩口（Profiler）：补全耗时/超时，供预警引擎与 /yeow profile 使用（与 Paper 对齐）。 */
+    private static volatile ProfileSink sink;
+
+    public static void setProfileSink(ProfileSink s) { sink = s; }
 
     public static void init(FoliaRuntime rt, FoliaScheduler sched) {
         runtime = rt;
@@ -88,6 +94,7 @@ public class FoliaCommandBridge {
                 // "每条命令一个"的持久 id，以它作 pend 键时并发请求会互相覆盖（先到者永远
                 // 等不到 complete，双方一起等到超时，补全结果错位/丢失）。
                 var reqId = "tab:" + cmdName + "#" + tabReqSeq.incrementAndGet();
+                long t0 = System.nanoTime();
                 var pend = SyncCallbackHelper.register(reqId);
                 pt.postMessage(SyncCallbackHelper.cbMessageObject(compCbId, Map.of(
                     "sender", Map.of("name", s.getName(),
@@ -98,6 +105,10 @@ public class FoliaCommandBridge {
                     "_reqId", reqId)));
                 // 进入补全模式（与通用执行器互斥；与事件/其他补全可并发），只取本插件任务
                 SpinPump.spin(scheduler, java.util.Set.of(pluginName), pend::isDone, timeoutMs);
+                // 插桩（与 Paper 同口径）：超时也记录（timedOut=true），供 tab.slow / tab.timeout 告警
+                long elapsedNs = System.nanoTime() - t0;
+                var ps = sink;
+                if (ps != null) ps.onCommand(new CommandMetric(pluginName, cmdName, elapsedNs, !pend.isDone()));
                 var result = (pend.isDone() && pend.getResult() instanceof java.util.List<?> list)
                     ? list.stream().map(Object::toString).toList() : null;
                 SyncCallbackHelper.remove(reqId);

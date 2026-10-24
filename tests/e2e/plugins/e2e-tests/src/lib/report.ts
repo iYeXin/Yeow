@@ -4,6 +4,8 @@ import { request } from 'yeow-api';
 import type { Result } from './recorder.js';
 
 export interface E2EConfig {
+  /** 平台名（`paper` / `folia`）；用于"该平台不可测"的显式跳过。 */
+  platform?: string | null;
   /** 是否运行方块基准（套件 --no-block-bench 时为 false）。 */
   blockBench: boolean;
   /** 套件期望的假玩家数量；0 表示无客户端（跳过全部玩家相关套件）。 */
@@ -72,6 +74,8 @@ export async function fetchConfig(ep: Endpoint, plugin: string): Promise<E2EConf
   if (typeof r.body !== 'string') throw new Error('config response is not text');
   const cfg = JSON.parse(r.body) as Partial<E2EConfig>;
   return {
+    // 平台名用于显式跳过"该平台能力确实不存在"的断言（如 Folia 的全局记分板）
+    platform: cfg.platform != null ? String(cfg.platform) : null,
     blockBench: !!cfg.blockBench,
     clients: Number(cfg.clients ?? 0),
     mcVersion: String(cfg.mcVersion ?? 'unknown'),

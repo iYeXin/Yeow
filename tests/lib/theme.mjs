@@ -55,6 +55,13 @@ export function check(ok, name, info = '', { nameWidth = 20, indent = 4 } = {}) 
   return `${pad}${pc.green('✔')} ${label}${info ? ' ' + pc.dim(String(info)) : ''}`;
 }
 
+/** 跳过（本平台不可测 / 上游限制）——不计入通过也不计入失败。 */
+export function checkSkipped(name, info = '', { nameWidth = 20, indent = 4 } = {}) {
+  const pad = ' '.repeat(indent);
+  const label = String(name).padEnd(nameWidth);
+  return `${pad}${pc.dim('−')} ${pc.dim(label)}${info ? ' ' + pc.dim(String(info)) : ''}`;
+}
+
 /** 缩进的补充行（栈/细节）。 */
 export function detail(line) {
   return `        ${pc.dim(line)}`;
@@ -129,7 +136,7 @@ const mdTheme = {
     const out = ['| 状态 | 断言 | 详情 |', '| :--: | --- | --- |'];
     for (const r of results) {
       const info = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
-      out.push('| ' + (r.ok ? '✅' : '❌') + ' | ' + mdEsc(r.name) + ' | ' + mdEsc(info) + ' |');
+      out.push('| ' + (r.skipped ? '⏭' : r.ok ? '✅' : '❌') + ' | ' + mdEsc(r.name) + ' | ' + mdEsc(info) + ' |');
     }
     for (const f of details ? results.filter((r) => !r.ok && String(r.detail ?? '').includes('\n')) : []) {
       out.push('', '<details><summary>❌ ' + mdEsc(f.name) + ' 详情</summary>', '', '    ' + String(f.detail).split('\n').join('\n    '), '', '</details>');
@@ -142,12 +149,13 @@ const mdTheme = {
 
 /** 终端渲染器（模块顶层导出的默认实现）。 */
 export const terminalTheme = {
-  rule, banner, section, kv, stepStart, stepOk, stepFail, check, detail, table, summary, stepsSummary, hint,
+  rule, banner, section, kv, stepStart, stepOk, stepFail, check, checkSkipped, detail, table, summary, stepsSummary, hint,
   raw: (line) => String(line ?? ''),
   list: (items) => items.map((i) => '  • ' + i).join('\n'),
   legend: () => '',
   kvTable: (rows) => rows.map((r) => kv(r[0], r[1])).join('\n'),
   checks: (results, { nameWidth = 20, details = false } = {}) => results.map((r) => {
+    if (r.skipped) return checkSkipped(r.name, r.info ?? '', { nameWidth });
     const info = r.ok ? (r.info ?? '') : String(r.detail ?? '').split('\n')[0];
     const line = check(r.ok, r.name, info, { nameWidth });
     return (r.ok || !details) ? line : [line, ...String(r.detail ?? '').split('\n').slice(1).filter((l) => l.trim()).map(detail)].join('\n');

@@ -299,6 +299,7 @@ export async function runSuite(adapter, opts) {
         // 插件据此跳过交互等待与客户端循环（重进入时没有假玩家），从而快速重新就绪。
         const who = new URL(url, 'http://127.0.0.1').searchParams.get('plugin');
         return json(res, 200, {
+          platform: opts.platformName ?? null,
           blockBench: !!opts.blockBench,
           clients: clientCount,
           mcVersion: opts.mcVersion,
@@ -607,7 +608,9 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     if (!results.length) return 0;
     const nameWidth = Math.min(30, Math.max(12, ...results.map((r) => String(r.name).length)) + 2);
     const failed = results.filter((r) => !r.ok).length;
-    report.section(title, failed ? `${results.length} checks, ${failed} failed` : `${results.length} checks`);
+    const skipped = results.filter((r) => r.skipped).length;
+    const badge = `${results.length} checks${skipped ? `, ${skipped} skipped` : ''}${failed ? `, ${failed} failed` : ''}`;
+    report.section(title, badge);
     report.checks(results, { nameWidth, details: !!opts.details });
     return failed;
   };
@@ -619,7 +622,8 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
     // 计数一律以逐条结果为准（`rep.ok`/`rep.fail` 是插件自计，重复累加会双计）
     const pluginSide = rep.results || [];
     const pluginFails = printResults(rep.plugin, pluginSide) + (pluginSide.length ? 0 : (rep.fail || 0));
-    totalOk += pluginSide.filter((r) => r.ok).length;
+    // 跳过项（本平台不可测）既不算通过也不算失败
+    totalOk += pluginSide.filter((r) => r.ok && !r.skipped).length;
     totalFail += pluginFails;
     if (Array.isArray(rep.joined) && rep.joined.length) report.kv('joined', rep.joined.join(', '));
     printBench(rep, report);

@@ -79,6 +79,25 @@
 - **测试**：新增 `WarningEngineTest`（假时钟 + 日志捕获）覆盖三次提醒、超限只计数、跨窗口合计、
   安静归零、按 code / 插件独立计数、同窗口合并、卸载清理、窗口按时长滚动。
 
+**Folia 遗留问题补齐**
+
+- **`/yeow` 管理命令**：分派逻辑从 `paper/YeowRuntime` 提炼到 core 的 `AdminCommand`（含用法文本、Tab 补全、
+  `Sender` 适配），Folia 用 `BukkitCommand` 注册**同一份实现**——`load / install / update / unload / uninstall /
+  reload / profile / track` 在 Folia 上可用（此前 Folia 完全没有该命令，`reload` / `unload` 相关 e2e 探针全灭）。
+- **Folia 插桩装配**：`FoliaEventBridge.setSink` / `FoliaCommandBridge.setProfileSink` 接入 Profiler——
+  此前 Folia 上 `event.slow` / `event.timeout` / `tab.slow` / `tab.timeout` **永不触发**，
+  `/yeow profile` 也没有事件/补全数据（已与 Paper 对齐：超时同样记录样本、按插件分别上报耗时）。
+- **`debug` 通道 command 节点（fill 基准）**：Folia 按区块把 fill 投递到各自的 region 线程执行，
+  与 Paper 同口径返回 `{count, elapsedMs, blocksPerSec}`（此前 `not implemented`，Folia 的方块基准缺失）。
+- **停用阶段资源清理**：`FoliaRuntime.onGameThread` 在插件已停用（关服/重载）时就地执行清理，
+  不再因 `IllegalPluginAccessException` 把事件订阅 / 命令表 / BossBar 留在原地；`purgePlatformResources`
+  同时退订**权限检查**回调（否则重载后 `permission.subscribeCheck` 会与旧回调串线）。
+- **e2e 平台差异显式化**：新增 `rec.skip()` 与套件侧 `skipped` 统计（不计通过也不计失败，原因随报告展示，
+  终端为灰色 `−`、Markdown 为 ⏭）；Folia 的两项**上游能力缺失**（全局记分板目标创建、`PlayerTeleportEvent`
+  不派发）改为 skipped——它们仍会出现在多版本矩阵里，但不再与真正的回归混在一起；`/yeow` 探针因此转为通过。
+- 实测：`full-folia` **139 passed / 0 failed / 2 skipped**（此前 133/6，且 155s → 53s：不再有 30s 的重载探针超时），
+  Paper `full` **141 passed / 0 failed**；`quickjs` 4/4。
+
 **脚手架（create-yeow）**
 
 - 支持位置参数指定项目名（`npm create yeow my-plugin`）；横幅打印真实版本；

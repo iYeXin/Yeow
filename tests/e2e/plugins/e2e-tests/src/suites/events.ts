@@ -200,7 +200,7 @@ export const eventsSuite: Suite = {
     })();
   },
 
-  async finalize({ rec }) {
+  async finalize({ rec, cfg }) {
     rec.check('entity-spawn-event', () => {
       const list = (state.observed.entitySpawns as Array<{ entityType: string; world: string }> | undefined) ?? [];
       const o = list.find((x) => String(x.entityType).includes('pig'));
@@ -262,10 +262,16 @@ export const eventsSuite: Suite = {
       return `health ${o.before} -> ${o.after} (e.damage=0 applied via parameterless complete())`;
     });
 
-    rec.check('player-teleport-event', () => {
-      const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;
-      if (!o) throw new Error('PlayerTeleportEvent not observed (Paper must fire it for a console tp)');
-      return `to=(${Number(o.to?.x).toFixed(1)},${Number(o.to?.z).toFixed(1)}) cause=${o.cause}`;
-    });
+    // 平台能力差异：Folia 的 CraftEntity#teleportAsync 不构造 PlayerTeleportEvent（字节码可证），
+    // 控制台 `tp` 走的就是这条路径 ⇒ 该事件不会到达插件。记为 skipped，不当失败。
+    if (cfg.platform === 'folia') {
+      rec.skip('player-teleport-event', 'Folia 的 teleportAsync 不构造 PlayerTeleportEvent（字节码可证），控制台 tp 不会触发该事件');
+    } else {
+      rec.check('player-teleport-event', () => {
+        const o = state.observed.teleport as { to?: { x?: number; z?: number }; cause?: string } | undefined;
+        if (!o) throw new Error('PlayerTeleportEvent not observed (Paper must fire it for a console tp)');
+        return `to=(${Number(o.to?.x).toFixed(1)},${Number(o.to?.z).toFixed(1)}) cause=${o.cause}`;
+      });
+    }
   },
 };

@@ -59,7 +59,7 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
             // 其 JS 线程本就无响应），若仍投递就会让主线程在事件自旋里干等到超时。
             // 先退订使 dispatch 在空订阅处短路。
             eventBridge.unsubscribeAll(pluginName);
-        permissionBridge.unsubscribeAll(pluginName);
+            permissionBridge.unsubscribeAll(pluginName);
             commandBridge.unregisterAll(pluginName);
             InventoryTasks.purgePlugin(pluginName);
             BossBarTasks.purgePlugin(pluginName);
@@ -132,217 +132,23 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
 
     private void registerYeowCommand() {
         var map = CommandBridge.getBukkitCommandMap();
-        if (map == null) return;
+        if (map == null) {
+            LOG.warning("[Yeow] command map unavailable - /yeow not registered");
+            return;
+        }
+        // 分派逻辑在 core（AdminCommand），平台只做 Sender 适配与登记——与 Folia 共用同一份实现
+        var admin = new yeow.AdminCommand(core, getDataFolder(), commandBridge::syncCommands);
         var cmd = new org.bukkit.command.defaults.BukkitCommand("yeow") {
-            @Override
-            public boolean execute(CommandSender s, String l, String[] a) {
-                if (a.length == 0) { usage(s); return true; }
-                return switch (a[0]) {
-                    case "load" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2) { s.sendMessage("Usage: /yeow load <path|url|name>"); yield true; }
-                        // Always temporary: URL downloads go to the cache and are never persisted.
-                        if (a[1].startsWith("http://") || a[1].startsWith("https://")) {
-                            var cache = core.downloadPluginZip(a[1]);
-                            if (cache == null) { s.sendMessage("Download failed: " + a[1]); yield true; }
-                            if (core.registerPlugin(cache.getAbsolutePath(), true)) s.sendMessage("Loaded (temporary): " + a[1]);
-                            else { s.sendMessage("Load failed (duplicate or invalid package): " + a[1]); cache.delete(); }
-                            yield true;
-                        }
-                        // Path → plugins/Yeow relative path → plugins/Yeow/<name>-<version>.yeow.zip (case-insensitive)
-                        var f = RuntimeCore.resolveLoadTarget(a[1], getDataFolder());
-                        if (f == null) {
-                            s.sendMessage("File not found: " + a[1] + " (also searched plugins/Yeow/" + a[1]
-                                + " and plugins/Yeow/" + a[1] + "-<version>.yeow.zip)");
-                            yield true;
-                        }
-                        if (core.registerPlugin(f.getAbsolutePath(), true)) s.sendMessage("Loaded: " + f.getAbsolutePath());
-                        else s.sendMessage("Load failed (duplicate or invalid package): " + f.getAbsolutePath());
-                        yield true;
-                    }
-                    case "install" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2 || !(a[1].startsWith("http://") || a[1].startsWith("https://"))) { s.sendMessage("Usage: /yeow install <url>"); yield true; }
-                        var cache = core.downloadPluginZip(a[1]);
-                        if (cache == null) { s.sendMessage("Download failed: " + a[1]); yield true; }
-                        // Persist as the standard <name>-<version>.yeow.zip in plugins/Yeow/
-                        // (auto-loaded on the next server start) and load it right away.
-                        var dest = core.savePluginPackage(cache);
-                        cache.delete();
-                        if (dest == null) { s.sendMessage("Install failed (invalid package): " + a[1]); yield true; }
-                        if (core.registerPlugin(dest.getAbsolutePath(), true)) s.sendMessage("Installed: " + dest.getAbsolutePath());
-                        else s.sendMessage("Install failed (duplicate or invalid package): " + dest.getAbsolutePath());
-                        yield true;
-                    }
-                    case "update" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2 || !(a[1].startsWith("http://") || a[1].startsWith("https://"))) { s.sendMessage("Usage: /yeow update <url>"); yield true; }
-                        var cache = core.downloadPluginZip(a[1]);
-                        if (cache == null) { s.sendMessage("Download failed: " + a[1]); yield true; }
-                        var info = core.readPackageInfo(cache);
-                        if (info == null) { s.sendMessage("Update failed (invalid package): " + a[1]); cache.delete(); yield true; }
-                        var old = core.findExistingPackage(info[0]);
-                        if (old == null) {
-                            s.sendMessage("No existing package found for '" + info[0] + "' - use /yeow install <url>");
-                            cache.delete();
-                            yield true;
-                        }
-                        // Move the old version to Yeow/.backup
-                        var backupDir = new File(getDataFolder(), ".backup");
-                        backupDir.mkdirs();
-                        var backup = new File(backupDir, old.getName() + "." + System.currentTimeMillis() + ".bak");
-                        try { java.nio.file.Files.move(old.toPath(), backup.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
-                        catch (Exception e) { s.sendMessage("Update failed (backup error): " + e.getMessage()); cache.delete(); yield true; }
-                        LOG.info("Backed up old package: " + old.getName() + " → " + backup.getAbsolutePath());
-                        // Write the new version
-                        var dest = new File(getDataFolder(), info[0] + "-" + info[1] + ".yeow.zip");
-                        try { java.nio.file.Files.copy(cache.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
-                        catch (Exception e) { s.sendMessage("Update failed (write error): " + e.getMessage()); cache.delete(); yield true; }
-                        cache.delete();
-                        if (core.getPlugin(info[0]) != null) {
-                            // The plugin is running - reload from the new package.
-                            core.unloadPlugin(info[0]);
-                            core.registerPlugin(dest.getAbsolutePath(), true);
-                            syncCommands();
-                            s.sendMessage("Updated + reloaded: " + dest.getAbsolutePath() + " (old → " + backup.getAbsolutePath() + ")");
-                        } else {
-                            s.sendMessage("Updated: " + dest.getAbsolutePath() + " (old → " + backup.getAbsolutePath() + ")");
-                        }
-                        yield true;
-                    }
-                    case "unload" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2) { s.sendMessage("Usage: /yeow unload <plugin|all>"); yield true; }
-                        if ("all".equals(a[1])) {
-                            for (var n : core.realPluginNames()) core.unloadPlugin(n);
-                            s.sendMessage("All plugins unloaded");
-                        } else if (core.unloadPlugin(a[1])) {
-                            s.sendMessage("Unloaded: " + a[1]);
-                        } else {
-                            s.sendMessage("Plugin not loaded: " + a[1]);
-                        }
-                        yield true;
-                    }
-                    case "uninstall" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2) { s.sendMessage("Usage: /yeow uninstall <plugin>"); yield true; }
-                        var name = a[1];
-                        var pkg = core.findExistingPackage(name);
-                        if (pkg == null && core.getPlugin(name) == null) {
-                            s.sendMessage("Plugin not loaded and no package found: " + name);
-                            yield true;
-                        }
-                        if (core.getPlugin(name) != null) core.unloadPlugin(name);
-                        if (pkg == null) {
-                            s.sendMessage("Unloaded: " + name + " - no .yeow.zip found in plugins/Yeow");
-                            yield true;
-                        }
-                        // 插件本体 + 数据目录一并迁移到 .backup/<时间戳>/（失败则放弃并报告错误）
-                        var ts = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
-                        var backupDir = new File(new File(getDataFolder(), ".backup"), ts);
-                        var failed = new java.util.ArrayList<String>();
-                        if (!backupDir.mkdirs()) {
-                            s.sendMessage("Uninstall failed: cannot create backup directory " + backupDir.getAbsolutePath());
-                            yield true;
-                        }
-                        try {
-                            java.nio.file.Files.move(pkg.toPath(),
-                                new File(backupDir, pkg.getName()).toPath(),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                        } catch (Exception e) {
-                            failed.add("package: " + e.getMessage());
-                        }
-                        var dataDir = new File("plugins", name);
-                        if (dataDir.exists()) {
-                            try {
-                                java.nio.file.Files.move(dataDir.toPath(),
-                                    new File(backupDir, name).toPath(),
-                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                            } catch (Exception e) {
-                                failed.add("data directory: " + e.getMessage());
-                            }
-                        }
-                        if (!failed.isEmpty()) {
-                            s.sendMessage("Uninstall failed (files may be locked): " + String.join("; ", failed)
-                                + " - check " + backupDir.getAbsolutePath());
-                            yield true;
-                        }
-                        s.sendMessage("Uninstalled: " + name + " (package + data → .backup/" + ts + "/)");
-                        yield true;
-                    }
-                    case "reload" -> {
-                        if (!s.hasPermission("yeow.admin")) { s.sendMessage("No permission."); yield true; }
-                        if (a.length < 2) { s.sendMessage("Usage: /yeow reload <plugin|all> [path]"); yield true; }
-                        if ("all".equals(a[1])) {
-                            var names = core.realPluginNames();
-                            for (var n : names) core.reloadPlugin(n, null);
-                            s.sendMessage("Reloaded " + names.size() + " plugins");
-                        } else {
-                            var path = a.length >= 3 ? a[2] : null;
-                            if (core.reloadPlugin(a[1], path)) s.sendMessage("Reloaded: " + a[1]);
-                            else s.sendMessage("Reload failed: plugin not loaded or bad source - " + a[1]);
-                        }
-                        yield true;
-                    }
-                    case "profile" -> {
-                        if (!s.hasPermission("yeow.profile")) { s.sendMessage("No permission."); yield true; }
-                        if (core.profiler() != null) core.profiler().handleProfile(m -> s.sendMessage(m));
-                        else s.sendMessage("Profiler is disabled.");
-                        yield true;
-                    }
-                    case "track" -> {
-                        if (!s.hasPermission("yeow.profile")) { s.sendMessage("No permission."); yield true; }
-                        if (core.profiler() == null) { s.sendMessage("Profiler is disabled."); yield true; }
-                        if (a.length < 3) { s.sendMessage("Usage: /yeow track <plugin> <seconds>"); yield true; }
-                        try { core.profiler().handleTrack(m -> s.sendMessage(m), a[1], Integer.parseInt(a[2])); }
-                        catch (NumberFormatException e) { s.sendMessage("Invalid seconds: " + a[2]); }
-                        yield true;
-                    }
-                    default -> { usage(s); yield true; }
-                };
+            @Override public boolean execute(CommandSender s, String l, String[] a) {
+                return admin.execute(senderOf(s), a);
             }
 
-            private void usage(CommandSender s) {
-                s.sendMessage("Usage: /yeow load <path|url|name> | /yeow install <url> | /yeow update <url> | /yeow unload <plugin|all> | /yeow uninstall <plugin> | /yeow reload <plugin|all> [path|url] | /yeow profile | /yeow track <plugin> <seconds>");
-            }
-
-            @Override
-            public java.util.List<String> tabComplete(CommandSender s, String l, String[] a) {
-                var out = new java.util.ArrayList<String>();
-                if (a.length <= 1) {
-                    out.add("load"); out.add("install"); out.add("update"); out.add("unload"); out.add("uninstall"); out.add("reload");
-                    out.add("profile"); out.add("track");
-                } else if (a.length == 2) {
-                    switch (a[0]) {
-                        case "unload", "reload" -> { out.add("all"); out.addAll(core.realPluginNames()); }
-                        case "uninstall" -> out.addAll(core.realPluginNames());
-                        case "load" -> out.addAll(pluginFileCandidates());
-                        case "track" -> out.addAll(core.realPluginNames());
-                    }
-                } else if (a.length == 3 && "reload".equals(a[0])) {
-                    out.addAll(pluginFileCandidates());
-                }
-                var prefix = a[a.length - 1];
-                return out.stream().filter(x -> x.startsWith(prefix)).toList();
-            }
-
-            private java.util.List<String> pluginFileCandidates() {
-                var out = new java.util.ArrayList<String>();
-                var dataDir = getDataFolder();
-                if (dataDir.exists()) {
-                    var files = dataDir.listFiles((d, n) -> n.endsWith(".yeow.zip"));
-                    if (files != null) for (var f : files) out.add("plugins/Yeow/" + f.getName());
-                }
-                var pluginsDir = new File("plugins");
-                if (pluginsDir.exists()) {
-                    var files = pluginsDir.listFiles((d, n) -> n.endsWith(".jar"));
-                    if (files != null) for (var f : files) out.add("plugins/" + f.getName());
-                }
-                return out;
+            @Override public java.util.List<String> tabComplete(CommandSender s, String l, String[] a) {
+                return admin.complete(senderOf(s), a);
             }
         };
         cmd.setDescription("Yeow plugin management");
-        cmd.setUsage("/yeow load|unload|reload|profile|track");
+        cmd.setUsage("/yeow <load|install|update|unload|uninstall|reload|profile|track>");
         cmd.setPermission("yeow.admin");
         map.register("yeow", cmd);
         // 与插件命令注册（CommandBridge.register）保持对称：注册后立即同步建议树。
@@ -350,6 +156,14 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
         // 所以这不是在修一个已复现的缺陷；显式同步是为了不去依赖那个隐式行为——
         // 插件命令路径早已按"必须显式同步"（否则 ≤1.20.4 客户端看不到建议树）处理。
         commandBridge.syncCommands();
+    }
+
+    /** Bukkit 发送者 → 平台无关的 {@link yeow.AdminCommand.Sender}。 */
+    private static yeow.AdminCommand.Sender senderOf(CommandSender s) {
+        return new yeow.AdminCommand.Sender() {
+            @Override public boolean hasPermission(String node) { return s.hasPermission(node); }
+            @Override public void sendMessage(String msg) { s.sendMessage(msg); }
+        };
     }
 
     // ── debug 通道 command 节点（运行时内部测试；仅开发模式开放，见 PluginThread） ──

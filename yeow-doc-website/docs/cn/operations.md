@@ -6,7 +6,9 @@
 
 运行时提供 `/yeow` 命令，支持 Tab 补全：
 
-> **平台范围**：`/yeow` 管理命令由 **Paper 系运行时提供（`yeow-runtime`）**。**Folia 运行时（`yeow-runtime-folia`）目前不提供该命令**——Folia 上请改用「把 `.yeow.zip` 放进 `plugins/Yeow/` 后重启」或[运行时配置](operations.md#运行时配置)以外的部署手段。移植到 Folia 已记录为后续特性。
+> **平台范围**：`/yeow` 由 **Paper 系运行时（`yeow-runtime`）与 Folia 运行时（`yeow-runtime-folia`）共同提供**——
+> 分派逻辑在 core 的 `AdminCommand`（含 Tab 补全），两个平台只做发送者适配与命令注册。Folia 上命令运行在
+> region/全局线程上，重载、卸载、动态扩容等内部操作由运行时自动路由到正确的线程。
 
 > **权限**：`yeow.admin`（管理命令：load / install / update / unload / uninstall / reload）与 `yeow.profile`（性能命令）均由运行时注册，**默认授予 OP**（可在权限插件中单独调整）。
 

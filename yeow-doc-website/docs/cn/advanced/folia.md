@@ -317,7 +317,8 @@ eventSubscribe('playerTeleport', async (e) => {
 
 ## 已知差异
 
-> 这些差异**不做特判、不做降级放行**：Folia 上不符合统一断言的测试项**如实失败**，多版本矩阵会把它显示出来。
+> 平台**能力**差异（上游确实不具备的能力）在 e2e 里记为 **skipped**：不计通过、也不计失败，原因随报告展示
+> （多版本矩阵同样显示），因此不会掩盖新回归；**行为层面**的差异仍然如实失败。
 
 - **Scoreboard 创建受限**：`board.createObjective(...)` / `board.createTeam(...)` 返回明确错误（Folia 仅支持读取/修改已存在的 objective/team；`registerNewObjective`/`registerNewTeam` 全部重载抛 `UnsupportedOperationException`）——详见 [Scoreboard API](../api/scoreboard.md)
 - **`PlayerTeleportEvent` 不派发**：Folia 的 `CraftEntity#teleportAsync`（以及基于它的控制台 `tp`）**不构造**该事件（字节码可证：Folia 侧 `CraftPlayer` 除 `TeleportCause` 参数类型外全类无 `PlayerTeleportEvent` 引用，而 Paper 侧引用了 `isCancelled/getFrom/getTo`）；目的地仍可通过 `PlayerMoveEvent` 观察
@@ -327,7 +328,6 @@ eventSubscribe('playerTeleport', async (e) => {
 - **全局状态写入自动路由**：`world.setTime` / `setStorm` / `setThundering` / `setDifficulty` / `setSpawnLocation` / `setGameRule` 只能在**全局 region 线程**修改（AsyncCatcher 拦截）——Yeow 运行时已自动路由，插件无感知差异
 - **同步传送不可用**：区域线程内 `Player#teleport` 抛 `Must use teleportAsync`——运行时统一走 `teleportAsync`
 - **玩家方块 PDC 需 tile entity**：`BlockState` 不是 `PersistentDataHolder`（仅 `TileState` 是），非 tile entity 上写方块 PDC 会得到明确错误而不是静默失败
-- **没有 `/yeow` 管理命令**：`/yeow load|install|update|unload|uninstall|reload|profile|track` 目前**仅 Paper 系运行时提供**（`FoliaRuntime` 未注册该命令）。Folia 上的插件部署请把 `.yeow.zip` 放进 `plugins/Yeow/` 后重启服务器；移植该命令已记录为后续特性
 
 ## 测试与验证
 
@@ -355,11 +355,12 @@ eventSubscribe('playerTeleport', async (e) => {
 - **1.21.2+**：客户端需补发 serverbound `player_loaded`（minecraft-protocol 不会自动发送；缺失时新版本服务端会忽略该玩家的移动/交互）
 - `E2E_CLIENT_TRACE=1`：打印假客户端的收发包序列与状态迁移，用于跨版本流程排查
 
-### 实测结果（2026-09-26）
+### 实测结果（2026-10-24）
 
 - Folia 原死锁场景（长同步写块 + 同区域事件）：修复前 `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后 **`block-bench 6 rows`（≈5.5s）** 正常完成，无 watchdog/超时
-- `full-folia`：**117 passed**（仅剩两项已知平台差异：scoreboard 目标创建、`PlayerTeleportEvent` 不派发）
-- Paper `full`：**119 passed / 0 failed**
+- `full-folia`：**139 passed / 0 failed / 2 skipped**（两项 skipped = 上游能力缺失：scoreboard 全局目标创建、`PlayerTeleportEvent` 不派发；
+  `/yeow reload|unload` 等探针与 Folia 事件/补全告警数据均已通过）
+- Paper `full`：**141 passed / 0 failed**
 
 ## 常见问题
 

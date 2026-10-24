@@ -12,7 +12,13 @@ import type { Suite } from '../lib/suite.js';
 export const scoreboardSuite: Suite = {
   name: 'scoreboard',
   needsPlayer: true,
-  async onJoin({ rec }) {
+  async onJoin({ rec, cfg }) {
+    // 平台限制：Folia 不允许创建全局记分板目标（registerNewObjective 抛 UnsupportedOperationException）。
+    // 这是平台能力差异、不是 Yeow 的缺陷——记为 skipped（不计通过也不计失败），原因随报告展示。
+    if (cfg.platform === 'folia') {
+      rec.skip('scoreboard', 'Folia 不支持创建全局记分板目标（registerNewObjective 抛 UnsupportedOperationException）');
+      return;
+    }
     const uuid = state.player?.uuid;
     if (!uuid) return;
 

@@ -373,13 +373,9 @@ by the residency cycle or the event thread; dispatched tasks are registered in t
 
 ## Known differences
 
-> These are **not special-cased and not waived**: on Folia the affected assertions **fail**, and the multi-version
-> matrix surfaces them.
-
-- **No `/yeow` management commands**: `/yeow load|install|update|unload|uninstall|reload|profile|track` are currently
-  provided **only by the Paper-family runtime** (`FoliaRuntime` does not register the command). On Folia, deploy plugins
-  by dropping the `.yeow.zip` into `plugins/Yeow/` and restarting the server; porting the command is recorded as a
-  follow-up feature.
+> Platform **capability** differences (things upstream genuinely lacks) are recorded in e2e as **skipped**: they count
+> as neither pass nor fail, and the reason is shown in the report (the multi-version matrix shows them too), so they
+> cannot mask a new regression. **Behavioural** differences still fail honestly.
 
 - **Scoreboard creation is restricted**: `board.createObjective(...)` / `board.createTeam(...)` return explicit
   errors (Folia only supports reading/modifying existing objectives/teams; every `registerNewObjective`/
@@ -437,14 +433,15 @@ by the residency cycle or the event thread; dispatched tasks are registered in t
   without it newer servers ignore the player's movement and interactions)
 - `E2E_CLIENT_TRACE=1` prints the fake client's packet sequence and state transitions for cross-version diagnosis
 
-### Measured results (2026-09-26)
+### Measured results (2026-10-24)
 
 - Folia's former deadlock scenario (long synchronous block writes plus an event on the same region): before the
   fix `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog; after the fix
   **`block-bench 6 rows` (~5.5s)** completes with no watchdog and no timeouts
-- `full-folia`: **117 passed** (only the two known platform differences remain: scoreboard objective creation and
-  the missing `PlayerTeleportEvent`)
-- Paper `full`: **119 passed / 0 failed**
+- `full-folia`: **139 passed / 0 failed / 2 skipped** (the two skipped ones are upstream capability gaps: global
+  scoreboard objective creation and the missing `PlayerTeleportEvent`; the `/yeow reload|unload` probes and Folia's
+  event/tab warning data all pass now)
+- Paper `full`: **141 passed / 0 failed**
 
 ## FAQ
 

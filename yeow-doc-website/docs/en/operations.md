@@ -6,7 +6,7 @@
 
 Runtime provides `/yeow` command with Tab completion support:
 
-> **Platform scope**: the `/yeow` management commands are provided by the **Paper-family runtime (`yeow-runtime`)**. The **Folia runtime (`yeow-runtime-folia`) does not provide it yet** — on Folia, deploy plugins by dropping the `.yeow.zip` into `plugins/Yeow/` and restarting the server. Porting the command to Folia is recorded as a follow-up feature.
+> **Platform scope**: `/yeow` is provided by **both the Paper-family runtime (`yeow-runtime`) and the Folia runtime (`yeow-runtime-folia`)** — the dispatch logic lives in core's `AdminCommand` (with Tab completion); each platform only adapts the sender and registers the command. On Folia the command runs on the region/global thread, and reload/unload/budget scaling route themselves to the right thread internally.
 
 > **Permissions**: `yeow.admin` (management commands: load / install / update / unload / uninstall / reload) and `yeow.profile` (performance commands) are both registered by runtime, **granted to OP by default** (can be individually adjusted in permission plugins).
 
