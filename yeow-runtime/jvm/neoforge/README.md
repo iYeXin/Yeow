@@ -133,7 +133,10 @@ NeoForge 没有权限系统，因此**不发明平台策略**，直接收拢到 
   （与 Paper 形状一致）。
 - 预警链路可用：运行时窗口产出后，`heartbeat.timeout` 告警以 `[Yeow/]` 行输出（插件在自旋测试中被判为
   未及时响应，符合预期）。
-- **未覆盖**：真实玩家加入（`playerJoin` / `playerQuit` 的投递）。现有假客户端
-  （`tests/lib/mc.mjs`，minecraft-protocol）在 26.1 的 **configuration 阶段**停住
-  （收到 `custom_payload` ×3 与 `ping` 后不再推进），因此事件只验证了**注册路径**与监听器安装；
-  投递/回写路径与 Paper 共用同一套代码。后续需要支持 26.1 configuration 握手的客户端才能补齐。
+- **事件投递端到端已验证**（补上 26.1 configuration 阶段的 `pong` 应答后，假客户端可完成登录）：
+  - `playerJoin` → `{"joinMessage":"","_eventId":"playerJoin#1","player":"<uuid>"}`
+  - `playerQuit` → `{"quitMessage":"","_eventId":"playerQuit#2","player":"<uuid>"}`
+  - 权限默认策略：`all` → `true`、`none` → `false`、未注册节点 → `false`（离线测试玩家不是 OP）。
+- **注意时序**：订阅要在玩家加入**之前**注册（冒烟插件在 `LOAD` 后 1.5s 注册；客户端应在
+  `SMOKE-RESULT` 出现后再连），否则 `playerJoin` 会早于 `event.subscribe` 而被漏掉——
+  `playerQuit`（3s 后）仍会正常投递。
