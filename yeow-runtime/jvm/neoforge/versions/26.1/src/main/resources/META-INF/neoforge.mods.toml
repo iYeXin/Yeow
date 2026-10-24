@@ -5,26 +5,26 @@ issueTrackerURL="https://github.com/iYeXin/Yeow/issues"
 
 [[mods]]
 modId="yeow"
-# 由 processResources 从 gradle.properties 展开（与 core 的 0.9.0 同版本；概念验证阶段暂不发布）
+# 由 processResources 从版本子工程的 build.gradle 展开（与 core 的版本同号；概念验证阶段不发布）
 version="${mod_version}"
 displayName="Yeow"
 description='''Run Yeow JavaScript / TypeScript plugins on NeoForge.
 
-Experimental proof of concept: server-side only, Minecraft ${minecraft_version}, NeoForge ${neo_version}.
-The Yeow runtime is the prerequisite mod; plugin packages (.yeow.zip) live in the yeow/ directory of the game dir.'''
+Experimental proof of concept, server-side only. The Yeow runtime is the prerequisite mod;
+plugin packages (.yeow.zip) live in the yeow/ directory of the game dir.'''
 authors="iYeXin"
 displayURL="https://github.com/iYeXin/Yeow"
 
 [[dependencies.yeow]]
 modId="neoforge"
 type="required"
-versionRange="[${neo_version},)"
+versionRange="[${mc_line},${mc_upper})"
 ordering="NONE"
 side="SERVER"
 
 [[dependencies.yeow]]
 modId="minecraft"
 type="required"
-versionRange="[${minecraft_version},)"
+versionRange="[${mc_line},${mc_upper})"
 ordering="NONE"
 side="SERVER"

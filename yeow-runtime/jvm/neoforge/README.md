@@ -1,142 +1,161 @@
 # Yeow Runtime · NeoForge（概念验证）
 
-> **状态：概念验证（PoC），不发布。** 只针对 **Minecraft 26.1**（NeoForge `26.1.2.x`）、
-> **仅服务端**功能。目标是验证「同一份 `yeow-runtime-core` + 同一份 `yeow-api` 插件，换一个平台
-> 也能跑」这条链路成立——不是补全所有能力。版本号与运行时一致（`0.9.0`），暂不发布到任何平台。
+> **状态：概念验证（PoC），不发布。** 服务端功能，当前覆盖 Minecraft **26.1 / 26.2 / 26.3**
+> （NeoForge `26.1.2.122` / `26.2.0.93` / `26.3.0.97`）。目标是验证「同一份 `yeow-runtime-core`
+> + 同一份 `yeow-api` 插件，换平台/换 MC 版本也能跑」这条链路成立——不是补全所有能力。
+> 版本号与运行时一致（`0.9.0`）。
 
-## 形态
+## 多版本策略（NeoForge 与 Paper 的根本差异）
 
-| | Paper / Folia | NeoForge（本目录） |
-| --- | --- | --- |
-| 运行时 | 插件 JAR（`plugins/yeow-runtime-<v>.jar`） | **NeoForge 模组**（`mods/yeow-neoforge-<v>.jar`，前置模组） |
-| Yeow 插件 | 模板 JAR 或 `.yeow.zip` | **只有 `.yeow.zip`**（不做模板 JAR：NeoForge 侧没有 Bukkit 插件生命周期可挂） |
-| 插件位置 | `plugins/`、`plugins/Yeow/` | `<gameDir>/yeow/*.yeow.zip` |
-| 运行时数据 | `plugins/Yeow/runtime/` | `<gameDir>/yeow/runtime/` |
-| 插件线程 | 每插件一个 QuickJS 线程 | 同左（引擎层完全共用） |
-| 事件/命令/权限 | Bukkit 事件 / CommandMap / 权限系统 | NeoForge 事件总线 / Brigadier / **Yeow 自己的权限模型** |
+NeoForge 没有 Bukkit 那种跨版本稳定的插件 API：我们的平台层直接编译到 **MC 内部类 + NeoForge**，
+每个 MC 行都可能改名/换包/换签名（26.1 就遇到了 `ResourceLocation`→`Identifier`、权限改
+`PermissionSet`、`BreakEvent` 换包、世界时间改 WorldClock）。因此：
+
+- **一个 MC 行 = 一个运行时 jar**（`yeow-neoforge-<mc>-<yeow版本>.jar`），`mods.toml` 的
+  `versionRange` 锁到该行；这是硬约束，不做跨版本"一个 jar 通吃"。
+- **Yeow 插件包（`.yeow.zip`）仍然只有一份**，跨 Paper/Folia/NeoForge 各版本通用；
+  平台差异通过 `getEnv()`（platform/mc）让插件自行降级。
+- **不为 MC 内部做反射兼容层**：编译期强制 + 版本层薄适配，比运行期反射更早暴露、更少静默坏。
+
+## 分层：common（平台中立）+ versions/<mc>（薄版本层）
 
 ```
-<gameDir>/
-├── mods/yeow-neoforge-0.9.0.jar        ← 本模组（前置）
-├── yeow/                               ← Yeow 数据根（NeoForgeHost.dataFolder）
-│   ├── foo-1.0.0.yeow.zip              ← Yeow 插件包（启动时自动扫描）
-│   └── runtime/config.yml              ← 运行时配置（core 生成/维护）
-└── world/ …                            ← 服务端世界数据（与本模组无关）
+yeow-runtime/jvm/neoforge/
+├── common/                         # 只依赖 core + JDK，**不 import MC/NeoForge**
+│   └── src/main/java/yeow/neoforge/common/
+│       ├── YeowRuntime             门面：装配平台桥 / 调度器 / 事件 / 权限 / 命令 / 任务表
+│       ├── SchedulerCore           三级队列 + tick 预算 + 自旋排空 + Profile 插桩 + 清理
+│       ├── EventDispatcher         订阅表 + eventId + 有界等待 complete + mods 回写
+│       ├── PermissionModel         节点注册表 + onPermissionCheck + 默认值策略
+│       ├── CommandBridge           命令注册表 + 权限判定 + 载荷 + 补全等待 + /yeow
+│       ├── TaskTable               任务 switch（唯一一处；未实现 → 明确错误）
+│       └── spi/                    ServerAccess · McOps · EventAdapter · CommandAdapter · LogSink
+├── versions/
+│   ├── _family26/                  # 26.x 家族共享的版本层（含 @Mod 入口）
+│   │   └── src/main/java/yeow/neoforge/v26/
+│   │       ├── YeowNeoForge        @Mod 入口 + 生命周期 + ServerTickEvent
+│   │       ├── V26ServerAccess     线程/OP/命令同步
+│   │       ├── V26McOps            任务用到的 MC 调用（玩家/世界/方块/时间）
+│   │       ├── V26Events           3 个事件 → Yeow 载荷（含 cancelled 回写）
+│   │       ├── V26Commands         Brigadier 注册/摘除/派发/同步
+│   │       └── Log4jSink           JUL → log4j2（避免与 ConsoleAppender 抢 stdout）
+│   ├── 26.1/  build.gradle + mods.toml
+│   ├── 26.2/  build.gradle + mods.toml
+│   └── 26.3/  build.gradle + mods.toml
+├── test-plugin/                    手写冒烟插件（不依赖 yeow-api）+ pack.ps1 + client.mjs
+├── build.mjs                       按版本构建 / 列出产物
+└── README.md
 ```
 
-## 构建：Gradle 与 Maven 并存
+**界限（改代码前先判断该放哪）**：
 
-本工程是**独立 Gradle 工程**，**不进入** `yeow-runtime/jvm/pom.xml` 的 Maven reactor：
+| 改动 | 位置 |
+| --- | --- |
+| 调度/等待/超时/权限模型/命令协议/任务 switch | `common`（一次改，所有版本生效） |
+| 某个任务真正调用的 MC API | `V26McOps`（或对应版本的 family 目录） |
+| 事件键 ↔ MC 事件的映射、载荷字段 | `V26Events` |
+| Brigadier/sender/命令树 | `V26Commands` |
+| 线程/OP/版本串 | `V26ServerAccess` |
+| JDK 工具链、mappings、`mods.toml` 依赖范围 | `versions/<mc>/build.gradle` + `mods.toml` |
 
-- `mvn install`（在 `yeow-runtime/jvm`）仍然只构建 `core/paper/folia`，行为完全不变；
-- Gradle 侧通过 `mavenLocal()` 消费 `wiki.yexin:yeow-runtime-core:0.9.0`（及其传递依赖
-  `yeow-quickjs` / gson / snakeyaml），编译本模组；
-- 模组 jar 用 `bundle` 配置把这些依赖**展开合并**进 `build/libs/yeow-neoforge-0.9.0.jar`
-  （FML 只加载模组 jar 自身与声明依赖；普通库 jar 不会自动上类路径 —— 合并后
-  `net/minecraft`、`net/neoforged` 的类**不会**被打进去，已在产物上校验）。
+`common` 用 **JDK 21** 编译（26.x 用 JDK 25 消费没问题；未来的 1.20/1.21 也是 JDK 21），
+因此它不会因某个新版本的语言特性把旧版本挡在门外。
+
+## 加一个新 MC 行
+
+1. 复制 `versions/26.1` → `versions/26.4`（改 `neo_version` + `mcLine`/`mcUpper`）；
+2. 若仍属于 26.x 家族（`_family26` 能编译）→ 只改 build.gradle，**零 Java 改动**；
+3. 若家族不兼容 → 把 `_family26` 复制成 `_family27`（或直接放到该版本目录），改版本层代码，
+   在 build.gradle 里把 `srcDir` 指过去（**不要**两个来源目录同时提供同名类）；
+4. `gradle :versions:26.4:build` → 编译错误就是升级清单；
+5. `gradle :versions:26.4:runServer` + 冒烟插件 → `SMOKE-RESULT ok=… fail=…`。
+
+**版本分叉**：只有真正分叉的类才需要单独一份；优先把差异收进 `McOps`/事件映射，而不是整包复制。
+
+**未来的 1.20 / 1.21**：属于 26.1 之前的"有混淆"时代，版本层要额外处理 ModDevGradle 的 mappings
+（`neoForge { … }` 里配 mappings/`parchment`、JDK 21），但 `common` 与四个 SPI 接口不变——
+这正是把它拆出来的原因。
+
+## 构建
 
 ```bash
 # 1) 先让 core 进本地 m2（改了 core 就必须重跑）
 cd yeow-runtime/jvm && mvn -q -DskipTests install && cd -
 
-# 2) 再构建模组（首次会下载 Minecraft/NeoForge 产物，约 2 分钟；之后增量 ~5s）
+# 2) 构建指定 MC 行（首次会下载对应 MC/NeoForge 产物，约 1-2 分钟；之后增量 ~5s）
 cd yeow-runtime/jvm/neoforge
-gradle build            # → build/libs/yeow-neoforge-0.9.0.jar
+gradle :versions:26.1:build      # → versions/26.1/build/libs/yeow-neoforge-26.1-0.9.0.jar
+gradle :versions:26.2:build
+gradle :versions:26.3:build
+node build.mjs                   # 或：一次构建全部并列出产物
+node build.mjs --mc=26.1         # 只构建一个
 ```
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| JDK | **25** | NeoForge 26.1 的硬性要求；`java.toolchain` 已声明，Gradle 自动探测常见安装位置 |
+| JDK | **25**（26.x 版本层）；common 用 **21** | `java.toolchain` 已声明，Gradle 自动探测常见安装位置 |
 | Gradle | 9.x（本机 9.4.1） | ModDevGradle `2.0.148`；仓库未带 wrapper（PoC 不引入二进制） |
-| 网络 | 首次构建需要 | 拉取 NeoForge/Minecraft 产物。代理写在 `gradle.properties`（`systemProp.http(s).proxy*`），并在命令环境里导出 `HTTP(S)_PROXY`（NeoFormRuntime 走 JVM 代理设置） |
+| 网络 | 首次构建需要 | NeoForge/Minecraft 产物。代理在 `gradle.properties`（`systemProp.http(s).proxy*`），另需 `HTTP(S)_PROXY` 供 NeoFormRuntime 使用 |
 
 ## 运行（开发服务器）
 
 ```bash
 cd yeow-runtime/jvm/neoforge
-# 首次：接受 EULA（run/eula.txt），否则服务端启动后立即退出
-gradle runServer --no-daemon --console=plain
-
-# 冒烟插件（手写 JS，不依赖 yeow-api）：打包 → 放进 run/yeow/
-pwsh -File test-plugin/pack.ps1     # → run/yeow/neoforge-smoke-1.0.0.yeow.zip
+gradle :versions:26.1:runServer --no-daemon --console=plain   # gameDir = versions/26.1/run
+pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 → versions/26.1/run/yeow/
 ```
 
-观察点：`[Yeow/]` 运行时日志、`[neoforge-smoke]` 插件日志、`SMOKE-RESULT ok=… fail=… names=…`。
+首次需接受 EULA（`versions/<mc>/run/eula.txt`）。观察点：`[Yeow/]` 运行时日志、
+`[neoforge-smoke]` 插件日志、`SMOKE-RESULT ok=… fail=… names=…`。
+
+假客户端（`test-plugin/client.mjs`）可完成 26.1 的登录（configuration 阶段需回 `pong`，脚本已处理），
+用于验证 `playerJoin` / `playerQuit` 与权限默认策略。
 
 ## 已实现（PoC 范围）
 
 | 层 | 内容 |
 | --- | --- |
-| 平台桥 | `NeoForgeHost`：数据目录 `<gameDir>/yeow`、JUL→log4j 转发（避免两个 writer 抢 stdout 截断行）、`server.isSameThread()` / `server.execute`、`purgePlatformResources`、`syncCommands` |
-| 调度器 | `NeoForgeScheduler`：三级优先级队列，`ServerTickEvent.Post` 每 tick 预算内消费；事件/补全自旋期 `drainDuringWait()` 无预算排空；Profile 插桩（任务耗时 + 队列深度）；卸载清理 |
-| 任务 | `server.getVersion` / `getMaxPlayers` / `getMotd` / `broadcast` / `getTps`(null) / `player.get` / `getAll` / `sendMessage` / `getLocation` / `getHealth` / `setHealth` / `isOnline` / `hasPermission` / `world.getBlock` / `setBlock` / `getTime` / `setTime` |
-| 事件 | `playerJoin` / `playerQuit` / `blockBreak`（`cancelled` 可回写）；拦截（等待 `event.complete`）与只读订阅两种模式 |
-| 命令 | `command.register` / `unregisterAll` / `dispatch` / `tabComplete`（Brigadier 扁平 literal + greedy 参数，语义等价 Bukkit 的 `String[] args`）；`/yeow` 管理命令 |
-| 权限 | `permission.register`（节点+默认值）/ `subscribeCheck` / `unsubscribeCheck` / `complete`；`player.hasPermission` 与命令执行统一走 Yeow 权限模型 |
+| 平台桥 | 数据目录 `<gameDir>/yeow`、游戏线程、JUL→log4j、卸载清理、命令树同步 |
+| 调度器 | 三级优先级队列，每 tick 预算消费；事件/补全自旋排空；Profile 插桩；插件卸载清理 |
+| 任务 | `server.*`（version/maxPlayers/motd/broadcast/tps）、`player.*`（get/getAll/sendMessage/getLocation/getHealth/setHealth/isOnline/hasPermission）、`world.*`（getBlock/setBlock/getTime/setTime） |
+| 事件 | `playerJoin` / `playerQuit` / `blockBreak`（可取消）；拦截 + 只读订阅 |
+| 命令 | `command.register/unregisterAll/dispatch/tabComplete` + `/yeow` |
+| 权限 | `permission.register/subscribeCheck/unsubscribeCheck/complete`；`player.hasPermission` 与命令执行共用 |
 
 ## 权限模型（自洽，不依赖 NeoForge）
 
-NeoForge 没有权限系统，因此**不发明平台策略**，直接收拢到 Yeow 已有的模型：
-
-1. **节点与默认值**：`registerPermission` / `registerCommand` 的 `permission` 把
-   `{ node, default }` 写进运行时注册表（`all` / `op` / `none`，缺省 `op`）。
-2. **判定顺序**（`player.hasPermission`、声明了 `permission` 的插件命令、`/yeow` 之外的一切）：
-   1. 询问 `onPermissionCheck` 订阅者（`permission.subscribeCheck`）——权限管理插件可返回任意逻辑，
-      支持 async；
-   2. **没人回答**（未注册检查器或返回空值）→ 按**节点默认值**：`all` → 允许、`none` → 拒绝、
-      `op` → 26.1 的 OP 级权限（`COMMANDS_GAMEMASTER`），未注册节点按 `op`；
-   3. 控制台恒为允许（与 Paper 一致）。
-3. `/yeow` 管理命令用原版 OP 级判定（引导性质，不能依赖插件）。
-4. 多个检查器都回答时以**最后一个**为准（与 Paper 相同，不保证顺序）。
+1. **节点与默认值**：`registerPermission` / `registerCommand` 把 `{node, default}` 写进注册表
+   （`all` / `op` / `none`，缺省 `op`）。
+2. **判定顺序**：`onPermissionCheck` 订阅者优先（权限管理插件，可 async）→ 无人回答则按**节点默认值**
+   （`all` 允许、`none` 拒绝、`op` 用 26.1 的 `PermissionSet` 判 OP；未注册按 `op`）→ 控制台恒允许。
+3. 多个检查器都回答时以**最后一个**为准（与 Paper 一致）。
+4. `/yeow` 用原版 OP 级判定（引导性，不能依赖插件）。
 
 ## 扩展原则：可以暂时不做，但不能「做不到」
 
-规范全覆盖是目标，PoC 只是先做一小撮。约定：
+- 未实现的任务返回明确错误（`Not implemented on neoforge: <type>`），绝不静默 null/假结果。
+- 每个暂缺能力都要有可落地映射（例：世界时间用 WorldClock；插件命令用 Brigadier）。
+- 尚未实现（都有映射路径，属工作量）：`entity.*`、`player.*` 其余读写、`inventory`/`scoreboard`/`pdc`/
+  `bossbar`/`recipe`/`service.registerNative`、`world` 其余查询（天气/边界/区块）、`server.setMotd`。
 
-- 未实现的任务**返回明确的错误对象**（`Not implemented on neoforge: <type>`），绝不静默返回
-  `null` 或假结果——插件侧能立刻看到"平台未实现"，而不是行为诡异。
-- 每个"暂时不做"的能力都必须有**可落地的平台映射**，不允许因为 26.1 的 API 变化就变成死路。
-  两个已验证的例子：
-  - **世界时间**：26.1 移除了 `LevelData#getDayTime`，改为 **WorldClock** ——
-    读 `Level#getOverworldClockTime()`、写 `ServerClockManager#setTotalTicks(WorldClocks.OVERWORLD)`，
-    `world.getTime` / `world.setTime` 已按此实现；
-  - **插件命令**：Bukkit 的 `CommandMap` 在 NeoForge 不存在，但 Brigadier 的
-    `CommandDispatcher` 在服务端运行时可增删节点，`command.register` 已按此实现（含 Tab 补全）。
+## 26.1 的变化与坑
 
-尚未实现（都有明确映射路径，属工作量而非能力缺失）：`entity.*`、`player.*` 的其余 setter/getter、
-`inventory` / `scoreboard` / `pdc` / `bossbar` / `recipe`、`service.registerNative`、`world` 的
-其余查询（tick 时间、天气、边界、区块）、`server.setMotd` 等。
+1. **无混淆**：`enable { disableRecompilation = true }` 直接编译 patched 产物，不需要 mappings。
+2. **`ResourceLocation` → `Identifier`**；`Registry#get(Identifier)` 返回 `Optional<Holder>`，取方块用 `getValue`。
+3. **权限模型重写**：`CommandSourceStack` 无 `hasPermission(int)`，改 `permissions().hasPermission(Permissions.…)`。
+4. **方块破坏事件挪包**：`event.level.block.BreakBlockEvent`（`ICancellableEvent`）。
+5. **世界时间改为 WorldClock**：`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`。
+6. **FML 只加载模组 jar**：core/common/quickjs/gson/snakeyaml 必须合并进模组 jar。
+7. **控制台只有一个 writer**：JUL 直接写 `System.out` 会与 log4j 的 ConsoleAppender 互相截断——转发 log4j。
 
-## 26.1 的变化与坑（本次踩到的）
+## 验证记录（2026-10-24）
 
-1. **无混淆**：MC 26.1 起不再混淆，ModDevGradle 用 `enable { disableRecompilation = true }` 直接
-   编译 patched 产物；开发模式不再需要 mappings。
-2. **`ResourceLocation` → `Identifier`**（`net.minecraft.resources.Identifier`）；
-   `Registry#get(Identifier)` 返回 `Optional<Holder.Reference<T>>`，取方块用 `getValue(id)`。
-3. **权限模型重写**：`CommandSourceStack` 没有 `hasPermission(int)`，改为
-   `permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)`（`PermissionSet`）。
-4. **方块破坏事件挪包**：`BlockEvent.BreakEvent` → `net.neoforged.neoforge.event.level.block.BreakBlockEvent`
-   （实现 `ICancellableEvent`，`setCanceled`）。
-5. **世界时间改为 WorldClock**：见上节；`LevelData` 只剩 `getGameTime()`。
-6. **FML 只加载模组 jar**：core/quickjs/gson/snakeyaml 必须合并进模组 jar，否则 `NoClassDefFoundError`。
-7. **控制台输出只有一个 writer**：不要让 JUL 直接写 `System.out`（会与 log4j 的 ConsoleAppender
-   互相截断，实测日志行在句子中间被切断）——本实现转发到同名 log4j logger。
-
-## 验证记录（2026-10-24，1.21.4→26.1.2 环境）
-
-- `gradle build` 成功；产物 `yeow-neoforge-0.9.0.jar` 内校验：无 `net/minecraft`、
-  无 `net/neoforged` 类泄漏，含 core 类、12 个 mod 类、QuickJS 原生库、`META-INF/neoforge.mods.toml`。
-- `gradle runServer` 启动 26.1.2 + NeoForge 26.1.2.122：插件被扫描并加载，JS 线程执行
-  `main.js` / `LOAD` 回调，**12/12** 冒烟断言通过（任务往返、未实现任务的明确错误、
-  世界时间的读/写/回读、命令注册 + 控制台派发、事件订阅）。
-- 命令执行载荷：`{"sender":{"name":"Server","uuid":"CONSOLE","isPlayer":false},"args":["hello","world"],"label":"poccmd"}`
-  （与 Paper 形状一致）。
-- 预警链路可用：运行时窗口产出后，`heartbeat.timeout` 告警以 `[Yeow/]` 行输出（插件在自旋测试中被判为
-  未及时响应，符合预期）。
-- **事件投递端到端已验证**（补上 26.1 configuration 阶段的 `pong` 应答后，假客户端可完成登录）：
-  - `playerJoin` → `{"joinMessage":"","_eventId":"playerJoin#1","player":"<uuid>"}`
-  - `playerQuit` → `{"quitMessage":"","_eventId":"playerQuit#2","player":"<uuid>"}`
-  - 权限默认策略：`all` → `true`、`none` → `false`、未注册节点 → `false`（离线测试玩家不是 OP）。
-- **注意时序**：订阅要在玩家加入**之前**注册（冒烟插件在 `LOAD` 后 1.5s 注册；客户端应在
-  `SMOKE-RESULT` 出现后再连），否则 `playerJoin` 会早于 `event.subscribe` 而被漏掉——
-  `playerQuit`（3s 后）仍会正常投递。
+- `gradle :versions:26.1:build` / `26.2` / `26.3` 全部成功；三个版本**共用同一份**
+  `_family26` 源码（0 Java 改动即通过编译）——分层成立。
+- 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过（任务往返、未实现任务错误、
+  世界时间读/写/回读、命令注册 + 控制台派发、事件订阅），命令载荷与 Paper 同形。
+- 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
+  含 core/common 类（26.3：common 25 + 版本层 7）、QuickJS 原生库、`META-INF/neoforge.mods.toml`
+  （版本范围锁到各自 MC 行，如 26.3 → `[26.3,26.4)`）。
+- 26.1 额外验证：`playerJoin`/`playerQuit` 端到端投递（假客户端补 configuration 阶段 `pong` 后）；
+  权限默认策略 `all`→true、`none`→false、未注册→false；预警链路（`heartbeat.timeout`）可用。

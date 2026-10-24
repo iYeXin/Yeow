@@ -1,4 +1,4 @@
-package yeow.neoforge;
+package yeow.neoforge.common;
 
 import com.google.gson.JsonObject;
 import yeow.TaskScheduler;
@@ -17,21 +17,16 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * NeoForge 平台调度器：三级优先级队列 + **服务端主线程每 tick 消费**（Paper 模型的简化版）。
+ * 平台中立的调度器：三级优先级队列 + **每 tick 预算内消费**（与 Paper 同模型；NeoForge 只有一个服务端线程）。
  *
- * <p>为什么不是 Folia 那套：NeoForge（Minecraft 服务端）只有一个 tick 线程，没有区域并行；
- * 任务只在主线程执行，因此「入队 → 每 tick 预算内就地执行」即可，不需要投递/在途表/驻留迁移。
+ * <p>版本层只负责"每 tick 调一次 {@link #tick()}"（26.x：`ServerTickEvent.Post`），
+ * 以及"事件/补全等待期间调 {@link #drainDuringWait()}"。队列、预算、Profile 插桩、清理都在这里。
  *
- * <p>与 Paper 的差异（PoC 范围）：
- * <ul>
- *   <li>不做 {@code BudgetScaler} 自动扩容与 idle-spin（收益有限，先验证可行性）；</li>
- *   <li>不做 NORMAL→LOW 高频自动降级（提交侧无频率统计）；</li>
- *   <li>保留**事件自旋排空** {@link #drainDuringWait()}：事件回调等待 JS 的 {@code event.complete}
- *       期间必须继续消费队列，否则完成帧排不到 → 每次事件等满超时。</li>
- * </ul>
+ * <p>与 Paper 的差异（PoC 范围）：没有 `BudgetScaler` 自动扩容、没有 NORMAL→LOW 高频降级、
+ * 没有 idle-spin——这些是 Paper 侧针对其主线程 pump 的优化，需要时再按同样口径补。
  */
-public final class NeoForgeScheduler implements TaskScheduler {
-    private static final Logger LOG = Logger.getLogger("Yeow");
+public final class SchedulerCore implements TaskScheduler {
+    private static final Logger LOG = Logging.logger();
     private static final long LOW_QUEUE_WARN_THRESHOLD = 100_000;
 
     private final ConcurrentLinkedQueue<PendingTask> highPool = new ConcurrentLinkedQueue<>();
@@ -39,6 +34,7 @@ public final class NeoForgeScheduler implements TaskScheduler {
     private final ConcurrentLinkedQueue<PendingTask> lowPool = new ConcurrentLinkedQueue<>();
 
     private final YeowConfig config;
+    private final TaskExecutor executor;
     private volatile ProfileSink sink;
     private volatile boolean running = false;
     private long lastLowQueueWarnMs = 0;
@@ -49,8 +45,9 @@ public final class NeoForgeScheduler implements TaskScheduler {
         boolean isAsync() { return callback != null; }
     }
 
-    public NeoForgeScheduler(YeowConfig config) {
+    public SchedulerCore(YeowConfig config, TaskExecutor executor) {
         this.config = config;
+        this.executor = executor;
     }
 
     /** 注入 Profile 插桩接口（null 表示关闭，零开销）。 */
@@ -84,15 +81,15 @@ public final class NeoForgeScheduler implements TaskScheduler {
         return switch (p) { case HIGH -> highPool; case LOW -> lowPool; default -> normalPool; };
     }
 
-    // ── 每 tick 消费（ServerTickEvent.Post 驱动） ────────────────────
+    // ── 每 tick 消费（版本层驱动） ──────────────────────────────────
 
-    /** 服务端主线程每 tick 末尾调用：预算内按 HIGH → NORMAL → LOW 消费，然后上报 Profile 指标。 */
+    /** 服务端主线程每 tick 调用：预算内按 HIGH → NORMAL → LOW 消费，然后上报 Profile 指标。 */
     public void tick() {
         long t0 = System.nanoTime();
         try {
             drain(t0 + config.tickBudgetNs());
         } catch (Throwable t) {
-            // 顶层保护：本方法由 ServerTickEvent.Post 调用，异常逃出去会让后续 tick 全部中断
+            // 顶层保护：本方法由平台 tick 事件调用，异常逃出去会让后续 tick 全部中断
             LOG.log(Level.SEVERE, "scheduler tick failed — tick skipped", t);
         }
         tickInstrumentation(t0);
@@ -100,7 +97,7 @@ public final class NeoForgeScheduler implements TaskScheduler {
 
     /**
      * 事件/补全自旋期间调用（调用方为服务端主线程）：**无预算**排空三级池，
-     * 让 JS 侧发回的 {@code event.complete} 能立即执行。
+     * 让 JS 侧发回的 `event.complete` / `command.tabComplete` 能立即执行。
      */
     public void drainDuringWait() {
         drain(Long.MAX_VALUE);
@@ -121,7 +118,7 @@ public final class NeoForgeScheduler implements TaskScheduler {
         long startNs = System.nanoTime();
         Object result;
         try {
-            result = NeoForgeTasks.execute(t.taskType(), t.params());
+            result = executor.execute(t.taskType(), t.params());
         } catch (Exception e) {
             result = errObject(e, t.taskType());
         }
@@ -144,7 +141,7 @@ public final class NeoForgeScheduler implements TaskScheduler {
     }
 
     /** 错误对象：与 Paper/Folia 同形（JS 侧 task.ts 在 reject 时展示 stack）。 */
-    static Map<String, Object> errObject(Exception e, String taskType) {
+    public static Map<String, Object> errObject(Exception e, String taskType) {
         var err = new LinkedHashMap<String, Object>();
         err.put("err", e.getMessage() != null ? e.getMessage() : e.toString());
         err.put("type", e.getClass().getSimpleName());
@@ -188,5 +185,3 @@ public final class NeoForgeScheduler implements TaskScheduler {
         }
     }
 }
-
-

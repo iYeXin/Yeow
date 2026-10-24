@@ -91,3 +91,6 @@ yeow-runtime/jvm/neoforge/run/
 yeow-runtime/jvm/neoforge/build/
 yeow-runtime/jvm/neoforge/.gradle/
 yeow-runtime/jvm/neoforge/test-plugin/.stage/
+
+# NeoForge 多版本工程的运行目录（每个 MC 行一个）
+yeow-runtime/jvm/neoforge/versions/*/run/

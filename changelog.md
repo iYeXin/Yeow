@@ -117,16 +117,18 @@
 
 **NeoForge 概念验证（新平台，0.9.0，不发布）**
 
-- **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148` + MC 26.1.2 /
-  NeoForge `26.1.2.122`），不进 Maven reactor——`mvn install` 仍只构建 core/paper/folia，
-  Gradle 侧从 `mavenLocal()` 消费 `yeow-runtime-core` 并把 core/quickjs/gson/snakeyaml **合并进模组 jar**
-  （FML 只加载模组 jar；产物已校验无 `net/minecraft`、`net/neoforged` 类泄漏）。
+- **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148`），不进 Maven reactor——
+  `mvn install` 仍只构建 core/paper/folia，Gradle 侧从 `mavenLocal()` 消费 `yeow-runtime-core`。
+- **多版本分层（一个 MC 行一个 jar）**：NeoForge 没有 Bukkit 那种跨版本稳定的插件 API（平台层直接编译到
+  MC 内部类），因此 `yeow-neoforge-<mc>-<v>.jar` 按 MC 行发布、`mods.toml` 的 `versionRange` 锁到该行；
+  **插件包 `.yeow.zip` 仍然只有一份**，跨 Paper/Folia/NeoForge 通用。结构：
+  `common/`（平台中立：调度器 / 事件等待 / 权限模型 / 命令注册表 / 任务 switch，**不 import MC**）+
+  `versions/_family26/`（26.x 家族共享的版本层：@Mod 入口 + 4 个 SPI 实现）+
+  `versions/<mc>/`（仅 `build.gradle` + `mods.toml`）。当前矩阵 **26.1 / 26.2 / 26.3**。
 - **形态**：运行时是 NeoForge **模组**（前置），Yeow 插件**只有 `.yeow.zip`**（不做模板 JAR），
   放在 `<gameDir>/yeow/` 并由启动扫描加载；数据根与 `runtime/config.yml` 也在该目录。
-- **平台适配**：`NeoForgeHost`（数据目录/游戏线程/JUL→log4j 转发）、`NeoForgeScheduler`
-  （`ServerTickEvent.Post` 每 tick 预算消费 + 事件/补全自旋排空 + Profile 插桩）、
-  `NeoForgeTasks`、`NeoForgeEventBridge`（`playerJoin` / `playerQuit` / `blockBreak`，含 `cancelled` 回写）、
-  `NeoForgeCommandBridge`（Brigadier，`command.register/unregisterAll/dispatch/tabComplete` + `/yeow`）。
+- **平台适配**：版本层 5 个文件（入口 / `ServerAccess` / `McOps` / `Events` / `Commands` + log4j sink）；
+  其余全在 common（`SchedulerCore` / `EventDispatcher` / `PermissionModel` / `CommandBridge` / `TaskTable`）。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
@@ -136,11 +138,13 @@
   `BlockEvent.BreakEvent`→`event.level.block.BreakBlockEvent`、世界时间改为 **WorldClock**
   （`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`，因此 `world.getTime/setTime` 照常实现）。
 - **原则**：规范全覆盖是目标；未实现的任务返回明确错误（`Not implemented on neoforge: …`），
-  且每个暂缺能力都必须有可落地映射，不允许因 26.1 API 变化变成死路。
-- **验证**：`gradle build` 成功；`gradle runServer` 启动 26.1.2 + NeoForge 26.1.2.122，插件加载并
-  **12/12** 冒烟断言通过（任务往返、未实现任务错误、世界时间读/写/回读、命令注册 + 控制台派发、
-  事件订阅），命令载荷形状与 Paper 一致。**未覆盖**：真实玩家加入的事件投递——现有假客户端在
-  26.1 的 configuration 阶段停住（收到 `custom_payload`/`ping` 后不再推进），事件只验证了注册路径。
+  且每个暂缺能力都必须有可落地映射，不允许因 API 变化变成死路。
+- **验证**：三个 MC 行**共用同一份** `_family26` 源码、零 Java 改动即编译通过；
+  `gradle :versions:{26.1,26.2,26.3}:build` 全绿，产物校验无 `net/minecraft`、`net/neoforged` 类泄漏；
+  三条 `runServer` 冒烟各 **12/12** 通过（任务往返、未实现任务错误、世界时间读/写/回读、
+  命令注册 + 控制台派发、事件订阅），命令载荷与 Paper 同形；26.1 另验证了 `playerJoin`/`playerQuit`
+  端到端投递（假客户端补 configuration 阶段 `pong` 后）与权限默认策略 `all`→true、`none`→false、
+  未注册→false。
 
 **脚手架（create-yeow）**
 

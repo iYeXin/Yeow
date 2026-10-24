@@ -1,0 +1,75 @@
+// 26.x 版本层：薄适配（宿主生命周期 + 4 个接口实现）。
+//
+// 源码来自 `../_family26`（26.x 家族共享）；若某个版本真的需要分叉，把类复制到
+// `src/main/java` 并删掉下面的 srcDir 行即可（详见 README「版本分叉」）。
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+// NeoForge 26.1（MC 26.1）要求 JDK 25
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+sourceSets.main.java.srcDir project.file('../_family26/src/main/java')
+
+neoForge {
+    enable {
+        version = '26.1.2.122'
+        // 概念验证只需要能编译/能跑：跳过反编译-重编译流水线（26.1 起 MC 不再混淆）
+        disableRecompilation = true
+    }
+    runs {
+        server {
+            server()
+            gameDirectory = project.file('run')
+            programArgument('--nogui')
+            systemProperty('yeow.dev', 'false')
+        }
+    }
+    mods {
+        yeowRuntime { sourceSet sourceSets.main }
+    }
+}
+
+// 打进模组 jar 的运行时依赖（core + common + quickjs + gson/snakeyaml）。
+// 不用 runtimeClasspath：它会包含 NeoForge/Minecraft 的类。
+configurations {
+    bundle
+    implementation.extendsFrom bundle
+}
+
+dependencies {
+    implementation project(':common')
+    bundle project(':common')
+    bundle "wiki.yexin:yeow-runtime-core:${project.yeow_version}"
+}
+
+def mcLine = '26.1'
+def mcUpper = '26.2'
+
+tasks.named('processResources', ProcessResources) {
+    var props = [mod_version: project.version, mc_line: mcLine, mc_upper: mcUpper]
+    inputs.properties(props)
+    filesMatching(['META-INF/neoforge.mods.toml']) { expand(props) }
+}
+
+tasks.named('jar', Jar) {
+    // bundle 里有 project(':common') 的 jar —— 显式声明任务依赖
+    dependsOn configurations.bundle
+    archiveBaseName = "yeow-neoforge-${mcLine}"
+    manifest {
+        attributes('Implementation-Version': project.version,
+                   'Implementation-Title': 'Yeow NeoForge Runtime',
+                   'FMLModType': 'MOD')
+    }
+    from({ configurations.bundle.collect { it.isDirectory() ? it : zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'module-info.class'
+        exclude 'META-INF/versions/*/module-info.class'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+

@@ -1,0 +1,17 @@
+// 平台中立层：只依赖 core + JDK，**不 import 任何 MC/NeoForge 类**。
+//
+// 这一层承载 80% 的业务（调度器、事件分发等待、权限模型、命令注册表、任务表）。
+// 版本层只实现 4 个接口：ServerAccess / McOps / EventAdapter / CommandAdapter。
+plugins {
+    id 'java-library'
+}
+
+// 用 JDK 21 编译：既能被 26.x（JDK 25）消费，也能被未来的 1.20/1.21（JDK 21）消费。
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+dependencies {
+    // core 的传递依赖（quickjs/gson/snakeyaml）用 api 暴露给版本层
+    api "wiki.yexin:yeow-runtime-core:${project.yeow_version}"
+}

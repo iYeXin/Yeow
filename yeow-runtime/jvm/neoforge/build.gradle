@@ -1,83 +1,11 @@
-// Yeow 运行时 · NeoForge 平台（概念验证）
-//
-// 与 Maven 并存的方式：本工程**独立**于 yeow-runtime/jvm 的 Maven reactor，
-// 通过 mavenLocal() 消费 `wiki.yexin:yeow-runtime-core:<yeow_version>`（由 `mvn install` 产出）。
-// 因此 core/paper/folia 的 Maven 构建不受影响，本工程也不参与 `mvn install`。
-plugins {
-    id 'java'
-    id 'net.neoforged.moddev' version '2.0.148'
-}
+// 根工程：只做公共配置；各版本子工程自带 neo_version / JDK 工具链 / mods.toml。
+allprojects {
+    group = 'wiki.yexin'
+    version = findProperty('mod_version') ?: '0.9.0'
 
-group = 'wiki.yexin'
-version = project.mod_version
-base { archivesName = 'yeow-neoforge' }
-
-java {
-    // NeoForge 26.1（MC 26.1）要求 JDK 25：见 https://docs.neoforged.net/docs/gettingstarted/
-    toolchain { languageVersion = JavaLanguageVersion.of(25) }
-}
-
-repositories {
-    mavenLocal()   // yeow-runtime-core / yeow-quickjs（mvn install 的产物）
-    mavenCentral() // gson / snakeyaml（core 的传递依赖）
-    maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
-}
-
-neoForge {
-    enable {
-        version = project.neo_version
-        // 概念验证只需要能编译/能跑：跳过反编译-重编译流水线（26.1 起 Minecraft 不再混淆，
-        // 开发模式直接用官方名，因此不需要任何 mappings）。
-        disableRecompilation = true
+    repositories {
+        mavenLocal()   // yeow-runtime-core / yeow-quickjs（mvn install 的产物）
+        mavenCentral()
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
     }
-    runs {
-        server {
-            server()
-            gameDirectory = project.file('run')
-            programArgument('--nogui')
-            // 概念验证：把 Yeow 的调试日志级别调低，方便看插件生命周期
-            systemProperty('yeow.dev', 'false')
-        }
-    }
-    mods {
-        yeowRuntime { sourceSet sourceSets.main }
-    }
-}
-
-// 需要**打进模组 jar** 的运行时依赖（core + QuickJS 桥 + gson/snakeyaml）。
-// 独立配置而不是直接用 runtimeClasspath：后者包含 NeoForge/Minecraft 的类，打进去会污染模组。
-configurations {
-    bundle
-    implementation.extendsFrom bundle
-}
-
-dependencies {
-    bundle "wiki.yexin:yeow-runtime-core:${project.yeow_version}"
-}
-
-tasks.named('processResources', ProcessResources) {
-    // neoforge.mods.toml 里的 ${file.jarVersion} 由 jar manifest 的 Implementation-Version 提供
-    var props = [mod_version: project.version, minecraft_version: project.minecraft_version,
-                 neo_version: project.neo_version]
-    inputs.properties(props)
-    filesMatching(['META-INF/neoforge.mods.toml']) {
-        expand(props)
-    }
-}
-
-tasks.named('jar', Jar) {
-    manifest {
-        attributes('Implementation-Version': project.version,
-                   'Implementation-Title': 'Yeow NeoForge Runtime',
-                   'FMLModType': 'MOD')
-    }
-    // 把 core/quickjs/gson/snakeyaml 展开合并进模组 jar —— FML 只加载模组 jar 自身与
-    // 声明的依赖，普通库 jar 不会被自动放到类路径上（故不能只声明 implementation）。
-    from({ configurations.bundle.collect { it.isDirectory() ? it : zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'module-info.class'
-        exclude 'META-INF/versions/*/module-info.class'
-    }
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
