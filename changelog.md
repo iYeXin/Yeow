@@ -137,6 +137,17 @@
   （取方块用 `getValue`）、`CommandSourceStack` 改为 `permissions().hasPermission(Permissions.…)`、
   `BlockEvent.BreakEvent`→`event.level.block.BreakBlockEvent`、世界时间改为 **WorldClock**
   （`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`，因此 `world.getTime/setTime` 照常实现）。
+- **e2e 接入（`full-neoforge`）**：新增 `tests/e2e/adapters/neoforge.mjs`——用 **Gradle 开发服务器**
+  启动（无独立 server jar，`-PyeowRunDir=<隔离目录>`），插件包直放 `<gameDir>/yeow/`，
+  插件数据目录 `<gameDir>/plugins/<name>`、运行时配置 `<gameDir>/yeow/runtime/config.yml`；
+  版本参数 `--mc-version=26.1.2` 映射到 MC 行。**Gradle 不转发 stdin ⇒ 无控制台通道**，
+  套件显式跳过 `/yeow` 相关探针（RCON 是后续补齐方式）。首跑 69/67；补 `world.get`、
+  **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
+  后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
+  与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
+- **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
+  `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
+  触发假的 `scheduler.saturated`（e2e 实测暴露）。
 - **原则**：规范全覆盖是目标；未实现的任务返回明确错误（`Not implemented on neoforge: …`），
   且每个暂缺能力都必须有可落地映射，不允许因 API 变化变成死路。
 - **验证**：三个 MC 行**共用同一份** `_family26` 源码、零 Java 改动即编译通过；

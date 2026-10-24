@@ -64,6 +64,15 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     disableChatSigning: true,
   });
 
+  // NeoForge 26.x 的 configuration 阶段会发 `ping`，客户端必须回 `pong` 才会收到
+  // `finish_configuration`；minecraft-protocol 对该版本未自动应答。Paper/Folia 不发该包，
+  // 因此这个监应对它们无副作用（没有事件就永远不会回包）。
+  for (const ev of ['ping', 'config_ping']) {
+    client.on(ev, (payload) => {
+      try { client.write('pong', payload ?? {}); } catch { /* 包名不匹配则忽略 */ }
+    });
+  }
+
   const seen = new Map();
   const waiters = [];
   const record = (name, payload) => {

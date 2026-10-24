@@ -14,6 +14,7 @@ import { runSuite } from './suite.mjs';
 import { clientVersionFor } from './versions.mjs';
 import { paperAdapter } from './adapters/paper.mjs';
 import { foliaAdapter } from './adapters/folia.mjs';
+import { neoforgeAdapter } from './adapters/neoforge.mjs';
 import { color, stripAnsi } from '../lib/theme.mjs';
 import { createReport } from '../lib/report.mjs';
 
@@ -104,7 +105,8 @@ const opts = {
   // 服务器目录**按版本隔离**：不同版本的服务器各自写入 config/versions/libraries，复用同一目录会把
   // 新版本的配置带进旧版（实测 1.19.4 因 server 目录里 paper-world-defaults.yml 的 `default` 占位值
   // 在启动阶段抛 NumberFormatException 直接退出）；同时也避免并发运行争抢同一目录（EPERM）。
-  serverDir: resolve(arg('server', join(HERE, '.work', `${PLATFORM === 'folia' ? 'server-folia' : 'server'}-${MC_VERSION}`))),
+  serverDir: resolve(arg('server', join(HERE, '.work',
+    `${PLATFORM === 'folia' ? 'server-folia' : PLATFORM === 'neoforge' ? 'server-neoforge' : 'server'}-${MC_VERSION}`))),
   serverArg: arg('server-jar', arg('paper', null)), // --paper 为历史别名
   runtimeArg: arg('runtime', null),
   port: PORT,
@@ -136,8 +138,16 @@ const ADAPTER_NOTES = {
     'Folia 禁止在区域线程内同步传送（Player#teleport 抛 Must use teleportAsync）。',
   ],
   paper: [],
+  neoforge: [
+    '概念验证：只实现了一小部分任务/事件/命令（见 yeow-runtime/jvm/neoforge/README.md），未实现的任务返回 "Not implemented on neoforge"。',
+    '没有 Bukkit 权限系统：权限走 Yeow 模型（onPermissionCheck → 节点默认值），/yeow 用 OP 等级判定。',
+    '世界名用维度路径（overworld / the_nether / the_end），与 Bukkit 的 world / world_nether 不同。',
+    '服务器由 Gradle 开发模式启动（无独立 server jar），首次运行会先编译，启动耗时高于 Paper/Folia。',
+  ],
 };
-const adapter = PLATFORM === 'folia' ? foliaAdapter() : paperAdapter();
+const adapter = PLATFORM === 'folia' ? foliaAdapter()
+  : PLATFORM === 'neoforge' ? neoforgeAdapter()
+  : paperAdapter();
 opts.notes = ADAPTER_NOTES[adapter.name] ?? []; // → 报告"平台已知差异"专区
 try {
   process.exit(await runSuite(adapter, opts));

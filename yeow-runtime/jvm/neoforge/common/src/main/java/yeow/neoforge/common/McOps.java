@@ -59,4 +59,10 @@ public interface McOps {
 
     /** 已知世界名（错误信息/解析用）。 */
     List<String> worlds();
+
+    /** `world.get`：`{name}`；世界不存在返回 null（与 Paper 一致）。 */
+    Map<String, Object> worldGet(String name);
+
+    /** `world.getAll`：[{name}]。 */
+    List<Map<String, Object>> worldAll();
 }

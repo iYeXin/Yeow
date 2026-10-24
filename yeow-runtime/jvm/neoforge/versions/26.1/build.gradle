@@ -23,7 +23,8 @@ neoForge {
     runs {
         server {
             server()
-            gameDirectory = project.file('run')
+            // 允许 e2e 适配器把 gameDir 指到隔离目录（-PyeowRunDir=<abs>），避免每次运行共用 versions/<mc>/run
+            gameDirectory = project.findProperty('yeowRunDir') ? project.file(project.findProperty('yeowRunDir')) : project.file('run')
             programArgument('--nogui')
             systemProperty('yeow.dev', 'false')
         }
@@ -72,4 +73,5 @@ tasks.named('jar', Jar) {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
 

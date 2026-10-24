@@ -159,3 +159,20 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   （版本范围锁到各自 MC 行，如 26.3 → `[26.3,26.4)`）。
 - 26.1 额外验证：`playerJoin`/`playerQuit` 端到端投递（假客户端补 configuration 阶段 `pong` 后）；
   权限默认策略 `all`→true、`none`→false、未注册→false；预警链路（`heartbeat.timeout`）可用。
+
+## e2e（测试套件）
+
+NeoForge 已接入仓库的 e2e 套件（适配器 `tests/e2e/adapters/neoforge.mjs`）：
+
+```bash
+node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=300 \
+  --java-home="C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot"
+```
+
+- 用 **Gradle 开发服务器**启动（无独立 server jar），gameDir 指到 `tests/e2e/.work/server-neoforge-<mc>/`
+  （`-PyeowRunDir=<abs>`），插件包放 `<gameDir>/yeow/`；
+- 插件数据目录 = `<gameDir>/plugins/<name>/`（core 的平台无关约定），运行时数据仍是 `<gameDir>/yeow/`；
+- **无控制台通道**：Gradle 不转发 stdin → 套件跳过 `/yeow` 相关探针（RCON 是后续补齐方式）；
+- 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
+  `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
+  这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。

@@ -129,6 +129,24 @@ final class V26McOps implements McOps {
         return out;
     }
 
+    @Override public Map<String, Object> worldGet(String name) {
+        var s = server();
+        if (name == null || name.isEmpty()) return Map.of("name", levelName(s.overworld()));
+        for (var lvl : s.getAllLevels()) {
+            if (name.equals(levelName(lvl)) || name.equals(rawLevelName(lvl))
+                || name.equals(lvl.dimension().identifier().toString())) {
+                return Map.of("name", levelName(lvl));
+            }
+        }
+        return null;
+    }
+
+    @Override public List<Map<String, Object>> worldAll() {
+        var out = new ArrayList<Map<String, Object>>();
+        for (var l : server().getAllLevels()) out.add(Map.of("name", levelName(l)));
+        return out;
+    }
+
     // ── 解析辅助 ───────────────────────────────────────────────────
 
     private static Map<String, Object> playerMap(ServerPlayer pl) {
@@ -146,15 +164,31 @@ final class V26McOps implements McOps {
         return pl;
     }
 
-    /** 世界解析：按维度路径（overworld / the_nether / the_end）或完整 id；缺省主世界。 */
+    /** 世界解析：维度路径（overworld / the_nether / the_end）、**Bukkit 别名**（world / world_nether /
+     *  world_the_end）或完整 id；缺省主世界。 */
     static ServerLevel level(String name) {
         var s = server();
         if (name == null || name.isEmpty()) return s.overworld();
         for (var lvl : s.getAllLevels()) {
-            if (name.equals(levelName(lvl)) || name.equals(lvl.dimension().identifier().toString())) return lvl;
+            if (name.equals(levelName(lvl)) || name.equals(rawLevelName(lvl))
+                || name.equals(lvl.dimension().identifier().toString())) return lvl;
         }
         throw new IllegalArgumentException("World not found: " + name);
     }
 
-    static String levelName(Level level) { return level.dimension().identifier().getPath(); }
+    /**
+     * 对外的世界名：用 **Bukkit 别名**（world / world_nether / world_the_end），与 Paper 一致——
+     * `yeow-api` 的插件按这个名字回填 `world.getBlock` 等任务，跨平台时才不会出现"世界找不到"。
+     */
+    static String levelName(Level level) {
+        return switch (rawLevelName(level)) {
+            case "overworld" -> "world";
+            case "the_nether" -> "world_nether";
+            case "the_end" -> "world_the_end";
+            default -> rawLevelName(level);
+        };
+    }
+
+    /** 维度路径（overworld / the_nether / the_end）。 */
+    static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }

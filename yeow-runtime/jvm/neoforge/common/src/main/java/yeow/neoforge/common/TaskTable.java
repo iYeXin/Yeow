@@ -109,6 +109,8 @@ public final class TaskTable implements TaskExecutor {
             }
 
             // ── world ────────────────────────────────────────────────
+            case "world.get" -> ops.worldGet(world(p));
+            case "world.getAll" -> ops.worldAll();
             case "world.getBlock" -> ops.block(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
             case "world.setBlock" -> ops.setBlock(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt(),
                 p.get("blockType").getAsString());

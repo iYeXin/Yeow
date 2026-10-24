@@ -10,13 +10,8 @@ const holdMs = Number(process.env.HOLD_MS || 3000);
 const c = connectFake({ host: '127.0.0.1', port, username, version });
 
 // 26.1 的 configuration 阶段：服务端会发 `ping`，客户端必须回 `pong` 才会收到
-// `finish_configuration`。minecraft-protocol 对此版本未自动应答，这里手动补上（否则永远停在该阶段）。
-const raw = c.client;
-for (const ev of ['ping', 'config_ping']) {
-    raw.on(ev, (payload) => {
-        try { raw.write('pong', payload ?? {}); } catch (e) { /* 包名不匹配时忽略 */ }
-    });
-}
+// `finish_configuration`。该应答已内置在 tests/lib/mc.mjs 的 connectFake 里（全局生效），
+// 这里**不要**再加一份——重复的 pong 会让服务器按"意外包"断开连接。
 
 const timeout = setTimeout(() => {
     console.error('[poc-client] join timeout (10s)');

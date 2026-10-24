@@ -100,6 +100,9 @@ public final class PermissionModel {
 
         var permObj = new LinkedHashMap<String, Object>();
         permObj.put("node", node);
+        // 与 Paper 一致：检查载荷携带节点的默认值（权限管理插件据此做回退决策）
+        var def = defaults.get(node);
+        if (def != null) permObj.put("default", def);
         var data = Map.of("target", target, "node", node, "permission", permObj);
 
         var idByCb = new java.util.HashMap<String, String>();

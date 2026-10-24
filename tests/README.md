@@ -75,6 +75,32 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 > 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
 
+### NeoForge 适配器（概念验证）
+
+NeoForge 没有独立的 server jar：`tests/e2e/adapters/neoforge.mjs` 用 **Gradle 开发服务器**启动
+（`gradle :versions:<mc>:runServer -PyeowRunDir=<隔离目录>`），运行时模组由本仓库源码构建后加载。
+
+```bash
+node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=300 \
+  --java-home="C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot"
+```
+
+- **前置**：`cd yeow-runtime/jvm && mvn -DskipTests install`；首次运行会下载对应 MC/NeoForge 产物并编译
+  （之后复用缓存，启动约 10s）；环境需 JDK 25（版本层 toolchain）+ 代理（同 `gradle.properties`）。
+- **布局**：gameDir = `tests/e2e/.work/server-neoforge-<mc>/`；插件包放 `<gameDir>/yeow/*.yeow.zip`；
+  运行时配置在 `<gameDir>/yeow/runtime/config.yml`；**插件数据目录 = `<gameDir>/plugins/<插件名>/`**
+  （core 的 `plugins/<name>` 约定相对服务端工作目录，与运行时数据根 `yeow/` 分开）。
+- **没有控制台通道**：Gradle 的 run task 不把父进程 stdin 转给服务器（实测），适配器**不提供 `command()`**，
+  套件因此**跳过** `/yeow profile`、`reload`、命令归属、http 清扫等探针（报告里显式标 skipped）。
+  需要补齐时用 NeoForge 原生 RCON 实现 `command()` 即可，套件核心不用改。
+- **版本映射**：`--mc-version=26.1.2` → MC 行 `26.1`（适配器取 `主.次`）；已配置 `26.1 / 26.2 / 26.3`。
+- **预期结果（PoC）**：插件只有一小部分任务/事件，未实现的返回 `Not implemented on neoforge`，
+  因此大量断言如实失败；实测首跑 **69 passed / 67 failed**，补两处兼容（`world.get`、Bukkit 世界名别名、
+  权限默认值透传）后 **72 passed / 64 failed**（143s，两个插件均上报）。**不以通过率为目标**，
+  这条适配器的价值是"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
+> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
+
 失败项归类：
 
 1. **平台能力缺失（记为 skipped，不计通过/失败）**：`scoreboard`（Folia 不允许创建全局目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）——上游确实不具备的能力，原因随报告展示。

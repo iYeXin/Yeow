@@ -122,13 +122,16 @@ const tiers = {
   quickjs: runQuickjs,
   full: async (args) => { step('paper e2e', () => nodeScript('tests/e2e/harness.mjs', args)); return 0; },
   'full-folia': async (args) => { step('folia e2e', () => nodeScript('tests/e2e/harness.mjs', ['--platform=folia', ...args])); return 0; },
+  // 概念验证：NeoForge 用**开发模式服务器**（Gradle :versions:<mc>:runServer），只支持 .yeow.zip。
+  // 首次运行会先编译，启动明显慢于 Paper/Folia；建议配 --no-block-bench、--timeout=300。
+  'full-neoforge': async (args) => { step('neoforge e2e', () => nodeScript('tests/e2e/harness.mjs', ['--platform=neoforge', ...args])); return 0; },
 };
 
 const fn = tiers[tier];
 if (!fn) {
   const hint = tier === 'simple' ? '（simple 已更名为 quickjs）' : '';
   report.banner('test suite');
-  report.hint(`unknown tier: ${tier}${hint} — expected: quickjs | full | full-folia`);
+  report.hint(`unknown tier: ${tier}${hint} — expected: quickjs | full | full-folia | full-neoforge`);
   report.flush();
   process.exit(2);
 }

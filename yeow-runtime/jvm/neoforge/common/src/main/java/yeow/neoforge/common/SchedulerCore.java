@@ -29,6 +29,9 @@ public final class SchedulerCore implements TaskScheduler {
     private static final Logger LOG = Logging.logger();
     private static final long LOW_QUEUE_WARN_THRESHOLD = 100_000;
 
+    /** 是否正处于某个任务的执行中（用于只统计顶层任务耗时，见 execute）。 */
+    private static final ThreadLocal<Boolean> IN_TASK = ThreadLocal.withInitial(() -> false);
+
     private final ConcurrentLinkedQueue<PendingTask> highPool = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<PendingTask> normalPool = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<PendingTask> lowPool = new ConcurrentLinkedQueue<>();
@@ -116,15 +119,22 @@ public final class SchedulerCore implements TaskScheduler {
 
     private void execute(PendingTask t) {
         long startNs = System.nanoTime();
+        boolean outer = !IN_TASK.get();
+        IN_TASK.set(true);
         Object result;
         try {
             result = executor.execute(t.taskType(), t.params());
         } catch (Exception e) {
             result = errObject(e, t.taskType());
+        } finally {
+            IN_TASK.set(!outer);
         }
         long elapsed = System.nanoTime() - startNs;
+        // 只上报**顶层**任务：嵌套执行（权限检查/事件完成期间的 drainDuringWait）的耗时
+        // 已经包含在外层任务的墙钟里；重复计入会让"HIGH/NORMAL 占 tick 时长"超过 100%，
+        // 触发假的 scheduler.saturated。
         ProfileSink s = sink;
-        if (s != null && s.taskSampled()) {
+        if (outer && s != null && s.taskSampled()) {
             s.onTask(new TaskMetric(t.id(), t.pluginName(), t.taskType(),
                 switch (t.priority()) {
                     case HIGH -> TaskPriority.HIGH;
@@ -185,3 +195,4 @@ public final class SchedulerCore implements TaskScheduler {
         }
     }
 }
+
