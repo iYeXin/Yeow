@@ -90,7 +90,7 @@
 | Service   | `https://cn.yexin.wiki/yeow/v1/specifications/message/service`   | service 通道：注册（plugin/native）、查询/卸载、请求、订阅/发布、原生 terminate 回调                                                           |
 | Log       | `https://cn.yexin.wiki/yeow/v1/specifications/message/log`       | log 通道：日志消息格式                                                                                                              |
 | Lifecycle | `https://cn.yexin.wiki/yeow/v1/specifications/message/lifecycle` | lifecycle 通道：unloadDone 确认、gc-collect 资源回收                                                                                |
-| Debug     | `https://cn.yexin.wiki/yeow/v1/specifications/message/debug`     | debug 通道：reportError 错误上报、ping-pong 心跳                                                                                    |
+| Debug     | `https://cn.yexin.wiki/yeow/v1/specifications/message/debug`     | debug 通道：report 上报（jserror / warning）、ping-pong 心跳                                                                                    |
 | Util      | `https://cn.yexin.wiki/yeow/v1/specifications/message/util`      | util 通道：gzip 压缩/解压（一次性与流式分块）、UTF-8 ↔ 字节转换（encode.utf8/decode.utf8）                                          |
 | Worker    | `https://cn.yexin.wiki/yeow/v1/specifications/message/worker`    | worker 通道：create（仅注册，可带 permissions）/load/unload/destroy/post/reload/postToMain 消息格式、生命周期、origin 错误字段、约束（禁嵌套/共享数据与资源/权限可收紧） |
 

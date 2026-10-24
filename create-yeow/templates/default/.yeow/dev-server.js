@@ -166,8 +166,9 @@ function startWebSocket() {
         ws.on('message', async (data) => {
             try {
                 const msg = JSON.parse(data.toString());
-                if (msg.type === 'js-error') {
-                    await printFormattedError(msg);
+                // js-error：未捕获异常 / logError 手动上报；js-warning：JS 侧用法告警（yeow-api 自动检测）
+                if (msg.type === 'js-error' || msg.type === 'js-warning') {
+                    await printFormattedReport(msg);
                 }
             } catch (e) { warn('Error processing message: ' + (e?.message || e)); }
         });
@@ -475,14 +476,21 @@ async function getWorkerSourceMapConsumer(workerName) {
     return null;
 }
 
-async function printFormattedError(err) {
+async function printFormattedReport(err) {
     const c = { r: '\x1b[0m', R: '\x1b[31m', Y: '\x1b[33m', C: '\x1b[36m', B: '\x1b[1m', D: '\x1b[2m', g: '\x1b[32m' };
+    const isWarning = err.type === 'js-warning';
+    const head = isWarning ? 'JS Warning' : 'JS Error';
+    const headColor = isWarning ? c.Y : c.R;
     const isWorker = err.origin && err.origin !== 'main';
     let out = isWorker
-        ? `\n${c.R}${c.B}  JS Error in Worker [${err.origin}]${c.r}\n`
-        : `\n${c.R}${c.B}  JS Error [${err.plugin}]${c.r}\n`;
+        ? `\n${headColor}${c.B}  ${head} in Worker [${err.origin}]${c.r}\n`
+        : `\n${headColor}${c.B}  ${head} [${err.plugin}]${c.r}\n`;
     if (err.context) out += `  ${c.D}context: ${err.context}${c.r}\n`;
+    if (err.code) out += `  ${c.D}code: ${err.code}${c.r}\n`;
     out += `  ${c.Y}${err.message}${c.r}\n`;
+    if (err.details && typeof err.details === 'object') {
+        out += `  ${c.D}details: ${JSON.stringify(err.details)}${c.r}\n`;
+    }
 
     // 产物文件名：主插件 main.js；Worker <name>.js
     const bundleName = isWorker ? err.origin + '.js' : 'main.js';

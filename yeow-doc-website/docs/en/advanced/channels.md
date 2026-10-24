@@ -61,12 +61,17 @@ console.log('hello');     // → [MyPlugin] hello
 console.warn('warning');  // → [MyPlugin] warning
 ```
 
-**reportError channel** — Manually report errors to dev-server source-map resolution:
+**report channel** — JS-side reporting (errors / usage warnings) to dev-server source-map resolution:
 
 ```js
-import { logError } from 'yeow-api';
+import { logError, reportWarning } from 'yeow-api';
 try { riskyOp(); } catch (e) { logError(e, 'custom context'); }
+// usage warning: carries a stable code and is source-mapped by the dev-server
+reportWarning('myplugin.deprecated-config', 'config key xxx is deprecated', { key: 'xxx' });
 ```
+
+> Automatic detection beyond these helpers (e.g. "writing fields after the event ended") is reported by
+> yeow-api itself — see [Event API](../api/event.md#event-writeback).
 
 **lifecycle channel** — Lifecycle confirmation (used internally by plugins):
 

@@ -197,7 +197,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 
 - **打包顺序**：`build.js` 先对每个 Worker `esbuild`（`entry → assets/<rootId>/<dist>`，dev 带 sourcemap），**再打包主插件**——主插件经 `getAssetsPath(dist)` 读取 Worker 产物，构建期依赖（`yeow-dev`）按主插件命名空间注入，Worker 与主插件共用 `yeow-api`
 - **热重载**：dev-server 监听 Worker `entry` 所在目录——源码变化 → 重建（Worker + 主插件）→ hot-reload → 主插件重新 `createWorker`/`load`，Worker 随之重建
-- **错误回显**：js-error 消息携带 `origin`（`main` 或 worker 名）——dev-server 按 `origin` 选择对应 source-map（`dist/.dev/.assets/<id>/worker/<name>.js.map`）反解，输出 `JS Error in Worker <name>` + 代码上下文
+- **错误/告警回显**：`js-error` / `js-warning` 消息携带 `origin`（`main` 或 worker 名）——dev-server 按 `origin` 选择对应 source-map（`dist/.dev/.assets/<id>/worker/<name>.js.map`）反解，输出 `JS Error|Warning in Worker <name>` + 代码上下文
 - **依赖包作者**：在真实项目中调试，测试成功后自行将打包后的 Worker 文件放入资源目录（`dist` 声明路径）
 
 ## 开发模式错误回显
@@ -205,8 +205,9 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 开发模式（`npm run dev`，运行时带 `-Dyeow.dev=true`）下，插件错误经过完整链路回显到终端：
 
 ```
-插件 JS 错误 → init.js reportError / 未捕获异常 → $_send('debug', 'reportError', ...)
-  → PluginThread 解析（message/stack/fileName/line/column）
+插件 JS 错误/告警 → init.js reportError（未捕获异常）或 yeow-api reportWarning（自动检测）
+  → $_send('debug', 'report', { type: 'jserror' | 'warning', ... })
+  → PluginThread 解析（message/stack/fileName/line/column/code/details）
   → dev WebSocket → dev-server（create-yeow 内置，端口 17368）
   → source-map 库把打包后位置反解回 src/ 原始源码
   → 终端输出：错误行 ±3 行上下文 + → 定位符 + 异步调用链

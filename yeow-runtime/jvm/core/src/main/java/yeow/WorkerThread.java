@@ -432,7 +432,8 @@ public class WorkerThread implements PluginEntity, Runnable {
                     return handleService(t, params);
                 }
                 if ("debug".equals(channel)) {
-                    if ("reportError".equals(t)) { main.handleJSReportPublic(gson.toJson(p), name); }
+                    // `report` 为统一上报（jserror | warning）；`reportError` 是旧 yeow-api 副本仍在用的旧名
+                    if ("report".equals(t) || "reportError".equals(t)) { main.handleJSReportPublic(gson.toJson(p), name); }
                     else if ("pong".equals(t)) { onPong(); }
                     else if ("payload".equals(t)) {
                         // 任意载荷回显（基准测试）：与主插件同语义，Worker 线程本地处理。

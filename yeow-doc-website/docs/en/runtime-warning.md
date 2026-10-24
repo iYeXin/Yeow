@@ -37,6 +37,10 @@ Therefore: All "backlog/saturation" type alerts only count HIGH/NORMAL; LOW queu
 | `budget.restored`     | Info 🔵   | Consecutive 40 ticks no backlog, budget restored    | Scheduler   |
 | `scheduler.saturated` | Warning 🟡 | HIGH/NORMAL execution time >**80%** of tick duration | Scheduler   |
 
+> Plugin-side **usage warnings** (e.g. `event.write-after-release`) are detected automatically by yeow-api and
+> reported through the `debug` channel as `[plugin] JS Warning: … [code]` lines (they do not go through the
+> window/counting mechanism above) — see [Debug Channel](specifications/message/debug.md).
+
 ### Event 2s Warning vs 5s Timeout (Design Semantics)
 
 - **2s (`event.slow`)**: Blocking main thread for 2 seconds is intolerable — even if event eventually completes, player interaction and TPS are already degraded, **developers must take seriously**

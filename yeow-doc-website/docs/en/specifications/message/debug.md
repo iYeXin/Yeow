@@ -2,14 +2,33 @@
 
 Debugging, error reporting, and connection diagnostics.
 
-## `reportError`
+## `report`
 
-Manually report a JS error.
+Unified JS-side reporting (`type` selects the kind). In development mode the runtime forwards it to the
+development server for source-map resolution, and it **always** prints one line
+`[plugin] JS Error|Warning: …` to the server log (the only visible exit in production).
 
-- **Request**: `{ "t": "reportError", "p": { "message": "<msg>", "stack": "<stack>", "fileName": "<f>", "lineNumber": <int>, "columnNumber": <int>, "context": "<text>" } }`
+- **Request**: `{ "t": "report", "p": { "type": "jserror" | "warning", "message": "<msg>", "stack": "<stack>", "fileName": "<f>", "lineNumber": <int>, "columnNumber": <int>, "context": "<text>"?, "code": "<code>"?, "details": { … }? } }`
 - **Return**: `null`
 
-In development mode, the runtime forwards errors to the development server for source-map resolution.
+| Field | Required | Description |
+| ----- | -------- | ----------- |
+| `type` | No | `jserror` (default) = error (uncaught exception / `logError()`); `warning` = **JS-side usage warning** (`reportWarning()`, mostly detected automatically by yeow-api); unknown values are treated as `jserror` |
+| `message` | Yes | Human-readable text |
+| `stack` / `fileName` / `lineNumber` / `columnNumber` | No | Location (the runtime falls back to parsing `stack`) |
+| `context` | No | Extra description (shown in the dev-server header) |
+| `code` | No | Stable identifier for warnings: `event.write-after-release`, `event.write-readonly`, … |
+| `details` | No | Structured extras (event type, dropped field names, …), printed by the dev-server |
+
+> **Compatibility**: `reportError` is the pre-0.9.0 name (old `yeow-api` copies bundled inside plugins still
+> send it) — its payload has no `type` and is treated as `jserror`.
+
+**Dev-mode forwarding**: the runtime → dev-server WebSocket message types are `js-error` / `js-warning`
+(the latter carries `code` and `details`).
+
+**Why `warning` exists**: these problems **do not throw** — the write is silently dropped and the author just
+sees "my change did nothing". Automatic detection turns it into a code-tagged log line, and the dev-server can
+source-map it back to the registration site.
 
 ## `pong`
 

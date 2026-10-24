@@ -40,6 +40,25 @@
 - 新增 `event` 命名空间（`event.on` / `event.manual` / `event.subscribe` / `event.off`）；
   所有命名空间成员都保留等价的顶层导出。
 
+**JS 侧上报：`debug.report`（类型化）**
+
+- `debug.reportError` → **`debug.report`**：载荷新增 `type`（`jserror` 默认 | `warning`），
+  `warning` 可带稳定 `code` 与结构化 `details`；**旧名 `reportError` 仍被运行时接受**——
+  插件里自带的旧 `yeow-api` 副本无需改动。
+- 运行时侧抽出 `JSReport`（解析 / 开发转发载荷 / 控制台日志行三合一）：桥层未捕获异常
+  （`QuickJSException`）与 JS 主动上报走**同一条出口**，删掉两份重复的格式化代码；
+  控制台行：错误 `[插件] JS Error: …`、告警 `[插件] JS Warning: … [code]`（worker 标 `[插件:worker]`）。
+- dev-server 识别 `js-error` / `js-warning`：告警用黄色头部并展示 `code` / `details`，同样走 source-map 定位。
+- **yeow-api 自动检测**（`warning` 的首个使用者）：
+  · `event.on` / `event.manual`——事件归还之后的写入（`await` 之后再赋值、async handler
+    `return { … }`、`complete()` 之后再改、重复 `complete()`）上报 `event.write-after-release`
+    （含事件类型、被丢弃的字段、触发途径）；
+  · `event.subscribe`——只读订阅里的任何字段写入上报 `event.write-readonly`；
+  · 每个 handler 每种 code 只报一次；dev-server 按 source-map 定位到 **handler 注册点**（注册时捕获调用栈）。
+- 新增公开 API `reportWarning(code, message, details?)`（与 `logError` 同一通道），插件/库作者可上报自己的用法告警。
+- 测试：core 新增 `JSReportTest`；e2e 套件新增"JS 上报日志行核验"（`rec.expectJsReport(code)`），
+  `client-extra` 故意写坏两处（只读订阅写字段、事件归还后写字段）并断言两条 code 出现在服务器日志。
+
 **预警引擎（三次提醒 + 计数）**
 
 - **提醒策略重做**：统计与节流粒度改为 **(告警 code, 插件)**——此前用的是**检测器**的 code，

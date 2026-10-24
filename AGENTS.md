@@ -50,6 +50,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - 事件键是 **camelCase**（`playerJoin`/`playerQuit`…），由 `EventBridge.EVENTS`、`FoliaEventBridge` 与 `yeow-api` 的 `EventMap` 三处共同定义，必须一致。
 - 事件注册三种：**监听**（`eventOn`，默认）与**手动**（`eventManual`）都会让运行时等待 `event.complete`（`yeow-api` 在 handler 返回／调用 `complete()` 时自动发；手写插件需自己发），否则事件桥阻塞至超时；**订阅**（`eventSubscribe`）只读、无需释放，运行时也不等待它。
 - 权限检查**不是事件**：独立的 `permission.subscribeCheck` / `permission.complete` 请求-响应（`yeow-api` 的 `onPermissionCheck`），与事件桥无关（`PermissionBridge` / `FoliaPermissionBridge`）。
+- **JS 侧上报**：`debug` 通道的 `report`（`type` = `jserror` | `warning`）是唯一入口；旧的 `reportError` 仍被接受（插件里自带的旧 `yeow-api` 副本）。运行时侧解析/开发转发/日志行集中在 `yeow/JSReport.java`；改载荷契约必须同步 `init.js`、`yeow-api/src/report.ts`、`create-yeow` 的 `dev-server.js`（`js-error` / `js-warning`）与 `docs/{cn,en}/specifications/message/debug.md`。
 
 **调度器去 JSON 化**
 - `submitGameSync` 返回 `CompletableFuture<Object>`；平台调度器（`PaperScheduler`/`FoliaScheduler`）的 `finish`/`fail`/`purge*` **不得**做 `gson.toJson`——序列化收归通信层。新增平台实现时遵守此约定。

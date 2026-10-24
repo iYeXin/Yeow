@@ -148,6 +148,11 @@ export interface ReportPayload {
    */
   logMarkers?: Record<string, string | string[]>;
   /**
+   * JS 侧上报（`debug.report` type=warning）的 code：套件在服务器输出里核验
+   * `[插件] JS Warning: … [<code>]` 行确实存在（验证 yeow-api 的自动检测链路）。
+   */
+  jsReports?: string[];
+  /**
    * 套件"重载探针"的重新进入信号：一条**本插件在入口早期必定输出**的日志文本。
    * `/yeow reload` 之后套件等它再次出现来确认插件已回来（比等价地等下一次 `/ready`
    * 或 `/report` 快得多——入口中间若有等待，后者可能滞后几十秒）。

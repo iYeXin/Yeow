@@ -37,6 +37,9 @@ Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`）
 | `budget.restored`     | 提示 🔵   | 连续 40 tick 无积压，预算恢复                | 调度器    |
 | `scheduler.saturated` | 警告 🟡   | HIGH/NORMAL 执行占 tick 时长 >**80%**        | 调度器    |
 
+> 插件侧的**用法告警**（如 `event.write-after-release`）由 yeow-api 自动检测、经 `debug` 通道上报，
+> 打印为 `[插件名] JS Warning: … [code]` 行（不走上面这套窗口/计数机制），详见 [Debug 通道](specifications/message/debug.md)。
+
 ### 事件 2s 警告 vs 5s 超时（设计语义）
 
 - **2s（`event.slow`）**：阻塞主线程 2 秒已不可容忍——即使事件最终完成，玩家交互与 TPS 已经受损，**开发者必须重视**

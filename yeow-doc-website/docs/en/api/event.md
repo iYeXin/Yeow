@@ -186,6 +186,13 @@ In JS mode event object field names match type table, `player` field automatical
 
 > **Write-back only works for `event.on` / `event.manual`**: `event.subscribe` is read-only observation;
 > neither field writes nor return values are applied.
+>
+> **Mistakes are reported automatically**: writing fields in an `event.subscribe` handler, or writing after the
+> event was released (assignments after an `await`, an async handler `return { ... }`, writes after `complete()`)
+> never take effect — yeow-api detects it and reports a `JS Warning` through the `debug` channel:
+> `event.write-readonly` / `event.write-after-release` (including the event type and the dropped field names).
+> In dev mode the dev-server source-maps it back to the **handler registration site**; each handler reports a
+> given code once.
 
 Results are written back in **three ways**. Write-back only happens in the handler's **synchronous phase** —
 when an `event.on` handler returns a Promise the event is released immediately and assignments after an

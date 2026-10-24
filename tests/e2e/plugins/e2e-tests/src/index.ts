@@ -155,6 +155,8 @@ onLoad(async () => {
     blocks: rec.meta.blocks as unknown[] | undefined,
     tps: rec.meta.tps,
     logMarkers: rec.meta.logMarkers as Record<string, string | string[]> | undefined,
+    // JS 侧上报（debug.report）核验：套件在服务器日志里找这些 code
+    jsReports: rec.meta.jsReports as string[] | undefined,
     // 重载探针信号：本行在 onLoad 早期输出（静态套件之前），因此重载后可毫秒级确认
     reloadMarker: '[e2e] start',
   });

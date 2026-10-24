@@ -200,7 +200,7 @@ Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
 
 - **Build order**: `build.js` first bundles each Worker via `esbuild` (`entry → assets/<rootId>/<dist>`, with sourcemaps in dev mode), **then bundles the main plugin** — the main plugin reads Worker artifacts via `getAssetsPath(dist)`; build-time dependencies (`yeow-dev`) are injected under the main plugin's namespace; Workers share `yeow-api` with the main plugin
 - **Hot reload**: dev-server watches the directory of each Worker's `entry` — source changes → rebuild (Worker + main plugin) → hot-reload → main plugin re-`createWorker`/`load`, Worker is rebuilt accordingly
-- **Error echo**: js-error messages carry an `origin` (`main` or worker name) — dev-server selects the corresponding source-map (`dist/.dev/.assets/<id>/worker/<name>.js.map`) based on `origin` for decompilation, outputting `JS Error in Worker <name>` + code context
+- **Error/warning echo**: `js-error` / `js-warning` messages carry an `origin` (`main` or worker name) — dev-server selects the corresponding source-map (`dist/.dev/.assets/<id>/worker/<name>.js.map`) based on `origin` for decompilation, outputting `JS Error|Warning in Worker <name>` + code context
 - **Package authors**: debug in a real project; after successful testing, manually place the bundled Worker files into the resource directory (`dist` declared path)
 
 ## Dev-Mode Error Echo
@@ -208,8 +208,9 @@ Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
 In development mode (`npm run dev`, runtime with `-Dyeow.dev=true`), plugin errors go through a complete echo pipeline back to the terminal:
 
 ```
-Plugin JS error → init.js reportError / uncaught exception → $_send('debug', 'reportError', ...)
-  → PluginThread parses (message/stack/fileName/line/column)
+Plugin JS error/warning → init.js reportError (uncaught) or yeow-api reportWarning (auto-detected)
+  → $_send('debug', 'report', { type: 'jserror' | 'warning', ... })
+  → PluginThread parses (message/stack/fileName/line/column/code/details)
   → dev WebSocket → dev-server (built into create-yeow, port 17368)
   → source-map library decompiles bundled positions back to src/ source code
   → Terminal output: error line ±3 lines context + → locator + async call chain

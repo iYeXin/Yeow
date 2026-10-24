@@ -61,12 +61,17 @@ console.log('hello');     // → [MyPlugin] hello
 console.warn('warning');  // → [MyPlugin] warning
 ```
 
-**reportError 通道** — 手动上报错误到 dev-server source-map 解析：
+**report 通道** — JS 侧上报（错误 / 用法告警）到 dev-server source-map 解析：
 
 ```js
-import { logError } from 'yeow-api';
+import { logError, reportWarning } from 'yeow-api';
 try { riskyOp(); } catch (e) { logError(e, 'custom context'); }
+// 用法告警：带稳定 code，dev-server 会按 source-map 定位
+reportWarning('myplugin.deprecated-config', '配置项 xxx 已废弃', { key: 'xxx' });
 ```
+
+> `logError` / `reportWarning` 之外的自动检测（如"事件结束后再写字段"）由 yeow-api 内部上报，
+> 见 [Event API](../api/event.md#事件回写)。
 
 **lifecycle 通道** — 生命周期确认（插件内部使用）：
 

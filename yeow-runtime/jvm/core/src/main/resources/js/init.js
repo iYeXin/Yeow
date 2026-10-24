@@ -251,6 +251,7 @@ function reportError(e) {
         }
     }
     const info = {
+        type: 'jserror',   // debug.report 的类型：jserror（未捕获异常/手动上报）| warning（JS 侧用法告警）
         message: msg,
         stack: _finalStack(e),
         fileName: e?.fileName || 'main.js',
@@ -263,7 +264,7 @@ function reportError(e) {
         if (parsed.lineNumber) info.lineNumber = parsed.lineNumber;
         if (parsed.columnNumber) info.columnNumber = parsed.columnNumber;
     }
-    try { $_send('debug', 'reportError', JSON.stringify(info)); }
+    try { $_send('debug', 'report', JSON.stringify(info)); }
     catch (ex) { console.error('js', msg); } // debug 通道失败时兜底到 console（log 通道）——正常路径由 Java 侧统一打印，避免双份日志
 }
 

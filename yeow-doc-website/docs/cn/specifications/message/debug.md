@@ -2,14 +2,31 @@
 
 调试、错误上报和连接诊断。
 
-## `reportError`
+## `report`
 
-手动上报 JS 错误。
+JS 侧统一上报（`type` 区分种类）。运行时在开发模式下转发给开发服务器做 source-map 解析，
+并**始终**在服务器日志打印一行 `[插件] JS Error|Warning: …`（生产环境唯一的可见出口）。
 
-- **请求**：`{ "t": "reportError", "p": { "message": "<msg>", "stack": "<stack>", "fileName": "<f>", "lineNumber": <int>, "columnNumber": <int>, "context": "<text>" } }`
+- **请求**：`{ "t": "report", "p": { "type": "jserror" | "warning", "message": "<msg>", "stack": "<stack>", "fileName": "<f>", "lineNumber": <int>, "columnNumber": <int>, "context": "<text>"?, "code": "<code>"?, "details": { … }? } }`
 - **返回**：`null`
 
-运行时在开发模式下将错误转发给开发服务器进行 source-map 解析。
+| 字段 | 必填 | 说明 |
+| ---- | ---- | ---- |
+| `type` | 否 | `jserror`（默认）= 错误（未捕获异常 / `logError()`）；`warning` = **JS 侧用法告警**（`reportWarning()`，主要由 yeow-api 自动检测）；未知值按 `jserror` 处理 |
+| `message` | 是 | 说明文本 |
+| `stack` / `fileName` / `lineNumber` / `columnNumber` | 否 | 位置信息（缺失时运行时从 `stack` 兜底解析） |
+| `context` | 否 | 附加说明（dev-server 头部显示） |
+| `code` | 否 | 告警的稳定标识（`warning` 用）：`event.write-after-release`、`event.write-readonly` … |
+| `details` | 否 | 结构化附加信息（事件类型、被丢弃的字段名等），dev-server 一并展示 |
+
+> **兼容**：`reportError` 是 0.9.0 之前的旧名（插件里自带的旧 `yeow-api` 副本仍会发它）——
+> 载荷没有 `type`，按 `jserror` 处理。
+
+**开发模式转发**：runtime → dev-server 的 WebSocket 消息类型为 `js-error` / `js-warning`
+（后者带 `code` 与 `details`）。
+
+**为什么需要 `warning`**：这类问题**不会抛错**——修改被静默丢弃，作者只会看到"改了不起作用"。
+自动检测把它变成一条带 code 的日志，dev-server 还能按 source-map 定位到注册点。
 
 ## `pong`
 

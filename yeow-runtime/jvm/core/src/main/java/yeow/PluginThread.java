@@ -532,7 +532,11 @@ public class PluginThread implements Runnable, PluginEntity {
             if (denied != null) return permissionDenied(params, denied);
             return dispatchIo(params, pp -> handleUtil(t, pp));
         } else if ("debug".equals(channel)) {
-            if ("reportError".equals(t)) { handleJSReport(gson.toJson(p)); }
+            // `report`：统一的 JS 侧上报（type = jserror | warning）。
+            // `reportError` 为旧名——插件里自带的**旧 yeow-api 副本**仍会发它（载荷无 type ⇒ jserror）。
+            if ("report".equals(t) || "reportError".equals(t)) {
+                handleJSReport(p != null && p.isJsonObject() ? p.getAsJsonObject() : new com.google.gson.JsonObject());
+            }
             else if ("pong".equals(t)) { onPong(); }
             else if ("payload".equals(t)) {
                 // 任意载荷回显（基准测试/往返延迟测量）：内容即原样返回，零解释。
@@ -1280,38 +1284,32 @@ public class PluginThread implements Runnable, PluginEntity {
     }
 
     /**
-     * 主插件错误上报：origin = "main"（dev-server 契约：'main' = 主插件 bundle，
+     * 主插件 JS 侧上报：origin = "main"（dev-server 契约：'main' = 主插件 bundle，
      * 其他值 = worker 名，对应各自 source-map 产物）。
      */
-    private void handleJSReport(String pld) { handleJSReport(pld, "main"); }
+    private void handleJSReport(com.google.gson.JsonObject pld) {
+        try {
+            reportAst(JSReport.parse(pld), "main");
+        } catch (Exception ex) {
+            log.warning("[" + name + "] JS report: " + pld);
+        }
+    }
 
     private void handleJSReport(String pld, String origin) {
         try {
-            var json = gson.fromJson(pld, JsonObject.class);
-            var msg = json.has("message") ? json.get("message").getAsString() : "unknown";
-            var stack = json.has("stack") ? json.get("stack").getAsString() : "";
-            var fileName = json.has("fileName") && !json.get("fileName").isJsonNull() ? json.get("fileName").getAsString() : "main.js";
-            var line = json.has("lineNumber") ? json.get("lineNumber").getAsInt() : 0;
-            var col = json.has("columnNumber") ? json.get("columnNumber").getAsInt() : 0;
-            if (devMode) {
-                var errPayload = new LinkedHashMap<String,Object>();
-                errPayload.put("type", "js-error"); errPayload.put("plugin", name); errPayload.put("message", msg);
-                errPayload.put("origin", origin); // main 或 worker 名（dev-server 按 origin 选 source-map）
-                if (json.has("context") && !json.get("context").isJsonNull()) errPayload.put("context", json.get("context").getAsString());
-                var stackToSend = (stack != null && !stack.isEmpty()) ? stack : msg + (fileName != null && line > 0 ? "\n    at " + fileName + ":" + line + ":" + col : "");
-                errPayload.put("stack", stackToSend);
-                errPayload.put("fileName", fileName); errPayload.put("lineNumber", line); errPayload.put("columnNumber", col);
-                var rt = core;
-                if (rt != null) rt.sendDevMessage(gson.toJson(errPayload));
-            }
-            var loc = fileName != null && line > 0 ? " at " + fileName + ":" + line + ":" + col : "";
-            var sb = "[" + name + (origin != null && !origin.equals(name) ? ":" + origin : "") + "] JS Error: " + msg + loc;
-            if (stack != null && !stack.isEmpty()) {
-                var limit = stack.lines().limit(3).collect(java.util.stream.Collectors.joining("\n[" + name + "]   "));
-                sb += "\n[" + name + "]   " + limit;
-            }
-            log.warning(sb);
-        } catch (Exception ex) { log.warning("[" + name + "] JS Error: " + pld); }
+            reportAst(JSReport.parse(gson.fromJson(pld, com.google.gson.JsonObject.class)), origin);
+        } catch (Exception ex) {
+            log.warning("[" + name + "] JS report: " + pld);
+        }
+    }
+
+    /** 统一出口：开发模式转发 dev-server（source-map 定位），控制台始终打印一行。 */
+    private void reportAst(JSReport rep, String origin) {
+        if (devMode) {
+            var rt = core;
+            if (rt != null) rt.sendDevMessage(gson.toJson(rep.devPayload(name, origin)));
+        }
+        log.warning(rep.logLine(name, origin));
     }
 
     /**
@@ -1474,53 +1472,10 @@ public class PluginThread implements Runnable, PluginEntity {
 
     private void handleJSError(QuickJSException e, String origin) {
         try {
-            var msgText = e.getMessage();
-            String msg, stack, fileName;
-            int line, col;
-            if (msgText != null) {
-                var colonIdx = msgText.indexOf(':');
-                if (colonIdx > 0) {
-                    var afterColon = msgText.substring(colonIdx + 1).trim();
-                    if (afterColon.startsWith("{")) msgText = afterColon;
-                }
-            }
-            if (msgText != null && msgText.startsWith("{")) {
-                try {
-                    var json = gson.fromJson(msgText, JsonObject.class);
-                    msg = json.has("message") ? json.get("message").getAsString() : msgText;
-                    stack = json.has("stack") ? json.get("stack").getAsString() : "";
-                    fileName = json.has("fileName") && !json.get("fileName").isJsonNull() ? json.get("fileName").getAsString() : "main.js";
-                    line = json.has("lineNumber") ? json.get("lineNumber").getAsInt() : 0;
-                    col = json.has("columnNumber") ? json.get("columnNumber").getAsInt() : 0;
-                } catch (Exception ignored) { msg = msgText; stack = ""; fileName = "main.js"; line = 0; col = 0; }
-            } else {
-                var lines = msgText != null ? msgText.split("\n") : new String[]{""};
-                msg = lines.length > 0 ? lines[0].trim() : msgText;
-                stack = msgText != null ? msgText : "";
-                fileName = "main.js"; line = 0; col = 0;
-                for (var l : lines) {
-                    var m = java.util.regex.Pattern.compile("\\(?([^\\s(]+):(\\d+):(\\d+)\\)?$").matcher(l.trim());
-                    if (m.find()) { fileName = m.group(1); line = Integer.parseInt(m.group(2)); col = Integer.parseInt(m.group(3)); break; }
-                }
-            }
-            if (devMode) {
-                var errPayload = new LinkedHashMap<String,Object>();
-                errPayload.put("type", "js-error"); errPayload.put("plugin", name); errPayload.put("message", msg != null ? msg : "");
-                errPayload.put("origin", origin);
-                var stackToSend = (stack != null && !stack.isEmpty()) ? stack : (msg != null ? msg : "") + (fileName != null && line > 0 ? "\n    at " + fileName + ":" + line + ":" + col : "");
-                errPayload.put("stack", stackToSend);
-                errPayload.put("fileName", fileName != null ? fileName : "main.js");
-                errPayload.put("lineNumber", line); errPayload.put("columnNumber", col);
-                var rt = core;
-                if (rt != null) rt.sendDevMessage(gson.toJson(errPayload));
-            }
-            var loc = fileName != null && line > 0 ? " at " + fileName + ":" + line + ":" + col : "";
-            var sb = "[" + name + (origin != null && !origin.equals(name) ? ":" + origin : "") + "] JS Error: " + (msg != null ? msg : "unknown") + loc;
-            if (stack != null && !stack.isEmpty()) {
-                var limit = stack.lines().limit(3).collect(java.util.stream.Collectors.joining("\n[" + name + "]   "));
-                sb += "\n[" + name + "]   " + limit;
-            }
-            log.warning(sb);
-        } catch (Exception ignored) { log.warning("[" + name + "] JS Error: " + e.getMessage()); }
+            // 桥层异常的 message 可能是"前缀: {json 载荷}"或"纯文本 + 位置"——解析逻辑在 JSReport 里（可测）
+            reportAst(JSReport.fromExceptionMessage(e.getMessage()), origin);
+        } catch (Exception ignored) {
+            log.warning("[" + name + "] JS Error: " + e.getMessage());
+        }
     }
 }

@@ -45,13 +45,15 @@ Worker（虚拟插件）通道——主插件 JS 侧经 `$send('worker', ...)`�
 
 ## 错误
 
-Worker 的 JS 错误经 `debug` 通道回传（与插件一致），消息携带 `origin` 字段：
+Worker 的 JS 错误/告警经 `debug` 通道的 `report` 回传（与插件一致，见 [Debug 通道](debug.md)），消息携带 `origin` 字段：
 
 ```json
-{ "t": "reportError", "p": { "origin": "<worker名>", "message": "...", "stack": "...", "fileName": "...", "lineNumber": 1, "columnNumber": 1 } }
+{ "t": "report", "p": { "type": "jserror", "message": "...", "stack": "...", "fileName": "...", "lineNumber": 1, "columnNumber": 1 } }
 ```
 
-dev-server 按 `origin` 反解对应 Worker 的 source-map（`JS Error in Worker <name>`）。主插件错误 `origin` 为 `"main"`。
+dev-server 按 `origin`（worker 名）反解对应 Worker 的 source-map（`JS Error in Worker <name>`）。主插件的 `origin` 为 `"main"`。
+
+> `reportError`（无 `type`）是旧名，运行时仍接受。
 
 ## 约束
 

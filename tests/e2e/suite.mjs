@@ -101,6 +101,7 @@ export async function runSuite(adapter, opts) {
   const clients = [];
   const tail = [];
   const logMarkers = new Set();    // "<LEVEL>:<payload>"
+  const jsReports = new Set();     // 运行时打印的 JS 侧上报行（含 code），供插件声明核验
   let ready = false;               // 服务器就绪 → 连接假玩家
   // 客户端用例队列：**顺序由测试主进程持有**，插件逐用例"请求下一个"（/client-next）——
   // 用例彼此独立、单例失败不影响后续；`quit`（断开）永远排在最后且不受 --suite 过滤。
@@ -453,6 +454,11 @@ export async function runSuite(adapter, opts) {
     for (const [marker, n] of markerHits) if (line.includes(marker)) markerHits.set(marker, n + 1);
     const m = line.match(LOG_MARKER);
     if (m) logMarkers.add(`${m[1]}:${m[2]}`);
+    // JS 侧上报（debug.report）：运行时打印的 `[插件] JS Error|Warning: …` 行——插件可在 /report 里
+    // 用 expectJsReport(code) 声明要核验的 code（如 yeow-api 自动检测出的 event.write-after-release）。
+    if (line.includes('JS Warning') || line.includes('JS Error')) {
+      if (jsReports.size < 200) jsReports.add(line);
+    }
 
     // 默认假玩家就绪判据：Minecraft 的 "Done (...)! For help"（适配器也可主动 onReady）。
     if (!ready && /Done \(.*\)! For help/.test(line)) connectClients();
@@ -511,7 +517,7 @@ export async function runSuite(adapter, opts) {
   for (const c of clients) { try { c.disconnect(); } catch { /* ignore */ } }
   reportServer.close();
 
-  return aggregate({ reports: [...reports.values()], expected, opts, log, tail, clients, clientCount, clientResults, logMarkers });
+  return aggregate({ reports: [...reports.values()], expected, opts, log, tail, clients, clientCount, clientResults, logMarkers, jsReports });
 }
 
 /**
@@ -581,7 +587,7 @@ function buildPackages(pluginsSrc, log, only, noBuild = false) {
   return { packages, expected };
 }
 
-function aggregate({ reports, expected, opts, log, tail, clients, clientCount, clientResults, logMarkers }) {
+function aggregate({ reports, expected, opts, log, tail, clients, clientCount, clientResults, logMarkers, jsReports = new Set() }) {
   const report = opts.report ?? createReport({});
   const notes = opts.notes ?? []; // 平台已知差异（核心不判断平台，只展示）
   const dumpTail = () => {
@@ -629,6 +635,15 @@ function aggregate({ reports, expected, opts, log, tail, clients, clientCount, c
             ? { name: `log:${level}`, ok: true, info: `[e2e-log] ${level} ${payload} observed` }
             : { name: `log:${level}`, ok: false, detail: `marker not found in server output: [e2e-log] ${level} ${payload}` });
         }
+      }
+    }
+    // JS 侧上报（debug.report）：插件声明要核验的 code 必须出现在运行时的 JS Error/Warning 行里
+    if (Array.isArray(rep.jsReports)) {
+      for (const code of rep.jsReports) {
+        const hit = [...jsReports].find((l) => String(l).includes(code));
+        suiteSide.push(hit
+          ? { name: 'js-report', ok: true, info: `${code} observed: ${String(hit).trim().slice(0, 160)}` }
+          : { name: 'js-report', ok: false, detail: `JS report '${code}' not found in server output (saw ${jsReports.size} JS Error/Warning lines)` });
       }
     }
     if (suiteSide.length) {

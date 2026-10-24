@@ -1,6 +1,7 @@
 import { post, postNoReply } from './task.js';
 import { Player } from './player.js';
 import { Location } from './location.js';
+import { reportWarning } from './report.js';
 import type { ItemStack } from './item.js';
 import type { Message } from './message.js';
 
@@ -412,6 +413,30 @@ export type ManualHandler<K extends keyof EventMap> = (
 export type EventSubscription = (() => void) & { readonly ready: Promise<void> };
 
 /**
+ * 事件写回的自检辅助（模块级：`_registerEvent` 的每次分发都会用到，避免逐事件创建闭包）。
+ * 只做"事件结束后是否又写了字段"的判定，不参与正常回写路径。
+ */
+function _isThenable(v: unknown): v is Promise<unknown> {
+  return !!v && typeof (v as { then?: unknown }).then === 'function';
+}
+
+/** 普通对象（字面量）才算 mods 载荷：数组 / Location / Date 之类不是回写。 */
+function _isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (!v || typeof v !== 'object') return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+/** 释放前后 `mods` 的差异键（值用引用相等比较：足够发现"又写了一次"）。 */
+function _changedKeys(mods: Record<string, unknown>, snap: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const k of Object.keys(mods)) {
+    if (!(k in snap) || snap[k] !== mods[k]) out.push(k);
+  }
+  return out;
+}
+
+/**
  * 注册实现。
  *
  * - `watch=false`：**默认模式**（`event.on` / `event.manual`）——运行时等待 handler 归还事件
@@ -426,14 +451,38 @@ function _registerEvent<K extends keyof EventMap>(
   manualComplete: boolean,
 ): EventSubscription {
   const pluginName = __plugin?.name || 'unknown';
+  // 注册点调用栈（dev-server 定位用）：事件结束后的写入发生在异步续体里，
+  // 单看那次写入的栈指不回用户代码——注册点才是可操作的位置。
+  const regStack = (() => { try { return new Error().stack || ''; } catch { return ''; } })();
+  // 每个 handler 每种告警只上报一次：写错事件的 handler 通常每个事件都会命中，不能刷屏
+  const warned = new Set<string>();
+  const reportOnce = (code: string, message: string, details: Record<string, unknown>) => {
+    if (warned.has(code)) return;
+    warned.add(code);
+    reportWarning(code, message, { eventType: String(eventType), ...details }, regStack);
+  };
 
   const cbId = _registerCallback((data: RawEvent) => {
     const { event: wrapped, mods: mutatedMods } = adaptEvent(eventType, data);
 
     // ── 订阅（subscribe）：只读，**不释放事件**（运行时不等待本回调，也不会应用回写）──
     if (watch) {
-      // 返回值交给回调包装：async handler 的 rejection 因此进入 reportError（不再是静默未处理拒绝）
-      return (handler as SubscribeHandler<K>)(wrapped as Readonly<EventMap[K]>);
+      const ret = (handler as SubscribeHandler<K>)(wrapped as Readonly<EventMap[K]>);
+      // 只读观察：任何字段写入都不会生效——同步段与 await 之后都检查（每个 handler 只报一次）
+      const checkReadonly = () => {
+        const fields = Object.keys(mutatedMods);
+        if (fields.length > 0) {
+          reportOnce('event.write-readonly',
+            `event.subscribe 是只读观察：事件 ${String(eventType)} 的字段写入不会生效`,
+            { fields, mode: 'subscribe' });
+        }
+      };
+      checkReadonly();
+      if (_isThenable(ret)) {
+        // 返回值交给回调包装：async handler 的 rejection 因此进入 reportError（不再是静默未处理拒绝）
+        ret.then(() => checkReadonly(), () => { /* rejection 由回调包装统一上报 */ });
+      }
+      return ret;
     }
 
     const eventId = data?._eventId;
@@ -446,13 +495,39 @@ function _registerEvent<K extends keyof EventMap>(
       } catch { /* 桥故障：保留原始错误（若有），事件由 Java 侧超时兜底 */ }
     };
 
+    /** 事件已归还后又产生的写入：不会生效，自动上报（每个 handler 一次）。 */
+    const reportAfterRelease = (snap: Record<string, unknown>, via: string, returned?: unknown) => {
+      const fields = _changedKeys(mutatedMods, snap);
+      // 只有"普通对象"才当作 mods（数组/日期/Location 之类不是回写载荷，避免误报）
+      const returnedFields = _isPlainObject(returned)
+        ? Object.keys(returned).filter((k) => !fields.includes(k)) : [];
+      if (fields.length === 0 && returnedFields.length === 0) return;
+      reportOnce('event.write-after-release',
+        `试图在事件结束后应用修改：事件 ${String(eventType)} 已归还，之后的改动不会生效`,
+        { fields, returnedFields, via, mode: manualComplete ? 'manual' : 'on' });
+    };
+
     if (manualComplete) {
       // complete() 的参数与 handler 内直接赋值（e.cancelled = true …）合并后再回写：
       // 两者是**同一个事件**的两条回写来源，后写的字段赋值优先（与 `event.on` 的规则一致）。
-      const complete = (result?: Record<string, unknown>) =>
+      let released = false;
+      let releasedSnap: Record<string, unknown> = {};
+      const complete = (result?: Record<string, unknown>) => {
+        if (released) {                       // complete 只生效一次；重复调用（含 mods）不会生效
+          reportAfterRelease(releasedSnap, 'complete-again', result);
+          return;
+        }
+        released = true;
         release({ ...(result ?? {}), ...mutatedMods });
+        releasedSnap = { ...mutatedMods };
+      };
       try {
-        (handler as ManualHandler<typeof eventType>)(wrapped, complete);
+        const ret = (handler as ManualHandler<typeof eventType>)(wrapped, complete);
+        if (released) reportAfterRelease(releasedSnap, 'after-complete');   // complete() 之后仍在同步段写字段
+        if (_isThenable(ret)) {
+          ret.then(() => { if (released) reportAfterRelease(releasedSnap, 'after-complete-async'); },
+            () => { /* rejection 由回调包装统一上报 */ });
+        }
       } catch (e) {
         release(); // 处理器同步抛错：立即释放（complete 幂等，重复调用无副作用）
         throw e;
@@ -462,6 +537,7 @@ function _registerEvent<K extends keyof EventMap>(
 
     // ── 默认模式（event.on）：立即归还事件，**不等待** handler 返回的 Promise ──
     let result: unknown;
+    let releaseSnap: Record<string, unknown> = {};
     try {
       result = (handler as OnHandler<typeof eventType>)(wrapped);
     } finally {
@@ -473,9 +549,17 @@ function _registerEvent<K extends keyof EventMap>(
         ...mutatedMods,
       };
       release(mods);
+      releaseSnap = { ...mutatedMods };
     }
-    // 把 Promise 交回回调包装（init.js `_registerCallback`）以统一上报 rejection；
-    // 事件已经归还，异步工作继续在后台跑，不影响事件桥。
+    if (_isThenable(result)) {
+      // 事件已归还，但仍等 Promise 结束以**检测**之后的写法错误：
+      // await 之后写事件字段、或 Promise resolve 出 mods 对象——都不会生效。
+      result.then(
+        (resolved) => reportAfterRelease(releaseSnap, 'promise', resolved),
+        () => { /* rejection 由回调包装（init.js `_registerCallback`）统一上报 */ },
+      );
+    }
+    // 把 Promise 交回回调包装以统一上报 rejection；事件已经归还，异步工作继续在后台跑。
     return result;
   }, { persistent: true });
 

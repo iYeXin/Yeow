@@ -237,7 +237,7 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 | `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` | 定时器（经 `timer` 通道）                         |
 | `fetch(url, opts?)`                                             | HTTP 客户端（经 `http` 通道）                     |
 | `_getCurrentCbStack()`                                          | 开发模式栈追踪辅助                                |
-| `reportError(e)`                                                | 错误上报（经 `debug` 通道）                       |
+| `report(type, payload)`                                         | JS 侧统一上报（经 `debug` 通道）：`jserror` / `warning` |
 
 **消息循环**（内部实现，语义要求）：
 

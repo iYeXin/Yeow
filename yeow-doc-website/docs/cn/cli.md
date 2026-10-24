@@ -185,7 +185,11 @@ try {
 }
 ```
 
-错误经 `debug` 通道发送到运行时：开发模式下转发 dev-server 做 source-map 解析（享受上述全部体验），生产模式下输出到服务器日志（`[插件名] JS Error: ...`，含文件名/行号与栈前 3 帧）。
+错误经 `debug` 通道（`report`，`type=jserror`）发送到运行时：开发模式下转发 dev-server 做 source-map 解析（享受上述全部体验），生产模式下输出到服务器日志（`[插件名] JS Error: ...`，含文件名/行号与栈前 3 帧）。
+
+同一通道还支持 **JS 侧用法告警**（`type=warning`）：`reportWarning(code, message, details?)`——带稳定 code，日志行形如
+`[插件名] JS Warning: ... [code]`。库/插件作者可以用它把"不抛错但一定是用错了"的情况报出来
+（yeow-api 就是这样自动检测"事件结束后写字段"的）。
 
 > **提示**：运行时报错时，`--- runtime executer error(for reference) ---` 段为 Java 侧执行器的完整堆栈，仅作参考——排查业务逻辑请以上方的 `--- promise chain ---` / `--- outer callback ---` 段为准。
 

@@ -165,3 +165,6 @@ eventOn('blockBreak', async (e) => {
 
 > **规则**：事件桥自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能——
 > 能用 `event.subscribe` 观察的，就不要放进会被等待的那两条路径里。
+>
+> **写晚了会被指出**：`event.subscribe` 里写字段、或事件归还之后才写（`await` 之后、`complete()` 之后）都不会生效，
+> yeow-api 会上报 `event.write-readonly` / `event.write-after-release`（dev-server 可定位到注册点）。

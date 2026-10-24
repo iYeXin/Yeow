@@ -171,3 +171,7 @@ eventOn('blockBreak', async (e) => {
 
 > **Rule**: while the event bridge spin-waits for JS it cannot process ticks, AI or physics, so long spins hurt
 > server performance — if `event.subscribe` can observe it, keep it out of the two paths that are waited on.
+>
+> **Late writes are pointed out**: field writes inside `event.subscribe`, or after the event was released
+> (after an `await`, after `complete()`) never take effect — yeow-api reports `event.write-readonly` /
+> `event.write-after-release` (the dev-server can source-map them to the registration site).

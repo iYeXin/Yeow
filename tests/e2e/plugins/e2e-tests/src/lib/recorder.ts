@@ -66,4 +66,15 @@ export class Recorder {
     if (!list.includes(payload)) list.push(payload);
     this.meta.logMarkers = { ...cur, [level]: list };
   }
+
+  /**
+   * 声明一条"套件侧要在服务器输出中核验"的 **JS 侧上报 code**
+   * （运行时打印 `[插件] JS Warning: … [<code>]` 或 `JS Error: …` 行）。
+   *
+   * 用于验证 yeow-api 的自动检测（`debug.report` type=warning）确实到达了运行时控制台。
+   */
+  expectJsReport(code: string): void {
+    const cur = (this.meta.jsReports as string[] | undefined) ?? [];
+    if (!cur.includes(code)) this.meta.jsReports = [...cur, code];
+  }
 }

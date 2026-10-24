@@ -1,4 +1,4 @@
-import { eventSubscribe, World } from 'yeow-api';
+import { eventOn, eventSubscribe, World } from 'yeow-api';
 import type { PlayerToggleSneakEvent, BlockBreakEvent, PlayerCommandEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -36,6 +36,7 @@ export const clientExtraSuite: Suite = {
       // **观察者不能修改事件**：这里故意写 cancelled（类型上是 Readonly，用 any 绕过），
       // 断言"方块确实被破坏"——若观察者的写回被应用，方块会留下。这同时验证了
       // "eventSubscribe 不阻塞事件桥、也不应用回写"。
+      // yeow-api 会自动检测这类无效写入并上报 `event.write-readonly`（套件核验日志行）。
       (e as unknown as { cancelled?: boolean }).cancelled = true;
       state.observed.watchWrote = true;
       if (state.observed.blockBreak) return;
@@ -68,11 +69,18 @@ export const clientExtraSuite: Suite = {
         })();
       }
     });
+    // 事件结束后的写入（自动检测回归）：`event.on` 的 async handler 在 await 之后再写事件字段——
+    // 事件早已归还，改动不会生效，yeow-api 会上报 `event.write-after-release`（套件在日志里核验）。
+    // 本 handler 不改同步段，因此不影响挖掘结果（若写入竟生效，方块会留下 → watch-does-not-modify 失败）。
+    eventOn('blockBreak', async (e) => {
+      await sleep(5);
+      e.cancelled = true;   // ❌ 太晚：事件已归还
+    });
+
     eventSubscribe('playerCommand', async (e: PlayerCommandEvent) => {
       emit(state.ep, 'playerCommand', { message: e.message });
       state.observed.playerCommand = { message: e.message };
-    });
-    eventSubscribe('playerInteract', async (e) => {
+    });    eventSubscribe('playerInteract', async (e) => {
       emit(state.ep, 'playerInteract', { action: (e as unknown as { action?: string }).action ?? null });
       if (!state.observed.interact) {
         state.observed.interact = { action: (e as unknown as { action?: string }).action ?? null, item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
@@ -202,6 +210,11 @@ export const clientExtraSuite: Suite = {
       if (!(Number(o.to) > Number(o.from))) throw new Error(`food did not rise: ${o.from} → ${o.to}`);
       return `food ${o.from} → ${o.to}`;
     });
+
+    // JS 侧自动检测（debug.report type=warning，由 yeow-api 上报）：套件在服务器日志里核验这两个 code。
+    // 触发点：本套件的 blockBreak 观察者写字段（只读，无效）与 event.on 的 await 之后写字段（过晚，无效）。
+    rec.expectJsReport('event.write-readonly');
+    rec.expectJsReport('event.write-after-release');
   },
 };
 

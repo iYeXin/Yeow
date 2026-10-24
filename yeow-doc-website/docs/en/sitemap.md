@@ -90,7 +90,7 @@
 | Service   | `https://yexin.wiki/yeow/v1/specifications/message/service` | service channel: Registration (plugin/native), query/unregister, request, subscribe/publish, native terminate callback                                        |
 | Log       | `https://yexin.wiki/yeow/v1/specifications/message/log` | log channel: Log message format                                                                                                              |
 | Lifecycle | `https://yexin.wiki/yeow/v1/specifications/message/lifecycle` | lifecycle channel: unloadDone confirmation, gc-collect resource reclamation                                                                  |
-| Debug     | `https://yexin.wiki/yeow/v1/specifications/message/debug` | debug channel: reportError error reporting, ping-pong heartbeat                                                                              |
+| Debug     | `https://yexin.wiki/yeow/v1/specifications/message/debug` | debug channel: report (jserror / warning), ping-pong heartbeat                                                                              |
 | Util      | `https://yexin.wiki/yeow/v1/specifications/message/util` | util channel: gzip compression/decompression (one-time and streaming chunked), UTF-8 ↔ byte conversion (encode.utf8/decode.utf8)             |
 | Worker    | `https://yexin.wiki/yeow/v1/specifications/message/worker` | worker channel: create (register only, optional permissions)/load/unload/destroy/post/reload/postToMain message format, lifecycle, origin error field, constraints (no nesting/shared data & resources/permissions can be tightened) |
 

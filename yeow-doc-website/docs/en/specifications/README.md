@@ -237,7 +237,7 @@ The runtime must include a built-in bootstrap script (equivalent to `init.js`), 
 | `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` | Timers (via `timer` channel)                        |
 | `fetch(url, opts?)`                                             | HTTP client (via `http` channel)                    |
 | `_getCurrentCbStack()`                                          | Development mode stack trace helper                 |
-| `reportError(e)`                                                | Error reporting (via `debug` channel)               |
+| `report(type, payload)`                                         | Unified JS-side reporting (via `debug` channel): `jserror` / `warning` |
 
 **Message Loop** (internal implementation, semantic requirements):
 

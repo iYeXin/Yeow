@@ -185,7 +185,9 @@ try {
 }
 ```
 
-Error sent to runtime via `debug` channel: In development mode forwarded to dev-server for source-map resolution (enjoying all above experience), in production mode outputs to server log (`[PluginName] JS Error: ...`, with filename/line number and first 3 stack frames).
+The error is sent to the runtime via the `debug` channel (`report`, `type=jserror`): in development mode it is forwarded to the dev-server for source-map resolution (enjoying all the experience above), in production mode it outputs to the server log (`[PluginName] JS Error: ...`, with filename/line number and the first 3 stack frames).
+
+The same channel also carries **JS-side usage warnings** (`type=warning`): `reportWarning(code, message, details?)` — with a stable code, the log line reads `[PluginName] JS Warning: ... [code]`. Library/plugin authors can use it to report "does not throw but is definitely wrong" cases (this is how yeow-api auto-detects "writing fields after the event ended").
 
 > **Note**: When runtime errors occur, `--- runtime executer error(for reference) ---` section is Java-side executor's complete stack, for reference only — for troubleshooting business logic, refer to above `--- promise chain ---` / `--- outer callback ---` sections.
 

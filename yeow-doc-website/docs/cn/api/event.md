@@ -173,6 +173,11 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 ## 事件回写
 
 > **回写只对 `event.on` / `event.manual` 生效**：`event.subscribe` 是只读观察，写字段与返回值都不会被应用。
+>
+> **写错了会自动告诉你**：在 `event.subscribe` 里写字段、或在事件已经归还之后才写（`await` 之后再赋值、
+> async handler `return { ... }`、`complete()` 之后再改）都不会生效——yeow-api 会检测到并经 `debug` 通道上报一条
+> `JS Warning`：`event.write-readonly` / `event.write-after-release`（含事件类型与被丢弃的字段名）。
+> 开发模式下 dev-server 会按 source-map 定位到 **handler 的注册点**；每个 handler 每种告警只报一次。
 
 事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——`event.on` 的 handler 返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
 

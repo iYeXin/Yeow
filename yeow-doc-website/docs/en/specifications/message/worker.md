@@ -45,13 +45,15 @@ Runtime delivers to the main plugin JS side that Worker's `onMessage` callback (
 
 ## Errors
 
-Worker JS errors are relayed via the `debug` channel (same as plugins), messages carry an `origin` field:
+Worker JS errors/warnings are relayed via the `debug` channel's `report` (same as plugins, see [Debug Channel](debug.md)); messages carry an `origin` field:
 
 ```json
-{ "t": "reportError", "p": { "origin": "<worker name>", "message": "...", "stack": "...", "fileName": "...", "lineNumber": 1, "columnNumber": 1 } }
+{ "t": "report", "p": { "type": "jserror", "message": "...", "stack": "...", "fileName": "...", "lineNumber": 1, "columnNumber": 1 } }
 ```
 
-dev-server reverse-resolves the corresponding Worker's source-map by `origin` (`JS Error in Worker <name>`). Main plugin errors have `origin` as `"main"`.
+dev-server reverse-resolves the corresponding Worker's source-map by `origin` (the worker name) (`JS Error in Worker <name>`). Main plugin reports carry `origin = "main"`.
+
+> `reportError` (no `type`) is the legacy name and is still accepted.
 
 ## Constraints
 
