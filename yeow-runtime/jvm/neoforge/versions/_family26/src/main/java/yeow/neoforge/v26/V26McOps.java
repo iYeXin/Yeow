@@ -9,6 +9,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.item.Item;
@@ -39,6 +42,17 @@ import java.util.UUID;
  * 游戏规则是 `world.level.gamerules.GameRules`（`availableRules()` / `get` / `set`）；
  * 天气状态在 `WeatherData` 上。
  */
+// LIMITATION(26.1): world.getWorldType 没有对应物（返回 null）。
+// LIMITATION(26.1): 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。
+// LIMITATION(26.1): player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。
+// LIMITATION(26.1): worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。
+// LIMITATION(26.1): entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。
+// LIMITATION(26.1): entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。
+// LIMITATION(26.1): world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。
+// LIMITATION(26.1): 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。
+// LIMITATION(26.1): world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。
+// LIMITATION(26.1): player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。
+// LIMITATION(26.1): pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -450,7 +464,305 @@ final class V26McOps implements McOps {
         return m;
     }
 
+    // ── world spawn ────────────────────────────────────────────────
+
+    @Override public String spawnEntity(String world, String type, double x, double y, double z) {
+        var lvl = level(world);
+        var t = entityType(type);
+        // 26.1：EntityType#spawn(ServerLevel, BlockPos, EntitySpawnReason)（内部 addFreshEntity）
+        var e = t.spawn(lvl, BlockPos.containing(x, y, z), EntitySpawnReason.COMMAND);
+        if (e == null) throw new IllegalArgumentException("Cannot create entity: " + type);
+        e.snapTo(x, y, z, e.getYRot(), e.getXRot());
+        return e.getUUID().toString();
+    }
+
+    @Override public String spawnItem(String world, String type, int amount, double x, double y, double z) {
+        var lvl = level(world);
+        var stack = buildItem(type, amount, null);
+        if (stack.isEmpty()) throw new IllegalArgumentException("Unknown item type: " + type);
+        var item = new net.minecraft.world.entity.item.ItemEntity(lvl, x, y, z, stack);
+        lvl.addFreshEntity(item);
+        return item.getUUID().toString();
+    }
+
+    @Override public List<String> worldEntities(String world) {
+        var lvl = level(world);
+        var out = new ArrayList<String>();
+        for (var e : lvl.getAllEntities()) out.add(e.getUUID().toString());
+        return out;
+    }
+
+    @Override public List<String> worldPlayers(String world) {
+        return level(world).players().stream().map(p -> p.getUUID().toString()).toList();
+    }
+
+    @Override public List<String> worldNearbyEntities(String world, double x, double y, double z, double radius) {
+        var lvl = level(world);
+        var box = new net.minecraft.world.phys.AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        var out = new ArrayList<String>();
+        for (var e : lvl.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, box)) {
+            if (e.distanceToSqr(x, y, z) <= radius * radius) out.add(e.getUUID().toString());
+        }
+        return out;
+    }
+
+    @Override public boolean createExplosion(String world, double x, double y, double z, float power,
+                                             boolean setFire, boolean breakBlocks) {
+        var lvl = level(world);
+        lvl.explode(null, x, y, z, power, setFire,
+            breakBlocks ? Level.ExplosionInteraction.BLOCK : Level.ExplosionInteraction.NONE);
+        return true;
+    }
+
+    // ── entity ─────────────────────────────────────────────────────
+
+    @Override public Map<String, Object> entityGet(UUID uuid) {
+        return findEntity(uuid) != null ? Map.of("uuid", uuid.toString()) : null;
+    }
+
+    @Override public Map<String, Object> entitySnapshot(UUID uuid) {
+        var e = requireEntity(uuid);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("uuid", e.getUUID().toString());
+        putEntityFields(m, e);
+        return m;
+    }
+
+    @Override public String entityType(UUID uuid) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(requireEntity(uuid).getType()).toString();
+    }
+
+    @Override public String entityName(UUID uuid) { return requireEntity(uuid).getName().getString(); }
+
+    @Override public String entityCustomName(UUID uuid) {
+        var cn = requireEntity(uuid).getCustomName();
+        return cn != null ? cn.getString() : "";
+    }
+
+    @Override public boolean setEntityCustomName(UUID uuid, String value) {
+        requireEntity(uuid).setCustomName(value == null ? null : Component.literal(value));
+        return true;
+    }
+
+    @Override public boolean setEntityCustomNameVisible(UUID uuid, boolean value) {
+        requireEntity(uuid).setCustomNameVisible(value);
+        return true;
+    }
+
+    @Override public String entityWorld(UUID uuid) { return levelName(requireEntity(uuid).level()); }
+
+    @Override public boolean teleportEntity(UUID uuid, String world, double x, double y, double z, double yaw, double pitch) {
+        var e = requireEntity(uuid);
+        var lvl = world == null || world.isEmpty() ? (ServerLevel) e.level() : level(world);
+        e.teleportTo(lvl, x, y, z, java.util.Set.of(), (float) yaw, (float) pitch, true);
+        return true;
+    }
+
+    @Override public boolean entityGlowing(UUID uuid) { return requireEntity(uuid).isCurrentlyGlowing(); }
+
+    @Override public boolean setEntityGlowing(UUID uuid, boolean value) {
+        requireEntity(uuid).setGlowingTag(value);
+        return true;
+    }
+
+    @Override public boolean entityInvulnerable(UUID uuid) { return requireEntity(uuid).isInvulnerable(); }
+
+    @Override public boolean setEntityInvulnerable(UUID uuid, boolean value) {
+        // 26.3 改名了 setter：走 EntityHooks 的版本分叉
+        EntityHooks.setInvulnerable(requireEntity(uuid), value);
+        return true;
+    }
+
+    @Override public boolean entitySilent(UUID uuid) { return requireEntity(uuid).isSilent(); }
+
+    @Override public boolean setEntitySilent(UUID uuid, boolean value) {
+        requireEntity(uuid).setSilent(value);
+        return true;
+    }
+
+    @Override public boolean entityHasGravity(UUID uuid) { return !requireEntity(uuid).isNoGravity(); }
+
+    @Override public boolean setEntityGravity(UUID uuid, boolean value) {
+        requireEntity(uuid).setNoGravity(!value);
+        return true;
+    }
+
+    @Override public List<String> entityPassengers(UUID uuid) {
+        return requireEntity(uuid).getPassengers().stream().map(x -> x.getUUID().toString()).toList();
+    }
+
+    @Override public String entityVehicle(UUID uuid) {
+        var v = requireEntity(uuid).getVehicle();
+        return v != null ? v.getUUID().toString() : null;
+    }
+
+    @Override public Map<String, Object> entityBoundingBox(UUID uuid) {
+        var b = requireEntity(uuid).getBoundingBox();
+        var m = new LinkedHashMap<String, Object>();
+        m.put("minX", b.minX); m.put("minY", b.minY); m.put("minZ", b.minZ);
+        m.put("maxX", b.maxX); m.put("maxY", b.maxY); m.put("maxZ", b.maxZ);
+        return m;
+    }
+
+    @Override public boolean entityRemove(UUID uuid) {
+        requireEntity(uuid).discard();
+        return true;
+    }
+
+    @Override public boolean entityDead(UUID uuid) { return requireEntity(uuid).isRemoved(); }
+
+    @Override public Double entityHealth(UUID uuid) { return (double) requireLiving(uuid).getHealth(); }
+
+    @Override public boolean setEntityHealth(UUID uuid, double value) {
+        requireLiving(uuid).setHealth((float) value);
+        return true;
+    }
+
+    @Override public Double entityMaxHealth(UUID uuid) { return (double) requireLiving(uuid).getMaxHealth(); }
+
+    @Override public boolean addPotionEffect(UUID uuid, String type, int duration, int amplifier,
+                                             boolean ambient, boolean particles, boolean icon) {
+        var le = requireLiving(uuid);
+        var holder = effectHolder(type);
+        le.addEffect(new net.minecraft.world.effect.MobEffectInstance(holder, duration, amplifier, ambient, particles, icon));
+        return true;
+    }
+
+    @Override public boolean removePotionEffect(UUID uuid, String type) {
+        requireLiving(uuid).removeEffect(effectHolder(type));
+        return true;
+    }
+
+    @Override public boolean clearPotionEffects(UUID uuid) {
+        requireLiving(uuid).removeAllEffects();
+        return true;
+    }
+
+    @Override public List<Map<String, Object>> entityActivePotionEffects(UUID uuid) {
+        var out = new ArrayList<Map<String, Object>>();
+        for (var inst : requireLiving(uuid).getActiveEffects()) {
+            var m = new LinkedHashMap<String, Object>();
+            m.put("type", BuiltInRegistries.MOB_EFFECT.getKey(inst.getEffect().value()).toString());
+            m.put("duration", inst.getDuration());
+            m.put("amplifier", inst.getAmplifier());
+            m.put("ambient", inst.isAmbient());
+            m.put("particles", inst.isVisible());
+            m.put("icon", inst.showIcon());
+            out.add(m);
+        }
+        return out;
+    }
+
+    @Override public Map<String, Object> entityVelocity(UUID uuid) {
+        var v = requireEntity(uuid).getDeltaMovement();
+        return Map.of("x", v.x, "y", v.y, "z", v.z);
+    }
+
+    @Override public boolean setEntityVelocity(UUID uuid, double x, double y, double z) {
+        var e = requireEntity(uuid);
+        e.setDeltaMovement(new net.minecraft.world.phys.Vec3(x, y, z));
+        return true;
+    }
+
+    @Override public int entityFireTicks(UUID uuid) { return requireEntity(uuid).getRemainingFireTicks(); }
+
+    @Override public boolean setEntityFireTicks(UUID uuid, int value) {
+        requireEntity(uuid).setRemainingFireTicks(value);
+        return true;
+    }
+
+    @Override public int entityTicksLived(UUID uuid) { return requireEntity(uuid).tickCount; }
+
+    @Override public boolean setEntityTicksLived(UUID uuid, int value) {
+        requireEntity(uuid).tickCount = value;
+        return true;
+    }
+
+    @Override public boolean entityOnGround(UUID uuid) { return requireEntity(uuid).onGround(); }
+
+    @Override public boolean damageEntity(UUID uuid, double amount, UUID damager) {
+        var e = requireEntity(uuid);
+        var lvl = (ServerLevel) e.level();
+        DamageSource src;
+        if (damager != null) {
+            var d = findEntity(damager);
+            if (d instanceof ServerPlayer sp) src = lvl.damageSources().playerAttack(sp);
+            else if (d instanceof LivingEntity le) src = lvl.damageSources().mobAttack(le);
+            else src = lvl.damageSources().generic();
+        } else {
+            src = lvl.damageSources().generic();
+        }
+        e.hurtServer(lvl, src, (float) amount);
+        return true;
+    }
+
+    @Override public boolean setEntityTarget(UUID uuid, String targetUuid, String world,
+                                             Double x, Double y, Double z, Double speed) {
+        var e = requireEntity(uuid);
+        if (targetUuid != null && !targetUuid.isEmpty()) {
+            var t = findEntity(UUID.fromString(targetUuid));
+            if (e instanceof net.minecraft.world.entity.Mob mob && t instanceof LivingEntity le) {
+                mob.setTarget(le);
+            }
+            return true;
+        }
+        if (x != null && y != null && z != null) {
+            var lvl = world == null || world.isEmpty() ? (ServerLevel) e.level() : level(world);
+            if (e instanceof net.minecraft.world.entity.PathfinderMob pm) {
+                pm.getNavigation().moveTo(x, y, z, speed != null ? speed : 1.0);
+            }
+        }
+        return true;
+    }
+
     // ── 解析辅助 ───────────────────────────────────────────────────
+
+    /** 实体查找：跨维度（`Level#getEntityInAnyDimension`）。 */
+    private static net.minecraft.world.entity.Entity findEntity(UUID uuid) {
+        for (var lvl : server().getAllLevels()) {
+            var e = lvl.getEntityInAnyDimension(uuid);
+            if (e != null) return e;
+        }
+        return null;
+    }
+
+    private static net.minecraft.world.entity.Entity requireEntity(UUID uuid) {
+        var e = findEntity(uuid);
+        if (e == null) throw new IllegalArgumentException("Entity not found: " + uuid);
+        return e;
+    }
+
+    private static net.minecraft.world.entity.LivingEntity requireLiving(UUID uuid) {
+        var e = requireEntity(uuid);
+        if (!(e instanceof net.minecraft.world.entity.LivingEntity le)) {
+            throw new IllegalArgumentException("Entity is not living: " + uuid);
+        }
+        return le;
+    }
+
+    /** 实体类型解析：`minecraft:zombie` 或旧式 `ZOMBIE`。 */
+    private static net.minecraft.world.entity.EntityType<?> entityType(String type) {
+        var id = Identifier.tryParse(normalizeKey(type));
+        if (id == null) throw new IllegalArgumentException("Invalid entity type: " + type);
+        var t = BuiltInRegistries.ENTITY_TYPE.getValue(id);
+        if (t == null) throw new IllegalArgumentException("Unknown entity type: " + type);
+        return t;
+    }
+
+    /** 命名空间键归一：无 `:` 时补 `minecraft:` 并小写（兼容旧式 Bukkit 枚举名）。 */
+    private static String normalizeKey(String s) {
+        if (s == null || s.isEmpty()) throw new IllegalArgumentException("Empty type");
+        return s.contains(":") ? s : "minecraft:" + s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** 药水效果解析（规格用小写名，如 speed / poison）。 */
+    private static net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effectHolder(String type) {
+        var id = Identifier.tryParse(normalizeKey(type));
+        if (id == null) throw new IllegalArgumentException("Invalid effect type: " + type);
+        var h = BuiltInRegistries.MOB_EFFECT.get(id);
+        if (h == null || h.isEmpty()) throw new IllegalArgumentException("Unknown effect type: " + type);
+        return h.get();
+    }
 
     private static Map<String, Object> loc(net.minecraft.world.entity.Entity e) {
         var m = new LinkedHashMap<String, Object>();
@@ -532,9 +844,18 @@ final class V26McOps implements McOps {
         return stack;
     }
 
+    /** 26.x 把部分 Bukkit 规则名改了（doDaylightCycle → advanceTime 等）：保留旧名别名。 */
+    private static final Map<String, String> RULE_ALIASES = Map.of(
+        "dodaylightcycle", "advanceTime",
+        "doweathercycle", "advanceWeather",
+        "dotiledrops", "blockDrops",
+        "doentitydrops", "entityDrops",
+        "domobloot", "entityDrops");
+
     private static GameRule<?> findRule(ServerLevel lvl, String rule) {
         if (rule == null) return null;
         var wanted = rule.replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        wanted = RULE_ALIASES.getOrDefault(wanted, wanted).replace("_", "").toLowerCase(java.util.Locale.ROOT);
         for (var r : lvl.getGameRules().availableRules().toList()) {
             if (r.id().replace("_", "").equalsIgnoreCase(wanted)) return r;
         }
@@ -600,6 +921,15 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
+
+
+
+
+
 
 
 

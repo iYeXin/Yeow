@@ -171,6 +171,18 @@
   在 26.1 的事件里已不存在，形状保持为空串。余下 7 个（`blockFade`/`blockSpread`/`blockExplode`/
   `inventoryClick`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）NeoForge 26.1 无上游事件，
   需要 mixin——**订阅时明确告警，不静默降级**。
+- **实体与世界观测任务（26.x）**：`entity.*` **39 项全量**（查找 / 属性 / 位置 / 状态 / 骑乘 / 生命 /
+  药水 / 速度 / 火焰 / 生存刻 / 伤害 / 目标 / 装填）；`world.spawnEntity`/`spawnItem`/`getEntities`/
+  `getPlayers`/`getNearbyEntities`/`createExplosion`。映射：实体查找用 `Level#getEntityInAnyDimension`、
+  生成用 `EntityType#spawn(…, EntitySpawnReason.COMMAND)`、速度用 `setDeltaMovement`、药水用
+  `MobEffectInstance`。顺带修了 26.x 的 gamerule 改名（`doDaylightCycle`→`advanceTime` 等，已加别名，
+  e2e 的 roundtrip 因此转绿）。
+- **首个真实版本分叉**：26.3 把 `Entity#setInvulnerable` 改成 `setPermanentlyInvulnerable`——
+  家族共享层用 `_family26/src/compat/java` + 版本目录同名覆盖（`EntityHooks`）解决，其余代码三行共用；
+  **不要用 `sourceSets.exclude`**（会连版本自己的同名文件一起排除）。
+- **已知限制清单（23 项）**：源码里的 `// LIMITATION(26.1): …` 由 `coverage.mjs` 汇总进 COVERAGE，覆盖
+  事件近似/无上游事件、gamerule 改名、物品 meta 子集、tab 列表名、pdc/inventory/scoreboard/bossbar 未实现等；
+  改实现时同步删标记，避免清单漂移。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
@@ -187,7 +199,7 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），剩余失败集中在未实现的
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），剩余失败集中在未实现的
   `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
@@ -1231,5 +1243,6 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
 
 

@@ -13,6 +13,8 @@ java {
 }
 
 sourceSets.main.java.srcDir project.file('../_family26/src/main/java')
+// 26.1/26.2 的 API 兼容层（26.3 在版本目录里提供同名实现，见 EntityHooks）
+sourceSets.main.java.srcDir project.file('../_family26/src/compat/java')
 
 neoForge {
     enable {
@@ -73,6 +75,7 @@ tasks.named('jar', Jar) {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
 
 
 

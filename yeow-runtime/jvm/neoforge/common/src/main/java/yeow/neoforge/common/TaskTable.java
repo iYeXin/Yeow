@@ -148,6 +148,58 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── entity ───────────────────────────────────────────────
+            case "entity.get" -> {
+                var u = entityUuid(p);
+                yield ops.entityGet(u) != null ? Map.of("uuid", u.toString()) : null;
+            }
+            case "entity.snap" -> ops.entitySnapshot(requireEntityUuid(p));
+            case "entity.getType" -> ops.entityType(requireEntityUuid(p));
+            case "entity.getName" -> ops.entityName(requireEntityUuid(p));
+            case "entity.getCustomName" -> ops.entityCustomName(requireEntityUuid(p));
+            case "entity.setCustomName" -> ops.setEntityCustomName(requireEntityUuid(p), optString(p, "value"));
+            case "entity.setCustomNameVisible" -> ops.setEntityCustomNameVisible(requireEntityUuid(p),
+                p.get("value").getAsBoolean());
+            case "entity.getWorld" -> ops.entityWorld(requireEntityUuid(p));
+            case "entity.getLocation" -> ops.entitySnapshot(requireEntityUuid(p)).get("location");
+            case "entity.teleport" -> ops.teleportEntity(requireEntityUuid(p), world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.get("yaw").getAsDouble(), p.get("pitch").getAsDouble());
+            case "entity.isGlowing" -> ops.entityGlowing(requireEntityUuid(p));
+            case "entity.setGlowing" -> ops.setEntityGlowing(requireEntityUuid(p), p.get("value").getAsBoolean());
+            case "entity.isInvulnerable" -> ops.entityInvulnerable(requireEntityUuid(p));
+            case "entity.setInvulnerable" -> ops.setEntityInvulnerable(requireEntityUuid(p), p.get("value").getAsBoolean());
+            case "entity.isSilent" -> ops.entitySilent(requireEntityUuid(p));
+            case "entity.setSilent" -> ops.setEntitySilent(requireEntityUuid(p), p.get("value").getAsBoolean());
+            case "entity.hasGravity" -> ops.entityHasGravity(requireEntityUuid(p));
+            case "entity.setGravity" -> ops.setEntityGravity(requireEntityUuid(p), p.get("value").getAsBoolean());
+            case "entity.getPassengers" -> ops.entityPassengers(requireEntityUuid(p));
+            case "entity.getVehicle" -> ops.entityVehicle(requireEntityUuid(p));
+            case "entity.getBoundingBox" -> ops.entityBoundingBox(requireEntityUuid(p));
+            case "entity.remove" -> ops.entityRemove(requireEntityUuid(p));
+            case "entity.isDead" -> ops.entityDead(requireEntityUuid(p));
+            case "entity.getHealth" -> ops.entityHealth(requireEntityUuid(p));
+            case "entity.setHealth" -> ops.setEntityHealth(requireEntityUuid(p), p.get("value").getAsDouble());
+            case "entity.getMaxHealth" -> ops.entityMaxHealth(requireEntityUuid(p));
+            case "entity.addPotionEffect" -> ops.addPotionEffect(requireEntityUuid(p), str(p, "type"),
+                intOr(p, "duration", 200), intOr(p, "amplifier", 0),
+                boolOr(p, "ambient", true), boolOr(p, "particles", true), boolOr(p, "icon", true));
+            case "entity.removePotionEffect" -> ops.removePotionEffect(requireEntityUuid(p), str(p, "type"));
+            case "entity.clearPotionEffects" -> ops.clearPotionEffects(requireEntityUuid(p));
+            case "entity.getActivePotionEffects" -> ops.entityActivePotionEffects(requireEntityUuid(p));
+            case "entity.getVelocity" -> ops.entityVelocity(requireEntityUuid(p));
+            case "entity.setVelocity" -> ops.setEntityVelocity(requireEntityUuid(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble());
+            case "entity.getFireTicks" -> ops.entityFireTicks(requireEntityUuid(p));
+            case "entity.setFireTicks" -> ops.setEntityFireTicks(requireEntityUuid(p), p.get("value").getAsInt());
+            case "entity.getTicksLived" -> ops.entityTicksLived(requireEntityUuid(p));
+            case "entity.setTicksLived" -> ops.setEntityTicksLived(requireEntityUuid(p), p.get("value").getAsInt());
+            case "entity.isOnGround" -> ops.entityOnGround(requireEntityUuid(p));
+            case "entity.damage" -> ops.damageEntity(requireEntityUuid(p), p.get("amount").getAsDouble(),
+                optUuid(p, "damager"));
+            case "entity.setTarget" -> ops.setEntityTarget(requireEntityUuid(p), optString(p, "targetUuid"),
+                world(p), dbl(p, "x"), dbl(p, "y"), dbl(p, "z"), dbl(p, "speed"));
+
             // ── world ────────────────────────────────────────────────
             case "world.get" -> ops.worldGet(world(p));
             case "world.getAll" -> ops.worldAll();
@@ -172,6 +224,23 @@ public final class TaskTable implements TaskExecutor {
             case "world.getThundering" -> ops.worldThundering(world(p));
             case "world.setThundering" -> ops.setWorldThundering(world(p), p.get("value").getAsBoolean());
             case "world.getSpawnLocation" -> ops.worldSpawnLocation(world(p));
+            case "world.spawnEntity" -> ops.spawnEntity(world(p), str(p, "type"),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble());
+            case "world.getEntities" -> ops.worldEntities(world(p));
+            case "world.getPlayers" -> ops.worldPlayers(world(p));
+            case "world.getNearbyEntities" -> ops.worldNearbyEntities(world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.get("radius").getAsDouble());
+            case "world.createExplosion" -> ops.createExplosion(world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.has("power") ? p.get("power").getAsFloat() : 4f,
+                boolOr(p, "setFire", false), boolOr(p, "breakBlocks", true));
+            case "world.spawnItem" -> {
+                var item = p.getAsJsonObject("item");
+                yield ops.spawnItem(world(p), item.get("type").getAsString(),
+                    item.has("amount") ? item.get("amount").getAsInt() : 1,
+                    p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble());
+            }
             // 26.x 没有 Bukkit WorldType 对应物（Paper 在异常时同样返回 null）
             case "world.getWorldType" -> null;
 
@@ -225,6 +294,33 @@ public final class TaskTable implements TaskExecutor {
     }
 
     private static String optString(JsonObject p, String key) { return str(p, key); }
+
+    private static int intOr(JsonObject p, String key, int dflt) {
+        return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsInt() : dflt;
+    }
+
+    private static boolean boolOr(JsonObject p, String key, boolean dflt) {
+        return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsBoolean() : dflt;
+    }
+
+    private static Double dbl(JsonObject p, String key) {
+        return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsDouble() : null;
+    }
+
+    private static UUID entityUuid(JsonObject p) { return UUID.fromString(str(p, "uuid")); }
+
+    /** 实体必须存在（不存在时抛错，而不是静默返回 null——插件要能立刻看出问题）。 */
+    private UUID requireEntityUuid(JsonObject p) {
+        var u = entityUuid(p);
+        if (ops.entityGet(u) == null) throw new IllegalArgumentException("Entity not found: " + u);
+        return u;
+    }
+
+    private static UUID optUuid(JsonObject p, String key) {
+        var s = str(p, key);
+        if (s == null || s.isEmpty()) return null;
+        try { return UUID.fromString(s); } catch (Exception e) { return null; }
+    }
 
     /** 玩家解析：uuid → 名字 → identifier（与 Paper 的 resolve 优先级一致）。 */
     private Map<String, Object> resolvePlayer(JsonObject p) {
@@ -282,4 +378,5 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 

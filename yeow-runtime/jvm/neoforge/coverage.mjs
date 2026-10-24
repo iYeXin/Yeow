@@ -9,8 +9,8 @@
 //
 // 用法：node yeow-runtime/jvm/neoforge/coverage.mjs [--check]
 //   --check  只校验 COVERAGE.md 是否与源码同步（提交前用），不写文件
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -22,6 +22,26 @@ const PAPER_EVENTS = join(ROOT, 'yeow-runtime', 'jvm', 'paper', 'src', 'main', '
 const NF_TASKS = join(HERE, 'common', 'src', 'main', 'java', 'yeow', 'neoforge', 'common', 'TaskTable.java');
 const NF_EVENTS = join(HERE, 'versions', '_family26', 'src', 'main', 'java', 'yeow', 'neoforge', 'v26', 'V26Events.java');
 const OUT = join(HERE, 'COVERAGE.md');
+
+/** 收集源码里的 `// LIMITATION(26.1): ...` 标记（"暂时不能完美实现"的统一清单）。 */
+function limitations() {
+  const out = [];
+  const walk = (dir) => {
+    for (const n of readdirSync(dir)) {
+      if (n === 'build' || n === '.gradle' || n === 'run') continue;
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) { walk(p); continue; }
+      if (!n.endsWith('.java')) continue;
+      const linesArr = read(p).split(/\r?\n/);
+      linesArr.forEach((line, i) => {
+        const m = line.match(/LIMITATION\(([^)]+)\):\s*(.+)$/);
+        if (m) out.push({ file: relative(HERE, p).replace(/\\/g, '/'), line: i + 1, tag: m[1], text: m[2].trim() });
+      });
+    }
+  };
+  walk(HERE);
+  return out.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
 
 const read = (p) => readFileSync(p, 'utf8');
 const matches = (text, re) => [...text.matchAll(re)].map((m) => m[1]);
@@ -158,6 +178,16 @@ for (const e of events) {
 }
 lines.push('');
 
+const lims = limitations();
+lines.push(`## 已知限制（${lims.length} 项 · 待统一处理）`);
+lines.push('');
+lines.push('> 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。');
+lines.push('');
+lines.push('| 位置 | 限制 |');
+lines.push('| --- | --- |');
+for (const l of lims) lines.push(`| \`${l.file}:${l.line}\` | ${l.text} |`);
+lines.push('');
+
 lines.push('## 未实现项的映射路径（原则：可以暂不做，但不能做不到）');
 lines.push('');
 lines.push('- **entity.***：`ServerLevel#getEntity(uuid)` / `getEntities()`、`EntityType#spawn`、`Entity#damage/remove/setDeltaMovement/teleportTo`、`Mob#setTarget`、`MobEffectInstance`。');
@@ -184,6 +214,7 @@ if (process.argv.includes('--check')) {
 writeFileSync(OUT, text);
 console.log(`wrote ${OUT}`);
 console.log(`spec game ${specGame[1]}/${specGame[0]} · all game ${allGame[1]}/${allGame[0]} · control ${ctl[1]}/${ctl[0]} · events ${evc[1]}/${evc[0]}`);
+
 
 
 

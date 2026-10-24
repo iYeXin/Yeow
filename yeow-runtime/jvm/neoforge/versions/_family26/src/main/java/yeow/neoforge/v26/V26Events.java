@@ -60,6 +60,17 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>没有对应事件的（blockFade/blockSpread/inventoryClick 等）保持未注册并告警（不静默成功）。</li>
  * </ul>
  */
+// LIMITATION(26.1): playerMove/playerToggleSneak/playerToggleFlight/foodLevelChange 没有独立事件，用 PlayerTickEvent 状态对比（可能漏掉同一 tick 内的往返）。
+// LIMITATION(26.1): joinMessage/quitMessage 在 26.1 的 join/quit 事件里不存在，载荷保持空串、不可回写。
+// LIMITATION(26.1): entityDamage 的 cancelled 用"伤害归零"近似（Pre 事件不可取消）。
+// LIMITATION(26.1): entityExplode 的 cancelled 用"清空受影响方块"近似（Detonate 不可取消）。
+// LIMITATION(26.1): inventoryOpen 的 cancelled 用"立即关闭容器"近似（Open 不可取消）。
+// LIMITATION(26.1): playerInteract 的 cancelled 只在 Left/RightClickBlock 等子类生效（基类没有 setCanceled）。
+// LIMITATION(26.1): entitySpawn 用 EntityJoinLevelEvent（区块重载/跨维度也会触发，可能重复）。
+// LIMITATION(26.1): entityDamage.cause 用 DamageSource.getMsgId()（与 Bukkit 的 DamageCause 枚举命名不同）。
+// LIMITATION(26.1): playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。
+// LIMITATION(26.1): blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。
+// LIMITATION(26.1): 无上游事件的 7 个键：blockFade/blockSpread/blockExplode/inventoryClick/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）。
 final class V26Events implements EventAdapter {
     /** 26.1 没有独立事件、由 PlayerTickEvent 对比产生的键（coverage 生成器也读这一行）。 */
     static final Set<String> TICK_DIFF_EVENTS = Set.of("playerMove", "playerToggleSneak", "playerToggleFlight", "foodLevelChange");
@@ -303,6 +314,7 @@ final class V26Events implements EventAdapter {
                 var d = entityPayload(src);
                 var pos = e.getExplosion().center();
                 d.put("x", pos.x); d.put("y", pos.y); d.put("z", pos.z);
+                d.put("world", V26McOps.levelName(e.getLevel()));
                 d.put("blockCount", e.getAffectedBlocks().size());
                 // Detonate 不可取消：cancelled 用"清空受影响方块"近似
                 sink.dispatch("entityExplode", d, true, mods -> {
@@ -536,6 +548,8 @@ final class V26Events implements EventAdapter {
             "entityExplode", "projectileHit", "blockBreak", "blockPlace"));
     }
 }
+
+
 
 
 

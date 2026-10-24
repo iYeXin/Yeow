@@ -12,6 +12,8 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }
 
+// 26.3 的 API 分叉：Entity#setInvulnerable → setPermanentlyInvulnerable（见本目录的 EntityHooks）。
+// 家族共享目录不含该文件（26.1/26.2 用 `_family26/src/compat/java`），因此这里只加共享目录即可。
 sourceSets.main.java.srcDir project.file('../_family26/src/main/java')
 
 neoForge {
@@ -73,6 +75,9 @@ tasks.named('jar', Jar) {
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+
+
 
 
 

@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 69 / 218 | 32% |
-| 游戏任务（含 Paper 扩展） | 70 / 222 | 32% |
+| 规范游戏任务 | 114 / 218 | 52% |
+| 游戏任务（含 Paper 扩展） | 115 / 222 | 52% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 34 / 41 | 83% |
 
@@ -74,49 +74,49 @@
 | `chunk.getSnapshot` | ⬜ | ✓ | ✓ |
 | `chunk.getTopSnapshot` | ⬜ | ✓ | ✓ |
 
-## entity.*（0/39）
+## entity.*（39/39）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `entity.addPotionEffect` | ⬜ | ✓ | ✓ |
-| `entity.clearPotionEffects` | ⬜ | ✓ | ✓ |
-| `entity.damage` | ⬜ | ✓ | ✓ |
-| `entity.get` | ⬜ | ✓ | ✓ |
-| `entity.getActivePotionEffects` | ⬜ | ✓ | ✓ |
-| `entity.getBoundingBox` | ⬜ | ✓ | ✓ |
-| `entity.getCustomName` | ⬜ | ✓ | ✓ |
-| `entity.getFireTicks` | ⬜ | ✓ | ✓ |
-| `entity.getHealth` | ⬜ | ✓ | ✓ |
-| `entity.getLocation` | ⬜ | ✓ | ✓ |
-| `entity.getMaxHealth` | ⬜ | ✓ | ✓ |
-| `entity.getName` | ⬜ | ✓ | ✓ |
-| `entity.getPassengers` | ⬜ | ✓ | ✓ |
-| `entity.getTicksLived` | ⬜ | ✓ | ✓ |
-| `entity.getType` | ⬜ | ✓ | ✓ |
-| `entity.getVehicle` | ⬜ | ✓ | ✓ |
-| `entity.getVelocity` | ⬜ | ✓ | ✓ |
-| `entity.getWorld` | ⬜ | ✓ | ✓ |
-| `entity.hasGravity` | ⬜ | ✓ | ✓ |
-| `entity.isDead` | ⬜ | ✓ | ✓ |
-| `entity.isGlowing` | ⬜ | ✓ | ✓ |
-| `entity.isInvulnerable` | ⬜ | ✓ | ✓ |
-| `entity.isOnGround` | ⬜ | ✓ | ✓ |
-| `entity.isSilent` | ⬜ | ✓ | ✓ |
-| `entity.remove` | ⬜ | ✓ | ✓ |
-| `entity.removePotionEffect` | ⬜ | ✓ | ✓ |
-| `entity.setCustomName` | ⬜ | ✓ | ✓ |
-| `entity.setCustomNameVisible` | ⬜ | ✓ | ✓ |
-| `entity.setFireTicks` | ⬜ | ✓ | ✓ |
-| `entity.setGlowing` | ⬜ | ✓ | ✓ |
-| `entity.setGravity` | ⬜ | ✓ | ✓ |
-| `entity.setHealth` | ⬜ | ✓ | ✓ |
-| `entity.setInvulnerable` | ⬜ | ✓ | ✓ |
-| `entity.setSilent` | ⬜ | ✓ | ✓ |
-| `entity.setTarget` | ⬜ | ✓ | ✓ |
-| `entity.setTicksLived` | ⬜ | ✓ | ✓ |
-| `entity.setVelocity` | ⬜ | ✓ | ✓ |
-| `entity.snap` | ⬜ | ✓ | ✓ |
-| `entity.teleport` | ⬜ | ✓ | ✓ |
+| `entity.addPotionEffect` | ✅ | ✓ | ✓ |
+| `entity.clearPotionEffects` | ✅ | ✓ | ✓ |
+| `entity.damage` | ✅ | ✓ | ✓ |
+| `entity.get` | ✅ | ✓ | ✓ |
+| `entity.getActivePotionEffects` | ✅ | ✓ | ✓ |
+| `entity.getBoundingBox` | ✅ | ✓ | ✓ |
+| `entity.getCustomName` | ✅ | ✓ | ✓ |
+| `entity.getFireTicks` | ✅ | ✓ | ✓ |
+| `entity.getHealth` | ✅ | ✓ | ✓ |
+| `entity.getLocation` | ✅ | ✓ | ✓ |
+| `entity.getMaxHealth` | ✅ | ✓ | ✓ |
+| `entity.getName` | ✅ | ✓ | ✓ |
+| `entity.getPassengers` | ✅ | ✓ | ✓ |
+| `entity.getTicksLived` | ✅ | ✓ | ✓ |
+| `entity.getType` | ✅ | ✓ | ✓ |
+| `entity.getVehicle` | ✅ | ✓ | ✓ |
+| `entity.getVelocity` | ✅ | ✓ | ✓ |
+| `entity.getWorld` | ✅ | ✓ | ✓ |
+| `entity.hasGravity` | ✅ | ✓ | ✓ |
+| `entity.isDead` | ✅ | ✓ | ✓ |
+| `entity.isGlowing` | ✅ | ✓ | ✓ |
+| `entity.isInvulnerable` | ✅ | ✓ | ✓ |
+| `entity.isOnGround` | ✅ | ✓ | ✓ |
+| `entity.isSilent` | ✅ | ✓ | ✓ |
+| `entity.remove` | ✅ | ✓ | ✓ |
+| `entity.removePotionEffect` | ✅ | ✓ | ✓ |
+| `entity.setCustomName` | ✅ | ✓ | ✓ |
+| `entity.setCustomNameVisible` | ✅ | ✓ | ✓ |
+| `entity.setFireTicks` | ✅ | ✓ | ✓ |
+| `entity.setGlowing` | ✅ | ✓ | ✓ |
+| `entity.setGravity` | ✅ | ✓ | ✓ |
+| `entity.setHealth` | ✅ | ✓ | ✓ |
+| `entity.setInvulnerable` | ✅ | ✓ | ✓ |
+| `entity.setSilent` | ✅ | ✓ | ✓ |
+| `entity.setTarget` | ✅ | ✓ | ✓ |
+| `entity.setTicksLived` | ✅ | ✓ | ✓ |
+| `entity.setVelocity` | ✅ | ✓ | ✓ |
+| `entity.snap` | ✅ | ✓ | ✓ |
+| `entity.teleport` | ✅ | ✓ | ✓ |
 
 ## inventory.*（0/17）
 
@@ -269,11 +269,11 @@
 | `server.getVersion` | ✅ | ✓ | ✓ |
 | `server.setMotd` | ⬜ | ✓ | ✓ |
 
-## world.*（22/47）
+## world.*（28/47）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `world.createExplosion` | ⬜ | ✓ | ✓ |
+| `world.createExplosion` | ✅ | ✓ | ✓ |
 | `world.dropItem` | ⬜ | ✓ | ✓ |
 | `world.get` | ✅ | ✓ | ✓ |
 | `world.getAll` | ✅ | ✓ | ✓ |
@@ -283,13 +283,13 @@
 | `world.getBorder` | ✅ | ✓ | ✓ |
 | `world.getChunkAt` | ⬜ | ✓ | ✓ |
 | `world.getDifficulty` | ✅ | ✓ | ✓ |
-| `world.getEntities` | ⬜ | ✓ | ✓ |
+| `world.getEntities` | ✅ | ✓ | ✓ |
 | `world.getEnvironment` | ✅ | ✓ | ✓ |
 | `world.getGameRule` | ✅ | ✓ | ✓ |
 | `world.getGameRules` | ✅ | ✓ | ✓ |
 | `world.getHighestBlockY` | ✅ | ✓ | ✓ |
-| `world.getNearbyEntities` | ⬜ | ✓ | ✓ |
-| `world.getPlayers` | ⬜ | ✓ | ✓ |
+| `world.getNearbyEntities` | ✅ | ✓ | ✓ |
+| `world.getPlayers` | ✅ | ✓ | ✓ |
 | `world.getSeed` | ✅ | ✓ | ✓ |
 | `world.getSkyLightLevel` | ⬜ | ✓ | ✓ |
 | `world.getSpawnLocation` | ✅ | ✓ | ✓ |
@@ -314,8 +314,8 @@
 | `world.setThundering` | ✅ | ✓ | ✓ |
 | `world.setTime` | ✅ | ✓ | ✓ |
 | `world.snap` | ✅ | ✓ | ✓ |
-| `world.spawnEntity` | ⬜ | ✓ | ✓ |
-| `world.spawnItem` | ⬜ | ✓ | ✓ |
+| `world.spawnEntity` | ✅ | ✓ | ✓ |
+| `world.spawnItem` | ✅ | ✓ | ✓ |
 | `world.spawnParticle` | ⬜ | ✓ | ✓ |
 | `world.strikeLightning` | ⬜ | ✓ | ✓ |
 | `world.strikeLightningEffect` | ⬜ | ✓ | ✓ |
@@ -382,6 +382,36 @@
 | `projectileLaunch` | ⬜ | ✓ |
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
+
+## 已知限制（23 项 · 待统一处理）
+
+> 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
+
+| 位置 | 限制 |
+| --- | --- |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Commands.java:30` | command.register 的 usage 字段未使用（Brigadier 没有 usage 文本；仅存 description）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:63` | playerMove/playerToggleSneak/playerToggleFlight/foodLevelChange 没有独立事件，用 PlayerTickEvent 状态对比（可能漏掉同一 tick 内的往返）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:64` | joinMessage/quitMessage 在 26.1 的 join/quit 事件里不存在，载荷保持空串、不可回写。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:65` | entityDamage 的 cancelled 用"伤害归零"近似（Pre 事件不可取消）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:66` | entityExplode 的 cancelled 用"清空受影响方块"近似（Detonate 不可取消）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:67` | inventoryOpen 的 cancelled 用"立即关闭容器"近似（Open 不可取消）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:68` | playerInteract 的 cancelled 只在 Left/RightClickBlock 等子类生效（基类没有 setCanceled）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:69` | entitySpawn 用 EntityJoinLevelEvent（区块重载/跨维度也会触发，可能重复）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:70` | entityDamage.cause 用 DamageSource.getMsgId()（与 Bukkit 的 DamageCause 枚举命名不同）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:71` | playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:72` | blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26Events.java:73` | 无上游事件的 7 个键：blockFade/blockSpread/blockExplode/inventoryClick/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:45` | world.getWorldType 没有对应物（返回 null）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:46` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:47` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:48` | worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:49` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:50` | entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:51` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:52` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:53` | world.getBiome / getChunkAt / isChunkGenerated / loadChunk / unloadChunk / dropItem / 边界 setter / 特效未实现（映射路径见 COVERAGE）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:54` | player.setPlayerListName 未实现（26.1 的 tab list name 没有公开 setter）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:55` | pdc / inventory / scoreboard / bossbar / recipe / advancement 整族未实现（映射路径见 COVERAGE）。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

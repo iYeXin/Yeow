@@ -27,6 +27,7 @@ import java.util.function.Consumer;
  * <p>命令树是**扁平 literal + greedyString 参数**——Yeow 插件自己解析 argv（等价 Bukkit 的
  * `String[] args`）；权限/载荷/补全等待都在 common 的 `CommandBridge` 里。
  */
+// LIMITATION(26.1): command.register 的 usage 字段未使用（Brigadier 没有 usage 文本；仅存 description）。
 final class V26Commands implements CommandAdapter {
     private final Map<String, Set<String>> byPlugin = new ConcurrentHashMap<>();
     private volatile CommandDispatcher<CommandSourceStack> dispatcher;
@@ -148,4 +149,5 @@ final class V26Commands implements CommandAdapter {
         return out;
     }
 }
+
 

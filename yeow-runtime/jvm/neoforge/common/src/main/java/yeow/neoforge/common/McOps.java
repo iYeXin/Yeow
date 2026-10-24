@@ -185,4 +185,109 @@ public interface McOps {
     /** `world.snap`：name/time/fullTime/storm/thundering/difficulty/spawnLocation/seed/environment/
      *  worldType/gameRules/border（字段与 Paper 一致；无法映射的字段置 null）。 */
     Map<String, Object> worldSnapshot(String world);
+
+    /** 生成实体；type 接受 `minecraft:zombie` 或旧式 `ZOMBIE`。返回实体 UUID。 */
+    String spawnEntity(String world, String type, double x, double y, double z);
+
+    /** 投掷物品实体；返回物品实体 UUID。 */
+    String spawnItem(String world, String type, int amount, double x, double y, double z);
+
+    /** `world.getEntities`：实体 UUID 列表（含玩家）。 */
+    List<String> worldEntities(String world);
+
+    /** `world.getPlayers`：玩家 UUID 列表。 */
+    List<String> worldPlayers(String world);
+
+    /** `world.getNearbyEntities`：半径内的实体 UUID（球体距离）。 */
+    List<String> worldNearbyEntities(String world, double x, double y, double z, double radius);
+
+    /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
+    boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
+
+    // ── entity ───────────────────────────────────────────────────
+
+    /** `{uuid}`；不存在返回 null。 */
+    Map<String, Object> entityGet(UUID uuid);
+
+    /** 实体公共字段（与 player.snap 的实体部分逐字段一致；非生物没有 health/maxHealth/isDead）。 */
+    Map<String, Object> entitySnapshot(UUID uuid);
+
+    String entityType(UUID uuid);
+
+    String entityName(UUID uuid);
+
+    String entityCustomName(UUID uuid);
+
+    boolean setEntityCustomName(UUID uuid, String value);
+
+    boolean setEntityCustomNameVisible(UUID uuid, boolean value);
+
+    String entityWorld(UUID uuid);
+
+    boolean teleportEntity(UUID uuid, String world, double x, double y, double z, double yaw, double pitch);
+
+    boolean entityGlowing(UUID uuid);
+
+    boolean setEntityGlowing(UUID uuid, boolean value);
+
+    boolean entityInvulnerable(UUID uuid);
+
+    boolean setEntityInvulnerable(UUID uuid, boolean value);
+
+    boolean entitySilent(UUID uuid);
+
+    boolean setEntitySilent(UUID uuid, boolean value);
+
+    boolean entityHasGravity(UUID uuid);
+
+    boolean setEntityGravity(UUID uuid, boolean value);
+
+    List<String> entityPassengers(UUID uuid);
+
+    /** 骑乘的实体 UUID；没有返回 null。 */
+    String entityVehicle(UUID uuid);
+
+    Map<String, Object> entityBoundingBox(UUID uuid);
+
+    boolean entityRemove(UUID uuid);
+
+    boolean entityDead(UUID uuid);
+
+    Double entityHealth(UUID uuid);
+
+    boolean setEntityHealth(UUID uuid, double value);
+
+    Double entityMaxHealth(UUID uuid);
+
+    boolean addPotionEffect(UUID uuid, String type, int duration, int amplifier,
+                            boolean ambient, boolean particles, boolean icon);
+
+    boolean removePotionEffect(UUID uuid, String type);
+
+    boolean clearPotionEffects(UUID uuid);
+
+    List<Map<String, Object>> entityActivePotionEffects(UUID uuid);
+
+    /** {x, y, z}（方块/秒）。 */
+    Map<String, Object> entityVelocity(UUID uuid);
+
+    boolean setEntityVelocity(UUID uuid, double x, double y, double z);
+
+    int entityFireTicks(UUID uuid);
+
+    boolean setEntityFireTicks(UUID uuid, int value);
+
+    int entityTicksLived(UUID uuid);
+
+    boolean setEntityTicksLived(UUID uuid, int value);
+
+    boolean entityOnGround(UUID uuid);
+
+    /** damager = 伤害来源实体 UUID（可空）。 */
+    boolean damageEntity(UUID uuid, double amount, UUID damager);
+
+    /** 实体目标（Mob）或导航目标（PathfinderMob）；不保证生效（取决于实体类型/寻路）。 */
+    boolean setEntityTarget(UUID uuid, String targetUuid, String world,
+                            Double x, Double y, Double z, Double speed);
 }
+
