@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 173 / 218 | 79% |
-| 游戏任务（含 Paper 扩展） | 174 / 222 | 78% |
+| 规范游戏任务 | 194 / 218 | 89% |
+| 游戏任务（含 Paper 扩展） | 195 / 222 | 88% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 35 / 41 | 85% |
 
@@ -67,12 +67,12 @@
 | `bossbar.setTitle` | ✅ | ✓ | ✓ |
 | `bossbar.setVisible` | ✅ | ✓ | ✓ |
 
-## chunk.*（0/2）
+## chunk.*（2/2）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `chunk.getSnapshot` | ⬜ | ✓ | ✓ |
-| `chunk.getTopSnapshot` | ⬜ | ✓ | ✓ |
+| `chunk.getSnapshot` | ✅ | ✓ | ✓ |
+| `chunk.getTopSnapshot` | ✅ | ✓ | ✓ |
 
 ## entity.*（39/39）
 
@@ -269,19 +269,19 @@
 | `server.getVersion` | ✅ | ✓ | ✓ |
 | `server.setMotd` | ⬜ | ✓ | ✓ |
 
-## world.*（28/47）
+## world.*（47/47）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
 | `world.createExplosion` | ✅ | ✓ | ✓ |
-| `world.dropItem` | ⬜ | ✓ | ✓ |
+| `world.dropItem` | ✅ | ✓ | ✓ |
 | `world.get` | ✅ | ✓ | ✓ |
 | `world.getAll` | ✅ | ✓ | ✓ |
-| `world.getBiome` | ⬜ | ✓ | ✓ |
+| `world.getBiome` | ✅ | ✓ | ✓ |
 | `world.getBlock` | ✅ | ✓ | ✓ |
-| `world.getBlockLightLevel` | ⬜ | ✓ | ✓ |
+| `world.getBlockLightLevel` | ✅ | ✓ | ✓ |
 | `world.getBorder` | ✅ | ✓ | ✓ |
-| `world.getChunkAt` | ⬜ | ✓ | ✓ |
+| `world.getChunkAt` | ✅ | ✓ | ✓ |
 | `world.getDifficulty` | ✅ | ✓ | ✓ |
 | `world.getEntities` | ✅ | ✓ | ✓ |
 | `world.getEnvironment` | ✅ | ✓ | ✓ |
@@ -291,35 +291,35 @@
 | `world.getNearbyEntities` | ✅ | ✓ | ✓ |
 | `world.getPlayers` | ✅ | ✓ | ✓ |
 | `world.getSeed` | ✅ | ✓ | ✓ |
-| `world.getSkyLightLevel` | ⬜ | ✓ | ✓ |
+| `world.getSkyLightLevel` | ✅ | ✓ | ✓ |
 | `world.getSpawnLocation` | ✅ | ✓ | ✓ |
 | `world.getStorm` | ✅ | ✓ | ✓ |
 | `world.getThundering` | ✅ | ✓ | ✓ |
 | `world.getTime` | ✅ | ✓ | ✓ |
 | `world.getWorldType` | ✅ | ✓ | ✓ |
-| `world.isChunkGenerated` | ⬜ | ✓ | ✓ |
-| `world.isChunkLoaded` | ⬜ | ✓ | ✓ |
-| `world.loadChunk` | ⬜ | ✓ | ✓ |
-| `world.playSound` | ⬜ | ✓ | ✓ |
+| `world.isChunkGenerated` | ✅ | ✓ | ✓ |
+| `world.isChunkLoaded` | ✅ | ✓ | ✓ |
+| `world.loadChunk` | ✅ | ✓ | ✓ |
+| `world.playSound` | ✅ | ✓ | ✓ |
 | `world.setBlock` | ✅ | ✓ | ✓ |
-| `world.setBorderCenter` | ⬜ | ✓ | ✓ |
-| `world.setBorderDamage` | ⬜ | ✓ | ✓ |
-| `world.setBorderMoving` | ⬜ | ✓ | ✓ |
-| `world.setBorderSize` | ⬜ | ✓ | ✓ |
-| `world.setBorderWarning` | ⬜ | ✓ | ✓ |
+| `world.setBorderCenter` | ✅ | ✓ | ✓ |
+| `world.setBorderDamage` | ✅ | ✓ | ✓ |
+| `world.setBorderMoving` | ✅ | ✓ | ✓ |
+| `world.setBorderSize` | ✅ | ✓ | ✓ |
+| `world.setBorderWarning` | ✅ | ✓ | ✓ |
 | `world.setDifficulty` | ✅ | ✓ | ✓ |
 | `world.setGameRule` | ✅ | ✓ | ✓ |
-| `world.setSpawnLocation` | ⬜ | ✓ | ✓ |
+| `world.setSpawnLocation` | ✅ | ✓ | ✓ |
 | `world.setStorm` | ✅ | ✓ | ✓ |
 | `world.setThundering` | ✅ | ✓ | ✓ |
 | `world.setTime` | ✅ | ✓ | ✓ |
 | `world.snap` | ✅ | ✓ | ✓ |
 | `world.spawnEntity` | ✅ | ✓ | ✓ |
 | `world.spawnItem` | ✅ | ✓ | ✓ |
-| `world.spawnParticle` | ⬜ | ✓ | ✓ |
-| `world.strikeLightning` | ⬜ | ✓ | ✓ |
-| `world.strikeLightningEffect` | ⬜ | ✓ | ✓ |
-| `world.unloadChunk` | ⬜ | ✓ | ✓ |
+| `world.spawnParticle` | ✅ | ✓ | ✓ |
+| `world.strikeLightning` | ✅ | ✓ | ✓ |
+| `world.strikeLightningEffect` | ✅ | ✓ | ✓ |
+| `world.unloadChunk` | ✅ | ✓ | ✓ |
 
 ## 控制帧（11/11）
 
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（29 项 · 待统一处理）
+## 已知限制（31 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -418,6 +418,8 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:87` | 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:88` | 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:89` | BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:90` | 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:91` | world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

@@ -300,6 +300,43 @@ public final class TaskTable implements TaskExecutor {
             case "world.getThundering" -> ops.worldThundering(world(p));
             case "world.setThundering" -> ops.setWorldThundering(world(p), p.get("value").getAsBoolean());
             case "world.getSpawnLocation" -> ops.worldSpawnLocation(world(p));
+            case "world.getBiome" -> ops.worldBiome(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+            case "world.getBlockLightLevel" -> ops.blockLight(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+            case "world.getSkyLightLevel" -> ops.skyLight(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+            case "chunk.getSnapshot" -> ops.chunkSnapshot(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "chunk.getTopSnapshot" -> ops.chunkTopSnapshot(world(p), p.get("x").getAsInt(), p.get("z").getAsInt(),
+                boolOr(p, "withHeight", false));
+            case "world.getChunkAt" -> ops.chunkAt(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.isChunkLoaded" -> ops.chunkLoaded(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.isChunkGenerated" -> ops.chunkGenerated(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.loadChunk" -> ops.loadChunk(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.unloadChunk" -> ops.unloadChunk(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.playSound" -> ops.playSound(world(p), str(p, "sound"),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.has("volume") ? p.get("volume").getAsFloat() : 1f,
+                p.has("pitch") ? p.get("pitch").getAsFloat() : 1f);
+            case "world.spawnParticle" -> ops.spawnParticle(world(p), str(p, "particle"),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.has("count") ? p.get("count").getAsInt() : 1,
+                dbl0(p, "offsetX"), dbl0(p, "offsetY"), dbl0(p, "offsetZ"),
+                dbl0(p, "speed"));
+            case "world.dropItem" -> ops.dropItem(world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                itemSpec(p, "item"));
+            case "world.strikeLightning" -> ops.strikeLightning(world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(), false);
+            case "world.strikeLightningEffect" -> ops.strikeLightning(world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(), true);
+            case "world.setBorderCenter" -> ops.setBorderCenter(world(p), p.get("x").getAsDouble(), p.get("z").getAsDouble());
+            case "world.setBorderSize" -> ops.setBorderSize(world(p), p.get("size").getAsDouble());
+            case "world.setBorderDamage" -> ops.setBorderDamage(world(p), dbl(p, "amount"), dbl(p, "buffer"));
+            case "world.setBorderWarning" -> ops.setBorderWarning(world(p),
+                p.has("distance") && !p.get("distance").isJsonNull() ? p.get("distance").getAsInt() : null,
+                p.has("time") && !p.get("time").isJsonNull() ? p.get("time").getAsInt() : null);
+            case "world.setBorderMoving" -> ops.setBorderMoving(world(p),
+                p.get("from").getAsDouble(), p.get("to").getAsDouble(), p.get("seconds").getAsLong());
+            case "world.setSpawnLocation" -> ops.setWorldSpawn(world(p),
+                p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
             case "world.spawnEntity" -> ops.spawnEntity(world(p), str(p, "type"),
                 p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble());
             case "world.getEntities" -> ops.worldEntities(world(p));
@@ -452,6 +489,10 @@ public final class TaskTable implements TaskExecutor {
         return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsBoolean() : dflt;
     }
 
+    private static double dbl0(JsonObject p, String key) {
+        return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsDouble() : 0.0;
+    }
+
     private static Double dbl(JsonObject p, String key) {
         return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsDouble() : null;
     }
@@ -527,6 +568,8 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
+
 
 
 

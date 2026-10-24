@@ -186,6 +186,55 @@ public interface McOps {
      *  worldType/gameRules/border（字段与 Paper 一致；无法映射的字段置 null）。 */
     Map<String, Object> worldSnapshot(String world);
 
+    /** 生物群系命名空间 key（如 minecraft:plains）。 */
+    String worldBiome(String world, int x, int y, int z);
+
+    int blockLight(String world, int x, int y, int z);
+
+    int skyLight(String world, int x, int y, int z);
+
+    /** 完整区块快照：`{data, minY, height}`，data = short[]（方块索引）小端序 base64。 */
+    Map<String, Object> chunkSnapshot(String world, int x, int z);
+
+    /** 每列最高非空气方块：`{data[, height]}`（withHeight 时附带高度图）。 */
+    Map<String, Object> chunkTopSnapshot(String world, int x, int z, boolean withHeight);
+
+    /** `{x, z, world}`（取区块，可能触发加载）。 */
+    Map<String, Object> chunkAt(String world, int x, int z);
+
+    boolean chunkLoaded(String world, int x, int z);
+
+    boolean chunkGenerated(String world, int x, int z);
+
+    boolean loadChunk(String world, int x, int z);
+
+    boolean unloadChunk(String world, int x, int z);
+
+    /** sound 为 Paper 枚举名（如 entity.creeper.primed）。 */
+    boolean playSound(String world, String sound, double x, double y, double z, float volume, float pitch);
+
+    /** particle 为注册键（如 minecraft:flame）；简单粒子。 */
+    boolean spawnParticle(String world, String particle, double x, double y, double z, int count,
+                          double dx, double dy, double dz, double speed);
+
+    boolean dropItem(String world, double x, double y, double z, ItemSpec item);
+
+    /** effectOnly = 只有视觉效果（不造成伤害/不引燃）。 */
+    boolean strikeLightning(String world, double x, double y, double z, boolean effectOnly);
+
+    boolean setBorderCenter(String world, double x, double z);
+
+    boolean setBorderSize(String world, double size);
+
+    /** 参数为 null 时保持原值。 */
+    boolean setBorderDamage(String world, Double amount, Double buffer);
+
+    boolean setBorderWarning(String world, Integer distance, Integer time);
+
+    boolean setBorderMoving(String world, double from, double to, long seconds);
+
+    boolean setWorldSpawn(String world, int x, int y, int z);
+
     /** 生成实体；type 接受 `minecraft:zombie` 或旧式 `ZOMBIE`。返回实体 UUID。 */
     String spawnEntity(String world, String type, double x, double y, double z);
 
@@ -441,6 +490,8 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
+
 
 
 

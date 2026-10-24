@@ -181,6 +181,7 @@
   DisplaySlot）/ Score（读写/重置）/ Team（属性/选项/成员）/ `setPlayerBoard`（通过下发
   objective+score+team+display 包实现 per-player 展示）。映射：`Scoreboard#addObjective` /
   `getOrCreatePlayerScore` / `addPlayerTeam` / `addPlayerToTeam`。
+- **世界余下任务（26.x）**：`world.*` **47/47**——生物群系/光照/区块（加载/生成判定/强制加载/卸载/`getChunkAt`）/区块快照（完整 + top，`short[]` 小端 base64，索引与 `server.getBlocks` 同源）/音效/粒子/掉落物/闪电（含 effect-only）/边界（center/size/damage/warning/lerp）/出生点（`RespawnData`）。26.2+ 移除了 `EntityType.LIGHTNING_BOLT` 常量（改走注册表）。
 - **BossBar 任务（26.x）**：`bossbar.*` **12 项全量**——create/destroy、title/progress/color/style/visible、addPlayer/removePlayer/removeAll、addFlag/removeFlag（DARKEN_SKY / PLAY_BOSS_MUSIC / CREATE_FOG）；用自建 `ServerBossEvent`，JS GC 回收经 `InstanceRegistry` 释放，插件卸载时 `bossbarDestroyAllOf`。
 - **Inventory 任务（26.x）**：`inventory.*` **17 项全量**——三寻址（玩家物品栏 / 容器方块 / 自定义 GUI），
   覆盖 get/set/setItems/fill/add/remove/clear/size/type/contents/setContents 与自定义生命周期
@@ -212,7 +213,7 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），补 Inventory 后为 **128 passed / 10 failed**（85s），补 BossBar 后为 **129 passed / 9 failed**（90s），剩余失败集中在未实现的
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），补 Inventory 后为 **128 passed / 10 failed**（85s），补 BossBar 后为 **129 passed / 9 failed**（90s），补完 world 余下与区块快照后为 **132 passed / 6 failed**（105s），剩余失败集中在未实现的
   `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
@@ -1256,6 +1257,7 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
 
 
 

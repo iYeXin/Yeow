@@ -87,6 +87,8 @@ import java.util.UUID;
 // LIMITATION(26.1): 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。
 // LIMITATION(26.1): 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。
 // LIMITATION(26.1): BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。
+// LIMITATION(26.1): 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。
+// LIMITATION(26.1): world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -106,10 +108,86 @@ final class V26McOps implements McOps {
 
     @Override public Object tps() { return null; } // 与 Folia 一致：没有全局 TPS，插件自行降级
 
+    /** 方块索引表（`server.getBlocks` 与区块快照共用同一顺序）。 */
+    private volatile List<Identifier> blockIdList;
+    private volatile Map<Identifier, Integer> blockIndex;
+
+    private List<Identifier> blockIds() {
+        var list = blockIdList;
+        if (list == null) {
+            synchronized (this) {
+                if (blockIdList == null) {
+                    var ids = new ArrayList<Identifier>();
+                    for (var id : BuiltInRegistries.BLOCK.keySet()) ids.add(id);
+                    var idx = new LinkedHashMap<Identifier, Integer>();
+                    for (int i = 0; i < ids.size(); i++) idx.put(ids.get(i), i);
+                    blockIndex = idx;
+                    blockIdList = List.copyOf(ids);
+                }
+                list = blockIdList;
+            }
+        }
+        return list;
+    }
+
+    private int blockIdx(net.minecraft.world.level.block.Block block) {
+        blockIds();
+        var idx = blockIndex;
+        return idx != null ? idx.getOrDefault(BuiltInRegistries.BLOCK.getKey(block), 0) : 0;
+    }
+
     @Override public List<String> blockTypes() {
-        var out = new ArrayList<String>();
-        for (var id : BuiltInRegistries.BLOCK.keySet()) out.add(id.toString());
-        return out;
+        return blockIds().stream().map(Identifier::toString).toList();
+    }
+
+    @Override public Map<String, Object> chunkSnapshot(String world, int x, int z) {
+        var lvl = level(world);
+        lvl.getChunk(x >> 4, z >> 4); // 可能触发加载（规范：取区块）
+        int minY = lvl.getMinY();
+        int height = lvl.getHeight();
+        var buf = java.nio.ByteBuffer.allocate(16 * 16 * height * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        var pos = new BlockPos.MutableBlockPos();
+        for (int y = minY; y < minY + height; y++) {
+            for (int dz = 0; dz < 16; dz++) {
+                for (int dx = 0; dx < 16; dx++) {
+                    pos.set((x & ~15) + dx, y, (z & ~15) + dz);
+                    buf.putShort((short) blockIdx(lvl.getBlockState(pos).getBlock()));
+                }
+            }
+        }
+        var m = new LinkedHashMap<String, Object>();
+        m.put("data", java.util.Base64.getEncoder().encodeToString(buf.array()));
+        m.put("minY", minY);
+        m.put("height", height);
+        return m;
+    }
+
+    @Override public Map<String, Object> chunkTopSnapshot(String world, int x, int z, boolean withHeight) {
+        var lvl = level(world);
+        lvl.getChunk(x >> 4, z >> 4);
+        int minY = lvl.getMinY();
+        int airIdx = blockIdx(net.minecraft.world.level.block.Blocks.AIR);
+        var data = java.nio.ByteBuffer.allocate(256 * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        var heights = withHeight ? java.nio.ByteBuffer.allocate(256 * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN) : null;
+        var pos = new BlockPos.MutableBlockPos();
+        for (int dz = 0; dz < 16; dz++) {
+            for (int dx = 0; dx < 16; dx++) {
+                int wx = (x & ~15) + dx;
+                int wz = (z & ~15) + dz;
+                int y = Math.max(minY, lvl.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz) - 1);
+                pos.set(wx, y, wz);
+                var block = lvl.getBlockState(pos).getBlock();
+                boolean empty = block == net.minecraft.world.level.block.Blocks.AIR
+                    || block == net.minecraft.world.level.block.Blocks.CAVE_AIR
+                    || block == net.minecraft.world.level.block.Blocks.VOID_AIR;
+                data.putShort((short) (empty ? airIdx : blockIdx(block)));
+                if (heights != null) heights.putShort((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, y)));
+            }
+        }
+        var m = new LinkedHashMap<String, Object>();
+        m.put("data", java.util.Base64.getEncoder().encodeToString(data.array()));
+        if (heights != null) m.put("height", java.util.Base64.getEncoder().encodeToString(heights.array()));
+        return m;
     }
 
     // ── player ─────────────────────────────────────────────────────
@@ -1254,6 +1332,128 @@ final class V26McOps implements McOps {
         return m;
     }
 
+    // ── world（查询/方块/区块/特效/边界）──────────────────────────
+
+    @Override public String worldBiome(String world, int x, int y, int z) {
+        var lvl = level(world);
+        var holder = lvl.getBiome(new BlockPos(x, y, z));
+        // 26.1 的生物群系是数据包注册表：按 key 输出（未注册时回退 plains）
+        return holder.unwrapKey().map(k -> k.identifier().toString()).orElse("minecraft:plains");
+    }
+
+    @Override public int blockLight(String world, int x, int y, int z) {
+        return level(world).getBrightness(net.minecraft.world.level.LightLayer.BLOCK, new BlockPos(x, y, z));
+    }
+
+    @Override public int skyLight(String world, int x, int y, int z) {
+        return level(world).getBrightness(net.minecraft.world.level.LightLayer.SKY, new BlockPos(x, y, z));
+    }
+
+    @Override public Map<String, Object> chunkAt(String world, int x, int z) {
+        var lvl = level(world);
+        var chunk = lvl.getChunk(x >> 4, z >> 4);
+        return Map.of("x", x >> 4, "z", z >> 4, "world", levelName(lvl));
+    }
+
+    @Override public boolean chunkLoaded(String world, int x, int z) {
+        return level(world).hasChunk(x >> 4, z >> 4);
+    }
+
+    @Override public boolean chunkGenerated(String world, int x, int z) {
+        var lvl = level(world);
+        // requireChunk=false：未生成返回 null（不触发加载）
+        return lvl.getChunkSource().getChunk(x >> 4, z >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null;
+    }
+
+    @Override public boolean loadChunk(String world, int x, int z) {
+        return level(world).setChunkForced(x >> 4, z >> 4, true);
+    }
+
+    @Override public boolean unloadChunk(String world, int x, int z) {
+        return level(world).setChunkForced(x >> 4, z >> 4, false);
+    }
+
+    @Override public boolean playSound(String world, String sound, double x, double y, double z, float volume, float pitch) {
+        var lvl = level(world);
+        var id = Identifier.tryParse(normalizeKey(sound));
+        if (id == null) throw new IllegalArgumentException("Invalid sound: " + sound);
+        var ev = BuiltInRegistries.SOUND_EVENT.getValue(id);
+        if (ev == null) throw new IllegalArgumentException("Unknown sound: " + sound);
+        lvl.playSound(null, x, y, z, ev, net.minecraft.sounds.SoundSource.MASTER, volume, pitch);
+        return true;
+    }
+
+    @Override public boolean spawnParticle(String world, String particle, double x, double y, double z,
+                                           int count, double dx, double dy, double dz, double speed) {
+        var lvl = level(world);
+        var id = Identifier.tryParse(normalizeKey(particle));
+        if (id == null) throw new IllegalArgumentException("Invalid particle: " + particle);
+        var type = BuiltInRegistries.PARTICLE_TYPE.getValue(id);
+        if (!(type instanceof net.minecraft.core.particles.ParticleOptions po)) {
+            throw new IllegalArgumentException("Particle requires options (not a simple particle): " + particle);
+        }
+        lvl.sendParticles(po, x, y, z, count, dx, dy, dz, speed);
+        return true;
+    }
+
+    @Override public boolean dropItem(String world, double x, double y, double z, ItemSpec item) {
+        var lvl = level(world);
+        var stack = item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta());
+        if (stack.isEmpty()) throw new IllegalArgumentException("Cannot drop empty item");
+        var e = new net.minecraft.world.entity.item.ItemEntity(lvl, x, y, z, stack);
+        e.setDeltaMovement((Math.random() - 0.5) * 0.2, 0.2, (Math.random() - 0.5) * 0.2);
+        lvl.addFreshEntity(e);
+        return true;
+    }
+
+    @Override public boolean strikeLightning(String world, double x, double y, double z, boolean effectOnly) {
+        var lvl = level(world);
+        // 26.2+ 移除了 EntityType.LIGHTNING_BOLT 常量：走实体类型注册表
+        var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.tryParse("minecraft:lightning_bolt"));
+        if (type == null) throw new IllegalArgumentException("lightning_bolt entity type not found");
+        var spawned = type.spawn(lvl, BlockPos.containing(x, y, z), EntitySpawnReason.TRIGGERED);
+        if (!(spawned instanceof net.minecraft.world.entity.LightningBolt bolt)) return false;
+        if (effectOnly) bolt.setVisualOnly(true);
+        return true;
+    }
+
+    @Override public boolean setBorderCenter(String world, double x, double z) {
+        level(world).getWorldBorder().setCenter(x, z);
+        return true;
+    }
+
+    @Override public boolean setBorderSize(String world, double size) {
+        level(world).getWorldBorder().setSize(size);
+        return true;
+    }
+
+    @Override public boolean setBorderDamage(String world, Double amount, Double buffer) {
+        var b = level(world).getWorldBorder();
+        if (amount != null) b.setDamagePerBlock(amount);
+        if (buffer != null) b.setSafeZone(buffer);
+        return true;
+    }
+
+    @Override public boolean setBorderWarning(String world, Integer distance, Integer time) {
+        var b = level(world).getWorldBorder();
+        if (distance != null) b.setWarningBlocks(distance);
+        if (time != null) b.setWarningTime(time);
+        return true;
+    }
+
+    @Override public boolean setBorderMoving(String world, double from, double to, long seconds) {
+        level(world).getWorldBorder().lerpSizeBetween(from, to, Math.max(1, seconds) * 1000L, 0L);
+        return true;
+    }
+
+    @Override public boolean setWorldSpawn(String world, int x, int y, int z) {
+        var lvl = level(world);
+        // 26.1 的世界出生点走 RespawnData（LevelData 没有 setSpawnPos）
+        lvl.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(
+            lvl.dimension(), new BlockPos(x, y, z), 0f, 0f));
+        return true;
+    }
+
     // ── world spawn ────────────────────────────────────────────────
 
     @Override public String spawnEntity(String world, String type, double x, double y, double z) {
@@ -1711,6 +1911,11 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
+
 
 
 
