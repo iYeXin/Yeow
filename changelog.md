@@ -132,6 +132,11 @@
 **NeoForge 开发预览（新平台，0.9.0，不发布）**
 - **命名：PoC → 开发预览**：对外不再称「概念验证 / PoC」；文档、e2e 适配器提示、冒烟插件标识统一改为
   **开发预览**（内部测试标识也一并从 `poc*` 改为 `preview*`）。
+- **修复 module path 上的 gson 冲突（26.3 客户端启动崩溃）**：模组 jar 不再打包 `com.google.gson`
+  （MC/NeoForge 已自带）——否则客户端在 `Minecraft.<init>` 读资源包元数据时抛
+  `ClassCastException: JsonObject cannot be cast to JsonElement`（`JsonObject` 来自 `yeow` 模块、
+  `JsonElement` 来自 app 加载器）。`snakeyaml` 仍随模组打包（MC/NeoForge 不自带）。
+  模组体积 3.9 MB → 3.6 MB。
 - **修复玩家实体查找**：`findEntity` 优先走 `PlayerList`（26.x 的 `Level#getEntityInAnyDimension` 对
   `ServerPlayer` 不保证可见），修掉 `pdc.*` / `entity.*` 对在线玩家偶发 `Entity not found` 的问题。
   由示例插件 `test/practical-tools` 的实测暴露（`/sethome`、`/heal` 在开发服务器上必现）。

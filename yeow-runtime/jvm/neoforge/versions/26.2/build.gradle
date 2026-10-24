@@ -72,7 +72,13 @@ tasks.named('jar', Jar) {
         exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
         exclude 'module-info.class'
         exclude 'META-INF/versions/*/module-info.class'
+        // MC/NeoForge 自带 gson：重复包会在 module path 上造成 ClassCastException
+        exclude 'com/google/gson/**'
+        exclude 'com/google/errorprone/**'
     }
+    // 不要把 gson 打进模组 jar：MC/NeoForge 自带 com.google.gson，重复的包会在 module path 上
+    // 造成 ClassCastException（JsonObject 来自 yeow 模块、JsonElement 来自 app 加载器）。
+    exclude 'com/google/gson/**'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
