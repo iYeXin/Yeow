@@ -6,54 +6,66 @@
 
 ## 2026-10-23
 
-### 0.8.1：语义修复、脚手架健壮性与文档校准（补丁）
+### 0.9.0：事件注册重塑、命名空间统一（破坏性）
 
-> 无协议破坏：运行时 Java 侧未变；本线是一处 API 语义修复 + 脚手架修复 + 文档校准。
+> **破坏性**：`eventWatch` / `eventIntercept` 移除，`eventOn` 语义回到"监听并等待"；`Material` / `Gzip` 改名。
 
-**API**
+**事件 API：三种注册，收束到 `event` 命名空间**
 
-- **手动拦截不再吞掉字段赋值**：`eventIntercept(type, { manualRelease: true }, (e, complete) => …)` 下，
-  `complete(result)` 的参数此前会**整体替换**回写内容——handler 里写的 `e.cancelled = true` 被静默丢弃，
-  只有把它塞进 `complete({...})` 才生效。现在两者**合并**后一起回写，同名字段以**直接赋值**为准
-  （与自动拦截模式的既有规则一致）。
-- `registerCommand` 的 completer 在自动模式下返回 `Promise` 时，**dev 模式每个命令告警一次**：
-  此前完全静默——补全被当作空列表释放，作者只能看到"Tab 没反应"。
+- **默认监听** `event.on(eventType, handler)`（顶层 `eventOn`）：运行时**等待** handler 处理完再继续派发，
+  handler 写入的字段（`e.cancelled = true`、`e.deathMessage = …`）或 `return { ... }` 在事件完成时被应用
+  ——同名字段以**直接赋值**为准。**handler 返回 Promise 时事件立即结束**：同步段写入照常生效，
+  `await` 之后的工作在后台继续（此后对事件对象的赋值不再生效）。
+- **手动结束** `event.manual(eventType, handler)`（顶层 `eventManual`）：handler 收到 `(event, complete)`，
+  由插件调用 `complete(result?)` 决定何时归还事件；`complete` 的参数与字段赋值**合并**回写
+  （0.8.1 未发布的那处修复并入本版）。
+- **只读订阅** `event.subscribe(eventType, handler)`（顶层 `eventSubscribe`）：即旧的 `eventWatch`——
+  只读、运行时**完全不等待**、不应用任何回写；async handler 的 rejection 现在会进入 `reportError`（此前静默）。
+- `event.off`（顶层 `eventOff`）退订；三种注册都返回带 `ready` 的订阅句柄。
+- 移除 `eventWatch` / `eventIntercept` 与 `InterceptHandler` 类型；类型改名为 `OnHandler`（`event.on`）/
+  `ManualHandler`（`event.manual`）/ `SubscribeHandler`（`event.subscribe`）。
+- **协议未变**：`event.subscribe` 的 `mode: "watch"` 仍表示只读订阅，其余走等待路径；
+  `manualComplete` 只是 JS 侧登记表字段，用于区分"何时发 `event.complete`"。
+
+**命令**
+
+- 新增 `command` 命名空间：`command.register(...)`（与顶层 `registerCommand` 同物）。
+- `ManualCompleter` 的标志由 `manualRelease` 改名为 **`manualComplete`**。
+- 自动模式 completer 返回 `Promise` 时，dev 模式每个命令**告警一次**（此前完全静默：
+  补全被当作空列表释放，作者只能看到"Tab 没反应"）。
+
+**命名空间统一为小驼峰**
+
+- `Material` → **`material`**、`Gzip` → **`gzip`**（类是构造器，保持大驼峰：`Player` / `World` / `BossBar`…）。
+- 新增 `event` 命名空间（`event.on` / `event.manual` / `event.subscribe` / `event.off`）；
+  所有命名空间成员都保留等价的顶层导出。
 
 **脚手架（create-yeow）**
 
-- 支持**位置参数**指定项目名（`npm create yeow my-plugin`）；此前该参数被忽略，只能靠 `-y --name=`。
-- 横幅打印**真实版本**（此前固定渲染成 "Yeow v" 后直接接空格）。
-- `.gitignore` 由"无条件覆盖"改为**补齐缺失条目**（保留文件已有内容）。
-- dev-server 启动前清理 `plugins/` 中**其他版本**的 `yeow-runtime-*.jar`：运行时文件名带版本，
-  升级后旧 jar 会被 Paper 一并加载（重复注册、命令冲突、事件双发），现象隐晦且很难与"升级"关联。
+- 支持位置参数指定项目名（`npm create yeow my-plugin`）；横幅打印真实版本；
+  `.gitignore` 改为补齐缺失条目而非整体覆盖；dev-server 启动前清理 `plugins/` 中**其他版本**的
+  `yeow-runtime-*.jar`（旧 jar 会被 Paper 一并加载）。
 
 **文档（cn 源 + en 镜像）**
 
-- `api/event.md`：手动模式的 `complete(result)` 语义按上文修正（示例同时更新）；
-  事件示例改用 `await e.player.getName()`，并注明事件载荷**不含玩家名**。
-- `specifications/event/block-events.md`：补 `world` 字段（方块事件载荷**实际携带** `world`，规范漏写）；
-  `player-events.md` 的 `playerInteract.block` 同步补 `world`。
-- `api/command.md`：completer 返回 `Promise` = 空补全（自动模式不等待、dev 模式告警）；
-  `ManualCompleter` 必须在 **1s** 内调用 `complete(result)`（超时 `tab.timeout`，回空列表并在每次按键重复计时）；
-  补 `{ manualRelease: true, handler: () => {} }` 反例警告；明确 `args` **不含命令名**（名字/别名在 `label`）。
-- `api/fs.md`：补 `exists` / `isDirectory` / `deleteFile` / `mkdir` / `list` 语义表——`mkdir` 等同
-  `mkdir -p`（目录已存在不报错）、`deleteFile` 传目录时**递归删除**、单个条目删除失败被忽略但仍返回 `true`。
-- `advanced/sync-api-removal.md`（cn+en）清理两处"预填/惰性"残留表述；`README`（cn+en）的
-  "同步操作加 `Sync` 后缀"改为"全面异步"；`api/world`（en）与 `overview`（en）清理残留同步措辞与一处残句。
-
-**版本**
-
-- 版本同构 **16 处**整体升到 **0.8.1**（口径与 0.8.0 相同，由 `tests/consistency.mjs` 校验）：
-  runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身 + 依赖）、
-  `yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 范围、`quickjs-wrapper/CHANGELOG.md`、
-  `build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
-- **桥 0.8.1**：桥源码未变，构件按同一源码重建并重装为 `wiki.yexin:yeow-quickjs:0.8.1`（仅版本对齐）。
-- 模板资产重命名为 `yeow-runtime-0.8.1.jar` / `yeow-runtime-folia-0.8.1.jar` / `yeow-template-0.8.1.jar`。
+- `api/event.md` 按新模型重写（三种注册、对比表、回写三方式与约束、选择指南）；
+  `advanced/events.md`、`specifications/event/index.md`、`specifications/task/event-system.md`、
+  `specifications/runtime/index.md` 同步改写；
+- `api/command.md` 改 `manualComplete` 并补 `command` 命名空间；全站 `Material.` / `Gzip.` →
+  `material.` / `gzip.`；sitemap 与 Hangar 主页同步；
+- 顺带修正：事件示例的"载荷含玩家名"与"同步操作加 `Sync` 后缀"等残留说法、`api/fs.md` 的
+  `exists`/`mkdir` 语义、方块事件的 `world` 字段（规范漏写）。
 
 **测试**
 
-- `full` 新增 `intercept-manual-merge` 用例（`events` 套件）：探针实体挨一次伤害，拦截器写 `e.damage = 0`
-  后用**无参** `complete()` 归还——旧实现会丢掉字段赋值（探针掉血 ⇒ 用例失败），因此该用例是本次修复的回归护栏。
+- `full` 新增 `event-manual-merge` 用例（`event.manual` 里写 `e.damage = 0` 后用**无参** `complete()` 归还，
+  探针实体生命值必须不变）——旧实现会丢掉字段赋值；e2e 测试插件全部迁移到新 API。
+
+**版本**
+
+- 版本同构 **16 处**升到 **0.9.0**；桥源码未变，构件按同一源码重建为 `wiki.yexin:yeow-quickjs:0.9.0`；
+  模板资产改名为 `yeow-runtime-0.9.0.jar` / `yeow-runtime-folia-0.9.0.jar` / `yeow-template-0.9.0.jar`。
+
 
 ---
 

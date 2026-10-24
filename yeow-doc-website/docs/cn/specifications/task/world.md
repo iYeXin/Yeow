@@ -116,8 +116,8 @@
 
 | 任务 | 请求 | 返回 |
 |------|------|------|
-| `material.isSolid` | `{ "type": "<key>" }` | `boolean`（Paper 系 `Material.isSolid()`） |
-| `material.isAir` | `{ "type": "<key>" }` | `boolean`（Paper 系 `Material.isAir()`） |
+| `material.isSolid` | `{ "type": "<key>" }` | `boolean`（Paper 系 `material.isSolid()`） |
+| `material.isAir` | `{ "type": "<key>" }` | `boolean`（Paper 系 `material.isAir()`） |
 | `material.getMaxDurability` | `{ "type": "<key>" }` | `int`（最大耐久；非耐用品返回 `0`；未知类型返回错误） |
 
 ---

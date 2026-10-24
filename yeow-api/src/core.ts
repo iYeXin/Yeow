@@ -16,10 +16,10 @@ export type { BoundingBox } from './entity.js';
 export { Block } from './block.js';
 export type { BlockState } from './block.js';
 export { Inventory } from './inventory.js';
-export { registerCommand } from './command.js';
+export { registerCommand, command } from './command.js';
 export type { CommandOptions, CommandPayload, CommandSender, ManualCompleter } from './command.js';
-export { eventWatch, eventIntercept, eventOff } from './event.js';
-export type { EventSubscription, EventHandler, InterceptHandler } from './event.js';
+export { event, eventOn, eventManual, eventSubscribe, eventOff } from './event.js';
+export type { EventSubscription, SubscribeHandler, OnHandler, ManualHandler } from './event.js';
 export type {
     PlayerJoinEvent, PlayerQuitEvent, PlayerChatEvent, PlayerMoveEvent,
     PlayerInteractEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerRespawnEvent,
@@ -80,7 +80,7 @@ export { get as pdcGet, set as pdcSet, has as pdcHas, remove as pdcRemove, keys 
     getBlock as pdcGetBlock, setBlock as pdcSetBlock, hasBlock as pdcHasBlock, removeBlock as pdcRemoveBlock,
     keysBlock as pdcKeysBlock, getAllBlock as pdcGetAllBlock, getBlockRaw as pdcGetBlockRaw, setBlockRaw as pdcSetBlockRaw, getAllBlockRaw as pdcGetAllBlockRaw } from './pdc.js';
 export { add as addRecipe, remove as removeRecipe, getForItem as getRecipesForItem } from './recipe.js';
-export { Material, getMaterials, getBlocks, getItems } from './material.js';
+export { material, getMaterials, getBlocks, getItems } from './material.js';
 export type { MaterialInfo } from './material.js';
 export { Service, PluginService, NativeService, ServiceReply, registerService, registerNativeService, getService, hasService } from './service.js';
 export type { ServiceKind, ServiceRequestOptions, ServiceResponse, NativeTerminateInfo, NativePlatforms } from './service.js';
@@ -98,6 +98,6 @@ export type { WorkerOptions } from './worker.js';
 export {
     stringToBytes,
     bytesToString,
-    Gzip,
+    gzip,
 } from './util.js';
 export type { GzipCompressor, GzipDecompressor, GzipCompressOptions, GzipDecompressOptions } from './util.js';

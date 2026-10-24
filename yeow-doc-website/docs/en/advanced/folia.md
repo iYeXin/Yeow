@@ -217,7 +217,7 @@ Nothing can progress until the two 5s timeouts expire, which also trips Folia's 
 
 > **Residual trade-off**: during an event, other plugins' queued tasks are not consumed (the cycle is paused);
 > their synchronous calls wait for the event to end (bounded by the 5s event timeout). The one anti-pattern to
-> avoid is an event listener that enables manual mode (`manualRelease`) and waits for another plugin/worker service
+> avoid is an event listener that holds an event with manual mode (`event.manual`) and waits for another plugin/worker service
 > that touches the game - bounded by the same timeout.
 
 ### The plugin's JS thread is the pivot
@@ -296,7 +296,7 @@ of task: one that is **already dispatched and legally executable by the current 
 | Synchronous property writes that fire events (`player.health = x`, `world.time = x`, ...) | same |
 | Long synchronous batch work inside a callback (thousands of synchronous block writes) | blocks every message of the plugin -> event and heartbeat timeouts |
 | `await` on an operation completed by **another plugin/service** | two-way wait (it has its own event loop), bounded by the timeout |
-| Holding an event with `manualRelease` and then synchronously waiting for other services | compound anti-pattern, bounded by the 5s timeout |
+| Holding an event with `event.manual` and then synchronously waiting for other services | compound anti-pattern, bounded by the 5s timeout |
 
 #### What to do instead
 
@@ -308,7 +308,7 @@ of task: one that is **already dispatched and legally executable by the current 
 await player.teleport(loc);                  // async: does not block the thread
 
 // GOOD: inside a handler do only the necessary, quick async work and complete the event
-eventWatch('playerTeleport', async (e) => {
+eventSubscribe('playerTeleport', async (e) => {
   const to = e.to;                           // take what you need first (owned by this thread)
   await player.teleport(to);                 // async: yields the thread, event can be handled
 });
@@ -503,7 +503,7 @@ A: no. It only handles tasks that are already dispatched and whose target is the
 
 **Identical to Paper**:
 
-1. Put the Folia runtime jar (`yeow-runtime-folia-0.8.1.jar`) into the server's `plugins/`;
+1. Put the Folia runtime jar (`yeow-runtime-folia-0.9.0.jar`) into the server's `plugins/`;
 2. Put plugin packages (`.yeow.zip` or template JARs) into `plugins/Yeow/` (auto-scanned) or load them with
    `/yeow load <path>`;
 3. Plugin data, `/yeow` admin commands and hot reload behave exactly as on Paper;

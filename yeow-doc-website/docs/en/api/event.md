@@ -1,77 +1,93 @@
 # Event API
 
 ```js
-import { eventWatch, eventIntercept, eventOff } from 'yeow-api';
+import { eventOn, eventManual, eventSubscribe, eventOff } from 'yeow-api';
+
+// or the `event` namespace (same functions as the named exports)
+import { event } from 'yeow-api';
+event.on('playerJoin', handler);
 ```
 
-## Subscribe: `eventWatch(eventType, handler)` (the default)
+> **Permission checks are not events**: `permissionCheck` is a separate API, [`onPermissionCheck`](permission.md).
 
-**Read-only observation**: it does not modify the event, and the runtime **does not wait** for it.
-Use it for almost everything (logging, metrics, forwarding, syncing state).
+## Default: `event.on(eventType, handler)`
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `eventType` | `string` | Event type name |
-| `handler` | `(e: Readonly<EventType>) => void` | Handler (the event object is **read-only**) |
+**Listen and handle the event**: the runtime **waits** for the handler to finish (`event.complete`) before
+dispatching the next one, and the fields the handler writes are applied when the event completes.
 
-Returns a subscription handle: call it to unsubscribe; `await sub.ready` waits until the runtime has applied it.
+| Parameter   | Type                       | Description                                  |
+| ----------- | -------------------------- | -------------------------------------------- |
+| `eventType` | `string`                   | Event type name                              |
+| `handler`   | `(e: EventType) => void`   | Handler (the event object is **writable**)   |
 
 ```js
-const sub = eventWatch('playerJoin', async (e) => {
-  log.info(`${await e.player.getName()} joined`);
+eventOn('blockBreak', (e) => {
+    if (e.block === 'minecraft:bedrock') e.cancelled = true;
+});
+```
+
+- the handler runs inside the **game thread's event dispatch window** — keep it synchronous and light;
+- **returning a Promise ends the event immediately**: fields written in the synchronous phase still apply,
+  the work after `await` continues in the background (later assignments no longer take effect). Use
+  [`event.manual`](#opt-in-eventmanualeventtype-handler) when you must decide *after* an async lookup;
+- returns a subscription handle: call it to unsubscribe; `await sub.ready` waits until the runtime has applied it.
+
+## Opt-in: `event.manual(eventType, handler)`
+
+**Decide asynchronously, release manually**: the handler receives `(event, complete)` and you call
+`complete(result?)` whenever you are done.
+
+```js
+eventManual('blockBreak', (e, complete) => {
+    checkAsync((allowed) => {
+        e.cancelled = !allowed;   // field writes are merged with complete()'s argument
+        complete();               // you decide when the event ends
+    });
+});
+```
+
+`complete(result)`'s argument is **merged** with the fields the handler assigned directly (same field:
+**direct assignment wins**, exactly like `event.on`). So `complete()` / `complete({})` still submit
+everything assigned so far; pass an object only for mods that are awkward to express as field writes.
+`complete` only takes effect once, subsequent calls are ignored.
+
+> **Do not hold on to the event**: the event bridge waits for your `complete()` (bounded by its timeout
+> window). Use it only when the decision genuinely depends on an async result; use `event.on` otherwise.
+
+## Advanced: `event.subscribe(eventType, handler)`
+
+**Read-only observation that never blocks**: the runtime does not wait for it and never applies a write-back —
+the cheapest option for logging, metrics, forwarding and state syncing.
+
+```js
+const sub = eventSubscribe('playerJoin', async (e) => {
+    log.info(`${await e.player.getName()} joined`);   // read-only event object
 });
 sub();            // unsubscribe
 await sub.ready;  // when "subscription is live" matters (triggering the event right after)
 ```
 
-> **Why this is the default**: observers never make the event bridge spin and never push an event into its
-> timeout. The event object is typed `Readonly`, so `e.cancelled = true` is a type error (use intercept).
+The event object is typed `Readonly`: `e.cancelled = true` is a type error and has no effect at runtime.
 
-## Intercept: `eventIntercept(eventType, handler)` (opt-in)
+## The three modes
 
-**Modify/cancel the event**: the runtime **waits** for the handler to release it (`event.complete`); fields
-written are applied when the event completes.
+|                            | `event.on` (default)               | `event.manual` (opt-in)      | `event.subscribe` (advanced)     |
+| -------------------------- | ----------------------------------- | ----------------------------- | --------------------------------- |
+| Can modify the event       | Yes                                 | Yes                           | No (read-only)                    |
+| Does the runtime wait      | Yes — for the handler to return     | Yes — for `complete()`        | No — delivery continues           |
+| Handler returns a Promise  | Event ends immediately (sync writes still apply) | — (use `complete()`) | Continues in the background       |
+| Use for                    | cancel, change messages/MOTD/drops  | deciding after an async lookup | logging, metrics, forwarding      |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `eventType` | `string` | Event type name |
-| `handler` | `(e: EventType) => void` | Writable handler |
-| `options.manualRelease` | `boolean` | Release manually (async decisions) |
-
-```js
-eventIntercept('blockBreak', (e) => {
-  if (e.block === 'minecraft:bedrock') e.cancelled = true;
-});
-
-// async decision: with manualRelease you receive complete()
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
-  fetchPermission(result => {
-    e.cancelled = !result.allowed;   // direct assignment merges with complete()'s argument
-    complete();
-  });
-});
-```
-
-> **Use sparingly**: the handler runs inside the event dispatch window on the game thread and its writes are
-> applied when the event completes. Returning a Promise means "no modification, release immediately" (use
-> `manualRelease` for async decisions). Multiple interceptors run serially in registration order.
-
-## The two modes
-
-| | Subscribe `eventWatch` | Intercept `eventIntercept` |
-|---|---|---|
-| Can modify the event | No (read-only type) | Yes |
-| Does the runtime wait | No — delivery continues | Yes — waits for `event.complete` |
-| Can spin the game thread | No | Yes (5s timeout as backstop) |
-| Use for | logging / metrics / forwarding / state sync | cancel, change messages, MOTD, permission checks |
+> On Folia subscriptions and game operations are not queued on the same scheduler: registering and triggering
+> in the same block of code has no ordering guarantee — `await sub.ready` when you need one.
 
 ## eventOff(eventType, handler)
 
-Unsubscribe/intercept removal (works for both modes). Pass the same handler reference.
+Unsubscribe/remove a listener (works for all three modes). Pass the **same handler reference** used to register.
 
 ```js
 const handler = (e) => { ... };
-eventWatch('playerJoin', handler);
+eventOn('playerJoin', handler);
 eventOff('playerJoin', handler);
 ```
 
@@ -82,7 +98,7 @@ In TS mode there are complete type definitions:
 ```ts
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
-eventWatch('playerJoin', (e: PlayerJoinEvent) => {
+eventSubscribe('playerJoin', async (e: PlayerJoinEvent) => {
     console.log(await e.player.getName());   // payload carries only the uuid; the name is one round trip
     console.log(e.joinMessage);
 });
@@ -168,76 +184,84 @@ In JS mode event object field names match type table, `player` field automatical
 
 ## Event Writeback
 
-> **Write-back only applies to intercept (`eventIntercept`)**. Subscribe (`eventWatch`) is read-only observation: field writes and return values are ignored.
+> **Write-back only works for `event.on` / `event.manual`**: `event.subscribe` is read-only observation;
+> neither field writes nor return values are applied.
 
-Event results write back through **three methods**. Writeback only effective in handler's **synchronous segment** — returning Promise immediately releases event, modifications after `await` are all invalid (see constraints of each method below).
+Results are written back in **three ways**. Write-back only happens in the handler's **synchronous phase** —
+when an `event.on` handler returns a Promise the event is released immediately and assignments after an
+`await` never take effect (see the constraints under each form).
 
-### Method 1: Return Value (mods) — Auto Mode
+### Form 1: return value (mods) — `event.on`
 
-Handler's **return value** merges into event writeback (mods):
+The handler's **return value** is merged into the write-back (mods):
 
 ```js
-eventIntercept('serverPing', (e) => {
-    return { motd: 'Hello!' };   // Merge writeback, modify server list MOTD
+eventOn('serverPing', (e) => {
+    return { motd: 'Hello!' };   // merged write-back, changes the server list MOTD
 });
 ```
 
-Returning **Promise treated as no modification, immediately released, doesn't wait for completion** (async handler's async results won't writeback):
+Returning a **Promise counts as "no modification" and releases immediately — without waiting for it**
+(the async result of an async handler is never written back):
 
 ```js
-eventIntercept('blockBreak', async (e) => {
-    e.cancelled = true;           // ✅ Synchronous segment effective
-    await fetchData();            // Event already released
-    return { cancelled: false };  // ❌ Invalid
+eventOn('blockBreak', async (e) => {
+    e.cancelled = true;           // ✅ applies (synchronous phase)
+    await fetchData();            // event already released
+    return { cancelled: false };  // ❌ has no effect
 });
 ```
 
-### Method 2: Modify Event Parameters (event) — Auto Mode
+### Form 2: assign event fields (event) — `event.on`
 
-In auto mode **directly assigning event fields** also writes back (merges with return value, direct assignment takes priority over return value; all fields except `cancelled` collected):
+**Assigning event fields directly** writes back too (merged with the return value; direct assignment wins over
+the return value — every field except `cancelled` is collected):
 
 ```js
-eventIntercept('playerDeath', (e) => {
-    e.deathMessage = { text: '§cA hero has fallen.' };  // Writeback death message (Message object or string)
+eventOn('playerDeath', (e) => {
+    e.deathMessage = { text: '§cA hero has fallen.' };  // write back the death message (Message object or string)
 });
 
-eventIntercept('serverPing', (e) => {
-    e.motd = 'Hello!';            // Equivalent to return { motd }
+eventOn('serverPing', (e) => {
+    e.motd = 'Hello!';            // equivalent to return { motd }
 });
 
-eventIntercept('blockBreak', (e) => {
-    e.cancelled = true;           // Cancel (cancellable event)
+eventOn('blockBreak', (e) => {
+    e.cancelled = true;           // cancel (cancellable events)
 });
 ```
 
 > [!TIP]
-> **The `motd` write-back in `serverPing` is not persisted**: it only affects that ping response. Meanwhile [`setMotd`](server.md) writes to `server.properties` (survives restarts) — when you need a dynamic MOTD without overwriting the owner's configuration, use the `serverPing` write-back instead of `setMotd`.
+> **`serverPing`'s `motd` write-back is not persisted**: it only affects that one ping response. [`setMotd`](server.md)
+> writes `server.properties` (survives restarts) — when you want a dynamic MOTD without overwriting the owner's
+> config, write back `serverPing` instead of calling `setMotd`.
 
-> **Fields supporting writeback** (runtime actually applies; other field assignments sent but runtime ignores — read-only fields):
+> **Fields supporting writeback** (actually applied by the runtime; other field assignments are sent but ignored — read-only fields):
 >
-> | Event | Writeable Fields | Description |
-> | ----- | ---------------- | ----------- |
+> | Event | Writable fields | Notes |
+> |------|-----------|------|
 > | `playerJoin` | `joinMessage` | Join message |
 > | `playerQuit` | `quitMessage` | Quit message |
 > | `playerChat` | `message` / `format` | Chat content / format |
 > | `playerCommand` | `message` | Command string (including `/`) |
-> | `playerMove` / `playerTeleport` | `to` | Target position: `{x, y, z, yaw?, pitch?, world?}` (world defaults to current world; `from` / `cause` read-only) |
-> | `playerRespawn` | `respawnLocation` | Respawn position (same shape as above) |
-> | `playerDeath` | `deathMessage` | Message object `{key, args}` / `{text}` or string |
+> | `playerMove` / `playerTeleport` | `to` | Target location: `{x, y, z, yaw?, pitch?, world?}` (world defaults to the current one; `from` / `cause` are read-only) |
+> | `playerRespawn` | `respawnLocation` | Respawn location (same shape) |
+> | `playerDeath` | `deathMessage` | Message object `{key, args}` / `{text}` or a string |
 > | `foodLevelChange` | `newFoodLevel` | New food level |
 > | `entityDamage` | `damage` | Damage amount |
-> | `entityRegainHealth` | `amount` | Recovery amount |
-> | `entityTarget` | `target` | Target entity UUID or `null` (clear target) |
+> | `entityRegainHealth` | `amount` | Regain amount |
+> | `entityTarget` | `target` | Target entity UUID or `null` (clear the target) |
 > | `inventoryClick` | `clickedItem` / `cursorItem` | Clicked item / cursor item: `{type, amount?}` (`cursorItem`'s `amount: 0` means clear cursor) |
 > | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | See event table (`numPlayers` requires the dispatched instance to be Paper's `PaperServerListPingEvent` — true on both platforms in practice, since Folia derives from Paper; only a base-class `ServerListPingEvent` makes it read-only) |
 > | All cancellable events | `cancelled` | Cancel |
 
-### Method 3: Manual Mode complete(mods)
+### Form 3: release manually with `complete(mods)` — `event.manual`
 
-After setting `{ manualRelease: true }`, handler receives `(event, complete)`, controls when to end event by calling `complete(result)`. Suitable for scenarios needing to asynchronously obtain data before deciding result:
+The handler receives `(event, complete)` and controls when the event ends by calling `complete(result)`.
+Suitable when the decision depends on asynchronously fetched data:
 
 ```js
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+eventManual('blockBreak', (e, complete) => {
     doAsyncCheck((result) => {
         e.cancelled = result;   // field writes are merged with complete()'s argument
         complete();             // you decide when the event ends
@@ -245,14 +269,13 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-`complete(result)`'s argument is **merged** with any fields the handler assigned directly (`e.cancelled = true`, …) before being written back; for the same field the **direct assignment wins** (same rule as auto-intercept mode). So `complete()` / `complete({})` still submits everything assigned so far — pass a `complete({...})` object only for mods that are awkward to express as field writes.
-
-`complete` only takes effect once, subsequent calls ignored.
+The rules are identical to `event.on`: `complete(result)`'s argument merges with direct field assignments,
+and for the same field the **direct assignment wins**.
 
 ## Selection Guide
 
 | Scenario                                            | Recommended             | Description                              |
 | --------------------------------------------------- | ----------------------- | ---------------------------------------- |
-| Only trigger logic (send message, log, API call)    | Auto + async            | Doesn't block main thread, freely use async API |
-| Need to synchronously decide result (cancel, change death message, MOTD etc.) | Auto + sync handler | Directly assign event fields (or return mods) |
-| Need to asynchronously obtain data before deciding result | Manual mode + `complete()` | User actively controls end timing |
+| Observation only (logging, metrics, forwarding)     | `event.subscribe`       | Read-only and completely non-blocking     |
+| Need to decide synchronously (cancel, death message, MOTD) | `event.on`        | Assign event fields (or return mods)      |
+| Need to decide after an async lookup                | `event.manual`          | You control when `complete()` is called   |

@@ -1,6 +1,6 @@
 {
     "name": "yeow-api",
-    "version": "0.8.1",
+    "version": "0.9.0",
     "description": "Yeow API",
     "type": "module",
     "main": "./src/index.ts",

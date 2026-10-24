@@ -36,7 +36,7 @@ _unregisterCallback(id)                      // Unregisters callback
 | Value           | Behavior                                              | Typical Use Cases                                        |
 | --------------- | ----------------------------------------------------- | -------------------------------------------------------- |
 | `false` (default) | Callback is automatically unregistered after first invocation | `post()` Promise resolve, `fetch()` request callbacks   |
-| `true`          | Callback can be invoked multiple times until explicitly `_unregisterCallback` | Event handlers (`eventWatch`), timer loops (`setInterval`) |
+| `true`          | Callback can be invoked multiple times until explicitly `_unregisterCallback` | Event handlers (`eventOn` / `eventManual` / `eventSubscribe`), timer loops (`setInterval`) |
 
 ### Callback ID Format
 
@@ -444,10 +444,10 @@ After all `onUnload` callbacks complete execution, the runtime receives the `unl
 ### `__yeowEventHandlers`
 
 ```ts
-Record<string, Array<{ cbId: string; handler: Function; manualRelease?: boolean }>>
+Record<string, Array<{ cbId: string; handler: Function; manualComplete: boolean; watch: boolean }>>
 ```
 
-Event handler registry. **Maintained by yeow-api `event.ts` (not runtime-injected; lazily created on the JS side when `eventWatch` is first called)**. Application code registers event handlers via `_registerCallback` (persistent: true) and submits the callback ID to the runtime via the `event.subscribe` task. The runtime does not directly operate this table when delivering events.
+Event handler registry. **Maintained by yeow-api `event.ts` (not runtime-injected; lazily created on the JS side when the first event handler is registered)**. Application code registers event handlers via `_registerCallback` (persistent: true) and submits the callback ID to the runtime via the `event.subscribe` task. The runtime does not directly operate this table when delivering events.
 
 Each entry stores the callback ID (used for sending `event.complete` when an event completes), the handler function reference (used for reference comparison in `eventOff`), and whether manual complete mode is enabled.
 
@@ -530,7 +530,7 @@ Synchronously returns runtime environment information (JSON, `$send('env', null,
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.8.1" },
+  "yeow": { "platform": "paper", "version": "0.9.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

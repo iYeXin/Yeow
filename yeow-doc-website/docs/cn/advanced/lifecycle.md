@@ -37,7 +37,7 @@ Java 端通过 `SyncCallbackHelper` 注册等待，JS 通过 `$send('task', …)
 
 ### 事件注册
 
-`eventWatch()` 在 yeow-api 内部调用 `_registerCallback(fn, {persistent:true})` 注册回调，并将生成的 `cbId` 通过 `$send('task', 'event.subscribe', {params:{callbackId, eventType}})` 发送到 Java 端。Java 的 `EventBridge.subs` 维护 `eventType → plugin → cbId` 映射：
+事件注册（`eventOn` / `eventManual` / `eventSubscribe`）在 yeow-api 内部调用 `_registerCallback(fn, {persistent:true})` 注册回调，并将生成的 `cbId` 通过 `$send('task', 'event.subscribe', {params:{callbackId, eventType}})` 发送到 Java 端。Java 的 `EventBridge.subs` 维护 `eventType → plugin → cbId` 映射：
 
 ```
 subs = {

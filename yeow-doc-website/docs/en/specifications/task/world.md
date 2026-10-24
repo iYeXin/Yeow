@@ -116,8 +116,8 @@ Static check tasks that determine block intrinsic properties based on type (mate
 
 | Task | Request | Returns |
 |------|---------|---------|
-| `material.isSolid` | `{ "type": "<key>" }` | `boolean` (Paper's `Material.isSolid()`) |
-| `material.isAir` | `{ "type": "<key>" }` | `boolean` (Paper's `Material.isAir()`) |
+| `material.isSolid` | `{ "type": "<key>" }` | `boolean` (Paper's `material.isSolid()`) |
+| `material.isAir` | `{ "type": "<key>" }` | `boolean` (Paper's `material.isAir()`) |
 | `material.getMaxDurability` | `{ "type": "<key>" }` | `int` (max durability; returns `0` for non-durable items; returns error for unknown types) |
 
 ---

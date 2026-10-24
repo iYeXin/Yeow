@@ -6,13 +6,16 @@
 
 ## 2026-10-23
 
-> 0.8.1：补丁线——一处 API 语义修复、脚手架健壮性与文档校准；无协议破坏，运行时 Java 侧未变。详见仓库根 `changelog.md`。
+> 0.9.0（破坏性）：事件注册重塑为 `event.on`（默认，运行时等待处理）/ `event.manual`（异步决定后归还）/ `event.subscribe`（只读、完全不阻塞）；`eventWatch`、`eventIntercept` 移除；新增 `event`/`command` 命名空间；`Material`/`Gzip` 改小驼峰；命令补全标志改 `manualComplete`。详见仓库根 `changelog.md`。
 
-- **API**：手动拦截 `{ manualRelease: true }` 的 `complete(result)` 现在与 handler 内的字段赋值**合并**回写（同名字段以直接赋值为准）；自动模式 completer 返回 `Promise` 时 dev 模式每个命令告警一次（此前静默）
-- **脚手架**：`create-yeow` 支持位置参数指定项目名；横幅打印真实版本；`.gitignore` 改为补齐条目而非覆盖；dev-server 清理其他版本的 `yeow-runtime-*.jar`
-- **文档**：方块事件补 `world` 字段（规范漏写）、命令补全的失败模式与 `args` 语义、`fs` 的存在性/目录操作语义、清理残留的"同步 API 加 `Sync` 后缀"说法
-- **版本**：16 处版本身份升到 0.8.1；桥按同一源码重建以对齐版本
-- **测试**：`full` 新增 `intercept-manual-merge`（手动拦截 + 字段回写）回归用例
+- **事件**：默认 `event.on`（可改事件、运行时等待；返回 Promise 即立即归还、同步段写入生效）、按需 `event.manual`（`complete(result)` 与字段赋值合并回写）、进阶 `event.subscribe`（只读、不阻塞）；`eventOff` 通用
+- **命令**：新增 `command.register`（与 `registerCommand` 同物）；`manualRelease` → `manualComplete`；自动模式 completer 返回 Promise 时 dev 模式告警一次
+- **命名空间**：`Material`→`material`、`Gzip`→`gzip`；新增 `event` 命名空间；命名空间成员都保留等价顶层导出
+- **脚手架**：位置参数项目名、横幅真实版本、`.gitignore` 补齐而非覆盖、dev-server 清理旧版本运行时 jar
+- **文档**：事件 API 与事件桥/协议页按三种注册重写；命令补全失败模式与 `args` 语义；`fs` 存在性/目录语义；方块事件补 `world`；清理残留同步措辞
+- **测试**：`full` 新增 `event-manual-merge` 回归用例；e2e 插件迁移到新 API
+- **版本**：16 处版本身份升到 0.9.0；桥按同一源码重建以对齐版本
+
 
 ## 2026-10-17
 

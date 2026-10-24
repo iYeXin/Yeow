@@ -42,7 +42,7 @@ Complete API index grouped by module. Marked ⭐ are **common APIs** (core capab
 
 | Documentation | Description |
 | ------------- | ----------- |
-| ⭐ [Event](event.md) | Event subscription: `eventWatch` / `eventOff` |
+| ⭐ [Event](event.md) | Event API: `event.on` (default) / `event.manual` / `event.subscribe` / `eventOff` |
 | ⭐ [Command](command.md) | Command registration + Tab completion |
 
 ## Permissions

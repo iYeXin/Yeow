@@ -2,6 +2,7 @@
 
 ```js
 import { registerCommand } from 'yeow-api';
+// or the command namespace (same function): import { command } from 'yeow-api'; command.register(...)
 ```
 
 ## registerCommand(name, options)
@@ -31,7 +32,7 @@ Manual control of completion result release:
 
 ```ts
 interface ManualCompleter {
-    manualRelease: true;
+    manualComplete: true;
     handler: (sender: CommandSender, args: string[], complete: (result: string[]) => void) => void;
 }
 ```
@@ -41,7 +42,7 @@ If it is never called, the request times out (`tab.timeout` warning), an **empty
 pays that timeout again on *every* Tab press.
 
 > [!WARNING]
-> `{ manualRelease: true, handler: () => {} }` is pure cost: it returns nothing and makes every keypress wait the
+> `{ manualComplete: true, handler: () => {} }` is pure cost: it returns nothing and makes every keypress wait the
 > full second. Use auto mode (return an array) unless you genuinely need an async lookup.
 
 **`args` excludes the command name**: the name/alias is in `label`, `args` holds only the arguments
@@ -79,7 +80,7 @@ registerCommand('hello', {
 registerCommand('hello', {
     executor: (p) => p.sender.sendMessage('Hi!'),
     completer: {
-        manualRelease: true,
+        manualComplete: true,
         handler: (sender, args, complete) => {
             fetchOptions(opts => complete(opts));
         },

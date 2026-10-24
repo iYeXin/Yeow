@@ -3,7 +3,7 @@
 Query the Material, Block, and Item registries, plus material-level static checks.
 
 ```js
-import { Material, getMaterials, getBlocks, getItems } from 'yeow-api';
+import { material, getMaterials, getBlocks, getItems } from 'yeow-api';
 ```
 
 ## Methods
@@ -22,14 +22,14 @@ const items = await getItems();
 // → ["minecraft:diamond", "minecraft:apple", ...]
 ```
 
-## Material (material-level static checks)
+## material (material-level static checks)
 
 `Material` provides **inherent property checks based on the type (material)** — independent of coordinates/state, and it does not query the world:
 
 ```ts
-Material.isSolid('minecraft:stone');      // Promise<boolean> — whether it is solid
-Material.isAir('minecraft:air');          // Promise<boolean> — whether it is air
-Material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — max durability (0 for items without durability)
+material.isSolid('minecraft:stone');      // Promise<boolean> — whether it is solid
+material.isAir('minecraft:air');          // Promise<boolean> — whether it is air
+material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — max durability (0 for items without durability)
 ```
 
 Notes:

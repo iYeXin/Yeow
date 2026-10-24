@@ -2,7 +2,7 @@ import { post } from './task.js';
 import type { TaskOptions } from './task.js';
 import { Location } from './location.js';
 import type { ItemStack } from './item.js';
-import { Material } from './material.js';
+import { material } from './material.js';
 import { Inventory } from './inventory.js';
 import {
   getBlock as pdcGet, setBlock as pdcSet, hasBlock as pdcHas, removeBlock as pdcRemove,
@@ -55,10 +55,10 @@ export class Block {
     return true;
   }
 
-  // ── 材料级静态判断（基于类型，委托 Material；不依赖位置/状态）──
+  // ── 材料级静态判断（基于类型，委托 material；不依赖位置/状态）──
 
-  isSolid(options?: TaskOptions): Promise<boolean> { return Material.isSolid(this.type, options); }
-  isAir(options?: TaskOptions): Promise<boolean> { return Material.isAir(this.type, options); }
+  isSolid(options?: TaskOptions): Promise<boolean> { return material.isSolid(this.type, options); }
+  isAir(options?: TaskOptions): Promise<boolean> { return material.isAir(this.type, options); }
 
   // ── 世界操作（需要 location）──
 

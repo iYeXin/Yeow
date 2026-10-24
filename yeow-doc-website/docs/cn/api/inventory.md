@@ -73,14 +73,14 @@ await inv.destroy();              // 销毁（关闭所有查看者并释放）
 ```js
 const shop = await Inventory.create(27, '<gold>Shop</gold>');
 
-eventIntercept('inventoryClick', (e) => {
+eventOn('inventoryClick', (e) => {
     if (e.inventoryId !== shop.toString()) return;   // 只处理本 Inventory 的点击
     if (e.slot === 11) {
         e.cancelled = true;   // 处理购买等逻辑
     }
 });
 
-eventWatch('inventoryClose', (e) => {
+eventSubscribe('inventoryClose', (e) => {
     if (e.inventoryId === shop.toString()) {
         // Inventory 被玩家关闭
     }

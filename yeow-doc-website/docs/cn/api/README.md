@@ -44,7 +44,7 @@
 
 | 文档 | 说明 |
 |------|------|
-| ⭐ [Event](event.md) | 事件订阅：`eventWatch` / `eventOff` |
+| ⭐ [Event](event.md) | 事件 API：`event.on`（默认）/ `event.manual` / `event.subscribe` / `eventOff` |
 | ⭐ [Command](command.md) | 命令注册 + Tab 补全 |
 
 ## 权限

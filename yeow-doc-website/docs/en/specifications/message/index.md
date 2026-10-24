@@ -42,7 +42,7 @@ All channels use the same `$send(channel, t, p)` entry point, where `t` is the o
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.8.1" },
+  "yeow": { "platform": "paper", "version": "0.9.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

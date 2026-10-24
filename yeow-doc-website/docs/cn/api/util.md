@@ -1,7 +1,7 @@
-# util API（Gzip + 字节转换）
+# util API（gzip + 字节转换）
 
 ```ts
-import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
+import { gzip, stringToBytes, bytesToString } from 'yeow-api';
 ```
 
 util 模块提供 **gzip 压缩/解压**（一次性 + 流式分块）与 **UTF-8 字符串 ↔ 字节** 转换。输入输出一律为 `Uint8Array` / `string`——**不暴露 base64**（底层经 util 通道以 base64 承载，引擎原生转换）。
@@ -20,12 +20,12 @@ util:
 
 ## 一次性 gzip
 
-### Gzip.compress(data, options?)
+### gzip.compress(data, options?)
 
 压缩。`data` 为 `Uint8Array`（字节）或 `string`（视为 UTF-8 文本）。
 
 ```ts
-Gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
+gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
 
 interface GzipCompressOptions {
   level?: number;  // 0-9（默认引擎默认级别）
@@ -33,19 +33,19 @@ interface GzipCompressOptions {
 }
 ```
 
-数字 `level` 简写仍可用：`Gzip.compress(data, 6)` ≡ `Gzip.compress(data, { level: 6 })`。
+数字 `level` 简写仍可用：`gzip.compress(data, 6)` ≡ `gzip.compress(data, { level: 6 })`。
 
 ```ts
-const packed = await Gzip.compress(buf, { level: 9 });
-const rawPacked = await Gzip.compress(buf, { raw: true });  // 原始 deflate 流
+const packed = await gzip.compress(buf, { level: 9 });
+const rawPacked = await gzip.compress(buf, { raw: true });  // 原始 deflate 流
 ```
 
-### Gzip.decompress(data, options?)
+### gzip.decompress(data, options?)
 
 解压。非 GZIP 数据报错；输出超过 `util.max-output-bytes`（默认 256 MiB）报错。
 
 ```ts
-Gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
+gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
 
 interface GzipDecompressOptions {
   raw?: boolean;   // true = 原始 deflate（无 GZIP 头/尾/CRC 校验）
@@ -62,10 +62,10 @@ interface GzipDecompressOptions {
 
 **块大小建议 ≥256 KiB**。
 
-### Gzip.createCompressor(options?) → GzipCompressor
+### gzip.createCompressor(options?) → GzipCompressor
 
 ```ts
-Gzip.createCompressor(options?: GzipCompressOptions): Promise<GzipCompressor>
+gzip.createCompressor(options?: GzipCompressOptions): Promise<GzipCompressor>
 // options.raw = true → 原始 deflate 流（分块）
 ```
 
@@ -78,19 +78,19 @@ interface GzipCompressor {
 ```
 
 ```ts
-const comp = await Gzip.createCompressor({ level: 6 });
+const comp = await gzip.createCompressor({ level: 6 });
 const out: Uint8Array[] = [];
 for (const chunk of chunks) out.push(await comp.write(chunk));
 out.push(await comp.finish());
 await comp.close();
 ```
 
-> 流式（非 syncFlush）压缩的拼接输出与一次性 `Gzip.compress` **字节级一致**。
+> 流式（非 syncFlush）压缩的拼接输出与一次性 `gzip.compress` **字节级一致**。
 
-### Gzip.createDecompressor(options?) → GzipDecompressor
+### gzip.createDecompressor(options?) → GzipDecompressor
 
 ```ts
-Gzip.createDecompressor(options?: GzipDecompressOptions): Promise<GzipDecompressor>
+gzip.createDecompressor(options?: GzipDecompressOptions): Promise<GzipDecompressor>
 // options.raw = true → 原始 deflate 流（分块）
 ```
 
@@ -103,7 +103,7 @@ interface GzipDecompressor {
 ```
 
 ```ts
-const dec = await Gzip.createDecompressor();
+const dec = await gzip.createDecompressor();
 const out: Uint8Array[] = [];
 for (const chunk of packedChunks) out.push(await dec.write(chunk));
 out.push(await dec.finish());   // 数据不完整会 reject
@@ -132,13 +132,13 @@ UTF-8 字符串 → 字节（异步，ioExecutor 执行）。
 ## 典型用法
 
 ```ts
-import { Gzip, stringToBytes } from 'yeow-api';
+import { gzip, stringToBytes } from 'yeow-api';
 import { createReadStream, createWriteStream, fs } from 'yeow-api';
 
 // 文件流 → gzip 流（分块压缩）
 const r = await createReadStream('big.bin');
 const w = await fs.createWriteStream('big.bin.gz');
-const comp = await Gzip.createCompressor();
+const comp = await gzip.createCompressor();
 for await (const chunk of r) {
   const packed = await comp.write(chunk);
   if (packed.length) await w.write(packed);
@@ -148,8 +148,8 @@ await comp.close();
 await w.end();
 
 // 一次性：先转字节，再压缩
-const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
-const raw = await Gzip.decompress(packed);
+const packed = await gzip.compress(await stringToBytes('hello 你好'), 6);
+const raw = await gzip.decompress(packed);
 
 // 异步字节转换（默认）
 const bytes = await stringToBytes('hello 你好');

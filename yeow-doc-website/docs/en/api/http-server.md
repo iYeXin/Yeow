@@ -234,7 +234,7 @@ close(serverId);
 
 ```js
 import { createServer } from 'yeow-server';
-import { assetsRead, Player, fs, eventWatch } from 'yeow-api';
+import { assetsRead, Player, fs, eventSubscribe } from 'yeow-api';
 
 // ① Expose the resource pack download URL (cache the Uint8Array)
 const app = createServer(17835);
@@ -248,7 +248,7 @@ app.get('/resourcepack', async (req) => {
 const cfg = JSON.parse(await fs.readFile('config.json', 'utf8'));
 
 // ③ Send the resource pack when a player joins (url points to the download address exposed above)
-eventWatch('playerJoin', async (e) => {
+eventSubscribe('playerJoin', async (e) => {
     await e.player.sendResourcePack(
         cfg.publicUrl + '/resourcepack',              // url —— the public address read from config
         hash,                                          // hash —— SHA-1 (optional, recommended for integrity verification)

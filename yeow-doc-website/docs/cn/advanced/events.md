@@ -10,39 +10,40 @@ Paper 系事件触发
   → eventData() 提取字段（基本类型，无平台对象引用）
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={事件数据})) → JS 线程
-  → **观察者（eventWatch）**：投递后立即返回，运行时不等它；不产生 _eventId、不应用回写
-  → **拦截者（eventIntercept）**：主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
+  → **订阅（event.subscribe）**：投递后立即返回，运行时不等它；不产生 _eventId、不应用回写
+  → **监听／手动（event.on / event.manual）**：主线程自旋等待（无预算排空调度器队列——event.complete 不被 tick 时间片预算饿死）:
       while (未完成 && 未超时) {
           runtime.getScheduler().drainAll();
           Thread.onSpinWait();
       }
   → JS $hm → _hm → _cbs[cbId].h(r)
   → yeow-api 回调内:
-      自动模式:
+      event.on（默认）:
         同步 handler: 执行完 → 收集修改（返回值 mods + 事件参数直接赋值）→ $send('task', 'event.complete', {params:{eventId, mods}})
         返回 Promise: → 立即 $send('task', 'event.complete', {params:{eventId, mods}})，只有同步段修改生效
-      手动模式:
+      event.manual（按需）:
         handler(e, complete) → 用户调用 complete(mods)
   → Scheduler → Tasks.execute('event.complete')
   → SyncCallbackHelper.complete(cbId, mods)
   → applyMods(): 应用回写字段（cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing 的 motd 等——完整清单见 api/event.md 事件回写）
 ```
 
-## 观察 vs 拦截（两种注册）
+## 三种注册方式
 
-**默认给初学者的是订阅**：`eventWatch` 只读观察——运行时投递后立即继续，不注册 pend、不自旋。
-只有确实要改事件时才用 `eventIntercept`。
+**默认是监听**：`event.on` 让运行时**等待** handler 处理完——这是"能改事件"的那条路径（同步 handler 立即归还；
+返回 Promise 也立即归还，只有同步段写入生效）。只读观察用 `event.subscribe`（完全不阻塞运行时），
+需要"异步拿到结果再决定"用 `event.manual`。
 
-| | 订阅 `eventWatch` | 拦截 `eventIntercept` |
-|---|---|---|
-| 语义 | 只读观察 | 修改 / 取消 |
-| 运行时 | 投递后**立即继续**（无 pend、无等待） | 注册 pend + 自旋等待 `event.complete` |
-| 事件数据 | 不含 `_eventId` | 含 `_eventId` |
-| 回写 | 无（类型上是 `Readonly`） | 应用 `applyMods` |
-| 风险 | 不阻塞游戏线程 | 处理器慢/抛错会拖到事件超时（5s 兜底） |
-| 典型场景 | 日志、统计、转发、状态同步 | 取消、改消息、MOTD、权限判定 |
+| | `event.on`（默认） | `event.manual`（按需） | `event.subscribe`（进阶） |
+|---|---|---|---|
+| 语义 | 修改 / 取消 | 修改 / 取消（异步决定） | 只读观察 |
+| 运行时 | 注册 pend + 自旋等待 `event.complete`（handler 返回即归还） | 注册 pend + 自旋等待**你调用** `complete()` | 投递后**立即继续**（无 pend、无等待） |
+| 事件数据 | 含 `_eventId` | 含 `_eventId` | 不含 `_eventId` |
+| 回写 | 应用 `applyMods` | 应用 `applyMods` | 无（类型上是 `Readonly`） |
+| 风险 | 处理器慢/抛错会拖到事件超时（5s 兜底） | 同左，且**事件攥在你手里的时长由你负责** | 不阻塞游戏线程 |
+| 典型场景 | 取消、改消息、MOTD | 异步判定后才决定 | 日志、统计、转发、状态同步 |
 
-> 同一事件可以同时有观察者与拦截者：**先投观察者（不等待），再处理拦截者（等待）**。
+> 同一事件可以同时有订阅者与监听者：**先投订阅者（不等待），再处理监听者（等待）**。
 > 权限检查已抽离为独立的请求/响应 API（`onPermissionCheck`，handler 必须同步给出 `{ allowed }`），不再属于事件体系。
 
 ## 并发事件处理
@@ -59,7 +60,7 @@ Paper 系事件触发
 ## 事件数据
 
 所有事件字段是基本类型（string/number/boolean/object），JS 端 yeow-api 的 `adaptEvent()` 自动包装：
-- `player` UUID → `new Player(uuid)` 直接构造（**零往返**；`name` 首次访问时惰性同步获取并缓存）
+- `player` UUID → `new Player(uuid)` 直接构造（**零往返**；**载荷不含玩家名**，取名需 `await e.player.getName()`）
 - `from`/`to`/`respawnLocation` → `Location` 对象
 - 全部字段经 getter/setter 包装——handler **直接赋值**（`e.deathMessage = ...` 等）即记录为回写 mods（与返回值合并，直接赋值优先）；`cancelled` 仅可取消事件暴露
 
@@ -73,9 +74,9 @@ Paper 系事件触发
 ## 事件处理器中的操作
 
 ```js
-// 自动模式（默认）
-eventIntercept('blockBreak', (e) => {
-    // ✅ e.player 已是 Player 对象（uuid 直接构造，零往返；name 首次访问惰性获取）
+// 默认（event.on）
+eventOn('blockBreak', (e) => {
+    // ✅ e.player 已是 Player 对象（uuid 直接构造，零往返；取名要 await e.player.getName()）
     const p = e.player;
 
     // ✅ 取消事件 — 即时生效
@@ -85,15 +86,15 @@ eventIntercept('blockBreak', (e) => {
     post('player.sendMessage', {...});
 });
 
-// async handler — 返回 Promise 即立即 complete
-eventIntercept('blockBreak', async (e) => {
+// async handler — 返回 Promise 即立即归还事件
+eventOn('blockBreak', async (e) => {
     e.cancelled = true;  // ✅ 同步段生效
     await someTask();    // 事件已结束，此后设值无效
     e.cancelled = false; // ❌ 不生效
 });
 
-// 手动模式 — 完全控制 complete 时机
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+// 手动结束 — 完全控制 complete 时机
+eventManual('blockBreak', (e, complete) => {
     doAsyncCheck(result => {
         e.cancelled = result;   // 与 complete() 的参数合并后回写
         complete();
@@ -125,29 +126,42 @@ blockBreak 事件 → 事件线程自旋
 
 > 事件处理器里请使用异步 API（`await xxx()`）。阻塞式调用会让事件无法完成，直到超时。
 > 背景见[为什么移除同步 API](sync-api-removal.md)。
+## 事件 handler 怎么写
 
-## 事件处理模式选择
-
-自动模式下，事件处理器返回 Promise 时立即释放事件。这意味着 async handler 中的 `await` 之后设置 `event.cancelled` 无效。
-
-**但这不意味着 async handler 没有价值。** 绝大多数事件的用途是**触发逻辑**而非**修改结果**：
+**只观察、不改结果 → `event.subscribe`**：运行时不等待，async 随便用：
 
 ```
-eventWatch('playerJoin', async (e) => {
+eventSubscribe('playerJoin', async (e) => {
     // 查询数据库 → 发送欢迎消息 → 记录日志
     // 这些操作不需要阻塞主线程等待
     const msg = await db.getWelcome(e.player.uuid);
     e.player.sendMessage(msg);
-    log.info(e.player.name + ' joined');
+    log.info((await e.player.getName()) + ' joined');
 });
 ```
 
-上面这个例子中，事件并不需要被取消，也不需要返回任何 mods。async handler 让插件自由使用异步 API，**不阻塞主线程自旋**。这正是推荐的做法：
+**要改结果 → `event.on`**：handler 在自旋窗口里执行，**只做同步段能做完的事**（取消、改字段、return mods）。
+返回 Promise 会在同步段结束时立即归还事件，`await` 之后的赋值不再生效；确需"异步查完再决定"用 `event.manual`：
 
-| 场景                                     | 推荐模式                | 原因                                      |
-| ---------------------------------------- | ----------------------- | ----------------------------------------- |
-| 仅需触发逻辑（发消息、改数据、记录日志） | 自动模式 + async        | 不阻塞主线程，代码简洁                    |
-| 需要同步决定结果（取消、修改死亡消息/MOTD 等）     | 自动模式 + 同步 handler | 直接赋值事件字段（或 return mods），`await` 前生效 |
-| 需要异步获取数据后决定结果               | 手动模式 + `complete()` | 由用户控制 `$send('task', 'event.complete', {params:{eventId, mods}})` 时机 |
+```
+eventOn('blockBreak', (e) => { e.cancelled = true; });      // ✅ 同步决定
 
-> **规则**：如果你的事件处理器逻辑不需要阻塞主线程等待结果，大胆使用 async。主线程自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能。
+eventManual('blockBreak', (e, complete) => {                // ✅ 异步决定
+    checkAsync((ok) => { e.cancelled = !ok; complete(); });
+});
+
+eventOn('blockBreak', async (e) => {
+    e.cancelled = true;      // ✅ 同步段生效
+    await something();       // 事件此刻已归还
+    e.cancelled = false;     // ❌ 无效
+});
+```
+
+| 场景                                       | 推荐              | 原因                                                     |
+| ------------------------------------------ | ----------------- | -------------------------------------------------------- |
+| 仅触发逻辑／观察（发消息、记录日志、统计） | `event.subscribe` | 完全不阻塞运行时，async 自由使用                         |
+| 需要同步决定结果（取消、改消息、MOTD）     | `event.on`        | 直接赋值事件字段（或 return mods），同步段内生效         |
+| 需要异步获取数据后决定结果                 | `event.manual`    | 由你控制 `event.complete` 的时机（攥久了会拖慢事件桥） |
+
+> **规则**：事件桥自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能——
+> 能用 `event.subscribe` 观察的，就不要放进会被等待的那两条路径里。

@@ -1,7 +1,7 @@
-# util API (Gzip + byte conversion)
+# util API (gzip + byte conversion)
 
 ```ts
-import { Gzip, stringToBytes, bytesToString } from 'yeow-api';
+import { gzip, stringToBytes, bytesToString } from 'yeow-api';
 ```
 
 The util module provides **gzip compression/decompression** (one-shot + streaming in chunks) and **UTF-8 string ↔ byte** conversion. Inputs and outputs are always `Uint8Array` / `string` — **base64 is not exposed** (under the hood base64 is carried through the util channel and converted natively by the engine).
@@ -20,12 +20,12 @@ util:
 
 ## One-shot gzip
 
-### Gzip.compress(data, options?)
+### gzip.compress(data, options?)
 
 Compress. `data` is a `Uint8Array` (bytes) or a `string` (treated as UTF-8 text).
 
 ```ts
-Gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
+gzip.compress(data: Uint8Array | string, options?: number | GzipCompressOptions): Promise<Uint8Array>
 
 interface GzipCompressOptions {
   level?: number;  // 0-9 (default engine default level)
@@ -33,19 +33,19 @@ interface GzipCompressOptions {
 }
 ```
 
-The numeric `level` shorthand still works: `Gzip.compress(data, 6)` ≡ `Gzip.compress(data, { level: 6 })`.
+The numeric `level` shorthand still works: `gzip.compress(data, 6)` ≡ `gzip.compress(data, { level: 6 })`.
 
 ```ts
-const packed = await Gzip.compress(buf, { level: 9 });
-const rawPacked = await Gzip.compress(buf, { raw: true });  // raw deflate stream
+const packed = await gzip.compress(buf, { level: 9 });
+const rawPacked = await gzip.compress(buf, { raw: true });  // raw deflate stream
 ```
 
-### Gzip.decompress(data, options?)
+### gzip.decompress(data, options?)
 
 Decompress. Non-GZIP data errors out; output exceeding `util.max-output-bytes` (default 256 MiB) errors out.
 
 ```ts
-Gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
+gzip.decompress(data: Uint8Array | string, options?: GzipDecompressOptions): Promise<Uint8Array>
 
 interface GzipDecompressOptions {
   raw?: boolean;   // true = raw deflate (no GZIP header/trailer/CRC validation)
@@ -62,10 +62,10 @@ Compression and decompression of large files/data should use streaming — **fee
 
 **Recommended chunk size ≥256 KiB**.
 
-### Gzip.createCompressor(options?) → GzipCompressor
+### gzip.createCompressor(options?) → GzipCompressor
 
 ```ts
-Gzip.createCompressor(options?: GzipCompressOptions): Promise<GzipCompressor>
+gzip.createCompressor(options?: GzipCompressOptions): Promise<GzipCompressor>
 // options.raw = true → raw deflate stream (chunked)
 ```
 
@@ -78,19 +78,19 @@ interface GzipCompressor {
 ```
 
 ```ts
-const comp = await Gzip.createCompressor({ level: 6 });
+const comp = await gzip.createCompressor({ level: 6 });
 const out: Uint8Array[] = [];
 for (const chunk of chunks) out.push(await comp.write(chunk));
 out.push(await comp.finish());
 await comp.close();
 ```
 
-> The concatenated output of streaming (non-syncFlush) compression is **byte-identical** to the one-shot `Gzip.compress`.
+> The concatenated output of streaming (non-syncFlush) compression is **byte-identical** to the one-shot `gzip.compress`.
 
-### Gzip.createDecompressor(options?) → GzipDecompressor
+### gzip.createDecompressor(options?) → GzipDecompressor
 
 ```ts
-Gzip.createDecompressor(options?: GzipDecompressOptions): Promise<GzipDecompressor>
+gzip.createDecompressor(options?: GzipDecompressOptions): Promise<GzipDecompressor>
 // options.raw = true → raw deflate stream (chunked)
 ```
 
@@ -103,7 +103,7 @@ interface GzipDecompressor {
 ```
 
 ```ts
-const dec = await Gzip.createDecompressor();
+const dec = await gzip.createDecompressor();
 const out: Uint8Array[] = [];
 for (const chunk of packedChunks) out.push(await dec.write(chunk));
 out.push(await dec.finish());   // rejects if the data is incomplete
@@ -133,13 +133,13 @@ The runtime provides **global `TextEncoder` / `TextDecoder`** via polyfill (utf-
 ## Typical usage
 
 ```ts
-import { Gzip, stringToBytes } from 'yeow-api';
+import { gzip, stringToBytes } from 'yeow-api';
 import { createReadStream, createWriteStream, fs } from 'yeow-api';
 
 // File stream → gzip stream (chunked compression)
 const r = await createReadStream('big.bin');
 const w = await fs.createWriteStream('big.bin.gz');
-const comp = await Gzip.createCompressor();
+const comp = await gzip.createCompressor();
 for await (const chunk of r) {
   const packed = await comp.write(chunk);
   if (packed.length) await w.write(packed);
@@ -149,8 +149,8 @@ await comp.close();
 await w.end();
 
 // One-shot: encode to bytes, then compress
-const packed = await Gzip.compress(await stringToBytes('hello 你好'), 6);
-const raw = await Gzip.decompress(packed);
+const packed = await gzip.compress(await stringToBytes('hello 你好'), 6);
+const raw = await gzip.decompress(packed);
 
 // Async byte conversion (default)
 const bytes = await stringToBytes('hello 你好');

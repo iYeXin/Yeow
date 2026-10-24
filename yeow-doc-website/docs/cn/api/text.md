@@ -12,7 +12,7 @@ await player.sendMessage('<red>你死了！</red> <click:run_command:/back><aqua
 await broadcast('<gradient:red:gold>服务器公告</gradient>');
 
 // MOTD（serverPing 回写）
-eventIntercept('serverPing', () => ({ motd: '<green>第一行</green><newline><aqua>第二行</aqua>' }));
+eventOn('serverPing', () => ({ motd: '<green>第一行</green><newline><aqua>第二行</aqua>' }));
 ```
 
 ## 转义规则
@@ -71,12 +71,12 @@ const motd = userText.replace(/\\n/g, '\n');   // 字面 \n → 真实换行
 
 ```js
 // 死亡消息本地化转发——Message 对象直接透传（key 本地化 + text 兜底）
-eventIntercept('playerDeath', (e) => {
+eventOn('playerDeath', (e) => {
     broadcast(e.deathMessage);
 });
 
 // 进度达成提示（title/description 可能为可翻译组件）
-eventWatch('playerAdvancementDone', (e) => {
+eventSubscribe('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```

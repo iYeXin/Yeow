@@ -16,7 +16,8 @@ export interface CommandPayload {
 
 type CompleterFn = (sender: CommandSender, args: string[]) => string[] | Promise<string[]>;
 export interface ManualCompleter {
-  manualRelease: true;
+  /** 手动模式：由 `handler` 自己调用 `complete(result)` 回传补全（否则等待 1s 后按空列表回传）。 */
+  manualComplete: true;
   handler: (sender: CommandSender, args: string[], complete: (result: string[]) => void) => void;
 }
 
@@ -61,11 +62,11 @@ export async function registerCommand(name: string, options: CommandOptions, tas
 
   let compCbId = '';
   if (completer) {
-    let manualRelease = false;
+    let manualComplete = false;
     let promisedWarned = false;
     let completerFn: Function;
-    if (typeof completer === 'object' && (completer as any).manualRelease) {
-      manualRelease = true;
+    if (typeof completer === 'object' && (completer as any).manualComplete) {
+      manualComplete = true;
       completerFn = (completer as any).handler;
     } else {
       completerFn = completer as CompleterFn;
@@ -82,7 +83,7 @@ export async function registerCommand(name: string, options: CommandOptions, tas
       const reqId = typeof data?._reqId === 'string' ? data._reqId : undefined;
       try {
         const sender = adaptSender(data.sender);
-        if (manualRelease) {
+        if (manualComplete) {
           completerFn(sender, data.args, (result: string[]) => releaseTab(result, reqId));
         } else {
           const result = completerFn(sender, data.args);
@@ -94,7 +95,7 @@ export async function registerCommand(name: string, options: CommandOptions, tas
               promisedWarned = true;
               console.warn(
                 `[yeow] 命令 "${name}" 的 completer 在自动模式下返回了 Promise：补全不会被等待，本次已回空。` +
-                '需要异步补全请改用 { manualRelease: true, handler(sender, args, complete) }，' +
+                '需要异步补全请改用 { manualComplete: true, handler(sender, args, complete) }，' +
                 '并在 1 秒内调用 complete(result)。',
               );
             }
@@ -122,3 +123,12 @@ export async function registerCommand(name: string, options: CommandOptions, tas
     aliases: options.aliases,
   }, taskOptions);
 }
+
+/**
+ * 命令命名空间：目前只有 `command.register`。
+ *
+ * 与顶层导出 {@link registerCommand} 是**同一个函数**，两种写法等价。
+ */
+export const command = {
+  register: registerCommand,
+};

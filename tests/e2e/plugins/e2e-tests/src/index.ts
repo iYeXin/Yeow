@@ -3,7 +3,7 @@
 // 编排：配置 → 静态套件 → POST /ready → 假客户端协同 → finalize（事件观测断言）→ 重套件（基准）→ POST /report。
 // 每个能力一个模块（src/suites/*.ts），注册表见 src/suites/index.ts；
 // 结果**经 HTTP 回传套件**（不再走日志哨兵）；日志仅用于观测（log 通道标记由套件侧核验）。
-import { onLoad, eventWatch, log, Player } from 'yeow-api';
+import { onLoad, eventSubscribe, log, Player } from 'yeow-api';
 import { Recorder } from './lib/recorder.js';
 import { state } from './lib/state.js';
 import { discoverEndpoint, fetchConfig, postReady, postReport, clientNext } from './lib/report.js';
@@ -66,7 +66,7 @@ onLoad(async () => {
   }
 
   // 假玩家加入 → 交互套件（注册事件处理器 / 发起协同交互）
-  eventWatch('playerJoin', (e) => {
+  eventSubscribe('playerJoin', (e) => {
     state.player = e.player;
     state.playerUuid = e.player?.uuid ?? '';
     void (async () => {

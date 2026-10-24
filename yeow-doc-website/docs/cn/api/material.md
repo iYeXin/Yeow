@@ -3,7 +3,7 @@
 查询 Material、Block、Item 注册表 + 材料级静态判断。
 
 ```js
-import { Material, getMaterials, getBlocks, getItems } from 'yeow-api';
+import { material, getMaterials, getBlocks, getItems } from 'yeow-api';
 ```
 
 ## 方法
@@ -22,14 +22,14 @@ const items = await getItems();
 // → ["minecraft:diamond", "minecraft:apple", ...]
 ```
 
-## Material（材料级静态判断）
+## material（材料级静态判断）
 
-`Material` 提供**基于类型（material）的固有属性判断**——不依赖坐标/状态，不查询世界：
+`material` 提供**基于类型（material）的固有属性判断**——不依赖坐标/状态，不查询世界：
 
 ```ts
-Material.isSolid('minecraft:stone');      // Promise<boolean> — 是否为固体
-Material.isAir('minecraft:air');          // Promise<boolean> — 是否为空气
-Material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — 最大耐久（非耐用品为 0）
+material.isSolid('minecraft:stone');      // Promise<boolean> — 是否为固体
+material.isAir('minecraft:air');          // Promise<boolean> — 是否为空气
+material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — 最大耐久（非耐用品为 0）
 ```
 
 说明：

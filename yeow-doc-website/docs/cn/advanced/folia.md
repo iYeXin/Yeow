@@ -189,7 +189,7 @@ JS 线程阻塞等它的投递任务  ←→  事件线程自旋等 JS 归还事
 > 别的 tick 完成的语义"（最典型的是传送）——那种写法在模型层面就是死锁，详见下节「同步调用警告」。
 
 > **剩余取舍**：事件期间其他插件的任务不被取用（cycle 暂停）——它们的同步调用等待事件结束（延迟有界 ≤ 事件超时 5s）。
-> 唯一需要回避的反模式是"事件监听器启用手动模式（manualRelease）且等待其他插件/Worker 提供的、涉及游戏操作的服务"，
+> 唯一需要回避的反模式是"事件监听器用手动模式（`event.manual`）把事件攥在手里、又去等其他插件/Worker 提供的、涉及游戏操作的服务"，
 > 由 5s 超时封顶。
 
 ### 插件 JS 单线程是支点
@@ -253,7 +253,7 @@ Paper 上同样成立。Paper 主线程的 pump 只能救"**就地可执行的�
 | 同步属性写入触发事件（`player.health = x`、`world.time = x` 等） | 同上 |
 | 在回调里做**长同步批处理**（例如数千次同步方块写入） | 阻塞插件全部消息 → 事件与心跳超时 |
 | `await` 一个由**另一个插件/服务**完成的操作 | 双向等待（对方也走自己的事件循环），超时封顶 |
-| 用 `manualRelease` 把事件攥在手里、再同步等待其它服务 | 复合反模式，由 5s 超时封顶 |
+| 用 `event.manual` 把事件攥在手里、再同步等待其它服务 | 复合反模式，由 5s 超时封顶 |
 
 #### 正确做法
 
@@ -264,7 +264,7 @@ Paper 上同样成立。Paper 主线程的 pump 只能救"**就地可执行的�
 await player.teleport(loc);                  // 异步版：不阻塞线程
 
 // ✅ 正确：事件 handler 里只做必要且快速的异步工作，并及时归还事件
-eventWatch('playerTeleport', async (e) => {
+eventSubscribe('playerTeleport', async (e) => {
   const to = e.to;                           // 需要的信息先取（目标就是本线程，可安全读取）
   await player.teleport(to);                 // 异步：让出线程，事件可被处理
 });
@@ -400,7 +400,7 @@ A：不能。回收只处理"已投递、且目标就是当前线程"的任务�
 
 **与 Paper 完全一致**：
 
-1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.8.1.jar`）放入服务器 `plugins/`
+1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.9.0.jar`）放入服务器 `plugins/`
 2. 插件包（`.yeow.zip` 或模板 JAR）放入 `plugins/Yeow/`（自动扫描）或 `/yeow load <path>` 动态加载
 3. 插件数据、`/yeow` 管理命令、热重载等行为与 Paper 相同
 4. **服务器必须运行 JDK 17+**（运行时、模板与桥均为 Java 17 目标编译）

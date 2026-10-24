@@ -40,7 +40,7 @@ export function bytesToString(bytes: Uint8Array): Promise<string> {
   return sendAsync<{ data: string }>('decode.utf8', { data: bytes.toBase64() }).then((r) => r.data);
 }
 
-// ── Gzip 命名空间（一次性 + 流式）────────────────────────────────
+// ── gzip 命名空间（一次性 + 流式）────────────────────────────────
 
 /** 分块压缩器：write(chunk) → 该块的压缩输出（可能为空）；finish() → 剩余输出（含 GZIP 尾）。 */
 export interface GzipCompressor {
@@ -71,14 +71,14 @@ export interface GzipDecompressOptions {
   raw?: boolean;
 }
 
-/** 兼容旧式数字 level 参数：Gzip.compress(data, 6) 仍可用。 */
+/** 兼容旧式数字 level 参数：gzip.compress(data, 6) 仍可用。 */
 type LevelArg = number | GzipCompressOptions | undefined;
 
 function normalizeOptions(o?: LevelArg): GzipCompressOptions {
   return typeof o === 'number' ? { level: o } : (o ?? {});
 }
 
-export const Gzip = {
+export const gzip = {
   /** 一次性压缩（level 0-9；raw=true 输出原始 deflate 流）。输入 string 视为 UTF-8 文本。 */
   compress(data: Uint8Array | string, options?: LevelArg): Promise<Uint8Array> {
     const o = normalizeOptions(options);

@@ -50,7 +50,7 @@ npm run build                  # 生产产物 → dist/<name>-<version>.jar + .y
 
 三种部署方式（任选其一）：
 
-1. **JAR 方式**：把 `yeow-runtime-0.8.1.jar` 和插件 JAR 一同放入 `plugins/`（与原生 Java 插件部署一致）
+1. **JAR 方式**：把 `yeow-runtime-0.9.0.jar` 和插件 JAR 一同放入 `plugins/`（与原生 Java 插件部署一致）
 2. **自动扫描**：把插件 `.yeow.zip` 放入 `plugins/Yeow/`，服务器启动时自动加载
 3. **命令加载**：服务器运行中执行 `/yeow load <path|name>`（本地临时加载；路径找不到时在 `plugins/Yeow/` 下按名查找 `<name>-<version>.yeow.zip`）、`/yeow load <url>`（下载临时加载）、`/yeow install <url>`（下载并安装到 `plugins/Yeow/`）、`/yeow update <url>`（替换旧版本）
 
@@ -79,12 +79,12 @@ my-plugin/
 实现 `/back`：记录玩家死亡位置，输入 `/back` 传送回去。
 
 ```ts
-import { onLoad, onUnload, registerCommand, eventWatch, Location, log } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, eventSubscribe, Location, log } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
 
 onLoad(() => {
   // 记录所有死亡位置，并通知玩家
-  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
+  eventSubscribe('playerDeath', async (e: PlayerDeathEvent) => {
     const loc = await e.player.getLocation();
     if (!loc) return;
     // PDC 自动 JSON 序列化：直接存取对象（无需手写 JSON.stringify/parse）
@@ -153,7 +153,7 @@ log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.x},${s.location.
 | 玩家发消息 / 传送 / 属性 | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
 | 一次读多个玩家字段       | `await player.snap()`                                        | [Player](api/player.md#只读快照snap) |
 | 设置方块 / 时间 / 天气   | `await world.setBlock()` / `await world.setTime()`           | [World](api/world.md)     |
-| 订阅事件                 | `eventWatch('playerJoin', handler)`                             | [Event](api/event.md)     |
+| 订阅事件                 | `eventSubscribe('playerJoin', handler)`                             | [Event](api/event.md)     |
 | 注册命令 + Tab 补全      | `await registerCommand()`                                    | [Command](api/command.md) |
 | 读写插件数据文件         | `await fs.readFile()` / `await fs.writeFile()`               | [FS](api/fs.md)           |
 | 读取打包资源             | `getAssetsPath()`（`yeow-dev`）+ `await assetsRead()`        | [Assets](api/assets.md)   |

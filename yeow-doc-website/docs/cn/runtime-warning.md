@@ -77,13 +77,13 @@ Yeow 内建**预警引擎**（默认启用，`profile.warnings-enabled: true`）
 
 ```js
 // ❌ 长同步操作阻塞主线程
-eventWatch('playerJoin', (e) => {
+eventSubscribe('playerJoin', (e) => {
     const data = heavySyncCalculation(); // 耗时 3s → event.slow
     e.player.sendMessage(data);
 });
 
 // ✅ 返回 Promise，立即释放事件
-eventWatch('playerJoin', (e) => {
+eventSubscribe('playerJoin', (e) => {
     return Promise.resolve().then(() => {
         const data = heavySyncCalculation();
         e.player.sendMessage(data);

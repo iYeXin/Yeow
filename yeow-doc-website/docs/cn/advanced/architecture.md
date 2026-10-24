@@ -83,7 +83,7 @@ PluginThread.run()
   ① ctx = QuickJSContext.create()
   ② inject() → $_send
   ③ ctx.evaluate(init.js)    → console, _cbs, fetch, $hm
-  ④ ctx.evaluate(userCode)   → registerCommand, eventWatch, onInit/onLoad 注册
+  ④ ctx.evaluate(userCode)   → registerCommand, eventSubscribe, onInit/onLoad 注册
   ⑤ 直接调用 $hm("INIT", null, null) → onInit 回调执行（不入队，保证先于所有消息）
   ⑥ 消息循环开始
   ...
@@ -178,7 +178,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 | 系统       | 接入方式                                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------------------- |
 | 调度器     | Worker 内 `post` 走 task 通道，`_plugin` 注入注册名——独立队列统计与 purge                            |
-| 事件桥     | `eventWatch` 以注册名订阅（EventBridge.subs 按注册名）；卸载时 `unsubscribeAll`                              |
+| 事件桥     | `eventSubscribe` 以注册名订阅（EventBridge.subs 按注册名）；卸载时 `unsubscribeAll`                              |
 | 命令桥     | `registerCommand` 以注册名注册；卸载时 `unregisterAll`                                                    |
 | Service    | `registerService` 以注册名注册（`ServiceManager.requestPlugin` 经实体投递）；卸载时 `purgePluginServices` |
 | Profile    | `registerPluginEntity` 时注册心跳统计；`isVirtual()` + `source()`（主插件名）在报告/告警中标记            |

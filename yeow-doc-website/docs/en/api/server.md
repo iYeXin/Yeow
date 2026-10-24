@@ -30,7 +30,7 @@ await setMotd('<red>New MOTD</red>')    // Promise — supports MiniMessage
 **To override the server list (MOTD / icon / player count) per-ping, modify it in the `serverPing` event** — `setMotd` sets the **global default MOTD** (persistent, visible to all clients); the write-back in `serverPing` only affects **that** ping response and has **higher priority, overriding the result of `setMotd`/`server-icon.png`**. Use this approach when you need to change the displayed MOTD **without persisting it**:
 
 ```js
-eventIntercept('serverPing', (e) => {
+eventOn('serverPing', (e) => {
     return {
         motd: '<green>Hi</green>',        // override that ping's MOTD (not overridden if not returned)
         icon: base64Png,                  // override that ping's icon (not overridden if not returned)

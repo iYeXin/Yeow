@@ -73,14 +73,14 @@ The click/close events carry an `inventoryId` — used to identify which interac
 ```js
 const shop = await Inventory.create(27, '<gold>Shop</gold>');
 
-eventIntercept('inventoryClick', (e) => {
+eventOn('inventoryClick', (e) => {
     if (e.inventoryId !== shop.toString()) return;   // only handle clicks on this Inventory
     if (e.slot === 11) {
         e.cancelled = true;   // handle purchase logic etc.
     }
 });
 
-eventWatch('inventoryClose', (e) => {
+eventSubscribe('inventoryClose', (e) => {
     if (e.inventoryId === shop.toString()) {
         // Inventory was closed by a player
     }

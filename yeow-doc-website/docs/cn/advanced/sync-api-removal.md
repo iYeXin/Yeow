@@ -17,7 +17,8 @@
 
 1. **移除**：API 层面的**全部同步入口**——`*Sync` 方法、同步属性读写（getter / setter）、同步批量 `callBatch`。
    （0.8.0 已执行：127 个 `*Sync` 名字 / 140 处声明、81 个访问器、`callBatch` 与 `call()` 导出全部删除；
-   `registerCommand` / `registerPermission` 改为返回 `Promise`，`eventWatch` 返回带 `ready` 的订阅句柄。）
+   `registerCommand` / `registerPermission` 改为返回 `Promise`，事件注册返回带 `ready` 的订阅句柄。
+   （0.9.0 起事件注册拆为三种：默认监听 `eventOn`、异步决定 `event.manual`、只读订阅 `eventSubscribe`。）
 2. **保留**：底层"同步请求 / 同步响应"**机制**仍作为**内部实现细节**存在。移除的是公开入口，不是机制。
    内部仅剩两类使用者：框架自身的控制帧（`event.complete` / `command.tabComplete`，已改用 `noReply`）与
    手写 `$send`。
@@ -70,7 +71,7 @@ Paper 的实现是 `PaperScheduler.drainDuringWait()`：按优先级排空 **HIG
 **（1）与"自己触发的事件"互等**（最直觉）
 
 ```js
-eventWatch('playerTeleport', (e) => {
+eventOn('playerTeleport', (e) => {
   player.teleportSync(somewhere);   // 立刻死锁 5 秒
 });
 ```
@@ -140,7 +141,7 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | `command.ts` 释放 Tab 补全 | `$send('task','command.tabComplete',{…, cb:''})` | 同上 |
 | `command.ts` 适配 sender | `Player.getSync(uuid)` | 同步游戏任务（载荷里已有 name/uuid，可零往返） |
 | `command.ts` / `event.ts` / `permission.ts` | `call('command.register' / 'event.subscribe' / 'permission.register')` | 同步游戏任务 |
-| `util.ts` 的 `toB64()` | 同步 `send()` | **被异步 `Gzip.compress/decompress` 内部调用** |
+| `util.ts` 的 `toB64()` | 同步 `send()` | **被异步 `gzip.compress/decompress` 内部调用** |
 | `fs.ts` 流式 UTF-8 解码 | `bytesToStringSync()` | **在异步读流内部逐块调用** |
 
 两个含义：**(i)** 每个插件每次事件回调结束时，JS 线程都要为 `event.complete` 阻塞一次游戏线程往返——与作者写得好不好无关；**(ii)** "只删 `*Sync` 方法"≠消掉同步，机制已经渗进异步实现。反过来说，**这项工作本身有正收益**：`event.complete` / `command.tabComplete` 本可以是"发出去就不管"的通知（游戏线程反正都在等这个事件，它自己会在自旋里把它执行掉），改成非阻塞后 JS 线程**不再为每个事件停一次**。
@@ -154,7 +155,7 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | 仍无响应 | `auto-reload-hung-seconds` 120s | **自动重载该插件** |
 
 检测器给出的处置建议原文就是"**避免长时间同步操作，改用异步 API 或分片执行**"。也就是说：**运行时在劝插件别用同步 API，而 API 表面有一半是同步的**——包括**无法写成异步的属性读写**（共 81 个访问器；65 处 `@yeow-sync-warning` 一个都没覆盖它们，`bar.progress = 0.5` 就是一次阻塞的游戏线程调用）。
-顺带一个隐蔽的：事件载荷不带玩家名，而 0.7 时代的 `Player.name` 是**惰性同步获取**——`eventWatch('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**（0.8 起改为 `await e.player.getName()`。）
+顺带一个隐蔽的：事件载荷不带玩家名，而 0.7 时代的 `Player.name` 是**惰性同步获取**——`eventOn('playerJoin', e => log.info(e.player.name))` 这个最普通的写法，首次访问就阻塞一次游戏线程往返。它不会死锁，但它证明了：**只要同步入口存在，它就会出现在最日常的代码里。**（0.8 起改为 `await e.player.getName()`。）
 
 ---
 
@@ -230,10 +231,10 @@ Folia 没有全局主线程，"在自旋里随便执行任务"这个前提**不�
 | 现状 | 迁移后 |
 |---|---|
 | `p.health` | `await p.getHealth()` |
-| `e.player.name` | `await e.player.getName()`；拦截器同步段需要名字时用 `manualRelease`（或在事件外缓存） |
+| `e.player.name` | `await e.player.getName()`；handler 必须在同步段拿到名字时用 `event.manual`（或在事件外缓存） |
 | `bar.progress = 0.5` | `await bar.setProgress(0.5)` |
 | `world.time = 6000` | `await world.setTime(6000)` |
-| `Material.isSolidSync(t)` | `await Material.isSolid(t)`（或改为对**已缓存**材料表的纯本地查询） |
+| `material.isSolidSync(t)` | `await material.isSolid(t)`（或改为对**已缓存**材料表的纯本地查询） |
 
 可优化的点：`getMaterials` / `getBlocks` / `getItems` 已经是**模块级缓存**，材料级静态判断完全可以退化为零往返的本地查表，而不是异步往返。
 

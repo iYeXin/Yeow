@@ -30,7 +30,7 @@ npm run dev        # Paper test server + hot reload
 npm run build      # dist/<name>.yeow.zip + standard JAR
 ```
 
-Install the runtime on the server: put **`yeow-runtime-0.8.1.jar`** (or `yeow-runtime-folia-0.8.1.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
+Install the runtime on the server: put **`yeow-runtime-0.9.0.jar`** (or `yeow-runtime-folia-0.9.0.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
 
 ![Create Project](https://cdn.jsdelivr.net/npm/yeow-docs@0.1.1/assets/create-yeow-1.png)
 
@@ -39,15 +39,20 @@ Install the runtime on the server: put **`yeow-runtime-0.8.1.jar`** (or `yeow-ru
 ## A plugin in TypeScript
 
 ```typescript
-import { eventWatch, registerCommand } from 'yeow-api';
+import { eventOn, eventSubscribe, command } from 'yeow-api';
 
-// 订阅事件：只读、不阻塞事件派发
-eventWatch('playerJoin', async (e) => {
-    const name = await e.player.getName();
-    await e.player.sendMessage(`<green>欢迎回来，${name}!</green>`);
+// 监听事件：运行时等待 handler 处理完，写入的字段会被应用
+eventOn('playerJoin', (e) => {
+    e.joinMessage = '<green>欢迎回来!</green>';
 });
 
-registerCommand('heal', {
+// 只观察、不改事件？用 subscribe：只读、完全不阻塞服务端
+eventSubscribe('playerJoin', async (e) => {
+    const name = await e.player.getName();
+    await e.player.sendMessage(`<green>你好，${name}!</green>`);
+});
+
+command.register('heal', {
     description: '恢复生命值',
     permission: { node: 'myplugin.heal', default: 'op' },
     async executor(p) {
@@ -60,8 +65,10 @@ registerCommand('heal', {
 ```
 
 字段统一走方法（`await player.getHealth()` / `await player.setHealth(20)`）；读取多个字段时用只读快照
-`const s = await player.snap()`，一次往返取回全部。事件可以是**订阅**（`eventWatch`，只读）或
-**拦截**（`eventIntercept`，可修改事件并等待完成）。所有 API 都带类型，编辑器与 AI 助手都能在编译期发现问题。
+`const s = await player.snap()`，一次往返取回全部。事件注册分三种：**监听** `event.on`（默认，运行时等待处理，
+可改事件）、**手动** `event.manual`（异步拿到结果后再归还事件）、**订阅** `event.subscribe`（只读、完全不阻塞）。
+命令、事件等 API 都提供命名空间写法（`command.register` / `event.on`）与等价的顶层导出（`registerCommand` / `eventOn`）。
+所有 API 都带类型，编辑器与 AI 助手都能在编译期发现问题。
 
 ---
 
@@ -79,14 +86,20 @@ registerCommand('heal', {
 
 ## Upgrading
 
-**0.8.1 — patch, no migration needed.** `eventIntercept` with `{ manualRelease: true }` now **merges** the fields
-you assigned on the event (`e.cancelled = true`, …) with the argument passed to `complete()`, instead of
-silently dropping the assignments.
+**0.9.0 — event registration was reshaped (breaking).**
+
+- `event.on(event, handler)` is the default again: the runtime **waits** for the handler and applies what it writes
+  (returning a Promise releases the event immediately, with the synchronous-phase writes applied)
+- `event.manual(event, (e, complete) => …)` replaces `eventIntercept(…, { manualRelease: true }, …)`
+- `event.subscribe(event, handler)` replaces `eventWatch` (read-only, never waited on)
+- `eventIntercept` and `eventWatch` are gone; `event` / `command` namespaces are available
+  (`event.on` / `command.register`, equivalent to the top-level exports)
+- the command completer flag is now `{ manualComplete: true, handler }`
+- namespace objects are lowerCamelCase: `Material` → `material`, `Gzip` → `gzip`
 
 **0.8.0 removes the entire synchronous API surface.** Highlights:
 
 - no `*Sync` methods and no synchronous property access — use `await player.getHealth()` / `await player.setHealth(20)`
-- `eventOn` → `eventWatch` (subscribe); modify events with the new `eventIntercept`
 - permission checks moved out of the event system: `onPermissionCheck(handler)`
 - `registerCommand` / `registerPermission` return a `Promise`; `http.listen` returns a `Promise`
 - `getEnv()` no longer includes `timestamp`

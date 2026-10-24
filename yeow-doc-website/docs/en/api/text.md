@@ -12,7 +12,7 @@ await player.sendMessage('<red>You died!</red> <click:run_command:/back><aqua><u
 await broadcast('<gradient:red:gold>Server announcement</gradient>');
 
 // MOTD (serverPing write-back)
-eventIntercept('serverPing', () => ({ motd: '<green>First line</green><newline><aqua>Second line</aqua>' }));
+eventOn('serverPing', () => ({ motd: '<green>First line</green><newline><aqua>Second line</aqua>' }));
 ```
 
 ## Escape rules
@@ -71,12 +71,12 @@ Payloads involving text support **Message objects** — translatable components 
 
 ```js
 // Localized death message forwarding — pass the Message object straight through (key localized + text fallback)
-eventIntercept('playerDeath', (e) => {
+eventOn('playerDeath', (e) => {
     broadcast(e.deathMessage);
 });
 
 // Advancement completion notices (title/description may be translatable components)
-eventWatch('playerAdvancementDone', (e) => {
+eventSubscribe('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```

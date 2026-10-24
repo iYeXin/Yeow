@@ -45,7 +45,7 @@ interface AttributeModifierData {
 
 > The valid ranges of enchantment and attribute modifier keys (`minecraft:sharpness`, `minecraft:attack_damage`) and of `itemFlags` (ItemFlag) are in the [Values appendix](../specifications/values.md) (enchantments/attributes under "Version transition domain", ItemFlag under "Directly maintained enum list").
 >
-> The max durability of tools/armor etc. is obtained via `Material.getMaxDurability(type)`; see [Material API](./material.md) for details.
+> The max durability of tools/armor etc. is obtained via `material.getMaxDurability(type)`; see [Material API](./material.md) for details.
 
 ## Utility functions
 

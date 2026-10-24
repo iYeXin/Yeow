@@ -36,7 +36,7 @@ _unregisterCallback(id)                      // 取消回调
 | 值              | 行为                                           | 典型用途                                             |
 | --------------- | ---------------------------------------------- | ---------------------------------------------------- |
 | `false`（默认） | 回调首次调用后自动注销                         | `post()` 的 Promise resolve、`fetch()` 的请求回调    |
-| `true`          | 回调可多次调用，直到显式 `_unregisterCallback` | 事件处理器（`eventWatch`）、定时器循环（`setInterval`） |
+| `true`          | 回调可多次调用，直到显式 `_unregisterCallback` | 事件处理器（`eventOn` / `eventManual` / `eventSubscribe`）、定时器循环（`setInterval`） |
 
 ### 回调 ID 格式
 
@@ -441,12 +441,12 @@ console.info(...args: any[]): void
 ### `__yeowEventHandlers`
 
 ```ts
-Record<string, Array<{ cbId: string; handler: Function; manualRelease?: boolean }>>
+Record<string, Array<{ cbId: string; handler: Function; manualComplete: boolean; watch: boolean }>>
 ```
 
-事件处理器注册表。**由 yeow-api `event.ts` 维护（非运行时注入；首次 `eventWatch` 时在 JS 侧惰性创建）**。应用代码通过 `_registerCallback`（persistent: true）注册事件处理器，并将回调 ID 通过 `event.subscribe` 任务提交到运行时。运行时投放事件时无需直接操作此表。
+事件处理器注册表。**由 yeow-api `event.ts` 维护（非运行时注入；首次注册事件 handler 时在 JS 侧惰性创建）**。应用代码通过 `_registerCallback`（persistent: true）注册事件处理器，并将回调 ID 通过 `event.subscribe` 任务提交到运行时。运行时投放事件时无需直接操作此表。
 
-每个条目保存了回调 ID（用于事件 complete 时发送 `event.complete`）、处理器函数引用（用于 `eventOff` 的引用比较）、以及是否启用手动 complete 模式。
+每个条目保存了回调 ID（用于事件 complete 时发送 `event.complete`）、处理器函数引用（用于 `eventOff` 的引用比较）、是否启用手动 complete（`manualComplete`）、以及是否为只读订阅（`watch`）。
 
 ### `__yeowGcQueue`
 
@@ -527,7 +527,7 @@ string[]
   "memory": 17179869184,
   "arch": "windows-x64",
   "minecraftVersion": "1.21.4",
-  "yeow": { "platform": "paper", "version": "0.8.1" },
+  "yeow": { "platform": "paper", "version": "0.9.0" },
   "pluginDir": "plugins/my-plugin"
 }
 ```

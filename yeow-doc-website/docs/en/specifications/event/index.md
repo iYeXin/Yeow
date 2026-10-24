@@ -14,15 +14,15 @@ Plugins manage event subscriptions through the `event.subscribe` and `event.unsu
 
 | `mode` | Semantics | Runtime behaviour |
 |--------|-----------|-------------------|
-| absent | **intercept** | After delivery it **waits** for `event.complete`; `r` carries `_eventId`, write-back fields (mods) are applied on completion; 5s timeout as backstop |
+| absent | **listen** | After delivery it **waits** for `event.complete`; `r` carries `_eventId`, write-back fields (mods) are applied on completion; 5s timeout as backstop |
 | `"watch"` | **observe** | Delivery **continues immediately** — no `_eventId`, no waiting, no write-back applied; observers never spin the game thread |
 
-> **Observers are the default offered to beginners**: `yeow-api`'s `eventWatch()` sends `mode: "watch"`, while
-> `eventIntercept()` omits the field. `permissionCheck` was extracted into its own request/response API (the handler must return
-> `{ allowed }`), so implementations must route it through the intercept path even when the caller used `eventWatch`.
+> **The default path is listening**: `yeow-api`'s `eventOn()` / `eventManual()` send no `mode` field (they are waited on), while
+> only `eventSubscribe()` sends `mode: "watch"` (read-only, never waited on). `permissionCheck` was extracted into its own request/response API (the handler must return
+> `{ allowed }`), so implementations must route it through the listened path even when the caller used `eventSubscribe`.
 >
-> Observers and interceptors may coexist for the same event: implementations should deliver observers first
-> (without waiting) and then process interceptors (waiting).
+> Subscribers and listeners may coexist for the same event: implementations should deliver subscribers first
+> (without waiting) and then process listeners (waiting).
 
 ## Field Adaptation Rules
 

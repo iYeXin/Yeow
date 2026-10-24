@@ -17,7 +17,8 @@
 
 1. **Remove** every synchronous entry point in the API surface: `*Sync` methods, synchronous property access (getters / setters), and the synchronous batch `callBatch`.
    (Done in 0.8.0: 127 distinct `*Sync` names / 140 declarations, 81 accessors, `callBatch` and the `call()` export
-   are gone; `registerCommand` / `registerPermission` return a `Promise`, and `eventWatch` returns a subscription handle
+   are gone; `registerCommand` / `registerPermission` return a `Promise`, and event registration returns a subscription handle
+   (since 0.9.0 registration is split three ways: default listening `eventOn`, async decisions `event.manual`, read-only `eventSubscribe`)
    carrying `ready`.)
 2. **Keep** the underlying synchronous request/response *mechanism* as an **internal implementation detail**. Only two
    internal users remain: framework control frames (`event.complete` / `command.tabComplete`, now sent with `noReply`)
@@ -71,7 +72,7 @@ When the dependency lands on **the blocked JS thread itself**, draining the queu
 **(1) Mutually waiting with "the event it triggers"** (the most intuitive case)
 
 ```js
-eventWatch('playerTeleport', (e) => {
+eventOn('playerTeleport', (e) => {
   player.teleportSync(somewhere);   // 5 seconds of deadlock, immediately
 });
 ```
@@ -141,7 +142,7 @@ That also answers the original question - "why can't we keep adding fallbacks?" 
 | `command.ts` releases a tab completion | `$send('task','command.tabComplete',{..., cb:''})` | same |
 | `command.ts` adapts the sender | `Player.getSync(uuid)` | synchronous game task (the payload already carries name/uuid, so zero round trips are possible) |
 | `command.ts` / `event.ts` / `permission.ts` | `call('command.register' / 'event.subscribe' / 'permission.register')` | synchronous game task |
-| `util.ts`'s `toB64()` | synchronous `send()` | **called from inside async `Gzip.compress/decompress`** |
+| `util.ts`'s `toB64()` | synchronous `send()` | **called from inside async `gzip.compress/decompress`** |
 | `fs.ts` streaming UTF-8 decode | `bytesToStringSync()` | **called per chunk inside the async read stream** |
 
 Two consequences: **(i)** every event callback ends with the JS thread blocking on a game-thread round trip for `event.complete`, regardless of how careful the author is; **(ii)** deleting the `*Sync` methods does not remove the synchrony - it has leaked into async implementations. Conversely, **this work pays for itself**: `event.complete` / `command.tabComplete` could simply be fire-and-forget notifications (the game thread is waiting for the event anyway and will execute them during its spin), which would stop the JS thread from parking **once per event**.
@@ -155,7 +156,7 @@ Two consequences: **(i)** every event callback ends with the JS thread blocking 
 | Still unresponsive | `auto-reload-hung-seconds` 120s | **the plugin is auto-reloaded** |
 
 The remediation text those detectors print literally says "**avoid long synchronous operations; switch to async APIs or chunk the work**". In other words: **the runtime tells plugins not to use the sync API, while half the API surface is synchronous** - including the parts that **cannot** be written asynchronously: the 81 property accessors. None of the 65 `@yeow-sync-warning` sites covers them, yet `bar.progress = 0.5` is a blocking game-thread call.
-One of them is easy to miss: event payloads carry no player name, so the 0.7-era `Player.name` performed a **lazy synchronous fetch** - `eventWatch('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
+One of them is easy to miss: event payloads carry no player name, so the 0.7-era `Player.name` performed a **lazy synchronous fetch** - `eventOn('playerJoin', e => log.info(e.player.name))` blocks on a game-thread round trip the first time it runs. It cannot deadlock, but it proves the point: **as long as a synchronous entry point exists, it will show up in everyday code.**
 
 ---
 
@@ -231,10 +232,10 @@ Without the sync API, "submit -> execute -> post back -> resume the microtask" m
 | Today | After |
 |---|---|
 | `p.health` | `await p.getHealth()` |
-| `e.player.name` | `await e.player.getName()`; interceptors that need the name in the synchronous phase use `manualRelease` (or cache it outside the event) |
+| `e.player.name` | `await e.player.getName()`; handlers that need the name in the synchronous phase use `event.manual` (or cache it outside the event) |
 | `bar.progress = 0.5` | `await bar.setProgress(0.5)` |
 | `world.time = 6000` | `await world.setTime(6000)` |
-| `Material.isSolidSync(t)` | `await Material.isSolid(t)`, or better: a purely local lookup over an **already cached** material table |
+| `material.isSolidSync(t)` | `await material.isSolid(t)`, or better: a purely local lookup over an **already cached** material table |
 
 Note the optimisation available here: `getMaterials` / `getBlocks` / `getItems` are already **module-level caches**, so material-level static predicates can degrade to zero-round-trip local lookups instead of async round trips.
 

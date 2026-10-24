@@ -36,10 +36,10 @@ export async function getItems(options?: TaskOptions): Promise<string[]> {
 }
 
 /**
- * Material —— 材料级静态判断对象（不依赖坐标/状态）。
+ * material —— 材料级静态判断对象（不依赖坐标/状态）。
  * 基于方块类型（material）判断其固有属性：固体/空气。
  */
-export const Material = {
+export const material = {
   /** 是否为固体方块（基于类型，状态不影响）。 */
   isSolid(type: string, options?: TaskOptions): Promise<boolean> {
     return post<boolean>('material.isSolid', { type }, options);

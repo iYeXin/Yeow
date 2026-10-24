@@ -2,9 +2,10 @@
 
 ```js
 import { registerCommand } from 'yeow-api';
+// 也可用 command 命名空间（同一个函数）：import { command } from 'yeow-api'; command.register(...)
 ```
 
-## registerCommand(name, options)
+## registerCommand(name, options) / `command.register(name, options)`
 
 | 字段          | 类型                                             | 说明       |
 | ------------- | ------------------------------------------------ | ---------- |
@@ -31,7 +32,7 @@ registerCommand('home', {
 
 ```ts
 interface ManualCompleter {
-    manualRelease: true;
+    manualComplete: true;
     handler: (sender: CommandSender, args: string[], complete: (result: string[]) => void) => void;
 }
 ```
@@ -39,7 +40,7 @@ interface ManualCompleter {
 **必须调用 `complete(result)`**：运行时最多等 **1 秒**（`command.tabComplete` 的等待窗口）。到时间仍未调用，补全请求超时（`tab.timeout` 告警）、按**空列表**回传，并且**玩家每按一次 Tab 都要重走一遍这个超时**。
 
 > [!WARNING]
-> `{ manualRelease: true, handler: () => {} }` 是纯负收益：既不返回结果，又让每次按键等待满 1 秒。
+> `{ manualComplete: true, handler: () => {} }` 是纯负收益：既不返回结果，又让每次按键等待满 1 秒。
 > 没有异步需求时用自动模式（同步返回数组）；需要异步查询时才用 `complete(...)`。
 
 **`args` 不含命令名**：命令名与别名在 `label` 字段，`args` 只是参数（`/home foo bar` → `label='home'`、`args=['foo','bar']`）。
@@ -76,7 +77,7 @@ registerCommand('hello', {
 registerCommand('hello', {
     executor: (p) => p.sender.sendMessage('Hi!'),
     completer: {
-        manualRelease: true,
+        manualComplete: true,
         handler: (sender, args, complete) => {
             fetchOptions(opts => complete(opts));
         },

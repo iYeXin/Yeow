@@ -51,7 +51,7 @@ npm run build                  # Production artifacts → dist/<name>-<version>.
 
 Three deployment methods (choose one):
 
-1. **JAR Method**: Place `yeow-runtime-0.8.1.jar` and plugin JAR together in `plugins/` (same as native Java plugin deployment)
+1. **JAR Method**: Place `yeow-runtime-0.9.0.jar` and plugin JAR together in `plugins/` (same as native Java plugin deployment)
 2. **Auto-scan**: Place plugin `.yeow.zip` in `plugins/Yeow/`, automatically loaded on server startup
 3. **Command Load**: While server is running, execute `/yeow load <path|name>` (local temporary load; if the path is not found, look up `<name>-<version>.yeow.zip` under `plugins/Yeow/`), `/yeow load <url>` (download temporary load), `/yeow install <url>` (download and install to `plugins/Yeow/`), `/yeow update <url>` (replace old version)
 
@@ -80,12 +80,12 @@ my-plugin/
 Implement `/back`: Record player death location, type `/back` to teleport back.
 
 ```ts
-import { onLoad, onUnload, registerCommand, eventWatch, Location, log } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, eventSubscribe, Location, log } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
 
 onLoad(() => {
   // Record all death locations and notify player
-  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
+  eventSubscribe('playerDeath', async (e: PlayerDeathEvent) => {
     const loc = await e.player.getLocation();
     if (!loc) return;
     // PDC auto JSON serialization: directly store/retrieve objects (no need for manual JSON.stringify/parse)
@@ -155,7 +155,7 @@ A snapshot is a copy at one point in time and is `Object.freeze`-d; writes still
 | Player send message / teleport / properties | `await player.sendMessage()` / `await player.teleport()` / `await player.getPing()` | [Player](api/player.md)   |
 | Read several player fields at once | `await player.snap()`                                        | [Player](api/player.md#read-only-snapshot-snap) |
 | Set block / time / weather       | `await world.setBlock()` / `await world.setTime()`             | [World](api/world.md)     |
-| Subscribe to events              | `eventWatch('playerJoin', handler)`                               | [Event](api/event.md)     |
+| Subscribe to events              | `eventSubscribe('playerJoin', handler)`                               | [Event](api/event.md)     |
 | Register command + Tab completion | `await registerCommand()`                                     | [Command](api/command.md) |
 | Read/write plugin data files     | `await fs.readFile()` / `await fs.writeFile()`                 | [FS](api/fs.md)           |
 | Read packaged resources          | `getAssetsPath()` (`yeow-dev`) + `await assetsRead()`          | [Assets](api/assets.md)   |

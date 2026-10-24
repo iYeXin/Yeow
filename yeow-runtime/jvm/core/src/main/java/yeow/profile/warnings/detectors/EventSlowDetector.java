@@ -37,7 +37,7 @@ public final class EventSlowDetector implements WarningDetector {
                         String.format(" 事件 %s 单次响应最长 %.0fms（警告阈值 %dms，超时 %dms）。",
                             ev.eventType(), ev.maxMs(), cfg.eventSlowMs(), cfg.callbackTimeoutEventMs()),
                         " 阻塞主线程超过 2s 已不可容忍--玩家交互与 TPS 都会受影响。",
-                        " 建议：事件处理器改为异步（async handler）或手动释放（manualRelease）。")));
+                        " 建议：只读观察改用 event.subscribe（不阻塞运行时），或把事件交回 manual 模式自行控制时机。")));
             }
             if (ev.timeouts() > 0) {
                 out.add(new Warning(WarningLevel.WARN, "event.timeout", ev.plugin(),

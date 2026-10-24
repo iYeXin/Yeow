@@ -105,7 +105,7 @@ declare global {
   var __yeowEventHandlers:
     | Record<
         string,
-        { cbId: string; handler: Function; manualRelease: boolean }[]
+        { cbId: string; handler: Function; manualComplete: boolean; watch: boolean }[]
       >
     | undefined;
 }

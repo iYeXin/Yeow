@@ -3,7 +3,7 @@
 `Block` is a **unified block concept**: Data descriptor (type + block state) + optional **world position (`location`)**. Whether it has position only affects whether world operations can be executed (e.g., `breakNaturally`).
 
 ```js
-import { Block, Material } from 'yeow-api';
+import { Block, material } from 'yeow-api';
 ```
 
 ## Block
@@ -18,7 +18,7 @@ block.location                                      // Location | undefined — 
 block.withState({ waterlogged: false })             // Derive new descriptor (original object unchanged)
 block.matches('minecraft:water', { level: 8 })      // Type/state match (ignores empty state differences)
 
-// Material-level static judgment (based on type, delegated to Material; independent of position/state):
+// material-level static judgment (based on type, delegated to `material`; independent of position/state):
 block.isSolid()          // Promise<boolean>
 block.isAir()            // Promise<boolean> — Whether it's air
 
@@ -37,7 +37,7 @@ const b = await world.getBlock(0, 65, 0);   // Block | null (includes location)
 b.type;             // "minecraft:stone"
 b.state;            // { waterlogged: "true" } | undefined
 b.location;         // Location { x: 0, y: 65, z: 0, yaw: 0, pitch: 0, world: "world" }
-b.isSolid();        // Delegates to Material.isSolid(this.type), static judgment
+b.isSolid();        // Delegates to material.isSolid(this.type), static judgment
 await b.breakNaturally();
 ```
 
@@ -61,13 +61,13 @@ await world.setBlock(0, 65, 1, Block.of('minecraft:water', { level: '8' }));    
 await world.setBlock(0, 65, 2, Block.of('minecraft:chest', { facing: 'north' }));   // Descriptor (with state)
 ```
 
-## Material (Material-level Judgment)
+## material (material-level judgment)
 
-`Block`'s `isSolid` / `isAir` delegates to same-name methods on `Material`; can also be used directly (no block instance needed):
+`Block`'s `isSolid` / `isAir` delegate to the same-name methods on `material`; they can also be used directly (no block instance needed):
 
 ```ts
-Material.isSolid('minecraft:stone');   // Promise<boolean>
-Material.isAir('minecraft:air');       // Promise<boolean>
+material.isSolid('minecraft:stone');   // Promise<boolean>
+material.isAir('minecraft:air');       // Promise<boolean>
 ```
 
 > **`isLiquid` removed** (approximate semantics, see [Material API](material.md)).

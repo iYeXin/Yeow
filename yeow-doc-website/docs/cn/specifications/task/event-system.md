@@ -6,7 +6,9 @@
 
 ## 概述
 
-Yeow 事件系统通过 `event.subscribe` 注册事件监听。注册时可选择两种模式：**观察**（`mode: "watch"`，只读、运行时不等候）与**拦截**（默认，可回写、需以 `event.complete` 归还）。
+Yeow 事件系统通过 `event.subscribe` 注册事件监听。注册时可选择两种模式：**观察**（`mode: "watch"`，只读、运行时不等候）与**监听**（默认，可回写、需以 `event.complete` 归还）。
+
+> **与 `yeow-api` 的对应关系**：`eventSubscribe()` → 观察；`eventOn()` / `eventManual()` → 监听（协议上仍是"省略 `mode`"这一种模式，区别只在 JS 侧何时发 `event.complete`）。
 
 ## `event.subscribe`
 
@@ -20,9 +22,9 @@ Yeow 事件系统通过 `event.subscribe` 注册事件监听。注册时可选�
 | `pluginName` | 是   | 所属插件名                                                                           |
 | `eventType`  | 是   | 事件名（camelCase，如 `playerJoin`），参见[事件名称表](../event/index.md#事件名称表) |
 | `callbackId` | 是   | 事件处理器回调 ID（必须以 `persistent: true` 注册）                                  |
-| `mode`       | 否   | `"watch"` = 观察（只读、运行时不等候）；省略 = 拦截（可回写、等待 `event.complete`） |
+| `mode`       | 否   | `"watch"` = 观察（只读、运行时不等候）；省略 = 监听（可回写、等待 `event.complete`） |
 
-**触发时机：** 当游戏事件发生时，运行时向 `callbackId` 投递事件数据（`cb` 通道，`r` 为事件数据对象）。事件数据中包含 `_cancellable` 布尔字段标记是否可取消。拦截模式额外携带 `_eventId`（**每次分发的唯一 id**，见下）与同值的顶层 `eventId`；观察模式不生成 `_eventId`。
+**触发时机：** 当游戏事件发生时，运行时向 `callbackId` 投递事件数据（`cb` 通道，`r` 为事件数据对象）。事件数据中包含 `_cancellable` 布尔字段标记是否可取消。监听模式额外携带 `_eventId`（**每次分发的唯一 id**，见下）与同值的顶层 `eventId`；观察模式不生成 `_eventId`。
 
 ## `event.unsubscribe`
 
@@ -39,7 +41,7 @@ Yeow 事件系统通过 `event.subscribe` 注册事件监听。注册时可选�
 
 ## `event.complete`
 
-**拦截**处理器完成信号——插件向运行时告知事件处理已结束，可以继续调度后续步骤。观察者调用此任务没有语义。
+**监听**处理器完成信号——插件向运行时告知事件处理已结束，可以继续调度后续步骤。观察者调用此任务没有语义。
 
 - **请求**：`{ "eventId": "<eventId>", "mods": { "cancelled": <bool> } }`
 - **返回**：`true`
@@ -58,11 +60,11 @@ Yeow 事件系统通过 `event.subscribe` 注册事件监听。注册时可选�
 
 ```
 1. 游戏事件触发
-2. 运行时查找订阅该事件的插件及其 callbackId（观察者与拦截者分别处理）
-3. 拦截者：通过 cb 通道投递事件数据 → $hm(t="cb", p=callbackId, r={...事件数据, _cancellable:bool, _eventId})；
-   观察者：投递同一份数据（不含 _eventId），不等待
+2. 运行时查找订阅该事件的插件及其 callbackId（订阅者与监听者分别处理）
+3. 监听者：通过 cb 通道投递事件数据 → $hm(t="cb", p=callbackId, r={...事件数据, _cancellable:bool, _eventId})；
+   订阅者：投递同一份数据（不含 _eventId），不等待
 4. JS 端事件处理器执行
-5. 拦截者发送 event.complete（含 eventId）→ 运行时收到
+5. 监听者发送 event.complete（含 eventId）→ 运行时收到
 6. 运行时按 eventId 匹配本次分发并应用 mods（如 cancelled）
 ```
 

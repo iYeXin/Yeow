@@ -1,5 +1,5 @@
 import {
-  onInit, onLoad, onUnload, registerCommand, eventWatch, eventIntercept,
+  onInit, onLoad, onUnload, registerCommand, command, eventOn, eventSubscribe,
   Location, log,
 } from 'yeow-api';
 import type { PlayerDeathEvent } from 'yeow-api';
@@ -11,7 +11,7 @@ onLoad(() => { log.info('Ready'); });
 // "onLoad 返回时命令已生效"（不 await 也可以——注册会在同一 tick 内落地）。
 onLoad(async () => {
   // ── /back: 返回死亡位置 ──
-  eventWatch('playerDeath', async (e: PlayerDeathEvent) => {
+  eventSubscribe('playerDeath', async (e: PlayerDeathEvent) => {
     // 只读快照：一次往返取回位置/世界等常用字段，之后全是本地读取
     const s = await e.player.snap();
     const loc = s.location;
@@ -36,8 +36,8 @@ onLoad(async () => {
     },
   });
 
-  // ── /ping ──
-  await registerCommand('ping', {
+  // ── /ping（命名空间写法：command.register 与 registerCommand 是同一个函数）──
+  await command.register('ping', {
     permission: { node: 'ping.use', default: 'all' },
     executor: async (p) => {
       if (p.sender === 'CONSOLE') { log.info('Ping: console'); return; }
@@ -48,13 +48,13 @@ onLoad(async () => {
   });
 
   // ── 事件 ──
-  eventWatch('playerJoin', async (e) => {
+  eventSubscribe('playerJoin', async (e) => {
     // 事件载荷只有 uuid（协议不内联玩家名）：取名要 await
     log.info(`${await e.player.getName()} joined`);
   });
 
-  // 需要**修改事件**时才用拦截：它会阻塞事件归还（`e.cancelled = true` 生效）
-  eventIntercept('blockBreak', (e) => {
+  // 需要**修改事件**时用 eventOn：运行时等待 handler 处理完，`e.cancelled = true` 生效
+  eventOn('blockBreak', (e) => {
     if (e.block === 'minecraft:bedrock') e.cancelled = true;
   });
 });

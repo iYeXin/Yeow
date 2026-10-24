@@ -10,41 +10,42 @@ Paper-based event triggered
   → eventData() extract fields (primitive types, no platform object references)
   → SyncCallbackHelper.register(cbId)
   → queue.sendJs($hm(t="cb", p=cbId, r={event data})) → JS thread
-  → **Observer (eventWatch)**: delivery returns immediately; the runtime does not wait — no _eventId, no write-back
-  → **Interceptor (eventIntercept)**: main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
+  → **Subscriber (event.subscribe)**: delivery returns immediately; the runtime does not wait — no _eventId, no write-back
+  → **Listener / manual (event.on / event.manual)**: main thread spin-waits (no budget to drain scheduler queue — event.complete is not starved by tick time-slice budget):
       while (not completed && not timed out) {
           runtime.getScheduler().drainAll();
           Thread.onSpinWait();
       }
   → JS $hm → _hm → _cbs[cbId].h(r)
   → yeow-api callback:
-      Auto mode:
+      event.on (default):
         Synchronous handler: executes → collects modifications (return value mods + direct assignment of event parameters) → $send('task', 'event.complete', {params:{eventId, mods}})
         Returns Promise: → immediately $send('task', 'event.complete', {params:{eventId, mods}}), only synchronous-phase modifications take effect
-      Manual mode:
+      event.manual (opt-in):
         handler(e, complete) → user calls complete(mods)
   → Scheduler → Tasks.execute('event.complete')
   → SyncCallbackHelper.complete(cbId, mods)
   → applyMods(): applies write-back fields (cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing motd, etc. — full list see api/event.md event write-back)
 ```
 
-## Observe vs Intercept (two registrations)
+## The three registrations
 
-**Observers are the default offered to beginners**: `eventWatch` is read-only observation — the runtime delivers
-and immediately continues, with no pend and no spin. Use `eventIntercept` only when you really need to change
-the event.
+**The default is listening**: `event.on` makes the runtime **wait** for the handler to finish — that is the path
+that can modify the event (a synchronous handler releases it on return; a returned Promise also releases it
+immediately, with only the synchronous-phase writes applied). Use `event.subscribe` for read-only observation
+(never blocks the runtime) and `event.manual` when the event must be released after an async decision.
 
-| | Subscribe `eventWatch` | Intercept `eventIntercept` |
-|---|---|---|
-| Semantics | read-only observation | modify / cancel |
-| Runtime | delivery **continues immediately** (no pend, no wait) | registers a pend and spin-waits for `event.complete` |
-| Event data | no `_eventId` | includes `_eventId` |
-| Write-back | none (typed `Readonly`) | `applyMods` applied |
-| Risk | never blocks the game thread | a slow/throwing handler can push the event into its timeout (5s backstop) |
-| Typical use | logging, metrics, forwarding, state sync | cancel, change messages, MOTD, permission checks |
+| | `event.on` (default) | `event.manual` (opt-in) | `event.subscribe` (advanced) |
+|---|---|---|---|
+| Semantics | modify / cancel | modify / cancel (async decision) | read-only observation |
+| Runtime | registers a pend and spin-waits for `event.complete` (released when the handler returns) | registers a pend and spin-waits for **your** `complete()` | delivery **continues immediately** (no pend, no wait) |
+| Event data | includes `_eventId` | includes `_eventId` | no `_eventId` |
+| Write-back | `applyMods` applied | `applyMods` applied | none (typed `Readonly`) |
+| Risk | a slow/throwing handler can push the event into its timeout (5s backstop) | same, plus **you own how long the event is held** | never blocks the game thread |
+| Typical use | cancel, change messages, MOTD | deciding after an async lookup | logging, metrics, forwarding, state sync |
 
-> One event can have both observers and interceptors: **deliver observers first (without waiting), then handle
-> interceptors (waiting)**. Permission checks were extracted into a separate request/response API
+> One event can have both subscribers and listeners: **deliver subscribers first (without waiting), then handle
+> listeners (waiting)**. Permission checks were extracted into a separate request/response API
 > (`onPermissionCheck`; the handler must return `{ allowed }` synchronously) and are no longer part of the event system.
 
 ## Concurrent Event Handling
@@ -61,7 +62,7 @@ In concurrent mode, each plugin uses an independent callbackId, and a `CountDown
 ## Event Data
 
 All event fields are primitive types (string/number/boolean/object). On the JS side, yeow-api's `adaptEvent()` automatically wraps them:
-- `player` UUID → `new Player(uuid)` constructed directly (**zero round-trips**; `name` is lazily fetched synchronously and cached on first access).
+- `player` UUID → `new Player(uuid)` constructed directly (**zero round-trips**; **the payload carries no player name**, fetch it with `await e.player.getName()`).
 - `from`/`to`/`respawnLocation` → `Location` objects.
 - All fields are wrapped with getters/setters — handlers can **directly assign** (`e.deathMessage = ...`, etc.) and the assignment is recorded as a write-back mod (merged with the return value; direct assignment takes priority). `cancelled` can only cancel the event where it is exposed.
 
@@ -75,8 +76,8 @@ All event fields are primitive types (string/number/boolean/object). On the JS s
 ## Operations in Event Handlers
 
 ```js
-// Auto mode (default)
-eventIntercept('blockBreak', (e) => {
+// Default (event.on)
+eventOn('blockBreak', (e) => {
     // ✅ e.player is already a Player object (uuid directly constructed, zero round-trips; name lazily fetched on first access)
     const p = e.player;
 
@@ -87,15 +88,15 @@ eventIntercept('blockBreak', (e) => {
     post('player.sendMessage', {...});
 });
 
-// async handler — returning a Promise immediately completes
-eventIntercept('blockBreak', async (e) => {
+// async handler — returning a Promise releases the event immediately
+eventOn('blockBreak', async (e) => {
     e.cancelled = true;  // ✅ Takes effect in synchronous phase
     await someTask();    // Event has ended, setting values after this is ineffective
     e.cancelled = false; // ❌ Does not take effect
 });
 
-// Manual mode — full control over complete timing
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+// Manual release — full control over complete timing
+eventManual('blockBreak', (e, complete) => {
     doAsyncCheck(result => {
         e.cancelled = result;   // merged with complete()'s argument before write-back
         complete();
@@ -129,29 +130,44 @@ blockBreak event -> event thread spins
 
 > Use the async API inside event handlers (`await xxx()`). A blocking call prevents the event from
 > completing until it times out. Background: [Why the sync API was removed](sync-api-removal.md).
+## How to write an event handler
 
-## Event Handler Mode Selection
-
-In auto mode, returning a Promise from an event handler immediately releases the event. This means setting `event.cancelled` after an `await` in an async handler is ineffective.
-
-**But this does not mean async handlers have no value.** The vast majority of events are used to **trigger logic** rather than **modify results**:
+**Observe only, never change the result → `event.subscribe`**: the runtime does not wait, use async freely:
 
 ```
-eventWatch('playerJoin', async (e) => {
+eventSubscribe('playerJoin', async (e) => {
     // Query database → send welcome message → log the event
     // These operations don't need to block the main thread waiting
     const msg = await db.getWelcome(e.player.uuid);
     e.player.sendMessage(msg);
-    log.info(e.player.name + ' joined');
+    log.info((await e.player.getName()) + ' joined');
 });
 ```
 
-In the example above, the event does not need to be cancelled, nor does it need to return any mods. The async handler allows plugins to freely use async APIs **without blocking the main thread spin-wait**. This is the recommended approach:
+**Need to change the result → `event.on`**: the handler runs inside the spin window and must **finish everything in
+its synchronous phase** (cancel, assign fields, return mods). Returning a Promise releases the event as soon as the
+synchronous phase ends, so assignments after an `await` no longer apply; when the decision genuinely depends on an
+async lookup use `event.manual`:
 
-| Scenario | Recommended Mode | Reason |
-| -------- | ---------------- | ------ |
-| Only need to trigger logic (send messages, modify data, log events) | Auto mode + async | Does not block the main thread, clean code |
-| Need to synchronously determine the result (cancel, modify death message/MOTD, etc.) | Auto mode + synchronous handler | Directly assign event fields (or return mods), takes effect before `await` |
-| Need to asynchronously fetch data before determining the result | Manual mode + `complete()` | User controls the timing of `$send('task', 'event.complete', {params:{eventId, mods}})` |
+```
+eventOn('blockBreak', (e) => { e.cancelled = true; });      // ✅ decide synchronously
 
-> **Rule**: If your event handler logic does not need to block the main thread waiting for results, boldly use async. The main thread cannot process ticks, AI, physics, etc. while spin-waiting for JS results, and prolonged spin-waits affect server performance.
+eventManual('blockBreak', (e, complete) => {                // ✅ decide asynchronously
+    checkAsync((ok) => { e.cancelled = !ok; complete(); });
+});
+
+eventOn('blockBreak', async (e) => {
+    e.cancelled = true;      // ✅ applies (synchronous phase)
+    await something();       // the event has already been released
+    e.cancelled = false;     // ❌ ineffective
+});
+```
+
+| Scenario | Recommended | Why |
+| -------- | ----------- | --- |
+| Trigger logic / observe only (messages, logging, metrics) | `event.subscribe` | Never blocks the runtime, async is free |
+| Must decide synchronously (cancel, change messages, MOTD) | `event.on` | Assign fields (or return mods) inside the synchronous phase |
+| Must decide after an async lookup | `event.manual` | You control when `event.complete` is sent (holding it slows the event bridge) |
+
+> **Rule**: while the event bridge spin-waits for JS it cannot process ticks, AI or physics, so long spins hurt
+> server performance — if `event.subscribe` can observe it, keep it out of the two paths that are waited on.

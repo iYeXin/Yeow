@@ -1,4 +1,4 @@
-import { eventIntercept, eventWatch, LivingEntity, Location, World } from 'yeow-api';
+import { eventManual, eventSubscribe, LivingEntity, Location, World } from 'yeow-api';
 import type { PlayerMoveEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { emit } from '../lib/report.js';
@@ -35,13 +35,13 @@ export const eventsSuite: Suite = {
   name: 'events',
   needsPlayer: true,
   async onJoin({ rec }) {
-    const moveSub = eventWatch('playerMove', async (e: PlayerMoveEvent) => {
+    const moveSub = eventSubscribe('playerMove', async (e: PlayerMoveEvent) => {
       recordMove({ x: e.to.x, y: e.to.y, z: e.to.z, world: (e.to as unknown as { world?: string }).world ?? '' });
     });
 
     // 插件侧 teleport（下方的移动驱动）会触发 PlayerTeleportEvent——它是 PlayerMoveEvent 的子类。
     // 订阅是异步的：**先 await ready 再触发**（Folia 上订阅走全局 region，与传送不同队列）。
-    const tpSub = eventWatch('playerTeleport', async (e) => {
+    const tpSub = eventSubscribe('playerTeleport', async (e) => {
       emit(state.ep, 'playerTeleport', { cause: e.cause });
       if (state.observed.teleport) return;
       state.observed.teleport = { to: { x: e.to?.x, z: e.to?.z }, cause: e.cause };
@@ -72,7 +72,7 @@ export const eventsSuite: Suite = {
       }
     }
 
-    eventWatch('playerQuit', async (e) => {
+    eventSubscribe('playerQuit', async (e) => {
       if (state.observed.playerQuit) return;
       const name = e.player ? await e.player.getName() : '';
       state.observed.playerQuit = { name };
@@ -80,7 +80,7 @@ export const eventsSuite: Suite = {
       emit(state.ep, 'playerQuit', { name });
     });
 
-    eventWatch('entitySpawn', async (e) => {
+    eventSubscribe('entitySpawn', async (e) => {
       const list = (state.observed.entitySpawns as Array<Record<string, unknown>> | undefined) ?? [];
       // 我们生成的那只猪**必须记录**（否则世界里的环境生成——沙砾/苦力怕等——会把 10 条上限占满，
       // 让断言看起来像"根本没生成"）；其它实体只留少量用于诊断。
@@ -91,29 +91,29 @@ export const eventsSuite: Suite = {
       }
     });
 
-    eventWatch('entityDamage', async (e) => {
+    eventSubscribe('entityDamage', async (e) => {
       if (state.observed.entityDamage) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDamage = { entity: e.entity, damage: e.damage, cause: e.cause };
     });
 
-    eventWatch('entityDeath', async (e) => {
+    eventSubscribe('entityDeath', async (e) => {
       if (state.observed.entityDeath) return;
       if (state.observed.spawnedUuid && e.entity !== state.observed.spawnedUuid) return;
       state.observed.entityDeath = { entity: e.entity, entityType: e.entityType };
     });
 
-    eventWatch('entityExplode', async (e) => {
+    eventSubscribe('entityExplode', async (e) => {
       if (state.observed.entityExplode) return;
       state.observed.entityExplode = { entity: e.entity, blockCount: e.blockCount, world: (e as unknown as { location?: { world?: string } }).location?.world ?? null };
     });
 
-    // ── 手动拦截（manualRelease）的字段回写回归 ────────────────────────────
+    // ── 手动完成（eventManual）的字段回写回归 ────────────────────────────
     // `complete()` 的参数必须与 handler 内的**字段赋值**合并后回写：这里用 `e.damage = 0` 表达
     // "这一击无效"，然后调用**不带参数**的 complete()。旧实现只回传 complete() 的参数，
-    // 字段赋值被整体丢弃 ⇒ 探针实体照常掉血 ⇒ 本用例失败（0.8.1 修复）。
+    // 字段赋值被整体丢弃 ⇒ 探针实体照常掉血 ⇒ 本用例失败（0.9.0 起 complete() 与字段赋值合并回写）。
     // 只对探针实体改写；其余伤害事件原样释放（空 mods ⇒ 行为不变），不干扰本套件的击杀断言。
-    eventIntercept('entityDamage', { manualRelease: true }, (e, complete) => {
+    eventManual('entityDamage', (e, complete) => {
       if (state.observed.mergeProbeUuid && e.entity === state.observed.mergeProbeUuid) {
         state.observed.mergeProbeSeen = true;
         e.damage = 0;
@@ -252,10 +252,10 @@ export const eventsSuite: Suite = {
     rec.requireRecorded('player.quit-event', 'PlayerQuitEvent never fired (fake client did not disconnect cleanly)');
 
     // 手动拦截的字段回写：complete() 无参也必须带上 handler 里写入的 `damage = 0`
-    rec.check('intercept-manual-merge', () => {
+    rec.check('event-manual-merge', () => {
       const o = state.observed.mergeProbe as { before: number; after: number; seen: boolean } | undefined;
-      if (!o) throw new Error('manualRelease merge probe never completed (entity spawn/damage failed)');
-      if (!o.seen) throw new Error('manualRelease interceptor was never invoked for the probe entity');
+      if (!o) throw new Error('eventManual merge probe never completed (entity spawn/damage failed)');
+      if (!o.seen) throw new Error('eventManual handler was never invoked for the probe entity');
       if (Math.abs(o.after - o.before) > 0.001) {
         throw new Error(`complete() dropped the field write: health ${o.before} -> ${o.after} (expected unchanged with damage=0)`);
       }

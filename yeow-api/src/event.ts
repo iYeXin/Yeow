@@ -392,10 +392,11 @@ function adaptEvent<K extends keyof EventMap>(type: K, data: RawEvent): { event:
 
 // ── Event Subscription ─────────────────────────────────────────────
 
-/** 订阅处理器：事件对象**只读**——不修改事件，运行时也**不等待**它。 */
-export type EventHandler<K extends keyof EventMap> = (e: Readonly<EventMap[K]>) => unknown;
-/** 拦截处理器：可写（`e.cancelled = true`、`e.deathMessage = …`）；运行时**等待**它归还事件。 */
-export type InterceptHandler<K extends keyof EventMap> = (e: EventMap[K]) => unknown;
+/** 订阅处理器（`event.subscribe`）：拿到**只读**事件——不修改事件，运行时也**不等待**它。 */
+export type SubscribeHandler<K extends keyof EventMap> = (e: Readonly<EventMap[K]>) => unknown;
+/** 默认处理器（`event.on`）：可写（`e.cancelled = true`、`e.deathMessage = …`）；运行时**等待**它归还事件。 */
+export type OnHandler<K extends keyof EventMap> = (e: EventMap[K]) => unknown;
+/** 手动处理器（`event.manual`）：自己调用 `complete(...)` 决定何时归还事件。 */
 export type ManualHandler<K extends keyof EventMap> = (
   e: EventMap[K],
   complete: (result?: Record<string, unknown>) => void,
@@ -410,23 +411,29 @@ export type ManualHandler<K extends keyof EventMap> = (
  */
 export type EventSubscription = (() => void) & { readonly ready: Promise<void> };
 
-/** 注册实现（watch=false 为拦截）。 */
+/**
+ * 注册实现。
+ *
+ * - `watch=false`：**默认模式**（`event.on` / `event.manual`）——运行时等待 handler 归还事件
+ *   （`event.complete`）；`manualComplete=false` 时由 API 在 handler 返回后立即归还
+ *   （**返回 Promise 也不等待**，同步段写入的字段照样生效）。
+ * - `watch=true`：订阅模式（`event.subscribe`）——只读、不归还、运行时不等待。
+ */
 function _registerEvent<K extends keyof EventMap>(
   eventType: K,
-  handler: EventHandler<K> | InterceptHandler<K> | ManualHandler<K>,
+  handler: OnHandler<K> | ManualHandler<K> | SubscribeHandler<K>,
   watch: boolean,
-  manualRelease: boolean,
+  manualComplete: boolean,
 ): EventSubscription {
   const pluginName = __plugin?.name || 'unknown';
-  const eventIdless = watch;
 
   const cbId = _registerCallback((data: RawEvent) => {
     const { event: wrapped, mods: mutatedMods } = adaptEvent(eventType, data);
 
-    // ── 订阅（watch）：只读，**不释放事件**（运行时不等待本回调，也不会应用回写）──
-    if (eventIdless) {
-      (handler as EventHandler<K>)(wrapped as Readonly<EventMap[K]>);
-      return;
+    // ── 订阅（subscribe）：只读，**不释放事件**（运行时不等待本回调，也不会应用回写）──
+    if (watch) {
+      // 返回值交给回调包装：async handler 的 rejection 因此进入 reportError（不再是静默未处理拒绝）
+      return (handler as SubscribeHandler<K>)(wrapped as Readonly<EventMap[K]>);
     }
 
     const eventId = data?._eventId;
@@ -439,9 +446,9 @@ function _registerEvent<K extends keyof EventMap>(
       } catch { /* 桥故障：保留原始错误（若有），事件由 Java 侧超时兜底 */ }
     };
 
-    if (manualRelease) {
-      // complete() 的参数与 handler 内直接赋值（e.cancelled = true …）合并后再回写。
-      // 此前手动模式只回传 complete() 的参数，字段赋值被静默丢弃（0.8.1 修复）。
+    if (manualComplete) {
+      // complete() 的参数与 handler 内直接赋值（e.cancelled = true …）合并后再回写：
+      // 两者是**同一个事件**的两条回写来源，后写的字段赋值优先（与 `event.on` 的规则一致）。
       const complete = (result?: Record<string, unknown>) =>
         release({ ...(result ?? {}), ...mutatedMods });
       try {
@@ -453,12 +460,13 @@ function _registerEvent<K extends keyof EventMap>(
       return;
     }
 
+    // ── 默认模式（event.on）：立即归还事件，**不等待** handler 返回的 Promise ──
     let result: unknown;
     try {
-      result = (handler as InterceptHandler<typeof eventType>)(wrapped);
+      result = (handler as OnHandler<typeof eventType>)(wrapped);
     } finally {
-      // 回写合并：返回值（mods）优先合并，事件参数直接赋值（e.xxx = ...）覆盖之——
-      // 返回 Promise 时视为无修改（Promise 不展开），事件立即释放。
+      // 回写合并：返回值（mods）与事件参数直接赋值（e.xxx = …）合并，**字段赋值优先**——
+      // 与手动模式同一规则。返回 Promise 时同步段写入的字段照样生效（Promise 本身不展开）。
       // finally 保证处理器抛错时也释放事件。
       const mods: Record<string, unknown> = {
         ...(result && typeof result === 'object' ? result : {}),
@@ -466,12 +474,15 @@ function _registerEvent<K extends keyof EventMap>(
       };
       release(mods);
     }
+    // 把 Promise 交回回调包装（init.js `_registerCallback`）以统一上报 rejection；
+    // 事件已经归还，异步工作继续在后台跑，不影响事件桥。
+    return result;
   }, { persistent: true });
 
   const gh = globalThis as any;
   if (!gh.__yeowEventHandlers) gh.__yeowEventHandlers = {};
   if (!gh.__yeowEventHandlers[eventType]) gh.__yeowEventHandlers[eventType] = [];
-  gh.__yeowEventHandlers[eventType].push({ cbId, handler, manualRelease, watch });
+  gh.__yeowEventHandlers[eventType].push({ cbId, handler, manualComplete, watch });
 
   const payload: Record<string, unknown> = { pluginName, eventType, callbackId: String(cbId) };
   if (watch) payload.mode = 'watch';
@@ -484,45 +495,58 @@ function _registerEvent<K extends keyof EventMap>(
 }
 
 /**
- * **订阅**事件（默认用法）：只读观察，**不修改事件**，运行时也**不等待**它。
+ * **监听**事件（默认方式）：运行时**等待** handler 处理完（`event.complete`）再继续派发。
  *
- * - handler 收到的是**只读**事件对象（想改事件请用 {@link eventIntercept}）；
- * - 运行时投递后立即继续——观察者不会让游戏线程自旋，也不会拖到事件超时；
- * - 因此 handler 里可以放心做日志/统计/转发；**不要**指望 `e.cancelled = true` 生效。
+ * - handler 拿到的是**可写**事件对象：直接赋值（`e.cancelled = true`、`e.deathMessage = …`）
+ *   或 `return { ... }` 的字段会在事件完成时被应用（同名字段以**直接赋值**为准）；
+ * - handler 在**游戏线程的事件派发窗口**内执行——保持同步、别在里面做耗时的事；
+ * - **handler 返回 Promise 时事件立即结束**：同步段写入的字段照样生效，`await` 之后的工作
+ *   在后台继续（此后对事件对象的赋值不再生效）。需要"异步查完再决定"请用 {@link eventManual}。
  *
  * ```ts
- * eventWatch('playerJoin', async (e) => log.info(`${await e.player.getName()} joined`));
+ * eventOn('blockBreak', (e) => { if (e.block === 'minecraft:bedrock') e.cancelled = true; });
  * ```
  */
-export function eventWatch<K extends keyof EventMap>(eventType: K, handler: EventHandler<K>): EventSubscription;
-export function eventWatch(eventType: any, handler: any): EventSubscription {
-  return _registerEvent(eventType, handler, true, false);
+export function eventOn<K extends keyof EventMap>(eventType: K, handler: OnHandler<K>): EventSubscription;
+export function eventOn(eventType: any, handler: any): EventSubscription {
+  return _registerEvent(eventType, handler, false, false);
 }
 
 /**
- * **拦截**事件（按需使用）：可修改/取消事件，运行时**等待** handler 归还（`event.complete`）。
+ * **手动结束**事件（按需使用）：handler 收到 `(event, complete)`，由你决定何时归还事件。
  *
- * 只在需要改事件时使用——拦截者的 handler 在**游戏线程的事件派发窗口**内执行，
- * 写操作（`e.cancelled = true`、`e.deathMessage = …`）会在事件完成时被应用。
+ * 适合"必须异步拿到结果才能决定"的场景（查数据库、等另一个插件/服务回复……）：
+ * `complete(result?)` 的参数与 handler 内的字段赋值**合并**回写（同名字段以直接赋值为准）。
+ * 注意事件桥会一直等 `complete()`——别把它攥在手里做无关的事。
  *
  * ```ts
- * eventIntercept('blockBreak', (e) => { if (e.block === 'minecraft:bedrock') e.cancelled = true; });
+ * eventManual('blockBreak', (e, complete) => {
+ *   checkAsync((allowed) => { e.cancelled = !allowed; complete(); });
+ * });
  * ```
- *
- * `manualRelease: true` 时 handler 收到 `complete(result?)`，可异步决定后再归还事件。
  */
-export function eventIntercept<K extends keyof EventMap>(eventType: K, handler: InterceptHandler<K>): EventSubscription;
-export function eventIntercept<K extends keyof EventMap>(
-  eventType: K,
-  options: { manualRelease: true },
-  handler: ManualHandler<K>,
-): EventSubscription;
-export function eventIntercept(eventType: any, handlerOrOptions: any, handlerOrUndef?: any): EventSubscription {
-  const manualRelease = typeof handlerOrOptions === 'object' && handlerOrOptions?.manualRelease === true;
-  const handler = manualRelease ? handlerOrUndef : handlerOrOptions;
-  return _registerEvent(eventType, handler, false, manualRelease);
+export function eventManual<K extends keyof EventMap>(eventType: K, handler: ManualHandler<K>): EventSubscription;
+export function eventManual(eventType: any, handler: any): EventSubscription {
+  return _registerEvent(eventType, handler, false, true);
 }
 
+/**
+ * **订阅**事件（进阶、按需使用）：只读观察，**完全不阻塞**——运行时不等待它，也不应用任何回写。
+ *
+ * - handler 拿到的是**只读**事件对象（字段赋值不会生效，想改事件请用 {@link eventOn}）；
+ * - 运行时投递后立即继续，观察者不会让游戏线程自旋，也不会拖到事件超时；
+ * - 适合日志、统计、转发等"看过就算"的用途。
+ *
+ * ```ts
+ * eventSubscribe('playerJoin', async (e) => log.info(`${await e.player.getName()} joined`));
+ * ```
+ */
+export function eventSubscribe<K extends keyof EventMap>(eventType: K, handler: SubscribeHandler<K>): EventSubscription;
+export function eventSubscribe(eventType: any, handler: any): EventSubscription {
+  return _registerEvent(eventType, handler, true, false);
+}
+
+/** 退订：按 `(事件类型, handler)` 匹配（与注册时传入的是同一个函数引用）。 */
 export function eventOff(eventType: string, handler: Function): void {
   const gh = globalThis as any;
   const entries = gh.__yeowEventHandlers?.[eventType];
@@ -540,3 +564,16 @@ export function eventOff(eventType: string, handler: Function): void {
     }).catch(reportError);
   }
 }
+
+/**
+ * 事件命名空间：`event.on` / `event.manual` / `event.subscribe` / `event.off`。
+ *
+ * 与顶层导出（{@link eventOn} / {@link eventManual} / {@link eventSubscribe} / {@link eventOff}）
+ * 是**同一个函数**，两种写法等价。
+ */
+export const event = {
+  on: eventOn,
+  manual: eventManual,
+  subscribe: eventSubscribe,
+  off: eventOff,
+};

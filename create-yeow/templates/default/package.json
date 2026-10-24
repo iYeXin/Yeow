@@ -8,7 +8,7 @@
         "permissions": "node .yeow/permissions.js"
     },
     "dependencies": {
-        "yeow-api": "^0.8.1"
+        "yeow-api": "^0.9.0"
     },
     "devDependencies": {
         "esbuild": "^0.25.0",

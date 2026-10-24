@@ -1,77 +1,83 @@
 # Event API
 
 ```js
-import { eventWatch, eventIntercept, eventOff } from 'yeow-api';
+import { eventOn, eventManual, eventSubscribe, eventOff } from 'yeow-api';
+
+// 也可以走 event 命名空间（与顶层导出是同一个函数）
+import { event } from 'yeow-api';
+event.on('playerJoin', handler);
 ```
 
-## 订阅：`eventWatch(eventType, handler)`（默认用法）
+> **权限检查不是事件**：`permissionCheck` 已抽离为独立 API [`onPermissionCheck`](permission.md)。
 
-**只读观察**：不改事件、运行时也**不等待**它。绝大多数场景（日志、统计、转发、同步状态）都用它。
+## 默认：`event.on(eventType, handler)`
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `eventType` | `string` | 事件类型名 |
-| `handler` | `(e: Readonly<EventType>) => void` | 事件处理器（事件对象**只读**） |
+**监听并处理事件**：运行时**等待** handler 处理完（`event.complete`）再继续派发，handler 写入的字段在事件完成时被应用。
 
-返回订阅句柄：调用它退订；`await sub.ready` 可等待订阅在运行时落地。
+| 参数      | 类型                         | 说明                     |
+| --------- | ---------------------------- | ------------------------ |
+| `eventType` | `string`                   | 事件类型名               |
+| `handler`   | `(e: EventType) => void`   | 事件处理器（事件对象**可写**） |
 
 ```js
-const sub = eventWatch('playerJoin', async (e) => {
-  log.info(`${await e.player.getName()} joined`);
+eventOn('blockBreak', (e) => {
+    if (e.block === 'minecraft:bedrock') e.cancelled = true;
+});
+```
+
+- handler 在**游戏线程的事件派发窗口**内执行——保持同步，只做轻量工作；
+- **handler 返回 Promise 时事件立即结束**：同步段写入的字段照样生效，`await` 之后的工作在后台继续（此后对事件对象的赋值不再生效）。需要"异步查完再决定"请用 [`event.manual`](#按需eventmanualeventtype-handler)；
+- 返回订阅句柄：调用它退订；`await sub.ready` 可等待注册在运行时落地。
+
+## 按需：`event.manual(eventType, handler)`
+
+**异步决定，手动结束**：handler 收到 `(event, complete)`，由你调用 `complete(result?)` 决定何时归还事件。
+
+```js
+eventManual('blockBreak', (e, complete) => {
+    checkAsync((allowed) => {
+        e.cancelled = !allowed;   // 字段赋值与 complete() 的参数合并后一起回写
+        complete();               // 结束时机由你决定
+    });
+});
+```
+
+`complete(result)` 的参数与 handler 内的字段直接赋值（`e.cancelled = true` 等）**合并后一起回写**；同名字段以**直接赋值**为准（与 `event.on` 一致）。因此 `complete()` / `complete({})` 也会把已写入的字段提交上去，只有在不方便写成字段赋值时才需要经 `complete({...})` 传。`complete` 只会生效一次，后续调用被忽略。
+
+> **别把事件攥在手里**：事件桥会一直等你的 `complete()`（超过等待窗口按超时兜底）。只有"必须异步拿到结果才能决定"时才用它；能同步决定的就用 `event.on`。
+
+## 进阶：`event.subscribe(eventType, handler)`
+
+**只读观察，完全不阻塞**：运行时不等待它，也不应用任何回写——日志、统计、转发等"看过就算"的场景用它最省。
+
+```js
+const sub = eventSubscribe('playerJoin', async (e) => {
+    log.info(`${await e.player.getName()} joined`);   // 事件对象只读
 });
 sub();            // 退订
-await sub.ready;  // 需要"订阅已生效"时（同一 tick 内紧接着触发事件）
+await sub.ready;  // 需要"订阅已生效"时（同一段代码里紧接着触发该事件）
 ```
 
-> **为什么默认是它**：观察者不让事件桥自旋等待，也不会把事件拖到超时——这是零成本、零风险的用法。
-> 事件对象在类型上是 `Readonly`：写 `e.cancelled = true` 会被类型检查拦下（应改用拦截）。
+事件对象在类型上是 `Readonly`：写 `e.cancelled = true` 会被类型检查拦下，运行时也不会生效。
 
-## 拦截：`eventIntercept(eventType, handler)`（按需）
+## 三种方式对比
 
-**修改/取消事件**：运行时**等待** handler 归还（`event.complete`），写入的字段在事件完成时被应用。
+|                              | `event.on`（默认）              | `event.manual`（按需）    | `event.subscribe`（进阶）  |
+| ---------------------------- | ------------------------------- | ------------------------- | -------------------------- |
+| 能否修改事件                 | ✅                              | ✅                        | ❌（只读）                 |
+| 运行时是否等待               | ✅ 等 handler 返回              | ✅ 等 `complete()`        | ❌ 投递即继续              |
+| handler 返回 Promise         | ⏹ 事件立即结束（同步段仍生效）  | —（用 `complete()`）      | 后台继续，不影响事件桥     |
+| 典型用途                     | 取消、改消息、改 MOTD、改掉落   | 异步判定后才决定结果      | 日志、统计、转发、同步状态 |
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `eventType` | `string` | 事件类型名 |
-| `handler` | `(e: EventType) => void` | 可写处理器 |
-| `options.manualRelease` | `boolean` | 手动控制事件结束（异步决策） |
+> Folia 上订阅与游戏操作不在同一调度队列：同一段代码里"先注册、紧接着触发"没有先后保证，需要时 `await sub.ready`。
 
-```js
-eventIntercept('blockBreak', (e) => {
-  if (e.block === 'minecraft:bedrock') e.cancelled = true;
-});
+## `eventOff(eventType, handler)`
 
-// 异步决策：manualRelease 时拿 complete() 归还事件
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
-  fetchPermission(result => {
-    e.cancelled = !result.allowed;   // 直接赋值与 complete() 的参数合并回写
-    complete();
-  });
-});
-```
-
-> **拦截要克制**：handler 在游戏线程的事件派发窗口里执行，写操作会在事件完成时应用；
-> 返回 Promise 视为"无修改并立即归还"（想异步决策请用 `manualRelease`）。
-> 多个插件同时拦截同一事件时，按注册顺序串行执行。
-
-## 两种模式的对比
-
-| | 订阅 `eventWatch` | 拦截 `eventIntercept` |
-|---|---|---|
-| 能否修改事件 | ❌（类型只读） | ✅ |
-| 运行时是否等待 | ❌ 投递即继续 | ✅ 等 `event.complete` |
-| 会不会让游戏线程自旋 | ❌ | ✅（超时 5s 兜底） |
-| 适用场景 | 日志/统计/转发/同步状态 | 取消、改消息、改 MOTD、权限判定 |
-
-> 权限检查（`permissionCheck`）**不是事件**：它已抽离为独立 API `onPermissionCheck`（见 [Permission](permission.md)）。
-
-## eventOff(eventType, handler)
-
-取消订阅/拦截（两种模式通用）。需要传入与注册时相同的 handler 引用。
+退订/移除监听（三种方式通用）。需要传入与注册时**相同的 handler 引用**。
 
 ```js
 const handler = (e) => { ... };
-eventWatch('playerJoin', handler);
+eventOn('playerJoin', handler);
 eventOff('playerJoin', handler);
 ```
 
@@ -82,7 +88,7 @@ TS 模式下有完整类型定义：
 ```ts
 import type { PlayerJoinEvent, BlockBreakEvent } from 'yeow-api';
 
-eventWatch('playerJoin', async (e: PlayerJoinEvent) => {
+eventSubscribe('playerJoin', async (e: PlayerJoinEvent) => {
     console.log(await e.player.getName());   // 载荷只有 uuid，取名是一次往返
     console.log(e.joinMessage);
 });
@@ -162,23 +168,20 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 | `serverCommand`            | command, sender                       |   ✔    |
 | `playerResourcePackStatus` | player, status, hash                  |        |
 
-> **权限检查不是事件**：`permissionCheck` 已从事件体系抽离为独立的请求/响应 API
-> [`onPermissionCheck`](permission.md)（没有事件对象、不可取消、也没有观察者模式）。
-
-> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（本地构造，零往返）。**载荷不含玩家名**：需要时用 `await e.player.getName()`（拦截器若必须在同步段拿到名字，请用 `manualRelease` 或在别处缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
+> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（本地构造，零往返）。**载荷不含玩家名**：需要时用 `await e.player.getName()`（handler 若必须在同步段拿到名字，请用 [`event.manual`](#按需eventmanualeventtype-handler) 或在别处缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
 
 ## 事件回写
 
-> **回写只对拦截（`eventIntercept`）生效**：订阅（`eventWatch`）是只读观察，写字段与返回值都不会被应用。
+> **回写只对 `event.on` / `event.manual` 生效**：`event.subscribe` 是只读观察，写字段与返回值都不会被应用。
 
-事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
+事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——`event.on` 的 handler 返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
 
-### 方式 1：返回值（mods）— 自动模式
+### 方式 1：返回值（mods）— `event.on`
 
 handler 的**返回值**合并到事件回写（mods）：
 
 ```js
-eventIntercept('serverPing', (e) => {
+eventOn('serverPing', (e) => {
     return { motd: 'Hello!' };   // 合并回写，修改服务器列表 MOTD
 });
 ```
@@ -186,27 +189,27 @@ eventIntercept('serverPing', (e) => {
 返回 **Promise 时视为无修改，立即释放，不等待其完成**（async handler 的异步结果不会回写）：
 
 ```js
-eventIntercept('blockBreak', async (e) => {
+eventOn('blockBreak', async (e) => {
     e.cancelled = true;           // ✅ 同步段生效
     await fetchData();            // 事件已释放
     return { cancelled: false };  // ❌ 无效
 });
 ```
 
-### 方式 2：修改事件参数（event）— 自动模式
+### 方式 2：修改事件参数（event）— `event.on`
 
-自动模式下**直接赋值事件字段**同样回写（与返回值合并，直接赋值优先于返回值；`cancelled` 之外的所有字段都收集）：
+**直接赋值事件字段**同样回写（与返回值合并，直接赋值优先于返回值；`cancelled` 之外的所有字段都收集）：
 
 ```js
-eventIntercept('playerDeath', (e) => {
+eventOn('playerDeath', (e) => {
     e.deathMessage = { text: '§cA hero has fallen.' };  // 回写死亡消息（Message 对象或字符串）
 });
 
-eventIntercept('serverPing', (e) => {
+eventOn('serverPing', (e) => {
     e.motd = 'Hello!';            // 与 return { motd } 等价
 });
 
-eventIntercept('blockBreak', (e) => {
+eventOn('blockBreak', (e) => {
     e.cancelled = true;           // 取消（可取消事件）
 });
 ```
@@ -233,12 +236,12 @@ eventIntercept('blockBreak', (e) => {
 > | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | 见事件表（`numPlayers` 要求派发的事件实例是 Paper 的 `PaperServerListPingEvent`——两平台通常都成立（Folia 派生自 Paper），仅当上游派发基类 `ServerListPingEvent` 时该项不可写） |
 > | 全部可取消事件 | `cancelled` | 取消 |
 
-### 方式 3：手动模式 complete(mods)
+### 方式 3：手动结束 `complete(mods)` — `event.manual`
 
-设置 `{ manualRelease: true }` 后，handler 接收 `(event, complete)`，通过调用 `complete(result)` 控制何时结束事件。适合需要异步获取数据后再决定结果的场景：
+handler 接收 `(event, complete)`，通过调用 `complete(result)` 控制何时结束事件。适合需要异步获取数据后再决定结果的场景：
 
 ```js
-eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
+eventManual('blockBreak', (e, complete) => {
     doAsyncCheck((result) => {
         e.cancelled = result;   // 字段赋值与 complete() 的参数合并后一起回写
         complete();             // 结束时机由你决定
@@ -246,14 +249,12 @@ eventIntercept('blockBreak', { manualRelease: true }, (e, complete) => {
 });
 ```
 
-`complete(result)` 的参数与 handler 内的字段直接赋值（`e.cancelled = true` 等）**合并后一起回写**；同名字段以**直接赋值**为准（与自动拦截模式一致）。因此 `complete()` / `complete({})` 也会把已写入的字段提交上去，只有在不方便写成字段赋值时才需要经 `complete({...})` 传。
-
-`complete` 只会生效一次，后续调用被忽略。
+规则与 `event.on` 完全一致：`complete(result)` 的参数与字段直接赋值合并回写，同名字段以**直接赋值**为准。
 
 ## 选择指南
 
 | 场景                                          | 推荐                    | 说明                                   |
 | --------------------------------------------- | ----------------------- | -------------------------------------- |
-| 仅触发逻辑（发消息、日志、API 调用）          | 自动 + async            | 不阻塞主线程，自由使用异步 API         |
-| 需要同步决定结果（取消、改死亡消息、MOTD 等） | 自动 + 同步 handler     | 直接赋值事件字段（或 return mods）即可 |
-| 需要异步获取数据后决定结果                    | 手动模式 + `complete()` | 用户主动控制结束时机                   |
+| 只观察（日志、统计、转发、同步状态）          | `event.subscribe`       | 只读、完全不阻塞运行时                 |
+| 需要同步决定结果（取消、改死亡消息、MOTD 等） | `event.on`              | 直接赋值事件字段（或 return mods）即可 |
+| 需要异步获取数据后决定结果                    | `event.manual`          | 自己控制 `complete()` 的时机           |

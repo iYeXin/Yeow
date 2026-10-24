@@ -1,4 +1,4 @@
-import { eventWatch, LivingEntity, World } from 'yeow-api';
+import { eventSubscribe, LivingEntity, World } from 'yeow-api';
 import type { PlayerCommandEvent, EntityRegainHealthEvent, EntityTargetEvent, ProjectileLaunchEvent, ProjectileHitEvent, BlockExplodeEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, tpsText, waitAdaptive, waitAdaptiveAsync, waitFor } from '../lib/wait.js';
@@ -14,15 +14,15 @@ export const extraEventsSuite: Suite = {
   needsPlayer: true,
   async onJoin({ rec }) {
     const subs = [
-      eventWatch('playerCommand', async (e: PlayerCommandEvent) => {
+      eventSubscribe('playerCommand', async (e: PlayerCommandEvent) => {
         state.observed.playerCommand = { message: e.message };
       }),
-      eventWatch('entityRegainHealth', async (e: EntityRegainHealthEvent) => {
+      eventSubscribe('entityRegainHealth', async (e: EntityRegainHealthEvent) => {
         if (state.observed.regain) return;
         if (state.observed.healPig && e.entity !== state.observed.healPig) return;
         state.observed.regain = { entity: e.entity, amount: e.amount, reason: e.reason };
       }),
-      eventWatch('entityTarget', async (e: EntityTargetEvent) => {
+      eventSubscribe('entityTarget', async (e: EntityTargetEvent) => {
         // 记录**全部**目标事件（清空目标也会触发，target 可能为 null）——断言要求至少一次非 null。
         // 与 entitySpawn 同理：**我们关心的目标实体不受列表上限约束**——否则附近敌对生物的自主锁定
         // （僵尸围攻铁傀儡等）会把 30 条上限占满，把断言目标挤掉，表现为"setTarget 没派发事件"。
@@ -33,11 +33,11 @@ export const extraEventsSuite: Suite = {
           state.observed.targets = seen;
         }
       }),
-      eventWatch('projectileLaunch', async (e: ProjectileLaunchEvent) => {
+      eventSubscribe('projectileLaunch', async (e: ProjectileLaunchEvent) => {
         if (state.observed.projLaunch) return;
         state.observed.projLaunch = { entity: e.entity, projectileType: e.projectileType };
       }),
-      eventWatch('blockExplode', async (e: BlockExplodeEvent) => {
+      eventSubscribe('blockExplode', async (e: BlockExplodeEvent) => {
         if (state.observed.blockExplode) return;
         state.observed.blockExplode = { block: e.block, world: (e.location as unknown as { world?: string })?.world ?? '' };
       }),

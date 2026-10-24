@@ -20,7 +20,7 @@ import type { PlayerTarget } from './target.js';
  * // 自定义 Inventory
  * const inv = await Inventory.create(27, '<gold>Shop</gold>');
  * await inv.open(player.uuid);
- * eventWatch('inventoryClick', (e) => {
+ * eventSubscribe('inventoryClick', (e) => {
  *   if (e.inventoryId === inv.toString()) { handleClick(e); }
  * });
  * await inv.destroy();

@@ -6,13 +6,16 @@
 
 ## 2026-10-23
 
-> 0.8.1: a patch line — one API semantics fix, scaffolding hardening and documentation corrections. No protocol break; the runtime's Java side is unchanged. See the repository `changelog.md` for details.
+> 0.9.0 (breaking): event registration is reshaped into `event.on` (default, the runtime waits for the handler) / `event.manual` (release after an async decision) / `event.subscribe` (read-only, never blocking); `eventWatch` and `eventIntercept` are gone; new `event` / `command` namespaces; `Material` / `Gzip` become lowerCamelCase; the command completer flag is now `manualComplete`. See the repository `changelog.md` for details.
 
-- **API**: for manual interception (`{ manualRelease: true }`) the `complete(result)` payload is now **merged** with fields assigned in the handler (direct assignment wins on conflicts); an auto-mode completer returning a `Promise` now warns once per command in dev mode instead of failing silently
-- **Scaffolding**: `create-yeow` accepts a positional project name; the banner prints the real version; `.gitignore` is completed rather than overwritten; dev-server removes `yeow-runtime-*.jar` of other versions
-- **Docs**: block event payloads documented as carrying `world` (spec gap), command completer failure modes and `args` semantics, `fs` existence/directory semantics, stale "synchronous operations add a `Sync` suffix" wording removed
-- **Version**: the 16 version-identity spots raised to 0.8.1; the bridge is rebuilt from the same source for alignment
-- **Tests**: new `intercept-manual-merge` regression case in `full` (manual interception + field write-back)
+- **Events**: default `event.on` (writable, the runtime waits; a returned Promise releases immediately with the synchronous-phase writes applied), opt-in `event.manual` (`complete(result)` merges with field assignments), advanced `event.subscribe` (read-only, non-blocking); `eventOff` works for all three
+- **Commands**: new `command.register` (same function as `registerCommand`); `manualRelease` → `manualComplete`; an auto-mode completer returning a Promise now warns once per command in dev mode
+- **Namespaces**: `Material` → `material`, `Gzip` → `gzip`; new `event` namespace; every namespace member keeps an equivalent top-level export
+- **Scaffolding**: positional project name, real version in the banner, `.gitignore` completed instead of overwritten, dev-server removes stale runtime jars of other versions
+- **Docs**: the event API plus the event-bridge/protocol pages rewritten around the three registrations; command completer failure modes and `args` semantics; `fs` existence/directory semantics; block events gained `world`; stale sync-API wording removed
+- **Tests**: new `event-manual-merge` regression case in `full`; the e2e plugins migrated to the new API
+- **Version**: the 16 version-identity spots raised to 0.9.0; the bridge is rebuilt from the same source for alignment
+
 
 ## 2026-10-17
 

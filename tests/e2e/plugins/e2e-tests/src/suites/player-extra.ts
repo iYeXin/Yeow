@@ -1,4 +1,4 @@
-import { eventWatch, Player } from 'yeow-api';
+import { eventSubscribe, Player } from 'yeow-api';
 import type { PlayerExpChangeEvent, PlayerLevelChangeEvent, FoodLevelChangeEvent, PlayerGameModeChangeEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
 import { sleep, waitFor } from '../lib/wait.js';
@@ -19,10 +19,10 @@ export const playerExtraSuite: Suite = {
     // 事件观测（由本套件的操作触发）。订阅是异步的：**先 await ready 再触发**——
     // 否则在 Folia 上订阅（全局 region）可能晚于 setLevel/setGamemode（玩家 region）被应用。
     const subs = [
-      eventWatch('playerExpChange', async (e: PlayerExpChangeEvent) => { state.observed.expChange = { amount: e.amount }; }),
-      eventWatch('playerLevelChange', async (e: PlayerLevelChangeEvent) => { state.observed.levelChange = { from: e.oldLevel, to: e.newLevel }; }),
-      eventWatch('playerGameModeChange', async (e: PlayerGameModeChangeEvent) => { state.observed.gameMode = { to: e.newGameMode }; }),
-      eventWatch('foodLevelChange', async (e: FoodLevelChangeEvent) => { state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel }; }),
+      eventSubscribe('playerExpChange', async (e: PlayerExpChangeEvent) => { state.observed.expChange = { amount: e.amount }; }),
+      eventSubscribe('playerLevelChange', async (e: PlayerLevelChangeEvent) => { state.observed.levelChange = { from: e.oldLevel, to: e.newLevel }; }),
+      eventSubscribe('playerGameModeChange', async (e: PlayerGameModeChangeEvent) => { state.observed.gameMode = { to: e.newGameMode }; }),
+      eventSubscribe('foodLevelChange', async (e: FoodLevelChangeEvent) => { state.observed.food = { from: e.oldFoodLevel, to: e.newFoodLevel }; }),
     ];
     await Promise.all(subs.map((s) => s.ready));
 

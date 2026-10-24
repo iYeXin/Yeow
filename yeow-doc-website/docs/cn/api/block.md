@@ -3,7 +3,7 @@
 `Block` 是**统一的方块概念**：数据描述符（类型 + 方块状态）+ 可选的**世界位置（`location`）**。是否带位置只影响能否执行世界操作（如 `breakNaturally`）。
 
 ```js
-import { Block, Material } from 'yeow-api';
+import { Block, material } from 'yeow-api';
 ```
 
 ## Block（方块）
@@ -18,7 +18,7 @@ block.location                                      // Location | undefined —�
 block.withState({ waterlogged: false })             // 派生新描述符（原对象不变）
 block.matches('minecraft:water', { level: 8 })      // 类型/状态匹配（忽略空状态差异）
 
-// 材料级静态判断（基于 type，委托 Material；不依赖位置/状态）：
+// 材料级静态判断（基于 type，委托 material；不依赖位置/状态）：
 block.isSolid()          // Promise<boolean>
 block.isAir()            // Promise<boolean> — 是否为空气
 
@@ -37,7 +37,7 @@ const b = await world.getBlock(0, 65, 0);   // Block | null（含 location）
 b.type;             // "minecraft:stone"
 b.state;            // { waterlogged: "true" } | undefined
 b.location;         // Location { x: 0, y: 65, z: 0, yaw: 0, pitch: 0, world: "world" }
-b.isSolid();        // 委托 Material.isSolid(this.type)，静态判断
+b.isSolid();        // 委托 material.isSolid(this.type)，静态判断
 await b.breakNaturally();
 ```
 
@@ -61,13 +61,13 @@ await world.setBlock(0, 65, 1, Block.of('minecraft:water', { level: '8' }));    
 await world.setBlock(0, 65, 2, Block.of('minecraft:chest', { facing: 'north' }));   // 描述符（带状态）
 ```
 
-## Material（材料级判断）
+## material（材料级判断）
 
-`Block` 的 `isSolid` / `isAir` 委托 `Material` 上的同名方法；也可直接使用（无需方块实例）：
+`Block` 的 `isSolid` / `isAir` 委托 `material` 上的同名方法；也可直接使用（无需方块实例）：
 
 ```ts
-Material.isSolid('minecraft:stone');   // Promise<boolean>
-Material.isAir('minecraft:air');       // Promise<boolean>
+material.isSolid('minecraft:stone');   // Promise<boolean>
+material.isAir('minecraft:air');       // Promise<boolean>
 ```
 
 > **已移除 `isLiquid`**（近似语义，见 [Material API](material.md)）。

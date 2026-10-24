@@ -234,7 +234,7 @@ close(serverId);
 
 ```js
 import { createServer } from 'yeow-server';
-import { assetsRead, Player, fs, eventWatch } from 'yeow-api';
+import { assetsRead, Player, fs, eventSubscribe } from 'yeow-api';
 
 // ① 暴露资源包下载 URL（缓存 Uint8Array）
 const app = createServer(17835);
@@ -248,7 +248,7 @@ app.get('/resourcepack', async (req) => {
 const cfg = JSON.parse(await fs.readFile('config.json', 'utf8'));
 
 // ③ 玩家加入时发送资源包（url 指向上面暴露的下载地址）
-eventWatch('playerJoin', async (e) => {
+eventSubscribe('playerJoin', async (e) => {
     await e.player.sendResourcePack(
         cfg.publicUrl + '/resourcepack',              // url —— 从配置读取的公网地址
         hash,                                          // hash —— SHA-1（可选，建议提供以校验完整性）

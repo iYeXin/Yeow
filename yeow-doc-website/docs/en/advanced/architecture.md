@@ -85,7 +85,7 @@ PluginThread.run()
   ① ctx = QuickJSContext.create()
   ② inject() → $_send
   ③ ctx.evaluate(init.js)    → console, _cbs, fetch, $hm
-  ④ ctx.evaluate(userCode)   → registerCommand, eventWatch, onInit/onLoad registrations
+  ④ ctx.evaluate(userCode)   → registerCommand, eventSubscribe, onInit/onLoad registrations
   ⑤ Call $hm("INIT", null, null) → onInit callback executes (not enqueued, guaranteed before all messages)
   ⑥ Message loop starts
   ...
@@ -181,7 +181,7 @@ Main plugin PluginThread (JS) ──$_send('worker')──► Java main thread
 | System        | Integration                                                                                                      |
 | ------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Scheduler     | Worker's `post` goes through the task channel; `_plugin` is injected with the registered name — independent queue stats and purge |
-| Event Bridge  | `eventWatch` subscribes under the registered name (EventBridge.subs keyed by registered name); `unsubscribeAll` on unload |
+| Event Bridge  | `eventSubscribe` subscribes under the registered name (EventBridge.subs keyed by registered name); `unsubscribeAll` on unload |
 | Command Bridge | `registerCommand` registers under the registered name; `unregisterAll` on unload                                |
 | Service       | `registerService` registers under the registered name (`ServiceManager.requestPlugin` delivers via entity); `purgePluginServices` on unload |
 | Profile       | Heartbeat stats registered at `registerPluginEntity` time; `isVirtual()` + `source()` (main plugin name) tagged in reports/alerts |
