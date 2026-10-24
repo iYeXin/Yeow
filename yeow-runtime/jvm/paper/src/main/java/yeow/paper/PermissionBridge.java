@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicLong;
 
+import yeow.util.AdaptiveWait;
+
 /**
  * Yeow 生态权限检查桥（**不是事件**——从 {@link EventBridge} 抽离）。
  *
@@ -78,13 +80,11 @@ public final class PermissionBridge {
             }
         }
 
-        // 等待回答：与事件派发同款"无预算排空"，保证 permission.complete 能被执行（默认 5s）
+        // 等待回答：混合等待（100µs 自旋 ↔ 100µs park），保证 permission.complete 能被执行（默认 5s）
         long timeoutMs = Math.max(100, runtime.getYeowConfig().profileCallbackTimeoutEventMs());
         var deadline = System.nanoTime() + timeoutMs * 1_000_000;
-        while (System.nanoTime() < deadline && latch.getCount() > 0) {
-            if (primary) runtime.getScheduler().drainDuringWait();
-            Thread.onSpinWait();
-        }
+        AdaptiveWait.until(deadline, () -> latch.getCount() == 0,
+            () -> primary && runtime.getScheduler().drainDuringWait());
 
         Boolean result = null;
         for (var entry : active.entrySet()) {

@@ -7,6 +7,7 @@ import yeow.RuntimeCore;
 import yeow.channel.SyncCallbackHelper;
 import yeow.profile.instrumentation.CommandMetric;
 import yeow.profile.instrumentation.ProfileSink;
+import yeow.util.AdaptiveWait;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -201,11 +202,8 @@ public final class CommandBridge implements CommandExecutor {
             payload.put("_reqId", reqId);
             pt.postMessage(SyncCallbackHelper.cbMessageObject(spec.completerCbId(), payload));
             long deadline = t0 + tabTimeoutMs * 1_000_000L;
-            while (System.nanoTime() < deadline && !pend.isDone()) {
-                // 补全在服务端线程执行；完成帧经 task 通道回来，必须就地排空
-                scheduler.drainDuringWait();
-                Thread.onSpinWait();
-            }
+            // 补全在服务端线程执行；完成帧经 task 通道回来，必须就地排空（混合等待，见 AdaptiveWait）
+            AdaptiveWait.until(deadline, pend::isDone, scheduler::drainDuringWait);
             var ps = sink;
             if (ps != null) ps.onCommand(new CommandMetric(spec.plugin(), "tab", System.nanoTime() - t0, !pend.isDone()));
             if (pend.getResult() instanceof List<?> list) {

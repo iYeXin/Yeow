@@ -7,6 +7,7 @@ import yeow.channel.DownMessage;
 import yeow.channel.SyncCallbackHelper;
 import yeow.profile.instrumentation.EventMetric;
 import yeow.profile.instrumentation.ProfileSink;
+import yeow.util.AdaptiveWait;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -129,12 +130,10 @@ public final class EventDispatcher implements EventSink {
                 try {
                     pt.postMessage(DownMessage.cb(cb, withEventId(data, eventId)));
                     long deadline = t0 + timeoutMs * 1_000_000L;
-                    while (System.nanoTime() < deadline && !pend.isDone()) {
-                        // 事件完成帧（event.complete）经 task 通道回到本线程 —— 必须就地消费，
-                        // 否则每次事件都要等满超时（Paper 同款自旋排空）。
-                        scheduler.drainDuringWait();
-                        Thread.onSpinWait();
-                    }
+                    // 混合等待：100µs 自旋（排空到任务就重新计时）↔ 100µs park（醒来先排空，
+                    // 排到就回到自旋）。完成帧（event.complete）经 task 通道回到本线程，
+                    // 必须就地消费，否则每次事件都要等满超时；handler 慢时把 CPU 让出来。
+                    AdaptiveWait.until(deadline, pend::isDone, scheduler::drainDuringWait);
                     long elapsedNs = System.nanoTime() - t0;
                     boolean timedOut = !pend.isDone();
                     var s = sink;

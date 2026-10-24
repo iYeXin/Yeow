@@ -828,7 +828,8 @@ public class FoliaScheduler implements TaskScheduler {
      * 属可接受妥协；唯一死锁场景（事件手动模式 + await 其他插件涉及游戏操作的服务）
      * 是绝对反模式，由 5s 超时兜底。每轮有执行上限，防止事件自身积压拖慢响应。
      */
-    public void drainForPlugins(java.util.Set<String> pluginNames) {
+    public int drainForPlugins(java.util.Set<String> pluginNames) {
+        int n = 0;
         int budget = SPIN_DRAIN_BUDGET;
         while (budget-- > 0) {
             // in-flight 上限对事件/补全模式同样生效（此前事件路径绕过 maxInflight——
@@ -840,7 +841,9 @@ public class FoliaScheduler implements TaskScheduler {
             var t = pollForSpin(pluginNames);
             if (t == null) break;
             processTask(t);
+            n++;
         }
+        return n;
     }
 
     /** 事件自旋取任务（纯 L：只取事件插件任务，任意目标；与通用 pollAny 互斥：queueLock）。 */

@@ -18,6 +18,7 @@ import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import yeow.channel.SyncCallbackHelper;
 import yeow.profile.instrumentation.EventMetric;
 import yeow.profile.instrumentation.ProfileSink;
+import yeow.util.AdaptiveWait;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
@@ -332,15 +333,11 @@ public class EventBridge implements Listener {
                     long timeout = timeoutMs;
                     var deadline = System.nanoTime() + timeout * 1_000_000;
                     boolean primary = Bukkit.isPrimaryThread();
-                    while (System.nanoTime() < deadline && !pend.isDone()) {
-                        // 仅主线程 dispatch 时消费调度器任务（无预算排空：event.complete 等
-                        // 事件完成任务不被 tick 预算饿死--繁忙时 tick 的 HIGH 配额会占满预算，
-                        // 导致事件完成任务排不到、事件 5s 超时）；
-                        // 非主线程（如 serverPing 的 Netty 线程）纯自旋等待--
-                        // 事件完成由主线程的正常 tick 执行，Netty 线程不能执行 Bukkit API。
-                        if (primary) runtime.getScheduler().drainDuringWait();
-                        Thread.onSpinWait();
-                    }
+                    // 自适应等待：先 100µs 自旋（低延迟），之后按 100µs park 退避。
+                    // 仅主线程 dispatch 时消费调度器任务（无预算排空：event.complete 等事件完成任务
+                    // 不被 tick 预算饿死）；非主线程不能执行 Bukkit API，drain 返回 false 即退避。
+                    AdaptiveWait.until(deadline, pend::isDone,
+                        () -> primary && runtime.getScheduler().drainDuringWait());
                     long elapsedNs = System.nanoTime() - t0;
                     boolean timedOut = !pend.isDone();
                     ProfileSink s = sink;
@@ -403,12 +400,9 @@ public class EventBridge implements Listener {
         long timeout = timeoutMs;
         var deadline = System.nanoTime() + timeout * 1_000_000;
         boolean primary = Bukkit.isPrimaryThread();
-        while (System.nanoTime() < deadline && latch.getCount() > 0) {
-            // 无预算排空（同 dispatchSerial）：event.complete 不被 tick 预算饿死；
-            // 非主线程纯自旋（主线程正常 tick 处理 event.complete）。
-            if (primary) runtime.getScheduler().drainDuringWait();
-            Thread.onSpinWait();
-        }
+        // 同 dispatchSerial：自适应等待 + 主线程就地排空（event.complete 不被 tick 预算饿死）
+        AdaptiveWait.until(deadline, () -> latch.getCount() == 0,
+            () -> primary && runtime.getScheduler().drainDuringWait());
         long now = System.nanoTime();
         boolean cancelled = false;
         String motd = null, iconBase64 = null;
@@ -754,3 +748,4 @@ public class EventBridge implements Listener {
         m.put("yaw",(double)l.getYaw());m.put("pitch",(double)l.getPitch());m.put("world",l.getWorld().getName()); return m;
     }
 }
+

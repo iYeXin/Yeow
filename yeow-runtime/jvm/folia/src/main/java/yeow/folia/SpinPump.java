@@ -1,5 +1,7 @@
 package yeow.folia;
 
+import yeow.util.AdaptiveWait;
+
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -27,11 +29,11 @@ final class SpinPump {
             // 抢回控制权：把该插件"已投递、且本线程可合法执行"的 in-flight 任务回收并就地执行。
             // 这是解开"JS 等已投递任务 / 事件等 JS"闭环的关键（区域调度器不可控，只能主动抢回）。
             scheduler.reclaimForPlugins(plugins);
-            while (System.nanoTime() < deadline && !done.getAsBoolean()) {
+            // 混合等待（100µs 自旋 ↔ 100µs park）：排空到任务就回到自旋窗口，静默期让出 CPU。
+            AdaptiveWait.until(deadline, done, () -> {
                 if (scheduler.inflightSaturated()) scheduler.reclaimForPlugins(plugins);
-                scheduler.drainForPlugins(plugins);
-                Thread.onSpinWait();
-            }
+                return scheduler.drainForPlugins(plugins) > 0;
+            });
             return done.getAsBoolean();
         } finally {
             scheduler.exitEventMode();

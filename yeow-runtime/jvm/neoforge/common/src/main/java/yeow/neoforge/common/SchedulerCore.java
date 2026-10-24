@@ -99,22 +99,28 @@ public final class SchedulerCore implements TaskScheduler {
     }
 
     /**
-     * 事件/补全自旋期间调用（调用方为服务端主线程）：**无预算**排空三级池，
-     * 让 JS 侧发回的 `event.complete` / `command.tabComplete` 能立即执行。
+     * 事件/补全/权限检查等待期间调用（调用方为服务端主线程）：**无预算**排空三级池，
+     * 让 JS 侧发回的 `event.complete` / `command.tabComplete` / `permission.complete` 能立即执行。
+     *
+     * @return 是否至少执行了一个任务（供 {@code AdaptiveWait} 判断"是否排空到活"）
      */
-    public void drainDuringWait() {
-        drain(Long.MAX_VALUE);
+    public boolean drainDuringWait() {
+        return drain(Long.MAX_VALUE) > 0;
     }
 
-    private void drain(long deadline) {
-        if (!running) return;
+    /** @return 本次排空执行的任务数（0 = 队列为空或已停止） */
+    private int drain(long deadline) {
+        if (!running) return 0;
+        int n = 0;
         while (System.nanoTime() < deadline) {
             var t = highPool.poll();
             if (t == null) t = normalPool.poll();
             if (t == null) t = lowPool.poll();
-            if (t == null) return;
+            if (t == null) return n;
             execute(t);
+            n++;
         }
+        return n;
     }
 
     private void execute(PendingTask t) {

@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import yeow.channel.SyncCallbackHelper;
 import yeow.profile.instrumentation.CommandMetric;
 import yeow.profile.instrumentation.ProfileSink;
+import yeow.util.AdaptiveWait;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -103,15 +104,14 @@ public class CommandBridge {
                     "_reqId", reqId)));
                 long timeout = timeoutMs;
                 var deadline = System.nanoTime() + timeout * 1_000_000;
-                while (System.nanoTime() < deadline && !pend.isDone()) {
-                    // 与事件派发同款 pump：等待期间执行主线程队列任务，保证
-                    // command.tabComplete 完成任务能在补全超时前执行。
-                    if (Bukkit.isPrimaryThread()) {
-                        var rt = YeowRuntime.inst();
-                        if (rt != null) rt.getScheduler().drainDuringWait();
-                    }
-                    Thread.onSpinWait();
-                }
+                // 混合等待（100µs 自旋 ↔ 100µs park）：与事件派发同款 pump——等待期间执行主线程
+                // 队列任务，保证 command.tabComplete 完成帧能在补全超时前执行；非主线程无法执行
+                // 平台 API，drain 返回 false（仍会正常退避，不会空烧 CPU）。
+                AdaptiveWait.until(deadline, pend::isDone, () -> {
+                    if (!Bukkit.isPrimaryThread()) return false;
+                    var rt = YeowRuntime.inst();
+                    return rt != null && rt.getScheduler().drainDuringWait();
+                });
                 long elapsedNs = System.nanoTime() - t0;
                 boolean timedOut = !pend.isDone();
                 ProfileSink ps = sink;

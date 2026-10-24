@@ -311,32 +311,35 @@ public class PaperScheduler implements TaskScheduler {
      * 自旋期间若不消费池，回执无人执行 → 事件 5s 超时（08-14 死锁修复）。
      * 按优先级顺序就地执行（{@link #executeNow}，与 executeOne 相同完成语义）；FIFO 顺序不变。
      */
-    public void drainDuringWait() {
-        drainPool(highPool);
-        drainPool(normalPool);
-        drainPool(lowPool);
-        drain(Long.MAX_VALUE);
+    public boolean drainDuringWait() {
+        int n = drainPool(highPool) + drainPool(normalPool) + drainPool(lowPool) + drain(Long.MAX_VALUE);
+        return n > 0;
     }
 
-    /** 排空单个优先级池（主线程自旋/每 tick 消费）。 */
-    private void drainPool(ConcurrentLinkedQueue<PendingTask> pool) {
+    /** 排空单个优先级池（主线程自旋/每 tick 消费）；返回执行的任务数（供自适应等待判断是否有活）。 */
+    private int drainPool(ConcurrentLinkedQueue<PendingTask> pool) {
+        int n = 0;
         while (true) {
             var t = pool.poll();
-            if (t == null) break;
+            if (t == null) return n;
             executeNow(t);
+            n++;
         }
     }
 
-    private void drain(long deadline) {
+    private int drain(long deadline) {
+        int n = 0;
         while (System.nanoTime() < deadline) {
             var p = mainQueue.poll();
-            if (p == null) return;
+            if (p == null) return n;
             try {
                 p.future().complete(Tasks.execute(p.taskType(), p.params()));
             } catch (Exception e) {
                 p.future().complete(errObject(e, p.taskType()));
             }
+            n++;
         }
+        return n;
     }
 
     @Override

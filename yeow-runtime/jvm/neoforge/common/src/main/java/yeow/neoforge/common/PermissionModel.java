@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import yeow.PluginEntity;
 import yeow.channel.DownMessage;
 import yeow.channel.SyncCallbackHelper;
+import yeow.util.AdaptiveWait;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -124,12 +125,9 @@ public final class PermissionModel {
             }
         }
 
-        // 等待回答：与事件派发同款「无预算排空」，保证 permission.complete 能被本线程执行
+        // 等待回答：混合等待（100µs 自旋 ↔ 100µs park），保证 permission.complete 能被本线程执行
         long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
-        while (System.nanoTime() < deadline && latch.getCount() > 0) {
-            scheduler.drainDuringWait();
-            Thread.onSpinWait();
-        }
+        AdaptiveWait.until(deadline, () -> latch.getCount() == 0, scheduler::drainDuringWait);
 
         Boolean result = null;
         for (var entry : active.entrySet()) {
