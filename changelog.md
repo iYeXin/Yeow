@@ -4,9 +4,9 @@
 
 ---
 
-## 2026-10-23
+## 2026-10-23 ~ 2026-10-24
 
-### 0.9.0：事件注册重塑、命名空间统一（破坏性）
+### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）
 
 > **破坏性**：`eventWatch` / `eventIntercept` 移除，`eventOn` 语义回到"监听并等待"；`Material` / `Gzip` 改名。
 
@@ -92,6 +92,10 @@
   `specifications/runtime/index.md` 同步改写；
 - `api/command.md` 改 `manualComplete` 并补 `command` 命名空间；全站 `Material.` / `Gzip.` →
   `material.` / `gzip.`；sitemap 与 Hangar 主页同步；
+- `specifications/message/debug.md` 按 `report` 重写（类型表、兼容说明、dev 转发类型），`worker.md` /
+  `specifications/README.md` / `advanced/channels.md` / `advanced/architecture.md` / `cli.md` 同步；
+- `runtime-warning.md` 新增「提醒与计数机制（三次提醒）」+ 配置项 `warn-max-prints`，并指向 JS 侧上报；
+  `api/event.md`、`advanced/events.md` 补自动检测说明；
 - 顺带修正：事件示例的"载荷含玩家名"与"同步操作加 `Sync` 后缀"等残留说法、`api/fs.md` 的
   `exists`/`mkdir` 语义、方块事件的 `world` 字段（规范漏写）。
 

@@ -4,7 +4,7 @@
 
 ---
 
-## 2026-10-23
+## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0 (breaking): event registration is reshaped into `event.on` (default, the runtime waits for the handler) / `event.manual` (release after an async decision) / `event.subscribe` (read-only, never blocking); `eventWatch` and `eventIntercept` are gone; new `event` / `command` namespaces; `Material` / `Gzip` become lowerCamelCase; the command completer flag is now `manualComplete`. See the repository `changelog.md` for details.
 

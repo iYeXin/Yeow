@@ -4,7 +4,7 @@
 
 ---
 
-## 2026-10-23
+## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0（破坏性）：事件注册重塑为 `event.on`（默认，运行时等待处理）/ `event.manual`（异步决定后归还）/ `event.subscribe`（只读、完全不阻塞）；`eventWatch`、`eventIntercept` 移除；新增 `event`/`command` 命名空间；`Material`/`Gzip` 改小驼峰；命令补全标志改 `manualComplete`。详见仓库根 `changelog.md`。
 
