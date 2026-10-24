@@ -1964,6 +1964,10 @@ final class V26McOps implements McOps {
 
     /** 实体查找：跨维度（`Level#getEntityInAnyDimension`）。 */
     private static net.minecraft.world.entity.Entity findEntity(UUID uuid) {
+        // 玩家优先：26.x 的 Level#getEntityInAnyDimension 对 ServerPlayer 不保证可见（玩家由 PlayerList 管理），
+        // 回退到玩家列表，避免 pdc/entity.* 对玩家报 "Entity not found"。
+        var player = server().getPlayerList().getPlayer(uuid);
+        if (player != null) return player;
         for (var lvl : server().getAllLevels()) {
             var e = lvl.getEntityInAnyDimension(uuid);
             if (e != null) return e;

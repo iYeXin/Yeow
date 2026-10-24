@@ -132,6 +132,12 @@
 **NeoForge 开发预览（新平台，0.9.0，不发布）**
 - **命名：PoC → 开发预览**：对外不再称「概念验证 / PoC」；文档、e2e 适配器提示、冒烟插件标识统一改为
   **开发预览**（内部测试标识也一并从 `poc*` 改为 `preview*`）。
+- **修复玩家实体查找**：`findEntity` 优先走 `PlayerList`（26.x 的 `Level#getEntityInAnyDimension` 对
+  `ServerPlayer` 不保证可见），修掉 `pdc.*` / `entity.*` 对在线玩家偶发 `Entity not found` 的问题。
+  由示例插件 `test/practical-tools` 的实测暴露（`/sethome`、`/heal` 在开发服务器上必现）。
+- **示例插件 `test/practical-tools`（0.9.0）**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、
+  `/heal` 与连锁挖矿；`yeow-api` 直接指向仓库源码（`file:` + esbuild alias），构建脚本无 npm install
+  也能跑（回退 `tests/node_modules`）。
 - **状态文档化**：`neoforge/README.md` 新增「状态（开发预览）」一节——规范任务 **215/218（99%）**、
   事件 **35/41**、控制帧 11/11、已知限制 30 项；构建矩阵（26.1/26.2/26.3）与 `full-neoforge`
   结果（**132 passed / 6 failed**）及剩余失败性质逐条列出。**开发预览阶段不补 mixin**：6 个无上游事件

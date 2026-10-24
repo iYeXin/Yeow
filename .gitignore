@@ -66,7 +66,9 @@ Yeow-Docs/zh/public/docs.zip
 /packages/
 
 # ── 本地测试（不追踪）────────────────────────
-/test/
+# 根 test/ 只保留 practical-tools（随仓库维护的示例插件）；create-yeow 生成的 test/test 仍忽略
+/test/*
+!/test/practical-tools/
 
 # ── 测试产物（不追踪）────────────────────────
 tests/quickjs/out/

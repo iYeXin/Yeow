@@ -10,7 +10,7 @@ version="${mod_version}"
 displayName="Yeow"
 description='''Run Yeow JavaScript / TypeScript plugins on NeoForge.
 
-Experimental proof of concept, server-side only. The Yeow runtime is the prerequisite mod;
+Development preview, server-side only. This mod is the Yeow runtime for NeoForge;
 plugin packages (.yeow.zip) live in the yeow/ directory of the game dir.'''
 authors="iYeXin"
 displayURL="https://github.com/iYeXin/Yeow"

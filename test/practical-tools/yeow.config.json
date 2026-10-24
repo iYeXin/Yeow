@@ -1,0 +1,32 @@
+{
+  "name": "practical-tools",
+  "version": "1.0.0",
+  "description": "实用工具：随机传送 / 返回 / 治疗 / 家 / 连锁挖矿",
+  "api": "1.18",
+  "java": 21,
+  "typecheck": false,
+  "permissions": [
+    "practical.rtp",
+    "practical.back",
+    "practical.sethome",
+    "practical.home",
+    "practical.delhome",
+    "practical.homes",
+    "practical.heal",
+    "practical.heal.others",
+    "practical.homes.unlimited",
+    "practical.chainmine"
+  ],
+  "computedPermissions": [
+    "practical.rtp",
+    "practical.back",
+    "practical.sethome",
+    "practical.home",
+    "practical.delhome",
+    "practical.homes",
+    "practical.heal",
+    "practical.heal.others",
+    "practical.homes.unlimited",
+    "practical.chainmine"
+  ]
+}

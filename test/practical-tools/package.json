@@ -1,0 +1,19 @@
+{
+  "name": "practical-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Yeow 实用工具插件：/rtp /back /heal /home /sethome + 连锁挖矿",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yeow-api": "file:../../yeow-api"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "adm-zip": "^0.5.16",
+    "typescript": "^5.6.0"
+  }
+}
