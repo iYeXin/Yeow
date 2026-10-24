@@ -181,7 +181,12 @@
   DisplaySlot）/ Score（读写/重置）/ Team（属性/选项/成员）/ `setPlayerBoard`（通过下发
   objective+score+team+display 包实现 per-player 展示）。映射：`Scoreboard#addObjective` /
   `getOrCreatePlayerScore` / `addPlayerTeam` / `addPlayerToTeam`。
-- **PDC 任务（26.x）**：`pdc.*` **6 项全量**——玩家/实体/方块实体走 `getPersistentData()` 的 `yeow_pdc`
+- **Inventory 任务（26.x）**：`inventory.*` **17 项全量**——三寻址（玩家物品栏 / 容器方块 / 自定义 GUI），
+  覆盖 get/set/setItems/fill/add/remove/clear/size/type/contents/setContents 与自定义生命周期
+  （create/open/close/closePlayer/getViewers/destroy）。自定义 Inventory 用 `SimpleContainer` +
+  `AbstractContainerMenu` 子类（`YeowMenu`），槽位点击在 `clicked(...)` 里拦截并可回写 `cancelled`；
+  26.1 的点击枚举是 `ContainerInput`（不是 ClickType）、`SimpleMenuProvider` 在 `net.minecraft.world`；
+  插件卸载时自动 `invDestroyAllOf`。`inventoryClick` 只对自定义 Inventory 生效（原版容器点击无上游钩子）。- **PDC 任务（26.x）**：`pdc.*` **6 项全量**——玩家/实体/方块实体走 `getPersistentData()` 的 `yeow_pdc`
   子标签（随 NBT 持久化），世界级用 `<gameDir>/yeow/pdc/<world>.json` 落盘；key 支持 `namespace:key`、
   裸 key 用插件命名空间（`_plugin`）、自动小写 + 字符校验；方块没有方块实体时明确报错（不静默写入）。- **版本分叉（两处）**：26.3 的 `Entity#setInvulnerable`→`setPermanentlyInvulnerable`；
   **26.2+ 的队伍颜色改成 `Optional<TeamColor>`**（26.1 还是 `ChatFormatting`）。家族共享层只放能同时编译的
@@ -206,7 +211,7 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），剩余失败集中在未实现的
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），补实体/世界观测任务后为 **116 passed / 22 failed**（133s），补计分板后为 **117 passed / 21 failed**（119s），补 PDC 后为 **121 passed / 17 failed**（124s），补 Inventory 后为 **128 passed / 10 failed**（85s），剩余失败集中在未实现的
   `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
@@ -1250,6 +1255,8 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
+
 
 
 

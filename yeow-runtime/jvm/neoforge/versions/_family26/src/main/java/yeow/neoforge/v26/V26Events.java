@@ -239,6 +239,8 @@ final class V26Events implements EventAdapter {
                     if (Boolean.TRUE.equals(mods.get("cancelled"))) e.setCanceled(true);
                 });
             });            case "playerInteract" -> registerInteract(sink);
+            // 自定义 Inventory 的点击由 YeowMenu.clicked 直接分发（26.1 没有全局点击事件）
+            case "inventoryClick" -> { }
             // 没有独立事件：由 PlayerTickEvent 对比产生（监听器在 ensureTickDiff 里注册一次）
             case "playerMove", "playerToggleSneak", "playerToggleFlight", "foodLevelChange" -> { }
             case "inventoryOpen" -> NeoForge.EVENT_BUS.addListener((PlayerContainerEvent.Open e) -> {
@@ -508,6 +510,13 @@ final class V26Events implements EventAdapter {
 
     static Map<String, Object> containerPayload(Player p, net.minecraft.world.inventory.AbstractContainerMenu menu) {
         var d = playerPayload(p);
+        if (menu instanceof V26McOps.YeowMenu ym) {
+            // 自定义 Inventory：规范化 + 携带 inventoryId（事件反查表）
+            d.put("inventoryType", "CUSTOM");
+            d.put("title", ym.title);
+            d.put("inventoryId", ym.inventoryId);
+            return d;
+        }
         d.put("inventoryType", BuiltInRegistries.MENU.getKey(menu.getType()).toString());
         d.put("title", "");
         return d;
@@ -548,6 +557,7 @@ final class V26Events implements EventAdapter {
             "entityExplode", "projectileHit", "blockBreak", "blockPlace"));
     }
 }
+
 
 
 

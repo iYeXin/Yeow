@@ -148,6 +148,27 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── inventory ────────────────────────────────────────────
+            case "inventory.getItem" -> ops.invGetItem(invTarget(p), p.get("slot").getAsInt());
+            case "inventory.setItem" -> ops.invSetItem(invTarget(p), p.get("slot").getAsInt(), itemSpec(p, "item"));
+            case "inventory.setItems" -> ops.invSetItems(invTarget(p), intList(p, "slots"), itemSpec(p, "item"));
+            case "inventory.fill" -> ops.invFill(invTarget(p), itemSpec(p, "item"));
+            case "inventory.addItem" -> ops.invAddItem(invTarget(p), itemSpec(p, "item"));
+            case "inventory.removeItem" -> ops.invRemoveItem(invTarget(p), itemSpec(p, "item"));
+            case "inventory.clear" -> ops.invClear(invTarget(p),
+                p.has("slot") && !p.get("slot").isJsonNull() ? p.get("slot").getAsInt() : null);
+            case "inventory.getSize" -> ops.invSize(invTarget(p));
+            case "inventory.getType" -> ops.invType(invTarget(p));
+            case "inventory.getContents" -> ops.invContents(invTarget(p));
+            case "inventory.setContents" -> ops.invSetContents(invTarget(p), itemSpecList(p));
+            case "inventory.create" -> ops.invCreate(str(p, "id"),
+                p.has("size") ? p.get("size").getAsInt() : 9, str(p, "title"), pluginOf(p));
+            case "inventory.open" -> ops.invOpen(str(p, "id"), requireUuid(p));
+            case "inventory.close" -> ops.invClose(str(p, "id"));
+            case "inventory.closePlayer" -> ops.invClosePlayer(str(p, "id"), requireUuid(p));
+            case "inventory.getViewers" -> ops.invViewers(str(p, "id"));
+            case "inventory.destroy" -> ops.invDestroy(str(p, "id"));
+
             // ── pdc ──────────────────────────────────────────────────
             case "pdc.get" -> ops.pdcGet(pdcTarget(p), pdcKey(p));
             case "pdc.set" -> ops.pdcSet(pdcTarget(p), pdcKey(p), str(p, "value"));
@@ -333,6 +354,50 @@ public final class TaskTable implements TaskExecutor {
 
     private static String optString(JsonObject p, String key) { return str(p, key); }
 
+    /** Inventory 寻址：id（自定义）→ uuid（玩家）→ world+x+y+z（容器方块）。 */
+    private static InvTarget invTarget(JsonObject p) {
+        var id = optString(p, "id");
+        if (id != null && !id.isEmpty()) return InvTarget.ofCustom(id);
+        var uuid = optString(p, "uuid");
+        if (uuid != null && !uuid.isEmpty()) return InvTarget.ofPlayer(uuid);
+        if (p.has("x") && p.has("y") && p.has("z")
+            && !p.get("x").isJsonNull() && !p.get("y").isJsonNull() && !p.get("z").isJsonNull()) {
+            return InvTarget.ofBlock(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
+        }
+        throw new IllegalArgumentException("inventory target requires id / uuid / world+xyz");
+    }
+
+    /** `{type, amount, meta?}`；缺省/空 item 返回 null（= 清空）。 */
+    private static ItemSpec itemSpec(JsonObject p, String field) {
+        if (!p.has(field) || p.get(field).isJsonNull()) return null;
+        return itemSpecOf(p.getAsJsonObject(field));
+    }
+
+    private static ItemSpec itemSpecOf(JsonObject o) {
+        if (o == null) return null;
+        var type = o.has("type") && !o.get("type").isJsonNull() ? o.get("type").getAsString() : "";
+        var amount = o.has("amount") && !o.get("amount").isJsonNull() ? o.get("amount").getAsInt() : 1;
+        Map<String, Object> meta = o.has("meta") && o.get("meta").isJsonObject()
+            ? toMap(o.getAsJsonObject("meta")) : null;
+        return new ItemSpec(type, amount, meta);
+    }
+
+    private static List<ItemSpec> itemSpecList(JsonObject p) {
+        var out = new ArrayList<ItemSpec>();
+        if (!p.has("items") || !p.get("items").isJsonArray()) return out;
+        for (var el : p.getAsJsonArray("items")) {
+            out.add(el == null || el.isJsonNull() ? null : itemSpecOf(el.getAsJsonObject()));
+        }
+        return out;
+    }
+
+    private static List<Integer> intList(JsonObject p, String field) {
+        var out = new ArrayList<Integer>();
+        if (!p.has(field) || !p.get(field).isJsonArray()) return out;
+        for (var el : p.getAsJsonArray(field)) out.add(el.getAsInt());
+        return out;
+    }
+
     /** PDC 寻址：uuid → 方块（world+x+y+z）→ 世界。 */
     private static PdcTarget pdcTarget(JsonObject p) {
         var uuid = optString(p, "uuid");
@@ -445,6 +510,7 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 
 
 

@@ -119,7 +119,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 144 / 218 | 66% |
+| 规范游戏任务 | 161 / 218 | 74% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（`yeow-api` 的 `EventMap`） | 34 / 41 | 83% |
 
@@ -149,8 +149,9 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 | 任务 | `server.*`（version/maxPlayers/motd/broadcast/tps/getBlocks）；`player.*`（get/getAll/snap/sendMessage/getLocation/getWorld/getHealth/setHealth/getPing/getGamemode/setGamemode/getFood/setFood/getSaturation/getExp/setExp/getLevel/setLevel/getTotalExperience/giveExp/getWalkSpeed/setWalkSpeed/getFlySpeed/setFlySpeed/getAllowFlight/setAllowFlight/getFlying/setFlying/getDisplayName/setDisplayName/isSneaking/isSprinting/getBedLocation/teleport/performCommand/kick/getItemInMainHand/setItemInMainHand/getItemInOffHand/setItemInOffHand/isOnline/hasPermission）；`world.*`（get/getAll/snap/getBlock/setBlock/getTime/setTime/getEnvironment/getHighestBlockY/getSeed/getGameRules/getGameRule/setGameRule/getBorder/getDifficulty/setDifficulty/getStorm/setStorm/getThundering/setThundering/getSpawnLocation） |
 | 实体 | `entity.*` **39 项全量**（查找/属性/位置/状态/骑乘/生命/药水/速度/伤害/目标/装填） |
 | 计分板 | `scoreboard.*` **24 项全量**（自定义板/Objective/Score/Team/玩家绑定；设置玩家板通过下发记分板包实现） |
-| PDC | `pdc.*` **6 项全量**（玩家/实体/方块实体 getPersistentData；世界用 `<gameDir>/yeow/pdc/<world>.json`） |
-| 事件 | 34/41：玩家 19 + 实体 7 + 方块 2 + 库存 2 + 服务器 1；拦截 + 只读订阅 + 可回写 |
+| PDC | `pdc.*` **6 项全量**（玩家/实体/方块实体 `getPersistentData`；世界用 `<gameDir>/yeow/pdc/<world>.json`） |
+| Inventory | `inventory.*` **17 项全量**（玩家物品栏 / 容器方块 / 自定义 GUI；自定义菜单是 `AbstractContainerMenu` 子类，点击可拦截并回写 `cancelled`） |
+| 事件 | 35/41：玩家 19 + 实体 7 + 方块 2 + 库存 2 + 服务器 1（`inventoryClick` 只对自定义 Inventory 生效）；拦截 + 只读订阅 + 可回写 |
 | 命令 | `command.register/unregisterAll/dispatch/tabComplete` + `/yeow` |
 | 权限 | `permission.register/subscribeCheck/unsubscribeCheck/complete`；`player.hasPermission` 与命令执行共用 |
 
@@ -167,13 +168,13 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 - 未实现的任务返回明确错误（`Not implemented on neoforge: <type>`），绝不静默 null/假结果。
 - 每个暂缺能力都要有可落地映射（例：世界时间用 WorldClock；插件命令用 Brigadier）。
-- 尚未实现（都有映射路径，属工作量）：`inventory.*`、`bossbar`/`recipe`/`advancement`/
+- 尚未实现（都有映射路径，属工作量）：`bossbar`/`recipe`/`advancement`/
   `service.registerNative`、`player` 的 `playSound`/`sendTitle`/`sendActionBar`/`setPlayerListName`
   （26.1 的 tab 列表名没有对应 setter，需要换映射）、`world` 的 `getBiome`/`getChunkAt`/区块加载/
   `dropItem`/`setBorder*`/特效、`server.setMotd`。
-- 事件侧：**34/41 已接**；余下 7 个（`blockFade`/`blockSpread`/`blockExplode`/`inventoryClick`/
+- 事件侧：**35/41 已接**；余下 6 个（`blockFade`/`blockSpread`/`blockExplode`/
   `serverPing`/`projectileLaunch`/`playerResourcePackStatus`）NeoForge 26.1 **没有上游事件**，
-  需要 mixin——订阅时明确告警，见 COVERAGE「已知限制」。
+  需要 mixin——订阅时明确告警，见 COVERAGE「已知限制」；`inventoryClick` 只对自定义 Inventory 生效（原版容器点击无上游钩子）。
 - 口径说明：`world.getGameRules` 出参是 **camelCase**（26.1 的 `GameRule.id()` 是 snake_case，已转换），
   `getGameRule/setGameRule` 两种写法都接受；**26.x 改了部分规则名**（`doDaylightCycle`→`advanceTime` 等），
   已用别名兼容；`world.getHighestBlockY` 先取区块再读高度图（未加载区块的高度图会返回 minY）；
@@ -195,9 +196,9 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   （26.3 的 `EntityHooks`，见上）外零改动——分层成立。
 - 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过；任务面扩展后 26.1 冒烟 **16/16**
   （新增 `world.snap` / `getHighestBlockY` / `getGameRules` / `getBorder` 断言），命令载荷与 Paper 同形。
-- `full-neoforge` e2e：**121 passed / 17 failed**（124s）。剩余失败集中在未实现的
-  `inventory.*` / `bossbar` / `world.getBiome|getChunkAt|dropItem`、
-  无上游事件的 5 项（`projectileLaunch`/`blockExplode`/`inventoryClick` 等），以及
+- `full-neoforge` e2e：**128 passed / 10 failed**（85s）。剩余失败集中在未实现的
+  `bossbar` / `world.getBiome|getChunkAt|dropItem`、
+  无上游事件的 4 项（`projectileLaunch`/`blockExplode` 等）、`inventoryClick` 仅自定义 Inventory，以及
   `player.setPlayerListName` / `player.performCommand`（待查）/ `client-sneak`（待查）。
 - 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
   含 core/common 类（26.3：common 25 + 版本层 7）、QuickJS 原生库、`META-INF/neoforge.mods.toml`
@@ -221,6 +222,9 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
+
+
 
 
 

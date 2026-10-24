@@ -29,7 +29,18 @@ import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.SimpleMenuProvider;
+import yeow.neoforge.common.EventSink;
+import yeow.neoforge.common.InvTarget;
+import yeow.neoforge.common.ItemSpec;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -484,6 +495,302 @@ final class V26McOps implements McOps {
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
         return m;
+    }
+
+    // ── inventory ─────────────────────────────────────────────────
+
+    /** 自定义 Inventory 实例（原 GUI）。 */
+    record CustomInventory(String id, String plugin, SimpleContainer container, String title, int rows,
+                           java.util.Set<UUID> viewers) {}
+
+    private final Map<String, CustomInventory> customs = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile EventSink eventSink;
+
+    /** 由入口在 runtime 装配完成后注入（点击事件需要事件桥）。 */
+    public void setEventSink(EventSink sink) { this.eventSink = sink; }
+
+    /** 自定义菜单：槽位点击在这里拦截，可回写 cancelled 阻止默认行为。 */
+    static final class YeowMenu extends AbstractContainerMenu {
+        interface ClickHandler {
+            boolean onClick(YeowMenu menu, ServerPlayer player, int slot, int button, ContainerInput type);
+        }
+
+        final String inventoryId;
+        final String title;
+        private final ClickHandler handler;
+
+        YeowMenu(int containerId, Inventory playerInv, Container container, String inventoryId, String title,
+                 int rows, ClickHandler handler) {
+            super(menuType(rows), containerId);
+            this.inventoryId = inventoryId;
+            this.title = title;
+            this.handler = handler;
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < 9; c++)
+                    addSlot(new Slot(container, r * 9 + c, 8 + c * 18, 18 + r * 18));
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 9; c++)
+                    addSlot(new Slot(playerInv, c + r * 9 + 9, 8 + c * 18, 84 + r * 18));
+            for (int c = 0; c < 9; c++)
+                addSlot(new Slot(playerInv, c, 8 + c * 18, 142));
+        }
+
+        @Override public void clicked(int slotId, int button, ContainerInput type, net.minecraft.world.entity.player.Player player) {
+            if (handler != null && player instanceof ServerPlayer sp
+                && !handler.onClick(this, sp, slotId, button, type)) return;
+            super.clicked(slotId, button, type, player);
+        }
+
+        @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int index) {
+            return ItemStack.EMPTY;
+        }
+
+        @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return true; }
+
+        private static MenuType<?> menuType(int rows) {
+            return switch (rows) {
+                case 1 -> MenuType.GENERIC_9x1;
+                case 2 -> MenuType.GENERIC_9x2;
+                case 3 -> MenuType.GENERIC_9x3;
+                case 4 -> MenuType.GENERIC_9x4;
+                case 5 -> MenuType.GENERIC_9x5;
+                default -> MenuType.GENERIC_9x6;
+            };
+        }
+    }
+
+    private Container container(InvTarget t) {
+        if (t.isPlayer()) return requirePlayer(UUID.fromString(t.uuid())).getInventory();
+        if (t.isBlock()) {
+            var be = level(t.world()).getBlockEntity(new BlockPos(t.x(), t.y(), t.z()));
+            if (be instanceof Container c) return c;
+            throw new IllegalArgumentException("Block at " + t.x() + "," + t.y() + "," + t.z() + " is not a container");
+        }
+        var inv = customs.get(t.id());
+        if (inv == null) throw new IllegalArgumentException("Inventory not found: " + t.id());
+        return inv.container();
+    }
+
+    @Override public Map<String, Object> invGetItem(InvTarget target, int slot) {
+        var c = container(target);
+        if (slot < 0 || slot >= c.getContainerSize()) return null;
+        return itemMap(c.getItem(slot));
+    }
+
+    @Override public boolean invSetItem(InvTarget target, int slot, ItemSpec item) {
+        var c = container(target);
+        c.setItem(slot, item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta()));
+        c.setChanged();
+        return true;
+    }
+
+    @Override public boolean invSetItems(InvTarget target, List<Integer> slots, ItemSpec item) {
+        var c = container(target);
+        var stack = item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta());
+        for (var s : slots) {
+            if (s == null || s < 0 || s >= c.getContainerSize()) continue;
+            c.setItem(s, stack.copy());
+        }
+        c.setChanged();
+        return true;
+    }
+
+    @Override public boolean invFill(InvTarget target, ItemSpec item) {
+        var c = container(target);
+        var stack = item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta());
+        for (int i = 0; i < c.getContainerSize(); i++) c.setItem(i, stack.copy());
+        c.setChanged();
+        return true;
+    }
+
+    @Override public int invAddItem(InvTarget target, ItemSpec item) {
+        var c = container(target);
+        var stack = item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta());
+        if (stack.isEmpty()) return 0;
+        int left = addToContainer(c, stack);
+        if (left > 0 && target.isPlayer()) {
+            // 玩家物品栏溢出：掉在地上（规范：仍返回 0）
+            var pl = requirePlayer(UUID.fromString(target.uuid()));
+            var lvl = (ServerLevel) pl.level();
+            // 26.3 改了 Player#drop 的签名：直接生成物品实体（跨版本一致）
+            var dropped = new net.minecraft.world.entity.item.ItemEntity(lvl,
+                pl.getX(), pl.getY() + 0.5, pl.getZ(), stack.copyWithCount(left));
+            dropped.setPickUpDelay(40);
+            lvl.addFreshEntity(dropped);
+            return 0;
+        }
+        c.setChanged();
+        return left;
+    }
+
+    @Override public int invRemoveItem(InvTarget target, ItemSpec item) {
+        var c = container(target);
+        var probe = item == null ? ItemStack.EMPTY : buildItem(item.type(), item.amount(), item.meta());
+        if (probe.isEmpty()) return 0;
+        int want = Math.max(1, probe.getCount());
+        for (int i = 0; i < c.getContainerSize() && want > 0; i++) {
+            var cur = c.getItem(i);
+            if (cur.isEmpty() || !ItemStack.isSameItemSameComponents(cur, probe)) continue;
+            int take = Math.min(want, cur.getCount());
+            cur.shrink(take);
+            want -= take;
+            if (cur.isEmpty()) c.setItem(i, ItemStack.EMPTY);
+        }
+        c.setChanged();
+        return want;
+    }
+
+    @Override public boolean invClear(InvTarget target, Integer slot) {
+        var c = container(target);
+        if (slot != null) {
+            if (slot >= 0 && slot < c.getContainerSize()) c.setItem(slot, ItemStack.EMPTY);
+        } else {
+            for (int i = 0; i < c.getContainerSize(); i++) c.setItem(i, ItemStack.EMPTY);
+        }
+        c.setChanged();
+        return true;
+    }
+
+    @Override public int invSize(InvTarget target) { return container(target).getContainerSize(); }
+
+    @Override public String invType(InvTarget target) {
+        if (target.isPlayer()) return "PLAYER";
+        if (target.isCustom()) return "CUSTOM";
+        var be = level(target.world()).getBlockEntity(new BlockPos(target.x(), target.y(), target.z()));
+        if (be == null) throw new IllegalArgumentException("Block entity not found");
+        return BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @Override public List<Map<String, Object>> invContents(InvTarget target) {
+        var c = container(target);
+        var out = new ArrayList<Map<String, Object>>(c.getContainerSize());
+        for (int i = 0; i < c.getContainerSize(); i++) out.add(itemMap(c.getItem(i)));
+        return out;
+    }
+
+    @Override public boolean invSetContents(InvTarget target, List<ItemSpec> items) {
+        var c = container(target);
+        int n = Math.min(items.size(), c.getContainerSize());
+        for (int i = 0; i < n; i++) {
+            var spec = items.get(i);
+            c.setItem(i, spec == null ? ItemStack.EMPTY : buildItem(spec.type(), spec.amount(), spec.meta()));
+        }
+        c.setChanged();
+        return true;
+    }
+
+    @Override public String invCreate(String id, int size, String title, String plugin) {
+        if (id == null || id.isEmpty()) throw new IllegalArgumentException("Inventory id required");
+        if (size <= 0 || size % 9 != 0 || size > 54) throw new IllegalArgumentException("Invalid inventory size: " + size);
+        var container = new SimpleContainer(size);
+        customs.put(id, new CustomInventory(id, plugin, container, title == null ? id : title, size / 9,
+            java.util.concurrent.ConcurrentHashMap.newKeySet()));
+        return id;
+    }
+
+    @Override public boolean invOpen(String id, UUID playerUuid) {
+        var inv = customs.get(id);
+        if (inv == null) throw new IllegalArgumentException("Inventory not found: " + id);
+        var pl = requirePlayer(playerUuid);
+        var opened = pl.openMenu(new SimpleMenuProvider(
+            (containerId, playerInv, p) -> new YeowMenu(containerId, playerInv, inv.container(), inv.id(), inv.title(),
+                inv.rows(), this::onMenuClick),
+            Component.literal(inv.title())));
+        if (opened.isEmpty()) return false;
+        inv.viewers().add(playerUuid);
+        return true;
+    }
+
+    @Override public boolean invClose(String id) {
+        var inv = customs.get(id);
+        if (inv == null) return false;
+        for (var uuid : new ArrayList<>(inv.viewers())) {
+            var pl = server().getPlayerList().getPlayer(uuid);
+            if (pl != null) pl.closeContainer();
+        }
+        inv.viewers().clear();
+        return true;
+    }
+
+    @Override public boolean invClosePlayer(String id, UUID playerUuid) {
+        var inv = customs.get(id);
+        if (inv == null) return false;
+        var pl = server().getPlayerList().getPlayer(playerUuid);
+        if (pl != null) pl.closeContainer();
+        inv.viewers().remove(playerUuid);
+        return true;
+    }
+
+    @Override public List<String> invViewers(String id) {
+        var inv = customs.get(id);
+        if (inv == null) return List.of();
+        return inv.viewers().stream().map(UUID::toString).toList();
+    }
+
+    @Override public boolean invDestroy(String id) {
+        var inv = customs.remove(id);
+        if (inv == null) return false;
+        for (var uuid : new ArrayList<>(inv.viewers())) {
+            var pl = server().getPlayerList().getPlayer(uuid);
+            if (pl != null) pl.closeContainer();
+        }
+        inv.viewers().clear();
+        return true;
+    }
+
+    @Override public void invDestroyAllOf(String plugin) {
+        for (var id : new ArrayList<>(customs.keySet())) {
+            var inv = customs.get(id);
+            if (inv != null && plugin.equals(inv.plugin())) invDestroy(id);
+        }
+    }
+
+    /** `Container#addItem` 在 26.1 已移除：按槽位合并/填充，返回剩余数量。 */
+    private static int addToContainer(Container c, ItemStack stack) {
+        for (int i = 0; i < c.getContainerSize() && !stack.isEmpty(); i++) {
+            var cur = c.getItem(i);
+            int max = Math.min(c.getMaxStackSize(), stack.getMaxStackSize());
+            if (cur.isEmpty()) {
+                int n = Math.min(max, stack.getCount());
+                c.setItem(i, stack.copyWithCount(n));
+                stack.shrink(n);
+            } else if (cur.getCount() < max && ItemStack.isSameItemSameComponents(cur, stack)) {
+                int n = Math.min(max - cur.getCount(), stack.getCount());
+                cur.grow(n);
+                stack.shrink(n);
+            }
+        }
+        return stack.getCount();
+    }
+
+    private boolean onMenuClick(YeowMenu menu, ServerPlayer player, int slotId, int button, ContainerInput type) {
+        var sink = eventSink;
+        if (sink == null) return true;
+        var d = new LinkedHashMap<String, Object>();
+        d.put("player", player.getUUID().toString());
+        d.put("slot", slotId);
+        d.put("hotbarKey", -1);
+        d.put("action", switch (type) {
+            case PICKUP -> button == 0 ? "LEFT" : button == 1 ? "RIGHT" : "MIDDLE";
+            case QUICK_MOVE -> "SHIFT_LEFT";
+            case SWAP -> "NUMBER_KEY";
+            case THROW -> "DROP";
+            case QUICK_CRAFT -> "DOUBLE_CLICK";
+            default -> type.name();
+        });
+        d.put("inventoryType", "CUSTOM");
+        d.put("isLeftClick", type == ContainerInput.PICKUP && button == 0);
+        d.put("isRightClick", type == ContainerInput.PICKUP && button == 1);
+        d.put("isShiftClick", type == ContainerInput.QUICK_MOVE);
+        var clicked = (slotId >= 0 && slotId < menu.slots.size()) ? menu.getSlot(slotId).getItem() : ItemStack.EMPTY;
+        d.put("clickedItem", itemMap(clicked));
+        d.put("cursorItem", itemMap(menu.getCarried()));
+        d.put("inventoryId", menu.inventoryId);
+        final boolean[] cancelled = {false};
+        sink.dispatch("inventoryClick", d, true, mods -> {
+            if (Boolean.TRUE.equals(mods.get("cancelled"))) cancelled[0] = true;
+        });
+        return !cancelled[0];
     }
 
     // ── pdc ───────────────────────────────────────────────────────
@@ -1290,6 +1597,9 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
 
 
 

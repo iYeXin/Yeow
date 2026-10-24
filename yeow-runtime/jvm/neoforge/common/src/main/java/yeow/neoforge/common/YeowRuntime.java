@@ -26,6 +26,7 @@ public final class YeowRuntime {
     private final PermissionModel permissions;
     private final CommandBridge commands;
     private final TaskTable tasks;
+    private final McOps ops;
 
     public YeowRuntime(YeowConfig config, Path gameDir, String runtimeVersion,
                        ServerAccess server, McOps ops,
@@ -40,6 +41,7 @@ public final class YeowRuntime {
         this.permissions = new PermissionModel(core::getPlugin, scheduler, server);
         this.commands = new CommandBridge(core, platform.dataFolder(), platform::syncCommands,
             core::getPlugin, scheduler, permissions, server, commandAdapter);
+        this.ops = ops;
         this.tasks = new TaskTable(ops, events, permissions, commands);
         holder.set(tasks);
 
@@ -87,6 +89,7 @@ public final class YeowRuntime {
         events.unsubscribeAll(pluginName);
         permissions.unsubscribeAll(pluginName);
         commands.unregisterAll(pluginName);
+        ops.invDestroyAllOf(pluginName);
         Logging.logger().info("purged platform resources for " + pluginName);
     }
 
@@ -107,3 +110,4 @@ public final class YeowRuntime {
     /** 供诊断（未实现任务列表等）。 */
     public TaskTable tasks() { return tasks; }
 }
+

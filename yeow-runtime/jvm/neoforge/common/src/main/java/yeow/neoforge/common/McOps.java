@@ -204,6 +204,53 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── inventory（玩家物品栏 / 容器方块 / 自定义 GUI）──────────────
+
+    /** 槽位物品；空槽返回 null。 */
+    Map<String, Object> invGetItem(InvTarget target, int slot);
+
+    boolean invSetItem(InvTarget target, int slot, ItemSpec item);
+
+    boolean invSetItems(InvTarget target, List<Integer> slots, ItemSpec item);
+
+    boolean invFill(InvTarget target, ItemSpec item);
+
+    /** 返回未放入数量（0 = 全部放入）。 */
+    int invAddItem(InvTarget target, ItemSpec item);
+
+    /** 返回未移除数量（0 = 全部移除；按类型 + components 匹配）。 */
+    int invRemoveItem(InvTarget target, ItemSpec item);
+
+    /** slot = null 表示清空全部。 */
+    boolean invClear(InvTarget target, Integer slot);
+
+    int invSize(InvTarget target);
+
+    /** PLAYER / CUSTOM / 方块实体类型名（CHEST 等）。 */
+    String invType(InvTarget target);
+
+    /** 全槽位快照（空槽为 null）。 */
+    List<Map<String, Object>> invContents(InvTarget target);
+
+    /** 整容器写入（短数组只写前段；null 元素清空）。 */
+    boolean invSetContents(InvTarget target, List<ItemSpec> items);
+
+    // 自定义 Inventory 生命周期
+    String invCreate(String id, int size, String title, String plugin);
+
+    boolean invOpen(String id, UUID player);
+
+    boolean invClose(String id);
+
+    boolean invClosePlayer(String id, UUID player);
+
+    List<String> invViewers(String id);
+
+    boolean invDestroy(String id);
+
+    /** 插件卸载/重载：销毁其名下全部自定义 Inventory 并关闭查看者。 */
+    void invDestroyAllOf(String plugin);
+
     // ── pdc（持久化键值；值为字符串，JSON 序列化由 API 层负责）────────
 
     /** 读；不存在返回 null。 */
@@ -365,6 +412,7 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
 
 
 

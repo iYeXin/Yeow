@@ -49,8 +49,11 @@ public final class YeowNeoForge {
 
         var gameDir = FMLPaths.GAMEDIR.get();
         var cfg = new YeowConfig(gameDir.resolve(NeoForgePlatform.DATA_DIR).toFile());
+        var mcOps = new V26McOps();
         runtime = new YeowRuntime(cfg, gameDir, versionOf(container),
-            new V26ServerAccess(), new V26McOps(), new V26Events(), commands);
+            new V26ServerAccess(), mcOps, new V26Events(), commands);
+        // 自定义 Inventory 的点击事件需要事件桥：装配完成后注入
+        mcOps.setEventSink(runtime.events());
 
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -90,3 +93,4 @@ public final class YeowNeoForge {
         runtime.onRegisterCommands();
     }
 }
+
