@@ -11,8 +11,8 @@
 
 | 类别 | 已实现 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 规范游戏任务 | 161 / 218 | 74% |
-| 游戏任务（含 Paper 扩展） | 162 / 222 | 73% |
+| 规范游戏任务 | 173 / 218 | 79% |
+| 游戏任务（含 Paper 扩展） | 174 / 222 | 78% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
 | 事件（EventMap） | 35 / 41 | 85% |
 
@@ -50,22 +50,22 @@
 | --- | --- | --- | --- |
 | `block.breakNaturally` | ⬜ | ✓ | ✓ |
 
-## bossbar.*（0/12）
+## bossbar.*（12/12）
 
 | 任务 | 状态 | 规范 | Paper |
 | --- | --- | --- | --- |
-| `bossbar.addFlag` | ⬜ | ✓ | ✓ |
-| `bossbar.addPlayer` | ⬜ | ✓ | ✓ |
-| `bossbar.create` | ⬜ | ✓ | ✓ |
-| `bossbar.destroy` | ⬜ | ✓ | ✓ |
-| `bossbar.removeAll` | ⬜ | ✓ | ✓ |
-| `bossbar.removeFlag` | ⬜ | ✓ | ✓ |
-| `bossbar.removePlayer` | ⬜ | ✓ | ✓ |
-| `bossbar.setColor` | ⬜ | ✓ | ✓ |
-| `bossbar.setProgress` | ⬜ | ✓ | ✓ |
-| `bossbar.setStyle` | ⬜ | ✓ | ✓ |
-| `bossbar.setTitle` | ⬜ | ✓ | ✓ |
-| `bossbar.setVisible` | ⬜ | ✓ | ✓ |
+| `bossbar.addFlag` | ✅ | ✓ | ✓ |
+| `bossbar.addPlayer` | ✅ | ✓ | ✓ |
+| `bossbar.create` | ✅ | ✓ | ✓ |
+| `bossbar.destroy` | ✅ | ✓ | ✓ |
+| `bossbar.removeAll` | ✅ | ✓ | ✓ |
+| `bossbar.removeFlag` | ✅ | ✓ | ✓ |
+| `bossbar.removePlayer` | ✅ | ✓ | ✓ |
+| `bossbar.setColor` | ✅ | ✓ | ✓ |
+| `bossbar.setProgress` | ✅ | ✓ | ✓ |
+| `bossbar.setStyle` | ✅ | ✓ | ✓ |
+| `bossbar.setTitle` | ✅ | ✓ | ✓ |
+| `bossbar.setVisible` | ✅ | ✓ | ✓ |
 
 ## chunk.*（0/2）
 
@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（28 项 · 待统一处理）
+## 已知限制（29 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -417,6 +417,7 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:86` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:87` | 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:88` | 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:89` | BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

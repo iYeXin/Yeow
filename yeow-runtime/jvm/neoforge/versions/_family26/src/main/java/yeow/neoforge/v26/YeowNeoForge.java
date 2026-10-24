@@ -54,6 +54,7 @@ public final class YeowNeoForge {
             new V26ServerAccess(), mcOps, new V26Events(), commands);
         // 自定义 Inventory 的点击事件需要事件桥：装配完成后注入
         mcOps.setEventSink(runtime.events());
+        mcOps.setInstanceRegistry(runtime.core().instances());
 
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -93,4 +94,5 @@ public final class YeowNeoForge {
         runtime.onRegisterCommands();
     }
 }
+
 

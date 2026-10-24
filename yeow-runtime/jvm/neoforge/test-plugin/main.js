@@ -34,7 +34,7 @@ globalThis.__yeowLoadCbs = [() => {
         expect('world.getBlock', () => task('world.getBlock', { world: 'overworld', x: 0, y: 64, z: 0 }),
             (v) => v && typeof v.type === 'string' && v.type.indexOf('minecraft:') === 0);
         // 未实现的任务必须回明确的错误对象（不是静默 null / 假结果）
-        expect('unimplemented-task-errors', () => task('bossbar.create', { id: 'probe' }),
+        expect('unimplemented-task-errors', () => task('recipe.add', { id: 'probe', type: 'crafting' }),
             (v) => v && typeof v.err === 'string' && v.err.indexOf('Not implemented on neoforge') >= 0);
         // 世界信息（26.1：gamerules 在 level.getGameRules()；高度图取 MOTION_BLOCKING）
         const snapVal = task('world.snap', { world: 'world' });
@@ -118,6 +118,7 @@ globalThis.__yeowLoadCbs = [() => {
       }
     }, 1500);
 }];
+
 
 
 

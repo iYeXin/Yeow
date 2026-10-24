@@ -86,6 +86,7 @@ import java.util.UUID;
 // LIMITATION(26.1): 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。
 // LIMITATION(26.1): 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。
 // LIMITATION(26.1): 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。
+// LIMITATION(26.1): BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。
 final class V26McOps implements McOps {
 
     private static net.minecraft.server.MinecraftServer server() { return YeowNeoForge.server(); }
@@ -495,6 +496,119 @@ final class V26McOps implements McOps {
         m.put("gameRules", rules);
         m.put("border", worldBorder(world));
         return m;
+    }
+
+    // ── bossbar ──────────────────────────────────────────────────
+
+    record BossEntry(net.minecraft.server.level.ServerBossEvent bar, String plugin) {}
+
+    private final Map<String, BossEntry> bossbars = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile yeow.InstanceRegistry instances;
+
+    /** 由入口注入：JS 句柄 GC 回收时释放平台资源（bossbar / GUI）。 */
+    public void setInstanceRegistry(yeow.InstanceRegistry registry) { this.instances = registry; }
+
+    @Override public String bossbarCreate(String id, String title, String color, String style,
+                                          double progress, boolean visible, String plugin) {
+        if (id == null || id.isEmpty()) throw new IllegalArgumentException("BossBar id required");
+        var c = color == null || color.isEmpty() ? "PURPLE" : color.toUpperCase(java.util.Locale.ROOT);
+        var s = style == null || style.isEmpty() ? "SOLID" : style.toUpperCase(java.util.Locale.ROOT);
+        var bar = new net.minecraft.server.level.ServerBossEvent(
+            UUID.randomUUID(),
+            Component.literal(title == null ? "" : title),
+            net.minecraft.world.BossEvent.BossBarColor.valueOf(c),
+            overlay(s));
+        bar.setProgress((float) Math.max(0.0, Math.min(1.0, progress)));
+        bar.setVisible(visible);
+        bossbars.put(id, new BossEntry(bar, plugin));
+        var reg = instances;
+        if (reg != null) reg.register(id, () -> bossbarDestroy(id));
+        return id;
+    }
+
+    @Override public boolean bossbarDestroy(String id) {
+        var e = bossbars.remove(id);
+        if (e == null) return false;
+        e.bar().removeAllPlayers();
+        return true;
+    }
+
+    @Override public boolean bossbarSetTitle(String id, String title) {
+        bar(id).setName(Component.literal(title == null ? "" : title));
+        return true;
+    }
+
+    @Override public boolean bossbarSetProgress(String id, double progress) {
+        bar(id).setProgress((float) Math.max(0.0, Math.min(1.0, progress)));
+        return true;
+    }
+
+    @Override public boolean bossbarSetColor(String id, String color) {
+        bar(id).setColor(net.minecraft.world.BossEvent.BossBarColor.valueOf(
+            String.valueOf(color).toUpperCase(java.util.Locale.ROOT)));
+        return true;
+    }
+
+    @Override public boolean bossbarSetStyle(String id, String style) {
+        bar(id).setOverlay(overlay(String.valueOf(style).toUpperCase(java.util.Locale.ROOT)));
+        return true;
+    }
+
+    @Override public boolean bossbarSetVisible(String id, boolean visible) {
+        bar(id).setVisible(visible);
+        return true;
+    }
+
+    @Override public boolean bossbarAddPlayer(String id, UUID player) {
+        bar(id).addPlayer(requirePlayer(player));
+        return true;
+    }
+
+    @Override public boolean bossbarRemovePlayer(String id, UUID player) {
+        var pl = server().getPlayerList().getPlayer(player);
+        if (pl != null) bar(id).removePlayer(pl);
+        return true;
+    }
+
+    @Override public boolean bossbarRemoveAll(String id) {
+        bar(id).removeAllPlayers();
+        return true;
+    }
+
+    @Override public boolean bossbarSetFlag(String id, String flag, boolean value) {
+        var bar = bar(id);
+        switch (String.valueOf(flag).toUpperCase(java.util.Locale.ROOT)) {
+            case "DARKEN_SKY" -> bar.setDarkenScreen(value);
+            case "PLAY_BOSS_MUSIC" -> bar.setPlayBossMusic(value);
+            case "CREATE_FOG" -> bar.setCreateWorldFog(value);
+            default -> throw new IllegalArgumentException("Unknown bossbar flag: " + flag);
+        }
+        return true;
+    }
+
+    @Override public void bossbarDestroyAllOf(String plugin) {
+        for (var id : new ArrayList<>(bossbars.keySet())) {
+            var e = bossbars.get(id);
+            if (e != null && plugin.equals(e.plugin())) bossbarDestroy(id);
+        }
+    }
+
+    private net.minecraft.server.level.ServerBossEvent bar(String id) {
+        var e = bossbars.get(id);
+        if (e == null) throw new IllegalArgumentException("BossBar not found: " + id);
+        return e.bar();
+    }
+
+    /** SOLID → PROGRESS；SEGMENTED_N → NOTCHED_N。 */
+    private static net.minecraft.world.BossEvent.BossBarOverlay overlay(String style) {
+        return switch (style) {
+            case "SOLID", "PROGRESS" -> net.minecraft.world.BossEvent.BossBarOverlay.PROGRESS;
+            case "SEGMENTED_6", "NOTCHED_6" -> net.minecraft.world.BossEvent.BossBarOverlay.NOTCHED_6;
+            case "SEGMENTED_10", "NOTCHED_10" -> net.minecraft.world.BossEvent.BossBarOverlay.NOTCHED_10;
+            case "SEGMENTED_12", "NOTCHED_12" -> net.minecraft.world.BossEvent.BossBarOverlay.NOTCHED_12;
+            case "SEGMENTED_20", "NOTCHED_20" -> net.minecraft.world.BossEvent.BossBarOverlay.NOTCHED_20;
+            default -> throw new IllegalArgumentException("Unknown bossbar style: " + style);
+        };
     }
 
     // ── inventory ─────────────────────────────────────────────────
@@ -1597,6 +1711,8 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
 
 
 

@@ -204,6 +204,35 @@ public interface McOps {
     /** `world.createExplosion`：不产生掉落物语义由平台决定。 */
     boolean createExplosion(String world, double x, double y, double z, float power, boolean setFire, boolean breakBlocks);
 
+    // ── bossbar ──────────────────────────────────────────────────
+
+    String bossbarCreate(String id, String title, String color, String style, double progress,
+                         boolean visible, String plugin);
+
+    boolean bossbarDestroy(String id);
+
+    boolean bossbarSetTitle(String id, String title);
+
+    boolean bossbarSetProgress(String id, double progress);
+
+    boolean bossbarSetColor(String id, String color);
+
+    boolean bossbarSetStyle(String id, String style);
+
+    boolean bossbarSetVisible(String id, boolean visible);
+
+    boolean bossbarAddPlayer(String id, UUID player);
+
+    boolean bossbarRemovePlayer(String id, UUID player);
+
+    boolean bossbarRemoveAll(String id);
+
+    /** flag：DARKEN_SKY / PLAY_BOSS_MUSIC / CREATE_FOG。 */
+    boolean bossbarSetFlag(String id, String flag, boolean value);
+
+    /** 插件卸载/重载：销毁其名下全部 BossBar。 */
+    void bossbarDestroyAllOf(String plugin);
+
     // ── inventory（玩家物品栏 / 容器方块 / 自定义 GUI）──────────────
 
     /** 槽位物品；空槽返回 null。 */
@@ -412,6 +441,7 @@ public interface McOps {
     boolean setEntityTarget(UUID uuid, String targetUuid, String world,
                             Double x, Double y, Double z, Double speed);
 }
+
 
 
 

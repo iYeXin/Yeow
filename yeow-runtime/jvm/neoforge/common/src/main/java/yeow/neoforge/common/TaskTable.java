@@ -148,6 +148,23 @@ public final class TaskTable implements TaskExecutor {
                 yield answer != null ? answer : permissions.defaultAllows(node, uuid.toString());
             }
 
+            // ── bossbar ──────────────────────────────────────────────
+            case "bossbar.create" -> ops.bossbarCreate(str(p, "id"), str(p, "title"),
+                str(p, "color"), str(p, "style"),
+                p.has("progress") && !p.get("progress").isJsonNull() ? p.get("progress").getAsDouble() : 1.0,
+                boolOr(p, "visible", true), pluginOf(p));
+            case "bossbar.destroy" -> ops.bossbarDestroy(str(p, "id"));
+            case "bossbar.setTitle" -> ops.bossbarSetTitle(str(p, "id"), str(p, "title"));
+            case "bossbar.setProgress" -> ops.bossbarSetProgress(str(p, "id"), p.get("progress").getAsDouble());
+            case "bossbar.setColor" -> ops.bossbarSetColor(str(p, "id"), str(p, "color"));
+            case "bossbar.setStyle" -> ops.bossbarSetStyle(str(p, "id"), str(p, "style"));
+            case "bossbar.setVisible" -> ops.bossbarSetVisible(str(p, "id"), p.get("visible").getAsBoolean());
+            case "bossbar.addPlayer" -> ops.bossbarAddPlayer(str(p, "id"), requireUuid(p));
+            case "bossbar.removePlayer" -> ops.bossbarRemovePlayer(str(p, "id"), requireUuid(p));
+            case "bossbar.removeAll" -> ops.bossbarRemoveAll(str(p, "id"));
+            case "bossbar.addFlag" -> ops.bossbarSetFlag(str(p, "id"), str(p, "flag"), true);
+            case "bossbar.removeFlag" -> ops.bossbarSetFlag(str(p, "id"), str(p, "flag"), false);
+
             // ── inventory ────────────────────────────────────────────
             case "inventory.getItem" -> ops.invGetItem(invTarget(p), p.get("slot").getAsInt());
             case "inventory.setItem" -> ops.invSetItem(invTarget(p), p.get("slot").getAsInt(), itemSpec(p, "item"));
@@ -510,6 +527,7 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+
 
 
 

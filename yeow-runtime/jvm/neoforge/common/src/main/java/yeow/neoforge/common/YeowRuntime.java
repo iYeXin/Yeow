@@ -90,6 +90,7 @@ public final class YeowRuntime {
         permissions.unsubscribeAll(pluginName);
         commands.unregisterAll(pluginName);
         ops.invDestroyAllOf(pluginName);
+        ops.bossbarDestroyAllOf(pluginName);
         Logging.logger().info("purged platform resources for " + pluginName);
     }
 
@@ -110,4 +111,5 @@ public final class YeowRuntime {
     /** 供诊断（未实现任务列表等）。 */
     public TaskTable tasks() { return tasks; }
 }
+
 
