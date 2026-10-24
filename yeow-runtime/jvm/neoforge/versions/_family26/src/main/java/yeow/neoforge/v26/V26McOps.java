@@ -1,15 +1,25 @@
 package yeow.neoforge.v26;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.levelgen.Heightmap;
 import yeow.neoforge.common.McOps;
 
 import java.util.ArrayList;
@@ -24,8 +34,10 @@ import java.util.UUID;
  * <p>返回形状必须与 Paper/Folia 同名任务一致（`yeow-api` 按同一套字段解析）。
  * 升级 MC 行时，编译错误基本都落在本文件 + {@link V26Events}。
  *
- * <p>26.1 的两处 API 变化：`ResourceLocation` → `Identifier`；世界时间 → WorldClock
- * （读 `Level#getOverworldClockTime`，写 `ServerClockManager#setTotalTicks`）。
+ * <p>26.1 的几处 API 变化：`ResourceLocation` → `Identifier`；世界时间是 WorldClock
+ * （读 `Level#getOverworldClockTime`，写 `ServerClockManager#setTotalTicks`）；
+ * 游戏规则是 `world.level.gamerules.GameRules`（`availableRules()` / `get` / `set`）；
+ * 天气状态在 `WeatherData` 上。
  */
 final class V26McOps implements McOps {
 
@@ -46,6 +58,12 @@ final class V26McOps implements McOps {
 
     @Override public Object tps() { return null; } // 与 Folia 一致：没有全局 TPS，插件自行降级
 
+    @Override public List<String> blockTypes() {
+        var out = new ArrayList<String>();
+        for (var id : BuiltInRegistries.BLOCK.keySet()) out.add(id.toString());
+        return out;
+    }
+
     // ── player ─────────────────────────────────────────────────────
 
     @Override public Map<String, Object> playerByUuid(UUID uuid) {
@@ -65,25 +83,187 @@ final class V26McOps implements McOps {
     }
 
     @Override public boolean sendMessage(UUID uuid, String message) {
-        var pl = requirePlayer(uuid);
-        pl.sendSystemMessage(Component.literal(message == null ? "" : message));
+        requirePlayer(uuid).sendSystemMessage(Component.literal(message == null ? "" : message));
         return true;
     }
 
-    @Override public Map<String, Object> playerLocation(UUID uuid) {
-        var pl = requirePlayer(uuid);
-        var m = new LinkedHashMap<String, Object>();
-        m.put("x", pl.getX()); m.put("y", pl.getY()); m.put("z", pl.getZ());
-        m.put("yaw", (double) pl.getYRot()); m.put("pitch", (double) pl.getXRot());
-        m.put("world", levelName(pl.level()));
-        return m;
-    }
+    @Override public Map<String, Object> playerLocation(UUID uuid) { return loc(requirePlayer(uuid)); }
 
     @Override public Double playerHealth(UUID uuid) { return (double) requirePlayer(uuid).getHealth(); }
 
     @Override public boolean setPlayerHealth(UUID uuid, double health) {
         requirePlayer(uuid).setHealth((float) health);
         return true;
+    }
+
+    @Override public int playerPing(UUID uuid) { return requirePlayer(uuid).connection.latency(); }
+
+    @Override public String playerGamemode(UUID uuid) { return requirePlayer(uuid).gameMode().getName(); }
+
+    @Override public boolean setPlayerGamemode(UUID uuid, String value) {
+        var gt = GameType.valueOf(String.valueOf(value).toUpperCase(java.util.Locale.ROOT));
+        requirePlayer(uuid).setGameMode(gt);
+        return true;
+    }
+
+    @Override public int playerFood(UUID uuid) { return requirePlayer(uuid).getFoodData().getFoodLevel(); }
+
+    @Override public boolean setPlayerFood(UUID uuid, int value) {
+        requirePlayer(uuid).getFoodData().setFoodLevel(value);
+        return true;
+    }
+
+    @Override public double playerSaturation(UUID uuid) { return requirePlayer(uuid).getFoodData().getSaturationLevel(); }
+
+    @Override public double playerExp(UUID uuid) { return requirePlayer(uuid).experienceProgress; }
+
+    @Override public boolean setPlayerExp(UUID uuid, double value) {
+        requirePlayer(uuid).experienceProgress = (float) value;
+        return true;
+    }
+
+    @Override public int playerLevel(UUID uuid) { return requirePlayer(uuid).experienceLevel; }
+
+    @Override public boolean setPlayerLevel(UUID uuid, int value) {
+        requirePlayer(uuid).experienceLevel = value;
+        return true;
+    }
+
+    @Override public int playerTotalExperience(UUID uuid) { return requirePlayer(uuid).totalExperience; }
+
+    @Override public boolean givePlayerExperience(UUID uuid, int amount) {
+        requirePlayer(uuid).giveExperiencePoints(amount);
+        return true;
+    }
+
+    @Override public double playerWalkSpeed(UUID uuid) { return requirePlayer(uuid).getAbilities().getWalkingSpeed(); }
+
+    @Override public boolean setPlayerWalkSpeed(UUID uuid, double value) {
+        var pl = requirePlayer(uuid);
+        pl.getAbilities().setWalkingSpeed((float) value);
+        pl.onUpdateAbilities();
+        return true;
+    }
+
+    @Override public double playerFlySpeed(UUID uuid) { return requirePlayer(uuid).getAbilities().getFlyingSpeed(); }
+
+    @Override public boolean setPlayerFlySpeed(UUID uuid, double value) {
+        var pl = requirePlayer(uuid);
+        pl.getAbilities().setFlyingSpeed((float) value);
+        pl.onUpdateAbilities();
+        return true;
+    }
+
+    @Override public boolean playerAllowFlight(UUID uuid) { return requirePlayer(uuid).getAbilities().mayfly; }
+
+    @Override public boolean setPlayerAllowFlight(UUID uuid, boolean value) {
+        var pl = requirePlayer(uuid);
+        pl.getAbilities().mayfly = value;
+        pl.onUpdateAbilities();
+        return true;
+    }
+
+    @Override public boolean playerFlying(UUID uuid) { return requirePlayer(uuid).getAbilities().flying; }
+
+    @Override public boolean setPlayerFlying(UUID uuid, boolean value) {
+        var pl = requirePlayer(uuid);
+        pl.getAbilities().flying = value;
+        pl.onUpdateAbilities();
+        return true;
+    }
+
+    @Override public String playerDisplayName(UUID uuid) { return requirePlayer(uuid).getDisplayName().getString(); }
+
+    @Override public boolean setPlayerDisplayName(UUID uuid, String value) {
+        requirePlayer(uuid).setCustomName(value == null ? null : Component.literal(value));
+        return true;
+    }
+
+    @Override public boolean playerSneaking(UUID uuid) { return requirePlayer(uuid).isShiftKeyDown(); }
+
+    @Override public boolean playerSprinting(UUID uuid) { return requirePlayer(uuid).isSprinting(); }
+
+    @Override public String playerWorld(UUID uuid) { return levelName(requirePlayer(uuid).level()); }
+
+    @Override public boolean teleportPlayer(UUID uuid, String world, double x, double y, double z, double yaw, double pitch) {
+        var pl = requirePlayer(uuid);
+        var lvl = world == null || world.isEmpty() ? (ServerLevel) pl.level() : level(world);
+        pl.teleportTo(lvl, x, y, z, java.util.Set.of(), (float) yaw, (float) pitch, true);
+        return true;
+    }
+
+    @Override public boolean performPlayerCommand(UUID uuid, String command) {
+        var pl = requirePlayer(uuid);
+        var src = pl.createCommandSourceStack();
+        try {
+            // 26.1 的 `Commands.performPrefixedCommand` 返回 void（未知命令只发给 source），
+            // 直接走 dispatcher 才能拿到成功/失败；与 Bukkit `performCommand` 的 boolean 语义一致。
+            server().getCommands().getDispatcher()
+                .execute(command.startsWith("/") ? command.substring(1) : command, src);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override public boolean kickPlayer(UUID uuid, String reason) {
+        requirePlayer(uuid).connection.disconnect(Component.literal(reason == null ? "" : reason));
+        return true;
+    }
+
+    @Override public Map<String, Object> playerBedLocation(UUID uuid) {
+        var pl = requirePlayer(uuid);
+        var cfg = pl.getRespawnConfig();
+        if (cfg == null) return null;
+        var rd = cfg.respawnData();
+        var pos = rd.pos();
+        var m = new LinkedHashMap<String, Object>();
+        m.put("x", pos.getX() + 0.5); m.put("y", (double) pos.getY()); m.put("z", pos.getZ() + 0.5);
+        m.put("yaw", 0.0); m.put("pitch", 0.0);
+        var lvl = server().getLevel(rd.dimension());
+        m.put("world", lvl != null ? levelName(lvl) : rd.dimension().identifier().getPath());
+        return m;
+    }
+
+    @Override public Map<String, Object> playerMainHand(UUID uuid) { return itemMap(requirePlayer(uuid).getMainHandItem()); }
+
+    @Override public boolean setPlayerMainHand(UUID uuid, String type, int amount, Map<String, Object> meta) {
+        requirePlayer(uuid).setItemInHand(InteractionHand.MAIN_HAND, buildItem(type, amount, meta));
+        return true;
+    }
+
+    @Override public Map<String, Object> playerOffHand(UUID uuid) { return itemMap(requirePlayer(uuid).getOffhandItem()); }
+
+    @Override public boolean setPlayerOffHand(UUID uuid, String type, int amount, Map<String, Object> meta) {
+        requirePlayer(uuid).setItemInHand(InteractionHand.OFF_HAND, buildItem(type, amount, meta));
+        return true;
+    }
+
+    @Override public Map<String, Object> playerSnapshot(UUID uuid) {
+        var pl = requirePlayer(uuid);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("uuid", pl.getUUID().toString());
+        putEntityFields(m, pl);
+        m.put("online", !pl.hasDisconnected());
+        m.put("ping", pl.connection.latency());
+        m.put("gamemode", pl.gameMode().getName());
+        m.put("food", pl.getFoodData().getFoodLevel());
+        m.put("saturation", (double) pl.getFoodData().getSaturationLevel());
+        m.put("exp", (double) pl.experienceProgress);
+        m.put("level", pl.experienceLevel);
+        m.put("totalExperience", pl.totalExperience);
+        m.put("isOp", pl.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER));
+        m.put("allowFlight", pl.getAbilities().mayfly);
+        m.put("isFlying", pl.getAbilities().flying);
+        m.put("isSneaking", pl.isShiftKeyDown());
+        m.put("isSprinting", pl.isSprinting());
+        m.put("walkSpeed", (double) pl.getAbilities().getWalkingSpeed());
+        m.put("flySpeed", (double) pl.getAbilities().getFlyingSpeed());
+        m.put("displayName", pl.getDisplayName().getString());
+        m.put("bedLocation", playerBedLocation(uuid));
+        m.put("mainHand", itemMap(pl.getMainHandItem()));
+        m.put("offHand", itemMap(pl.getOffhandItem()));
+        return m;
     }
 
     // ── world ──────────────────────────────────────────────────────
@@ -95,8 +275,7 @@ final class V26McOps implements McOps {
         var m = new LinkedHashMap<String, Object>();
         m.put("type", BuiltInRegistries.BLOCK.getKey(st.getBlock()).toString());
         m.put("x", x); m.put("y", y); m.put("z", z);
-        // PoC：方块属性（BlockState 的 property map）暂不展开，形状保持
-        m.put("state", Map.of());
+        m.put("state", Map.of()); // PoC：方块属性 map 暂不展开，形状保持
         m.put("world", levelName(lvl));
         return m;
     }
@@ -147,7 +326,233 @@ final class V26McOps implements McOps {
         return out;
     }
 
+    @Override public String worldEnvironment(String world) {
+        return switch (rawLevelName(level(world))) {
+            case "the_nether" -> "NETHER";
+            case "the_end" -> "THE_END";
+            default -> "NORMAL";
+        };
+    }
+
+    @Override public int highestBlockY(String world, int x, int z) {
+        var lvl = level(world);
+        // 未加载的区块高度图会返回 minY：先取一次区块（加载/生成），再读高度图
+        lvl.getChunk(x >> 4, z >> 4);
+        int y = lvl.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
+        return Math.max(y, lvl.getMinY());
+    }
+
+    @Override public long worldSeed(String world) { return level(world).getSeed(); }
+
+    @Override public List<String> worldGameRules(String world) {
+        // 26.1 的 GameRule.id() 是 snake_case（advance_time）；Paper 出参是 camelCase（advanceTime）
+        return level(world).getGameRules().availableRules().map(r -> camel(r.id())).toList();
+    }
+
+    /** snake_case → camelCase（advance_time → advanceTime），与 Paper 的 gameRuleCamel 同口径。 */
+    private static String camel(String id) {
+        if (id.indexOf('_') < 0) return id; // 已是 camelCase / 单词 id
+        var parts = id.toLowerCase(java.util.Locale.ROOT).split("_");
+        var sb = new StringBuilder(parts[0]);
+        for (int i = 1; i < parts.length; i++) {
+            if (parts[i].isEmpty()) continue;
+            sb.append(Character.toUpperCase(parts[i].charAt(0))).append(parts[i].substring(1));
+        }
+        return sb.toString();
+    }
+
+    @Override public Object worldGameRule(String world, String rule) {
+        var lvl = level(world);
+        var r = findRule(lvl, rule);
+        return r != null ? lvl.getGameRules().get(r) : null;
+    }
+
+    @Override @SuppressWarnings({"unchecked", "rawtypes"})
+    public boolean setWorldGameRule(String world, String rule, Object value) {
+        var lvl = level(world);
+        var r = findRule(lvl, rule);
+        if (r == null) return false;
+        Object typed = coerce(r, value);
+        if (typed != null) lvl.getGameRules().set((GameRule) r, typed, lvl.getServer());
+        return true;
+    }
+
+    @Override public Map<String, Object> worldBorder(String world) {
+        var b = level(world).getWorldBorder();
+        var m = new LinkedHashMap<String, Object>();
+        m.put("centerX", b.getCenterX());
+        m.put("centerZ", b.getCenterZ());
+        m.put("size", b.getSize());
+        m.put("damageAmount", b.getDamagePerBlock());
+        m.put("damageBuffer", b.getSafeZone());
+        m.put("warningDistance", b.getWarningBlocks());
+        m.put("warningTime", b.getWarningTime());
+        return m;
+    }
+
+    @Override public String worldDifficulty(String world) {
+        return level(world).getLevelData().getDifficulty().name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override public boolean setWorldDifficulty(String world, String value) {
+        var d = Difficulty.valueOf(String.valueOf(value).toUpperCase(java.util.Locale.ROOT));
+        server().setDifficulty(d, true);
+        return true;
+    }
+
+    @Override public boolean worldStorm(String world) { return level(world).isRaining(); }
+
+    @Override public boolean setWorldStorm(String world, boolean value) {
+        level(world).getWeatherData().setRaining(value);
+        return true;
+    }
+
+    @Override public boolean worldThundering(String world) { return level(world).isThundering(); }
+
+    @Override public boolean setWorldThundering(String world, boolean value) {
+        level(world).getWeatherData().setThundering(value);
+        return true;
+    }
+
+    @Override public Map<String, Object> worldSpawnLocation(String world) {
+        var lvl = level(world);
+        var rd = lvl.getRespawnData();
+        var pos = rd.pos();
+        var m = new LinkedHashMap<String, Object>();
+        m.put("x", pos.getX() + 0.5); m.put("y", (double) pos.getY()); m.put("z", pos.getZ() + 0.5);
+        m.put("yaw", 0.0); m.put("pitch", 0.0);
+        m.put("world", levelName(lvl));
+        return m;
+    }
+
+    @Override public Map<String, Object> worldSnapshot(String world) {
+        var lvl = level(world);
+        var m = new LinkedHashMap<String, Object>();
+        m.put("name", levelName(lvl));
+        m.put("time", lvl.getOverworldClockTime());
+        m.put("fullTime", lvl.getGameTime());
+        m.put("storm", lvl.isRaining());
+        m.put("thundering", lvl.isThundering());
+        m.put("difficulty", worldDifficulty(world));
+        m.put("spawnLocation", worldSpawnLocation(world));
+        m.put("seed", lvl.getSeed());
+        m.put("environment", worldEnvironment(world));
+        m.put("worldType", null); // 26.x 没有 Bukkit WorldType 对应物
+        var rules = new LinkedHashMap<String, Object>();
+        var gr = lvl.getGameRules();
+        // Paper 的快照把规则值统一成字符串（`WorldSnapshot.gameRule()` 的返回类型是 string）
+        for (var r : gr.availableRules().toList()) rules.put(camel(r.id()), String.valueOf(gr.get(r)));
+        m.put("gameRules", rules);
+        m.put("border", worldBorder(world));
+        return m;
+    }
+
     // ── 解析辅助 ───────────────────────────────────────────────────
+
+    private static Map<String, Object> loc(net.minecraft.world.entity.Entity e) {
+        var m = new LinkedHashMap<String, Object>();
+        m.put("x", e.getX()); m.put("y", e.getY()); m.put("z", e.getZ());
+        m.put("yaw", (double) e.getYRot()); m.put("pitch", (double) e.getXRot());
+        m.put("world", levelName(e.level()));
+        return m;
+    }
+
+    /** 实体公共字段（与 Paper 的 `TaskValues.putEntityFields` 逐字段一致）。 */
+    private static void putEntityFields(Map<String, Object> m, net.minecraft.world.entity.Entity e) {
+        m.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString());
+        m.put("name", e.getName().getString());
+        m.put("customName", e.getCustomName() != null ? e.getCustomName().getString() : "");
+        m.put("world", levelName(e.level()));
+        m.put("location", loc(e));
+        m.put("isGlowing", e.isCurrentlyGlowing());
+        m.put("isInvulnerable", e.isInvulnerable());
+        m.put("isSilent", e.isSilent());
+        m.put("hasGravity", !e.isNoGravity());
+        m.put("passengers", e.getPassengers().stream().map(x -> x.getUUID().toString()).toList());
+        var v = e.getVehicle();
+        m.put("vehicle", v != null ? v.getUUID().toString() : null);
+        var b = e.getBoundingBox();
+        var box = new LinkedHashMap<String, Object>();
+        box.put("minX", b.minX); box.put("minY", b.minY); box.put("minZ", b.minZ);
+        box.put("maxX", b.maxX); box.put("maxY", b.maxY); box.put("maxZ", b.maxZ);
+        m.put("boundingBox", box);
+        var vel = e.getDeltaMovement();
+        m.put("velocity", Map.of("x", vel.x, "y", vel.y, "z", vel.z));
+        m.put("fireTicks", e.getRemainingFireTicks());
+        m.put("ticksLived", e.tickCount);
+        m.put("isOnGround", e.onGround());
+        if (e instanceof net.minecraft.world.entity.LivingEntity le) {
+            m.put("health", (double) le.getHealth());
+            m.put("maxHealth", (double) le.getMaxHealth());
+            m.put("isDead", le.isDeadOrDying());
+        }
+    }
+
+    /** 物品 → `{type, amount, meta?}`；空手/空气返回 null。 */
+    private static Map<String, Object> itemMap(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getItem() == Items.AIR) return null;
+        var m = new LinkedHashMap<String, Object>();
+        m.put("type", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        m.put("amount", stack.getCount());
+        var meta = new LinkedHashMap<String, Object>();
+        var name = stack.get(DataComponents.CUSTOM_NAME);
+        if (name != null) meta.put("displayName", name.getString());
+        var lore = stack.get(DataComponents.LORE);
+        if (lore != null) meta.put("lore", lore.lines().stream().map(Component::getString).toList());
+        var dmg = stack.get(DataComponents.DAMAGE);
+        if (dmg != null) meta.put("damage", dmg);
+        if (stack.has(DataComponents.UNBREAKABLE)) meta.put("unbreakable", true);
+        if (!meta.isEmpty()) m.put("meta", meta);
+        return m;
+    }
+
+    /** type/amount/meta → ItemStack；type 为空/air → 空气。meta 支持 displayName/lore/damage。 */
+    private static ItemStack buildItem(String type, int amount, Map<String, Object> meta) {
+        if (type == null || type.isEmpty()) return ItemStack.EMPTY;
+        var id = Identifier.tryParse(type);
+        if (id == null) throw new IllegalArgumentException("Invalid item id: " + type);
+        Item item = BuiltInRegistries.ITEM.getValue(id);
+        if (item == null || item == Items.AIR) {
+            if (!"minecraft:air".equals(id.toString())) throw new IllegalArgumentException("Unknown item type: " + type);
+            return ItemStack.EMPTY;
+        }
+        var stack = new ItemStack(item, Math.max(1, amount));
+        if (meta != null) {
+            if (meta.get("displayName") instanceof String s) stack.set(DataComponents.CUSTOM_NAME, Component.literal(s));
+            if (meta.get("lore") instanceof List<?> lore) {
+                var lines = new ArrayList<Component>(lore.size());
+                for (var l : lore) lines.add(Component.literal(String.valueOf(l)));
+                stack.set(DataComponents.LORE, new ItemLore(lines));
+            }
+            if (meta.get("damage") instanceof Number n) stack.set(DataComponents.DAMAGE, n.intValue());
+        }
+        return stack;
+    }
+
+    private static GameRule<?> findRule(ServerLevel lvl, String rule) {
+        if (rule == null) return null;
+        var wanted = rule.replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        for (var r : lvl.getGameRules().availableRules().toList()) {
+            if (r.id().replace("_", "").equalsIgnoreCase(wanted)) return r;
+        }
+        return null;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object coerce(GameRule<?> rule, Object value) {
+        var cls = rule.valueClass();
+        if (cls == Boolean.class) {
+            return value instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(value));
+        }
+        if (cls == Integer.class) {
+            return value instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(value).trim());
+        }
+        if (cls == Double.class) {
+            return value instanceof Number n ? n.doubleValue() : Double.parseDouble(String.valueOf(value).trim());
+        }
+        var parsed = ((GameRule) rule).deserialize(String.valueOf(value));
+        return parsed.result().orElse(null);
+    }
 
     private static Map<String, Object> playerMap(ServerPlayer pl) {
         return Map.of("uuid", pl.getUUID().toString(), "name", playerName(pl));
@@ -192,3 +597,10 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
+
+
+
+
+
+

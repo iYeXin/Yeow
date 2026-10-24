@@ -143,6 +143,19 @@
   放在 `<gameDir>/yeow/` 并由启动扫描加载；数据根与 `runtime/config.yml` 也在该目录。
 - **平台适配**：版本层 5 个文件（入口 / `ServerAccess` / `McOps` / `Events` / `Commands` + log4j sink）；
   其余全在 common（`SchedulerCore` / `EventDispatcher` / `PermissionModel` / `CommandBridge` / `TaskTable`）。
+- **任务面扩展（26.x）**：`world.*` 补 `snap`/`getEnvironment`/`getHighestBlockY`/`getSeed`/`getGameRules`/
+  `getGameRule`/`setGameRule`/`getBorder`/`getDifficulty`/`setDifficulty`/`getStorm`/`setStorm`/
+  `getThundering`/`setThundering`/`getSpawnLocation`；`player.*` 补 `snap`/`getPing`/`getGamemode`/
+  `setGamemode`/`getFood`/`setFood`/`getSaturation`/`getExp`/`setExp`/`getLevel`/`setLevel`/
+  `getTotalExperience`/`giveExp`/`getWalkSpeed`/`setWalkSpeed`/`getFlySpeed`/`setFlySpeed`/
+  `getAllowFlight`/`setAllowFlight`/`getFlying`/`setFlying`/`getDisplayName`/`setDisplayName`/
+  `isSneaking`/`isSprinting`/`getBedLocation`/`teleport`/`performCommand`/`kick`/`getItemInMainHand`/
+  `setItemInMainHand`/`getItemInOffHand`/`setItemInOffHand`；`server.getBlocks`。口径与 Paper 对齐：
+  game rule 出参 **camelCase**（26.1 的 `GameRule.id()` 是 snake_case）、快照里的规则值统一成**字符串**、
+  `getHighestBlockY` 先取区块（未加载区块的高度图返回 minY）、物品映射 `type/amount` +
+  `displayName/lore/damage/unbreakable`。顺带修了 `player.get` 的 `identifier` 未先按 UUID 解析
+  （`Player.get(uuid)` 取不到）与 `performCommand`（26.1 的 `performPrefixedCommand` 返回 void，
+  改走 dispatcher 才能拿到成功/失败）。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
@@ -159,6 +172,8 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），剩余失败集中在未实现的
+  `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar` 与事件覆盖。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
   触发假的 `scheduler.saturated`（e2e 实测暴露）。

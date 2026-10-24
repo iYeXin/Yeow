@@ -95,8 +95,10 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
   需要补齐时用 NeoForge 原生 RCON 实现 `command()` 即可，套件核心不用改。
 - **版本映射**：`--mc-version=26.1.2` → MC 行 `26.1`（适配器取 `主.次`）；已配置 `26.1 / 26.2 / 26.3`。
 - **预期结果（PoC）**：插件只有一小部分任务/事件，未实现的返回 `Not implemented on neoforge`，
-  因此大量断言如实失败；实测首跑 **69 passed / 67 failed**，补两处兼容（`world.get`、Bukkit 世界名别名、
-  权限默认值透传）后 **72 passed / 64 failed**（143s，两个插件均上报）。**不以通过率为目标**，
+  因此大量断言如实失败；实测首跑 **69 passed / 67 failed**，补兼容（`world.get`、Bukkit 世界名别名、
+  权限默认值透传）后 **72 passed / 64 failed**；再补 `world.*`/`player.*` 任务面后
+  **85 passed / 49 failed**（162s，两个插件均上报）。剩余失败集中在未实现的 `entity.*`/`inventory.*`/
+  `pdc`/`scoreboard`/`bossbar` 与事件覆盖。**不以通过率为目标**，
   这条适配器的价值是"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
 
 > 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
@@ -555,3 +557,4 @@ npx -p typescript tsc --noEmit -p tests/e2e/plugins/e2e-tests
 `default` 占位值）带进旧版服务端，实测 Paper 1.19.4 会因此在启动阶段抛 `NumberFormatException` 直接退出；
 隔离后同时消除了并发运行争抢同一目录（`yeow-runtime.jar` EPERM）的问题。
 注意：**某个版本首次运行时**该目录为空，世界会重新生成，整体耗时更长（世界每次运行都会重建）。实体/事件断言已改为**按地形择地 + 自适应等待**（见「服务端支持范围」第 3 条），不再依赖硬编码高度或固定的"复跑即稳定"。
+

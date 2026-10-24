@@ -34,8 +34,25 @@ globalThis.__yeowLoadCbs = [() => {
         expect('world.getBlock', () => task('world.getBlock', { world: 'overworld', x: 0, y: 64, z: 0 }),
             (v) => v && typeof v.type === 'string' && v.type.indexOf('minecraft:') === 0);
         // 未实现的任务必须回明确的错误对象（不是静默 null / 假结果）
-        expect('unimplemented-task-errors', () => task('world.getSpawnLocation', { world: 'overworld' }),
+        expect('unimplemented-task-errors', () => task('entity.get', { uuid: '00000000-0000-0000-0000-000000000000' }),
             (v) => v && typeof v.err === 'string' && v.err.indexOf('Not implemented on neoforge') >= 0);
+        // 世界信息（26.1：gamerules 在 level.getGameRules()；高度图取 MOTION_BLOCKING）
+        const snapVal = task('world.snap', { world: 'world' });
+        log('world.snap = ' + JSON.stringify(snapVal && { name: snapVal.name, seed: snapVal.seed,
+            rulesType: typeof snapVal.gameRules, ruleKeys: snapVal.gameRules && Object.keys(snapVal.gameRules).slice(0, 3),
+            border: !!snapVal.border, environment: snapVal.environment }));
+        const hb = task('world.getHighestBlockY', { world: 'world', x: 0, z: 0 });
+        log('world.getHighestBlockY = ' + JSON.stringify(hb) + ' (' + typeof hb + ')');
+        const gr = task('world.getGameRules', { world: 'world' });
+        log('world.getGameRules = ' + JSON.stringify(Array.isArray(gr) ? gr.slice(0, 5) : gr));
+        expect('world.snap', () => task('world.snap', { world: 'world' }),
+            (v) => v && v.name === 'world' && typeof v.seed === 'number' && v.gameRules && typeof v.gameRules === 'object');
+        expect('world.getHighestBlockY', () => task('world.getHighestBlockY', { world: 'world', x: 0, z: 0 }),
+            (v) => typeof v === 'number' && v >= -64);
+        expect('world.getGameRules', () => task('world.getGameRules', { world: 'world' }),
+            (v) => Array.isArray(v) && v.length > 0 && v.some((r) => r === 'advanceTime'));
+        expect('world.getBorder', () => task('world.getBorder', { world: 'world' }),
+            (v) => v && typeof v.size === 'number' && typeof v.centerX === 'number');
 
         // 26.1 的世界时间（WorldClock）：证明"暂时不做的能力也有可落地路径"（不是死路）
         expect('world.getTime', () => task('world.getTime'), (v) => typeof v === 'number');
@@ -101,4 +118,8 @@ globalThis.__yeowLoadCbs = [() => {
       }
     }, 1500);
 }];
+
+
+
+
 

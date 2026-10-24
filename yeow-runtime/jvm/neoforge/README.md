@@ -117,7 +117,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 | --- | --- |
 | 平台桥 | 数据目录 `<gameDir>/yeow`、游戏线程、JUL→log4j、卸载清理、命令树同步 |
 | 调度器 | 三级优先级队列，每 tick 预算消费；事件/补全自旋排空；Profile 插桩；插件卸载清理 |
-| 任务 | `server.*`（version/maxPlayers/motd/broadcast/tps）、`player.*`（get/getAll/sendMessage/getLocation/getHealth/setHealth/isOnline/hasPermission）、`world.*`（getBlock/setBlock/getTime/setTime） |
+| 任务 | `server.*`（version/maxPlayers/motd/broadcast/tps/getBlocks）；`player.*`（get/getAll/snap/sendMessage/getLocation/getWorld/getHealth/setHealth/getPing/getGamemode/setGamemode/getFood/setFood/getSaturation/getExp/setExp/getLevel/setLevel/getTotalExperience/giveExp/getWalkSpeed/setWalkSpeed/getFlySpeed/setFlySpeed/getAllowFlight/setAllowFlight/getFlying/setFlying/getDisplayName/setDisplayName/isSneaking/isSprinting/getBedLocation/teleport/performCommand/kick/getItemInMainHand/setItemInMainHand/getItemInOffHand/setItemInOffHand/isOnline/hasPermission）；`world.*`（get/getAll/snap/getBlock/setBlock/getTime/setTime/getEnvironment/getHighestBlockY/getSeed/getGameRules/getGameRule/setGameRule/getBorder/getDifficulty/setDifficulty/getStorm/setStorm/getThundering/setThundering/getSpawnLocation） |
 | 事件 | `playerJoin` / `playerQuit` / `blockBreak`（可取消）；拦截 + 只读订阅 |
 | 命令 | `command.register/unregisterAll/dispatch/tabComplete` + `/yeow` |
 | 权限 | `permission.register/subscribeCheck/unsubscribeCheck/complete`；`player.hasPermission` 与命令执行共用 |
@@ -135,8 +135,13 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 - 未实现的任务返回明确错误（`Not implemented on neoforge: <type>`），绝不静默 null/假结果。
 - 每个暂缺能力都要有可落地映射（例：世界时间用 WorldClock；插件命令用 Brigadier）。
-- 尚未实现（都有映射路径，属工作量）：`entity.*`、`player.*` 其余读写、`inventory`/`scoreboard`/`pdc`/
-  `bossbar`/`recipe`/`service.registerNative`、`world` 其余查询（天气/边界/区块）、`server.setMotd`。
+- 尚未实现（都有映射路径，属工作量）：`entity.*`、`inventory.*`、`pdc`/`scoreboard`/`bossbar`/`recipe`/
+  `service.registerNative`、`player` 的 `playSound`/`sendTitle`/`sendActionBar`/`setPlayerListName`
+  （26.1 的 tab 列表名没有对应 setter，需要换映射）、`world` 的区块/实体查询、`world.setBorder*`、
+  `server.setMotd`；事件侧还差 chat / interact / drop / inventory / sneak / 移动类。
+- 口径说明：`world.getGameRules` 出参是 **camelCase**（26.1 的 `GameRule.id()` 是 snake_case，已转换），
+  `getGameRule/setGameRule` 两种写法都接受；`world.getHighestBlockY` 先取区块再读高度图
+  （未加载区块的高度图会返回 minY）；物品只映射 `type/amount` 与 `displayName/lore/damage/unbreakable`。
 
 ## 26.1 的变化与坑
 
@@ -152,8 +157,11 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 - `gradle :versions:26.1:build` / `26.2` / `26.3` 全部成功；三个版本**共用同一份**
   `_family26` 源码（0 Java 改动即通过编译）——分层成立。
-- 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过（任务往返、未实现任务错误、
-  世界时间读/写/回读、命令注册 + 控制台派发、事件订阅），命令载荷与 Paper 同形。
+- 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过；任务面扩展后 26.1 冒烟 **16/16**
+  （新增 `world.snap` / `getHighestBlockY` / `getGameRules` / `getBorder` 断言），命令载荷与 Paper 同形。
+- `full-neoforge` e2e：**85 passed / 49 failed**（162s）。剩余失败集中在未实现的 
+  `entity.*` / `inventory.*` / `pdc` / `scoreboard` / `bossbar` 与事件覆盖（伤害/死亡/移动/聊天/
+  交互/丢弃/背包/潜行等），以及 `player.setPlayerListName` / `player.performCommand`（待查）。
 - 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
   含 core/common 类（26.3：common 25 + 版本层 7）、QuickJS 原生库、`META-INF/neoforge.mods.toml`
   （版本范围锁到各自 MC 行，如 26.3 → `[26.3,26.4)`）。
@@ -176,3 +184,4 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+

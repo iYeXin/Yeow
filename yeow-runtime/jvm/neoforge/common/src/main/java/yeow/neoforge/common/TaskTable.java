@@ -91,14 +91,51 @@ public final class TaskTable implements TaskExecutor {
             case "server.getMotd" -> ops.motd();
             case "server.getTps" -> ops.tps();
             case "server.broadcast" -> ops.broadcast(text(p.get("message")));
+            case "server.getBlocks" -> ops.blockTypes();
 
             // ── player ───────────────────────────────────────────────
             case "player.get" -> resolvePlayer(p);
             case "player.getAll" -> ops.allPlayers();
+            case "player.snap" -> ops.playerSnapshot(requireUuid(p));
             case "player.sendMessage" -> ops.sendMessage(requireUuid(p), text(p.get("message")));
             case "player.getLocation" -> ops.playerLocation(requireUuid(p));
+            case "player.getWorld" -> ops.playerWorld(requireUuid(p));
             case "player.getHealth" -> ops.playerHealth(requireUuid(p));
             case "player.setHealth" -> ops.setPlayerHealth(requireUuid(p), p.get("value").getAsDouble());
+            case "player.getPing" -> ops.playerPing(requireUuid(p));
+            case "player.getGamemode" -> ops.playerGamemode(requireUuid(p));
+            case "player.setGamemode" -> ops.setPlayerGamemode(requireUuid(p), str(p, "value"));
+            case "player.getFood" -> ops.playerFood(requireUuid(p));
+            case "player.setFood" -> ops.setPlayerFood(requireUuid(p), p.get("value").getAsInt());
+            case "player.getSaturation" -> ops.playerSaturation(requireUuid(p));
+            case "player.getExp" -> ops.playerExp(requireUuid(p));
+            case "player.setExp" -> ops.setPlayerExp(requireUuid(p), p.get("value").getAsDouble());
+            case "player.getLevel" -> ops.playerLevel(requireUuid(p));
+            case "player.setLevel" -> ops.setPlayerLevel(requireUuid(p), p.get("value").getAsInt());
+            case "player.getTotalExperience" -> ops.playerTotalExperience(requireUuid(p));
+            case "player.giveExp" -> ops.givePlayerExperience(requireUuid(p), p.get("amount").getAsInt());
+            case "player.getWalkSpeed" -> ops.playerWalkSpeed(requireUuid(p));
+            case "player.setWalkSpeed" -> ops.setPlayerWalkSpeed(requireUuid(p), p.get("value").getAsDouble());
+            case "player.getFlySpeed" -> ops.playerFlySpeed(requireUuid(p));
+            case "player.setFlySpeed" -> ops.setPlayerFlySpeed(requireUuid(p), p.get("value").getAsDouble());
+            case "player.getAllowFlight" -> ops.playerAllowFlight(requireUuid(p));
+            case "player.setAllowFlight" -> ops.setPlayerAllowFlight(requireUuid(p), p.get("value").getAsBoolean());
+            case "player.getFlying" -> ops.playerFlying(requireUuid(p));
+            case "player.setFlying" -> ops.setPlayerFlying(requireUuid(p), p.get("value").getAsBoolean());
+            case "player.getDisplayName" -> ops.playerDisplayName(requireUuid(p));
+            case "player.setDisplayName" -> ops.setPlayerDisplayName(requireUuid(p), optString(p, "value"));
+            case "player.isSneaking" -> ops.playerSneaking(requireUuid(p));
+            case "player.isSprinting" -> ops.playerSprinting(requireUuid(p));
+            case "player.getBedLocation" -> ops.playerBedLocation(requireUuid(p));
+            case "player.teleport" -> ops.teleportPlayer(requireUuid(p), world(p),
+                p.get("x").getAsDouble(), p.get("y").getAsDouble(), p.get("z").getAsDouble(),
+                p.get("yaw").getAsDouble(), p.get("pitch").getAsDouble());
+            case "player.performCommand" -> ops.performPlayerCommand(requireUuid(p), str(p, "command"));
+            case "player.kick" -> ops.kickPlayer(requireUuid(p), optString(p, "reason"));
+            case "player.getItemInMainHand" -> ops.playerMainHand(requireUuid(p));
+            case "player.setItemInMainHand" -> setHand(true, p);
+            case "player.getItemInOffHand" -> ops.playerOffHand(requireUuid(p));
+            case "player.setItemInOffHand" -> setHand(false, p);
             case "player.isOnline" -> resolvePlayer(p) != null;
             case "player.hasPermission" -> {
                 var uuid = requireUuid(p);
@@ -111,18 +148,80 @@ public final class TaskTable implements TaskExecutor {
             // ── world ────────────────────────────────────────────────
             case "world.get" -> ops.worldGet(world(p));
             case "world.getAll" -> ops.worldAll();
+            case "world.snap" -> ops.worldSnapshot(world(p));
             case "world.getBlock" -> ops.block(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt());
             case "world.setBlock" -> ops.setBlock(world(p), p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt(),
                 p.get("blockType").getAsString());
             // 26.x：世界时间是 WorldClock（读取 Level#getOverworldClockTime，写入 ServerClockManager）
             case "world.getTime" -> ops.worldTime(world(p));
             case "world.setTime" -> ops.setWorldTime(world(p), p.get("value").getAsLong());
+            case "world.getEnvironment" -> ops.worldEnvironment(world(p));
+            case "world.getHighestBlockY" -> ops.highestBlockY(world(p), p.get("x").getAsInt(), p.get("z").getAsInt());
+            case "world.getSeed" -> ops.worldSeed(world(p));
+            case "world.getGameRules" -> ops.worldGameRules(world(p));
+            case "world.getGameRule" -> ops.worldGameRule(world(p), str(p, "rule"));
+            case "world.setGameRule" -> ops.setWorldGameRule(world(p), str(p, "rule"), jsonValue(p.get("value")));
+            case "world.getBorder" -> ops.worldBorder(world(p));
+            case "world.getDifficulty" -> ops.worldDifficulty(world(p));
+            case "world.setDifficulty" -> ops.setWorldDifficulty(world(p), str(p, "value"));
+            case "world.getStorm" -> ops.worldStorm(world(p));
+            case "world.setStorm" -> ops.setWorldStorm(world(p), p.get("value").getAsBoolean());
+            case "world.getThundering" -> ops.worldThundering(world(p));
+            case "world.setThundering" -> ops.setWorldThundering(world(p), p.get("value").getAsBoolean());
+            case "world.getSpawnLocation" -> ops.worldSpawnLocation(world(p));
+            // 26.x 没有 Bukkit WorldType 对应物（Paper 在异常时同样返回 null）
+            case "world.getWorldType" -> null;
 
             default -> throw new IllegalArgumentException("Not implemented on neoforge: " + type);
         };
     }
 
     // ── 解析辅助 ───────────────────────────────────────────────────
+
+    /** 手持物品读写（`item` 为空/air → 清空）。 */
+    private Object setHand(boolean main, JsonObject p) {
+        var uuid = requireUuid(p);
+        var item = p.has("item") && !p.get("item").isJsonNull() ? p.getAsJsonObject("item") : null;
+        var type = item != null && item.has("type") ? item.get("type").getAsString() : "";
+        var amount = item != null && item.has("amount") ? item.get("amount").getAsInt() : 1;
+        Map<String, Object> meta = null;
+        if (item != null && item.has("meta") && item.get("meta").isJsonObject()) {
+            meta = toMap(item.getAsJsonObject("meta"));
+        }
+        return main ? ops.setPlayerMainHand(uuid, type, amount, meta)
+            : ops.setPlayerOffHand(uuid, type, amount, meta);
+    }
+
+    /** JsonObject → 普通 Map（供物品 meta 这类小对象跨 SPI 传递）。 */
+    private static Map<String, Object> toMap(JsonObject o) {
+        var m = new LinkedHashMap<String, Object>();
+        for (var e : o.entrySet()) m.put(e.getKey(), toJava(e.getValue()));
+        return m;
+    }
+
+    private static Object toJava(JsonElement e) {
+        if (e == null || e.isJsonNull()) return null;
+        if (e.isJsonPrimitive()) {
+            var prim = e.getAsJsonPrimitive();
+            if (prim.isBoolean()) return prim.getAsBoolean();
+            if (prim.isNumber()) return prim.getAsDouble();
+            return prim.getAsString();
+        }
+        if (e.isJsonArray()) {
+            var list = new ArrayList<Object>();
+            for (var el : e.getAsJsonArray()) list.add(toJava(el));
+            return list;
+        }
+        return toMap(e.getAsJsonObject());
+    }
+
+    private static Object jsonValue(JsonElement e) { return toJava(e); }
+
+    private static String str(JsonObject p, String key) {
+        return p.has(key) && !p.get(key).isJsonNull() ? p.get(key).getAsString() : null;
+    }
+
+    private static String optString(JsonObject p, String key) { return str(p, key); }
 
     /** 玩家解析：uuid → 名字 → identifier（与 Paper 的 resolve 优先级一致）。 */
     private Map<String, Object> resolvePlayer(JsonObject p) {
@@ -135,7 +234,13 @@ public final class TaskTable implements TaskExecutor {
         String name = null;
         if (p.has("name") && !p.get("name").isJsonNull()) name = p.get("name").getAsString();
         else if (p.has("identifier") && !p.get("identifier").isJsonNull()) name = p.get("identifier").getAsString();
-        return name != null ? ops.playerByName(name) : null;
+        if (name == null) return null;
+        // identifier 可能直接是 UUID（yeow-api 的 Player.get(uuid) 走这条路）：先按 UUID 解析
+        try {
+            var m = ops.playerByUuid(UUID.fromString(name));
+            if (m != null) return m;
+        } catch (Exception ignored) { }
+        return ops.playerByName(name);
     }
 
     private UUID requireUuid(JsonObject p) {
