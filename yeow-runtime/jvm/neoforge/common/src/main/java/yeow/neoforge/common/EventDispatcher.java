@@ -65,9 +65,24 @@ public final class EventDispatcher implements EventSink {
         adapter.ensureRegistered(et, this);
     }
 
-    public void unsubscribe(String plugin, String et) {
-        remove(subs, plugin, et);
-        remove(watchSubs, plugin, et);
+    /**
+     * `event.unsubscribe`：支持 `{pluginName, eventType}` 与 `{pluginName, callbackId}` 两种形态
+     * （规范允许按回调 id 退订；只给 callbackId 时从所有事件里摘掉该回调）。
+     */
+    public void unsubscribe(String plugin, String et, String callbackId) {
+        if (et != null && !et.isEmpty()) {
+            remove(subs, plugin, et);
+            remove(watchSubs, plugin, et);
+            if (callbackId == null || callbackId.isEmpty()) return;
+        }
+        var cb = callbackId;
+        if (cb == null || cb.isEmpty()) return;
+        for (var table : java.util.List.of(subs, watchSubs)) {
+            for (var e : table.entrySet()) {
+                var byPlugin = e.getValue().get(plugin);
+                if (byPlugin != null) byPlugin.remove(cb);
+            }
+        }
     }
 
     public void unsubscribeAll(String plugin) {
@@ -100,7 +115,10 @@ public final class EventDispatcher implements EventSink {
     // ── 分发 ───────────────────────────────────────────────────────
 
     @Override
-    public void dispatch(String et, Map<String, Object> data, Consumer<Map<String, Object>> modsApplier) {
+    public void dispatch(String et, Map<String, Object> data, boolean cancellable,
+                         Consumer<Map<String, Object>> modsApplier) {
+        var payload = new HashMap<String, Object>(data);
+        payload.put("_cancellable", cancellable);
         var intercept = subs.get(et);
         var watching = watchSubs.get(et);
         boolean hasIntercept = nonEmpty(intercept);
@@ -112,7 +130,7 @@ public final class EventDispatcher implements EventSink {
                 var pt = plugins.apply(entry.getKey());
                 if (pt == null) continue;
                 for (var cb : entry.getValue()) {
-                    try { pt.postMessage(DownMessage.cb(cb, data)); }
+                    try { pt.postMessage(DownMessage.cb(cb, payload)); }
                     catch (Exception ex) { LOG.warning("event watch " + et + ": " + ex.getMessage()); }
                 }
             }
@@ -128,7 +146,7 @@ public final class EventDispatcher implements EventSink {
                 var pend = SyncCallbackHelper.register(eventId);
                 long t0 = System.nanoTime();
                 try {
-                    pt.postMessage(DownMessage.cb(cb, withEventId(data, eventId)));
+                    pt.postMessage(DownMessage.cb(cb, withEventId(payload, eventId)));
                     long deadline = t0 + timeoutMs * 1_000_000L;
                     // 混合等待：100µs 自旋（排空到任务就重新计时）↔ 100µs park（醒来先排空，
                     // 排到就回到自旋）。完成帧（event.complete）经 task 通道回到本线程，
@@ -164,6 +182,9 @@ public final class EventDispatcher implements EventSink {
     private static Map<String, Object> withEventId(Map<String, Object> data, String eventId) {
         var d = new HashMap<>(data);
         d.put("_eventId", eventId);
+        // 规范：监听模式同时携带同值的顶层 eventId（yeow-api 读 `_eventId`，两者都给以兼容手写插件）
+        d.put("eventId", eventId);
         return d;
     }
 }
+

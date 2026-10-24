@@ -100,8 +100,13 @@ final class V26Commands implements CommandAdapter {
         var s = YeowNeoForge.server();
         if (s == null) return false;
         var cmd = commandLine.startsWith("/") ? commandLine.substring(1) : commandLine;
-        s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), cmd);
-        return true;
+        try {
+            // 26.1 的 performPrefixedCommand 返回 void（未知命令只发给 source）——走 dispatcher 才能拿到结果
+            s.getCommands().getDispatcher().execute(cmd, s.createCommandSourceStack());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ── 辅助 ──────────────────────────────────────────────────────
@@ -128,7 +133,9 @@ final class V26Commands implements CommandAdapter {
     static String[] currentArgs(CommandContext<CommandSourceStack> ctx) {
         try {
             var raw = StringArgumentType.getString(ctx, "args");
-            return raw == null || raw.isBlank() ? new String[0] : raw.trim().split("\\s+");
+            // 规范：args 的最后一个元素是"正在输入中的参数"（可能为空字符串）
+            if (raw == null || raw.isEmpty()) return new String[] { "" };
+            return raw.trim().split("\\s+");
         } catch (Exception e) {
             return new String[0];
         }
@@ -141,3 +148,4 @@ final class V26Commands implements CommandAdapter {
         return out;
     }
 }
+

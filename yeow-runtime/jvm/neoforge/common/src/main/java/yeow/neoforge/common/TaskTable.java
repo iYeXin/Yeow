@@ -51,7 +51,10 @@ public final class TaskTable implements TaskExecutor {
                 yield true;
             }
             case "event.unsubscribe" -> {
-                events.unsubscribe(p.get("pluginName").getAsString(), p.get("eventType").getAsString());
+                // 规范允许 {pluginName, eventType} 或 {pluginName, callbackId}
+                var et = p.has("eventType") && !p.get("eventType").isJsonNull() ? p.get("eventType").getAsString() : null;
+                var cb = p.has("callbackId") && !p.get("callbackId").isJsonNull() ? p.get("callbackId").getAsString() : null;
+                events.unsubscribe(p.get("pluginName").getAsString(), et, cb);
                 yield true;
             }
             case "event.complete" -> {
@@ -279,3 +282,4 @@ public final class TaskTable implements TaskExecutor {
     /** 供诊断：空参数对象的统一形态。 */
     static Map<String, Object> empty() { return new LinkedHashMap<>(); }
 }
+

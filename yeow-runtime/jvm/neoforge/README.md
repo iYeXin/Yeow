@@ -111,6 +111,22 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 假客户端（`test-plugin/client.mjs`）可完成 26.1 的登录（configuration 阶段需回 `pong`，脚本已处理），
 用于验证 `playerJoin` / `playerQuit` 与权限默认策略。
 
+## 规范覆盖（[COVERAGE.md](COVERAGE.md)）
+
+实现进度以**规范**为准（不是以 e2e 通过率为准）：`COVERAGE.md` 由
+`node yeow-runtime/jvm/neoforge/coverage.mjs` 生成，逐项列出规范任务、控制帧、事件，并标注
+✅ 已实现 / ⬜ 未实现 / `H` 仅在 Paper 参考实现里出现。
+
+| 类别 | 已实现 / 总数 | 覆盖率 |
+| --- | ---: | ---: |
+| 规范游戏任务 | 69 / 219 | 32% |
+| 控制帧（event/command/permission） | 11 / 11 | 100% |
+| 事件（`yeow-api` 的 `EventMap`） | 3 / 41 | 7% |
+
+改完实现后重跑生成器即可（`--check` 用于提交前校验是否漂移）。**不要手改 `COVERAGE.md`**。
+核心机制（事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值）的
+现状与落点也在这份文件里。
+
 ## 已实现（PoC 范围）
 
 | 层 | 内容 |

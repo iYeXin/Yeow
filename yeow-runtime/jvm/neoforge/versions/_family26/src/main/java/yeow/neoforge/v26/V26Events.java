@@ -44,7 +44,7 @@ final class V26Events implements EventAdapter {
         data.put("player", p.getUUID().toString());
         // NeoForge 没有可写的 joinMessage（由其他模组/原版负责）——形状保持、置空串
         data.put("joinMessage", "");
-        sink.dispatch("playerJoin", data, null);
+        sink.dispatch("playerJoin", data, false, null);
     }
 
     private static void onQuit(PlayerEvent.PlayerLoggedOutEvent e, EventSink sink) {
@@ -52,7 +52,7 @@ final class V26Events implements EventAdapter {
         var data = new LinkedHashMap<String, Object>();
         data.put("player", p.getUUID().toString());
         data.put("quitMessage", "");
-        sink.dispatch("playerQuit", data, null);
+        sink.dispatch("playerQuit", data, false, null);
     }
 
     private static void onBlockBreak(BreakBlockEvent e, EventSink sink) {
@@ -67,7 +67,7 @@ final class V26Events implements EventAdapter {
         data.put("z", pos.getZ());
         data.put("world", e.getLevel() instanceof Level l ? V26McOps.levelName(l) : "unknown");
         // 可取消：JS 回写 cancelled → 调该版本的取消 API
-        sink.dispatch("blockBreak", data, mods -> {
+        sink.dispatch("blockBreak", data, true, mods -> {
             if (Boolean.TRUE.equals(mods.get("cancelled"))) e.setCanceled(true);
         });
     }
@@ -78,3 +78,4 @@ final class V26Events implements EventAdapter {
     /** 载荷字段名约定（防手滑改字段）：与 Paper 的 putP 一致。 */
     static Map<String, Object> emptyPayload() { return new LinkedHashMap<>(); }
 }
+

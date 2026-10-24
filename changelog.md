@@ -156,6 +156,12 @@
   `displayName/lore/damage/unbreakable`。顺带修了 `player.get` 的 `identifier` 未先按 UUID 解析
   （`Player.get(uuid)` 取不到）与 `performCommand`（26.1 的 `performPrefixedCommand` 返回 void，
   改走 dispatcher 才能拿到成功/失败）。
+- **规范覆盖清单 + 机制补强**：新增 `yeow-runtime/jvm/neoforge/COVERAGE.md`（生成器 `coverage.mjs`，
+  把规范任务页 / `yeow-api` 的 `EventMap` / Paper 参考实现 / NeoForge 实现四方对照，`--check` 防漂移）——
+  当前规范任务 69/219（32%）、控制帧 11/11、事件 3/41。按规范补齐机制细节：事件载荷带 `_cancellable`
+  与顶层 `eventId`、`event.unsubscribe` 支持按 `callbackId` 退订、`command.dispatch` 返回真实结果
+  （26.1 的 `performPrefixedCommand` 是 void，改走 dispatcher）、Tab 补全 `args` 末位保留空串
+  （"正在输入的参数"语义）。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
