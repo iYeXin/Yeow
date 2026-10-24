@@ -121,7 +121,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 | --- | ---: | ---: |
 | 规范游戏任务 | 69 / 218 | 32% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
-| 事件（`yeow-api` 的 `EventMap`） | 3 / 41 | 7% |
+| 事件（`yeow-api` 的 `EventMap`） | 34 / 41 | 83% |
 
 改完实现后重跑生成器即可（`--check` 用于提交前校验是否漂移）。**不要手改 `COVERAGE.md`**。
 核心机制（事件拦截/订阅/回写、命令注册/别名/注销/派发、Tab 补全、权限节点/检查器/默认值）的
@@ -175,7 +175,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   `_family26` 源码（0 Java 改动即通过编译）——分层成立。
 - 三条 `runServer` 冒烟（26.1 / 26.2 / 26.3）各 **12/12** 通过；任务面扩展后 26.1 冒烟 **16/16**
   （新增 `world.snap` / `getHighestBlockY` / `getGameRules` / `getBorder` 断言），命令载荷与 Paper 同形。
-- `full-neoforge` e2e：**85 passed / 49 failed**（162s）。剩余失败集中在未实现的 
+- `full-neoforge` e2e：**105 passed / 29 failed**（126s）。剩余失败集中在未实现的 
   `entity.*` / `inventory.*` / `pdc` / `scoreboard` / `bossbar` 与事件覆盖（伤害/死亡/移动/聊天/
   交互/丢弃/背包/潜行等），以及 `player.setPlayerListName` / `player.performCommand`（待查）。
 - 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
@@ -200,5 +200,6 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
   `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——PoC 阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
+
 
 

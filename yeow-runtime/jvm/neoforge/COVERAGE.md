@@ -14,7 +14,7 @@
 | 规范游戏任务 | 69 / 218 | 32% |
 | 游戏任务（含 Paper 扩展） | 70 / 222 | 32% |
 | 控制帧（event/command/permission） | 11 / 11 | 100% |
-| 事件（EventMap） | 3 / 41 | 7% |
+| 事件（EventMap） | 34 / 41 | 83% |
 
 ## 核心机制
 
@@ -337,50 +337,50 @@
 | `permission.subscribeCheck` | ✅ |
 | `permission.unsubscribeCheck` | ✅ |
 
-## 事件（3/41）
+## 事件（34/41）
 
 | 事件键 | 状态 | Paper |
 | --- | --- | --- |
 | `blockBreak` | ✅ | ✓ |
 | `blockExplode` | ⬜ | ✓ |
 | `blockFade` | ⬜ | ✓ |
-| `blockGrow` | ⬜ | ✓ |
-| `blockPlace` | ⬜ | ✓ |
+| `blockGrow` | ✅ | ✓ |
+| `blockPlace` | ✅ | ✓ |
 | `blockSpread` | ⬜ | ✓ |
-| `entityDamage` | ⬜ | ✓ |
-| `entityDeath` | ⬜ | ✓ |
-| `entityExplode` | ⬜ | ✓ |
-| `entityRegainHealth` | ⬜ | ✓ |
-| `entitySpawn` | ⬜ | ✓ |
-| `entityTarget` | ⬜ | ✓ |
-| `foodLevelChange` | ⬜ | ✓ |
+| `entityDamage` | ✅ | ✓ |
+| `entityDeath` | ✅ | ✓ |
+| `entityExplode` | ✅ | ✓ |
+| `entityRegainHealth` | ✅ | ✓ |
+| `entitySpawn` | ✅ | ✓ |
+| `entityTarget` | ✅ | ✓ |
+| `foodLevelChange` | ✅ | ✓ |
 | `inventoryClick` | ⬜ | ✓ |
-| `inventoryClose` | ⬜ | ✓ |
-| `inventoryOpen` | ⬜ | ✓ |
-| `playerAdvancementDone` | ⬜ | ✓ |
-| `playerBucketEmpty` | ⬜ | ✓ |
-| `playerBucketFill` | ⬜ | ✓ |
-| `playerChat` | ⬜ | ✓ |
-| `playerCommand` | ⬜ | ✓ |
-| `playerDeath` | ⬜ | ✓ |
-| `playerDropItem` | ⬜ | ✓ |
-| `playerExpChange` | ⬜ | ✓ |
-| `playerGameModeChange` | ⬜ | ✓ |
-| `playerInteract` | ⬜ | ✓ |
-| `playerItemConsume` | ⬜ | ✓ |
+| `inventoryClose` | ✅ | ✓ |
+| `inventoryOpen` | ✅ | ✓ |
+| `playerAdvancementDone` | ✅ | ✓ |
+| `playerBucketEmpty` | ✅ | ✓ |
+| `playerBucketFill` | ✅ | ✓ |
+| `playerChat` | ✅ | ✓ |
+| `playerCommand` | ✅ | ✓ |
+| `playerDeath` | ✅ | ✓ |
+| `playerDropItem` | ✅ | ✓ |
+| `playerExpChange` | ✅ | ✓ |
+| `playerGameModeChange` | ✅ | ✓ |
+| `playerInteract` | ✅ | ✓ |
+| `playerItemConsume` | ✅ | ✓ |
 | `playerJoin` | ✅ | ✓ |
-| `playerLevelChange` | ⬜ | ✓ |
-| `playerMove` | ⬜ | ✓ |
-| `playerPickupItem` | ⬜ | ✓ |
+| `playerLevelChange` | ✅ | ✓ |
+| `playerMove` | ✅ | ✓ |
+| `playerPickupItem` | ✅ | ✓ |
 | `playerQuit` | ✅ | ✓ |
 | `playerResourcePackStatus` | ⬜ | ✓ |
-| `playerRespawn` | ⬜ | ✓ |
-| `playerTeleport` | ⬜ | ✓ |
-| `playerToggleFlight` | ⬜ | ✓ |
-| `playerToggleSneak` | ⬜ | ✓ |
-| `projectileHit` | ⬜ | ✓ |
+| `playerRespawn` | ✅ | ✓ |
+| `playerTeleport` | ✅ | ✓ |
+| `playerToggleFlight` | ✅ | ✓ |
+| `playerToggleSneak` | ✅ | ✓ |
+| `projectileHit` | ✅ | ✓ |
 | `projectileLaunch` | ⬜ | ✓ |
-| `serverCommand` | ⬜ | ✓ |
+| `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
@@ -394,3 +394,4 @@
 - **world.*** 余下：`spawnEntity`（`EntityType#spawn`）、`spawnItem`（`ItemEntity`）、`dropItem`、`createExplosion`、`getEntities/getNearbyEntities`、区块 API（`ChunkMap`/`ServerChunkCache`）、`getBiome`、光照、`playSound`/`spawnParticle`、`strikeLightning`、边界 setter。
 - **player.*** 余下：`playSound`/`stopSound`/`stopAllSounds`（`ClientboundStopSoundPacket`）、`sendTitle`/`sendActionBar`/`sendTabHeader`（对应 `ClientboundSetTitleTextPacket` 等）、`sendBlockChange`、`sendResourcePack`、`setPlayerListName`（26.1 需 `ServerPlayer#setTabListName` 或队列包）、`isOp`（`permissions().hasPermission(...)`）、`setBorder`。
 - **事件**：每个事件 = 版本层 `NeoForge.EVENT_BUS` 监听 + 载荷字段 + `modsApplier`；按 `player-events` / `entity-events` / `block-events` / `inventory-events` / `server-events` 逐页对齐。
+- **无上游事件的 7 项**（`blockFade`/`blockSpread`/`blockExplode`/`inventoryClick`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）：NeoForge 26.1 没有对应事件，需要 mixin（`LevelChunk#setBlockState` 对比、`AbstractContainerMenu#clicked`、`ServerStatusPing`）或在版本层近似；**不做静默降级**——订阅时明确告警（`event type not supported on neoforge yet`）。

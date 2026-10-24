@@ -181,7 +181,7 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 - `quickjs`：协议能力层自检 + **跨语言一致性校验**（`tests/consistency.mjs`：事件键 / 任务类型 / 可回写字段 / 版本同构 / 模板 sitemap 镜像）+ QuickJS 桥测试组件 + `mvn -q test`（core/paper/folia），不启动服务器。改 `quickjs-wrapper` 或运行时逻辑后先跑此层（`simple` 为旧名，2026-09-25 更名）。
 - `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言（含通信层基准、方块基准）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）；世界数据每次运行重建（`--keep-world` 保留）。
 - `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
-- `full-neoforge`：NeoForge（概念验证），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败，**不以通过率为目标**（当前 85/49；进度以 `neoforge/COVERAGE.md` 为准）。
+- `full-neoforge`：NeoForge（概念验证），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败，**不以通过率为目标**（当前 105/29；进度以 `neoforge/COVERAGE.md` 为准）。
 
 **CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
 
@@ -210,4 +210,5 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 - 构建：`npm run build`（双语言；`vp-roots/<lang>/.vitepress/config.mts` 配置，侧边栏/导航在此）；产物在 `vp-roots/<lang>/.vitepress/dist`。
 - 发布：`npm run publish`（构建 + 按 `.env` 的 `CN_PATH`/`EN_PATH` 上传；配置不入库，模板见 `.env.example`）。
 - `docs/cn/sitemap.md` 在构建时同步到 `create-yeow/templates/default/sitemap.md`（仅复制，不生成内容）。
+
 

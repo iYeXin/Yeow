@@ -125,7 +125,10 @@ final class V26McOps implements McOps {
     @Override public int playerLevel(UUID uuid) { return requirePlayer(uuid).experienceLevel; }
 
     @Override public boolean setPlayerLevel(UUID uuid, int value) {
-        requirePlayer(uuid).experienceLevel = value;
+        var pl = requirePlayer(uuid);
+        // 走 giveExperienceLevels 才会触发 NeoForge 的 PlayerXpEvent.LevelChange（与 Bukkit setLevel 的事件语义一致）
+        pl.giveExperienceLevels(value - pl.experienceLevel);
+        pl.experienceLevel = value;
         return true;
     }
 
@@ -597,6 +600,7 @@ final class V26McOps implements McOps {
     /** 维度路径（overworld / the_nether / the_end）。 */
     static String rawLevelName(Level level) { return level.dimension().identifier().getPath(); }
 }
+
 
 
 

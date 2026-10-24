@@ -162,6 +162,15 @@
   与顶层 `eventId`、`event.unsubscribe` 支持按 `callbackId` 退订、`command.dispatch` 返回真实结果
   （26.1 的 `performPrefixedCommand` 是 void，改走 dispatcher）、Tab 补全 `args` 末位保留空串
   （"正在输入的参数"语义）。
+- **事件层补齐（26.x）**：从 3 个扩到 **34/41**——玩家（聊天 / 命令 / 死亡 / 重生 / 传送 / 消耗 / 丢弃 /
+  拾取 / 经验 / 等级 / 游戏模式 / 进度 / 交互 / 移动 / 潜行 / 飞行 / 饥饿 / 桶）、实体（伤害 / 死亡 /
+  生成 / 回血 / 目标 / 爆炸 / 弹射命中）、方块（放置 / 生长）、库存（打开 / 关闭）、服务器（控制台命令）。
+  26.1 没有独立事件的（移动 / 潜行 / 飞行 / 饥饿）用 `PlayerTickEvent` 与上次状态对比产生；
+  可回写字段按事件能力映射（`message` / `to` / `damage` / `amount` / `target` / `newFoodLevel` 等），
+  不可取消的事件用等价手段（伤害归零、清空爆炸方块、关闭容器）并在代码里注明；`joinMessage`/`quitMessage`
+  在 26.1 的事件里已不存在，形状保持为空串。余下 7 个（`blockFade`/`blockSpread`/`blockExplode`/
+  `inventoryClick`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）NeoForge 26.1 无上游事件，
+  需要 mixin——**订阅时明确告警，不静默降级**。
 - **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
   `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
   **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
@@ -178,8 +187,8 @@
   **Bukkit 世界名别名**（`world` / `world_nether` / `world_the_end`）与权限检查载荷的 `default`
   后 **72 passed / 64 failed**（143s，两插件均上报）。失败几乎全是 `Not implemented on neoforge: …`
   与只实现了 3 个事件——PoC 阶段不以通过率为目标，这条适配器验证的是"同一套 e2e 能跑完并如实报告"。
-  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），剩余失败集中在未实现的
-  `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar` 与事件覆盖。
+  补完 `world.*`/`player.*` 任务面后为 **85 passed / 49 failed**（162s），再补事件层后为 **105 passed / 29 failed**（126s），剩余失败集中在未实现的
+  `entity.*`/`inventory.*`/`pdc`/`scoreboard`/`bossbar`（事件覆盖已到 34/41，余下 7 个 NeoForge 26.1 无上游事件）。
 - **调度器指标修正**：`SchedulerCore` 只上报**顶层**任务耗时（嵌套执行——权限检查/事件等待期间的
   `drainDuringWait`——已包含在外层任务墙钟里），避免重复计入导致"HIGH/NORMAL 占 tick 时长 > 100%"
   触发假的 `scheduler.saturated`（e2e 实测暴露）。
@@ -1222,4 +1231,5 @@
 - **docs.zip**：构建时产出全量 Markdown 压缩包（`/v1/docs.zip`），模板内置 sitemap.md + AGENTS.md 供 AI 代理查阅（`b02c807`）
 - **AI 代理启动指南**（`/ai-agent`）+ 强烈推荐 TypeScript（AI 辅助编码场景）（`69264cf` / `a3307ea`）
 - ItemStack 文档章节（纯数据快照语义）+ 侧边栏分组（`f9e4d48`）
+
 

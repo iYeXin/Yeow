@@ -51,7 +51,12 @@ function apiEvents() {
 const paperTasks = new Set(matches(read(PAPER_TASKS), /case\s+"([a-zA-Z][a-zA-Z0-9.]*)"\s*(?:->|:)/g));
 const paperEvents = new Set(matches(read(PAPER_EVENTS), /EVENTS\.put\("([a-zA-Z0-9]+)"/g));
 const nfTasks = new Set(matches(read(NF_TASKS), /case\s+"([a-zA-Z][a-zA-Z0-9.]*)"\s*->/g));
-const nfEvents = new Set(matches(read(NF_EVENTS), /case\s+"([a-zA-Z][a-zA-Z0-9]+)"\s*->/g));
+const nfEventText = read(NF_EVENTS);
+const nfEvents = new Set(matches(nfEventText, /case\s+"([a-zA-Z][a-zA-Z0-9]+)"\s*->/g));
+// tick 对比产生的键（TICK_DIFF_EVENTS = Set.of(...)）
+for (const m of nfEventText.matchAll(/TICK_DIFF_EVENTS\s*=\s*Set\.of\(([^)]*)\)/g)) {
+  for (const k of matches(m[1], /"([a-zA-Z][a-zA-Z0-9]+)"/g)) nfEvents.add(k);
+}
 
 const specT = specTasks();
 const apiE = apiEvents();
@@ -164,6 +169,7 @@ lines.push('- **recipe.*** / **advancement.***：`RecipeManager` / `PlayerAdvanc
 lines.push('- **world.*** 余下：`spawnEntity`（`EntityType#spawn`）、`spawnItem`（`ItemEntity`）、`dropItem`、`createExplosion`、`getEntities/getNearbyEntities`、区块 API（`ChunkMap`/`ServerChunkCache`）、`getBiome`、光照、`playSound`/`spawnParticle`、`strikeLightning`、边界 setter。');
 lines.push('- **player.*** 余下：`playSound`/`stopSound`/`stopAllSounds`（`ClientboundStopSoundPacket`）、`sendTitle`/`sendActionBar`/`sendTabHeader`（对应 `ClientboundSetTitleTextPacket` 等）、`sendBlockChange`、`sendResourcePack`、`setPlayerListName`（26.1 需 `ServerPlayer#setTabListName` 或队列包）、`isOp`（`permissions().hasPermission(...)`）、`setBorder`。');
 lines.push('- **事件**：每个事件 = 版本层 `NeoForge.EVENT_BUS` 监听 + 载荷字段 + `modsApplier`；按 `player-events` / `entity-events` / `block-events` / `inventory-events` / `server-events` 逐页对齐。');
+lines.push('- **无上游事件的 7 项**（`blockFade`/`blockSpread`/`blockExplode`/`inventoryClick`/`serverPing`/`projectileLaunch`/`playerResourcePackStatus`）：NeoForge 26.1 没有对应事件，需要 mixin（`LevelChunk#setBlockState` 对比、`AbstractContainerMenu#clicked`、`ServerStatusPing`）或在版本层近似；**不做静默降级**——订阅时明确告警（`event type not supported on neoforge yet`）。');
 lines.push('');
 
 const text = lines.join('\n');
@@ -178,4 +184,6 @@ if (process.argv.includes('--check')) {
 writeFileSync(OUT, text);
 console.log(`wrote ${OUT}`);
 console.log(`spec game ${specGame[1]}/${specGame[0]} · all game ${allGame[1]}/${allGame[0]} · control ${ctl[1]}/${ctl[0]} · events ${evc[1]}/${evc[0]}`);
+
+
 
