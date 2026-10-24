@@ -115,6 +115,33 @@
 - 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（新增 `profile:window-data` 探针通过——34 个 1s 窗口；
   此前 133/6，且 155s → 60s：不再有 30s 的重载探针超时），Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
 
+**NeoForge 概念验证（新平台，0.9.0，不发布）**
+
+- **新增 `yeow-runtime/jvm/neoforge`**：**独立 Gradle 工程**（ModDevGradle `2.0.148` + MC 26.1.2 /
+  NeoForge `26.1.2.122`），不进 Maven reactor——`mvn install` 仍只构建 core/paper/folia，
+  Gradle 侧从 `mavenLocal()` 消费 `yeow-runtime-core` 并把 core/quickjs/gson/snakeyaml **合并进模组 jar**
+  （FML 只加载模组 jar；产物已校验无 `net/minecraft`、`net/neoforged` 类泄漏）。
+- **形态**：运行时是 NeoForge **模组**（前置），Yeow 插件**只有 `.yeow.zip`**（不做模板 JAR），
+  放在 `<gameDir>/yeow/` 并由启动扫描加载；数据根与 `runtime/config.yml` 也在该目录。
+- **平台适配**：`NeoForgeHost`（数据目录/游戏线程/JUL→log4j 转发）、`NeoForgeScheduler`
+  （`ServerTickEvent.Post` 每 tick 预算消费 + 事件/补全自旋排空 + Profile 插桩）、
+  `NeoForgeTasks`、`NeoForgeEventBridge`（`playerJoin` / `playerQuit` / `blockBreak`，含 `cancelled` 回写）、
+  `NeoForgeCommandBridge`（Brigadier，`command.register/unregisterAll/dispatch/tabComplete` + `/yeow`）。
+- **权限收拢到 Yeow 模型**（NeoForge 无权限系统）：`registerPermission` / `registerCommand` 把
+  `{node, default}` 写进运行时注册表；判定顺序 = `onPermissionCheck` 订阅者优先 → 无人回答则按
+  **节点默认值**（`all`/`op`/`none`，缺省 `op`，`op` 用 26.1 的 `PermissionSet` 判 OP）→ 控制台恒允许。
+  `permission.register` 不再是无操作，`player.hasPermission` 与命令执行共用这条链路。
+- **26.1 API 迁移**（PoC 踩坑记录）：`ResourceLocation`→`Identifier`、`Registry#get` 返回 `Optional<Holder>`
+  （取方块用 `getValue`）、`CommandSourceStack` 改为 `permissions().hasPermission(Permissions.…)`、
+  `BlockEvent.BreakEvent`→`event.level.block.BreakBlockEvent`、世界时间改为 **WorldClock**
+  （`Level#getOverworldClockTime` / `ServerClockManager#setTotalTicks`，因此 `world.getTime/setTime` 照常实现）。
+- **原则**：规范全覆盖是目标；未实现的任务返回明确错误（`Not implemented on neoforge: …`），
+  且每个暂缺能力都必须有可落地映射，不允许因 26.1 API 变化变成死路。
+- **验证**：`gradle build` 成功；`gradle runServer` 启动 26.1.2 + NeoForge 26.1.2.122，插件加载并
+  **12/12** 冒烟断言通过（任务往返、未实现任务错误、世界时间读/写/回读、命令注册 + 控制台派发、
+  事件订阅），命令载荷形状与 Paper 一致。**未覆盖**：真实玩家加入的事件投递——现有假客户端在
+  26.1 的 configuration 阶段停住（收到 `custom_payload`/`ping` 后不再推进），事件只验证了注册路径。
+
 **脚手架（create-yeow）**
 
 - 支持位置参数指定项目名（`npm create yeow my-plugin`）；横幅打印真实版本；

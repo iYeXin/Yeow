@@ -1,0 +1,192 @@
+package yeow.neoforge;
+
+import com.google.gson.JsonObject;
+import yeow.TaskScheduler;
+import yeow.YeowConfig;
+import yeow.profile.instrumentation.ProfileSink;
+import yeow.profile.instrumentation.TaskMetric;
+import yeow.profile.instrumentation.TaskPriority;
+import yeow.profile.instrumentation.TickMetric;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * NeoForge 平台调度器：三级优先级队列 + **服务端主线程每 tick 消费**（Paper 模型的简化版）。
+ *
+ * <p>为什么不是 Folia 那套：NeoForge（Minecraft 服务端）只有一个 tick 线程，没有区域并行；
+ * 任务只在主线程执行，因此「入队 → 每 tick 预算内就地执行」即可，不需要投递/在途表/驻留迁移。
+ *
+ * <p>与 Paper 的差异（PoC 范围）：
+ * <ul>
+ *   <li>不做 {@code BudgetScaler} 自动扩容与 idle-spin（收益有限，先验证可行性）；</li>
+ *   <li>不做 NORMAL→LOW 高频自动降级（提交侧无频率统计）；</li>
+ *   <li>保留**事件自旋排空** {@link #drainDuringWait()}：事件回调等待 JS 的 {@code event.complete}
+ *       期间必须继续消费队列，否则完成帧排不到 → 每次事件等满超时。</li>
+ * </ul>
+ */
+public final class NeoForgeScheduler implements TaskScheduler {
+    private static final Logger LOG = Logger.getLogger("Yeow");
+    private static final long LOW_QUEUE_WARN_THRESHOLD = 100_000;
+
+    private final ConcurrentLinkedQueue<PendingTask> highPool = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<PendingTask> normalPool = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<PendingTask> lowPool = new ConcurrentLinkedQueue<>();
+
+    private final YeowConfig config;
+    private volatile ProfileSink sink;
+    private volatile boolean running = false;
+    private long lastLowQueueWarnMs = 0;
+
+    record PendingTask(long id, String taskType, JsonObject params,
+                       CompletableFuture<Object> future, Consumer<Object> callback,
+                       Priority priority, String pluginName) {
+        boolean isAsync() { return callback != null; }
+    }
+
+    public NeoForgeScheduler(YeowConfig config) {
+        this.config = config;
+    }
+
+    /** 注入 Profile 插桩接口（null 表示关闭，零开销）。 */
+    public void setProfileSink(ProfileSink s) { this.sink = s; }
+
+    @Override public void start() { running = true; }
+
+    @Override public void shutdown() {
+        running = false;
+        for (var pool : java.util.List.of(highPool, normalPool, lowPool)) {
+            PendingTask t;
+            while ((t = pool.poll()) != null) complete(t, Map.of("err", "runtime shutting down"));
+        }
+    }
+
+    // ── 提交 ───────────────────────────────────────────────────────
+
+    @Override
+    public void submitGameSync(long taskId, String taskType, JsonObject params,
+                               CompletableFuture<Object> future, Priority priority, String pluginName) {
+        pool(priority).add(new PendingTask(taskId, taskType, params, future, null, priority, pluginName));
+    }
+
+    @Override
+    public void submitGameAsync(long taskId, String taskType, JsonObject params,
+                                Consumer<Object> callback, Priority priority, String pluginName) {
+        pool(priority).add(new PendingTask(taskId, taskType, params, null, callback, priority, pluginName));
+    }
+
+    private ConcurrentLinkedQueue<PendingTask> pool(Priority p) {
+        return switch (p) { case HIGH -> highPool; case LOW -> lowPool; default -> normalPool; };
+    }
+
+    // ── 每 tick 消费（ServerTickEvent.Post 驱动） ────────────────────
+
+    /** 服务端主线程每 tick 末尾调用：预算内按 HIGH → NORMAL → LOW 消费，然后上报 Profile 指标。 */
+    public void tick() {
+        long t0 = System.nanoTime();
+        try {
+            drain(t0 + config.tickBudgetNs());
+        } catch (Throwable t) {
+            // 顶层保护：本方法由 ServerTickEvent.Post 调用，异常逃出去会让后续 tick 全部中断
+            LOG.log(Level.SEVERE, "scheduler tick failed — tick skipped", t);
+        }
+        tickInstrumentation(t0);
+    }
+
+    /**
+     * 事件/补全自旋期间调用（调用方为服务端主线程）：**无预算**排空三级池，
+     * 让 JS 侧发回的 {@code event.complete} 能立即执行。
+     */
+    public void drainDuringWait() {
+        drain(Long.MAX_VALUE);
+    }
+
+    private void drain(long deadline) {
+        if (!running) return;
+        while (System.nanoTime() < deadline) {
+            var t = highPool.poll();
+            if (t == null) t = normalPool.poll();
+            if (t == null) t = lowPool.poll();
+            if (t == null) return;
+            execute(t);
+        }
+    }
+
+    private void execute(PendingTask t) {
+        long startNs = System.nanoTime();
+        Object result;
+        try {
+            result = NeoForgeTasks.execute(t.taskType(), t.params());
+        } catch (Exception e) {
+            result = errObject(e, t.taskType());
+        }
+        long elapsed = System.nanoTime() - startNs;
+        ProfileSink s = sink;
+        if (s != null && s.taskSampled()) {
+            s.onTask(new TaskMetric(t.id(), t.pluginName(), t.taskType(),
+                switch (t.priority()) {
+                    case HIGH -> TaskPriority.HIGH;
+                    case NORMAL -> TaskPriority.NORMAL;
+                    case LOW -> TaskPriority.LOW;
+                }, elapsed));
+        }
+        complete(t, result);
+    }
+
+    private static void complete(PendingTask t, Object result) {
+        if (t.isAsync()) t.callback().accept(result);
+        else t.future().complete(result);
+    }
+
+    /** 错误对象：与 Paper/Folia 同形（JS 侧 task.ts 在 reject 时展示 stack）。 */
+    static Map<String, Object> errObject(Exception e, String taskType) {
+        var err = new LinkedHashMap<String, Object>();
+        err.put("err", e.getMessage() != null ? e.getMessage() : e.toString());
+        err.put("type", e.getClass().getSimpleName());
+        err.put("task", taskType);
+        var sw = new java.io.StringWriter();
+        e.printStackTrace(new java.io.PrintWriter(sw));
+        err.put("stack", sw.toString());
+        return err;
+    }
+
+    /** tick 收尾插桩：与 Paper 同口径（墙钟 + 队列深度），供预警引擎与 /yeow profile 使用。 */
+    private void tickInstrumentation(long t0) {
+        try {
+            ProfileSink s = sink;
+            if (s != null) {
+                s.onTick(new TickMetric(System.currentTimeMillis(), System.nanoTime() - t0,
+                    highPool.size(), normalPool.size(), lowPool.size()));
+            }
+            int lowSize = lowPool.size();
+            if (lowSize > LOW_QUEUE_WARN_THRESHOLD && System.currentTimeMillis() - lastLowQueueWarnMs > 60_000) {
+                lastLowQueueWarnMs = System.currentTimeMillis();
+                LOG.warning("LOW priority queue is critically backed up: " + lowSize + " pending tasks");
+            }
+        } catch (Throwable t) {
+            LOG.log(Level.WARNING, "tick instrumentation failed — metrics skipped", t);
+        }
+    }
+
+    // ── 插件清理 ───────────────────────────────────────────────────
+
+    @Override
+    public void purgePluginTasks(String pluginName) {
+        for (var pool : java.util.List.of(highPool, normalPool, lowPool)) {
+            pool.removeIf(t -> {
+                if (!pluginName.equals(t.pluginName())) return false;
+                // 同步调用方在 future.get 上阻塞；异步方没有客户端超时 —— 两者都必须立即收到错误，
+                // 否则卸载后 Promise 永远悬挂（与 Paper/Folia 同一语义）。
+                complete(t, Map.of("err", "plugin unloaded"));
+                return true;
+            });
+        }
+    }
+}
+
+

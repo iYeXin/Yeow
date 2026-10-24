@@ -85,3 +85,9 @@ rep.md
 
 # 模板工程的构建中间产物（src 下不应有编译输出）
 create-yeow/templates/default/src/index.js
+
+# ── NeoForge 运行时（Gradle 独立工程）：构建与运行产物不追踪 ──────────
+yeow-runtime/jvm/neoforge/run/
+yeow-runtime/jvm/neoforge/build/
+yeow-runtime/jvm/neoforge/.gradle/
+yeow-runtime/jvm/neoforge/test-plugin/.stage/

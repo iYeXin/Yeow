@@ -1,0 +1,12 @@
+// Yeow 运行时 · NeoForge 平台（概念验证）
+//
+// 这是**独立 Gradle 工程**：不进入 yeow-runtime/jvm 的 Maven reactor（父 pom 的 <modules>
+// 不含 neoforge）。构建顺序为「Maven 装 core 到 m2 → Gradle 在这里编译模组」，见 README.md。
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
+    }
+}
+
+rootProject.name = 'yeow-neoforge'

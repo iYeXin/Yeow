@@ -28,6 +28,11 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 
 插件侧（开发期，与上面解耦）：`yeow-api`（TS 源）由 `create-yeow` 的 esbuild 打包进插件；`yeow-dev` 是构建期虚拟模块，由 `.yeow/yeow-assets.mjs` 拦截，不实际加载。
 
+**NeoForge（概念验证，不发布）** 是**独立 Gradle 工程** `yeow-runtime/jvm/neoforge`，**不在**上面的
+Maven reactor 里：先 `mvn install` 让 core 进 m2，再 `cd yeow-runtime/jvm/neoforge && gradle build`
+（ModDevGradle 2.0.148 + MC 26.1.2 / NeoForge 26.1.2.122，需要 **JDK 25**）。产物是 **NeoForge 模组**
+（前置），Yeow 插件在 NeoForge 上**只支持 `.yeow.zip`**（不做模板 JAR），数据根是 `<gameDir>/yeow/`。
+
 ---
 
 ## 2. 微妙依赖关系（改一处必须顾及另一处）
@@ -92,6 +97,21 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - **Profile 插桩**：检测点通过 `ProfileSink` 判空短路调用（`if (s != null) …`），聚合/告警逻辑放在 `collector`/`warnings`，运行时组件不直接依赖 Profiler（见 `CONTRIBUTING.md`）。
 - **预警/告警**：检测器只负责"报告窗口内的事实"，**输出频率统一由 `WarningEngine` 按 (告警 code, 插件) 决定**——提醒窗口 `profile.warn-cooldown-seconds`（默认 30min）+ 每窗口输出上限 `profile.warn-max-prints`（默认 3）；超限只计数，下一个窗口的首次输出附带上一窗口合计（"xx 分钟内触发 xx 次"），连续一个窗口无触发即归零。新增检测器**不要**再自带冷却/级别判定（`WarningDetector` 只有 `code()` 与 `check()`）；改默认值需同步 `YeowConfig.defaults()`、`docs/{cn,en}/runtime-warning.md`（含 `operations.md` 的配置示例）与 `WarningEngineTest`。
 - **二进制传输**：`BinaryCodec.ENABLED = false`（默认纯 JSON）；代码隔离保留。若要重新启用，改该开关（注入 `$binary`），并跑 `full`。
+
+**NeoForge（PoC）**
+- **构建解耦**：`neoforge` 不进 `yeow-runtime/jvm/pom.xml` 的 `<modules>`，通过 `mavenLocal()` 消费
+  `wiki.yexin:yeow-runtime-core:<v>`；改 core 后必须 `mvn install` 再 `gradle build`，否则编译的是旧 core。
+- **契约同步**：平台适配类在 `yeow-runtime/jvm/neoforge/src/main/java/yeow/neoforge/`
+  （`NeoForgeHost` / `NeoForgeScheduler` / `NeoForgeTasks` / `NeoForgeEventBridge` /
+  `NeoForgeCommandBridge` / `NeoForgePermissionBridge`）。改 core 的 `PlatformHost` / `TaskScheduler`
+  契约时这里会编译失败——按新契约补齐，不要绕过。
+- **权限**：统一走 Yeow 自己的模型（注册表 `{node,default}` + `onPermissionCheck` → 默认值策略），
+  **不要**把 NeoForge/vanilla 权限当作语义来源；`/yeow` 管理命令例外（引导性，用 OP 级判定）。
+- **任务表**：未实现的任务必须抛 `Not implemented on neoforge: <type>`，不得静默返回 null/假结果；
+  新增任务要确认 26.1 的映射路径存在（例：世界时间用 `Level#getOverworldClockTime` /
+  `ServerClockManager#setTotalTicks`，不是旧的 `LevelData#getDayTime`）。
+- **验证**（不在 CI）：`gradle build` → `gradle runServer`（`run/` 是 gameDir，先接受 `run/eula.txt`）
+  → `pwsh -File test-plugin/pack.ps1` 把冒烟插件放进 `run/yeow/`，看 `SMOKE-RESULT ok=… fail=…`。
 
 ---
 
