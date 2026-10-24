@@ -135,10 +135,12 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
 
       // 运行时配置：把 http 挂起清扫压到秒级，使"清扫是否生效"这条路径可被 e2e 覆盖
       // （默认 30s 超时 + 10s 扫描会让该用例白等 40s）。运行时会把缺失键补默认值并保留这里写的值。
+      // `profile.enabled`：`/yeow profile` 与 `/yeow track` 的前置开关（默认 false）。套件的
+      // **profiler 探针**靠它把"窗口是否真的在产出（= 每 tick 的 onTick 是否接线）"变成可断言的事实。
       const runtimeDir = join(yeowDir, 'runtime');
       mkdirSync(runtimeDir, { recursive: true });
       writeFileSync(join(runtimeDir, 'config.yml'),
-        'http:\n  pending-timeout-ms: 2000\n  sweep-interval-ms: 500\n');
+        'http:\n  pending-timeout-ms: 2000\n  sweep-interval-ms: 500\nprofile:\n  enabled: true\n');
 
       // 启动
       const jvm = ['-Xmx4G', '-Xms4G', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-jar', basename(serverDest), '--nogui'];

@@ -40,7 +40,7 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 会出现难以解释的断言失败。因此对本地构建产物会先等待其稳定（两次 stat 一致且 mtime 距今 ≥ 60s，最多等 30s），
 仍不稳定则**回退使用模板 assets 并显式告警**。**结论：重建 jar 期间不要跑测试**（或等它稳定后再跑）。
 
-### 服务端支持范围（2026-10-17 并行矩阵复测）
+### 服务端支持范围（2026-10-24 并行矩阵复测）
 
 矩阵命令（**并行**、唯一前缀）：
 `node tests/run.mjs full --mc-versions=matrix --matrix-jobs=<N> --no-block-bench --report=tests/e2e/.work/<日期>-matrix.md`
@@ -48,23 +48,27 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 | Minecraft | Paper | Folia |
 | --- | --- | --- |
-| 1.18.2 | 通过 138 / 未通过 0 | — |
-| 1.19.4 | 通过 135 / 未通过 1（`client-player-command`〔该版本**不可测**，见下〕） | 通过 129 / 未通过 7 |
-| 1.20.4 | 通过 135 / 未通过 1（同上） | 通过 129 / 未通过 7 |
-| **1.21.1** | 通过 138 / 未通过 0 | n/a（上游无构建） |
-| 1.21.4 | 通过 138 / 未通过 0 | 通过 132 / 未通过 6 |
-| 1.21.8 | 通过 137 / 未通过 1（仅 `client-sneak-event`） | 通过 131 / 未通过 7 |
-| 26.1.2 | 通过 137 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
+| 1.18.2 | 通过 143 / 未通过 0 | — |
+| 1.19.4 | 通过 140 / 未通过 1（`client-player-command`〔该版本**不可测**，见下〕） | 通过 138 / 未通过 1（同上）+ 2 skipped |
+| 1.20.4 | 通过 139 / 未通过 2（`entity-target-event` 偶发 + `client-player-command` 不可测） | 通过 138 / 未通过 1（`client-player-command`）+ 2 skipped |
+| **1.21.1** | 通过 143 / 未通过 0 | n/a（上游无构建） |
+| 1.21.4 | 通过 143 / 未通过 0 | 通过 141 / 未通过 0（+ 2 skipped） |
+| 1.21.8 | 通过 142 / 未通过 1（仅 `client-sneak-event`） | 通过 140 / 未通过 1（仅 `client-sneak-event`）+ 2 skipped |
+| 26.1.2 | 通过 142 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
+
+> 本表为 **0.9.0 + tick 插桩** 后的实测（每行都含新增的 `profile:window-data` 探针：Paper 26–32 窗口、Folia 34–40 窗口）。
+> Folia 1.19.4 / 1.20.4 此前的 6–7 项未通过现已收敛到 1 项（`/yeow` 相关探针与 `reload`/`http` 清扫全部转绿）。
 
 > **矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`，本机 20 核 / 47 GB ⇒ 6）。构建集中在一次串行
 > `--build-only` 中完成，随后各行以 `--no-build` + 预留端口启动：端口独占、服务器目录按版本隔离、运行锁按 (平台, 版本) 粒度。
-> 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 12 行耗时 **2.1 分钟**。
+> 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 11 个可运行行、并行度 5 时约 **3.8 分钟**（1.21.8 folia 单行 85s 最长）。
 
-> **Folia 未通过构成**：平台差异 2 项（`scoreboard`、`player-teleport-event`）+ 版本项
-> （1.19.4 的 `entity-target-event`、1.21.8 的 `client-sneak-event`、1.19.4 / 1.20.4 **不可测**的 `client-player-command`）
-> + **依赖 `/yeow` 管理命令的探针 4 项**（`reload:re-ready` ×2、`cmd:shared-survives-unload`、`http:sweep-after-reload`）。
-> Folia 运行时**尚未移植** `/yeow`（约 200 行的待办），因此这四项在 Folia 上必然失败；它们不是平台差异，
-> 也不是插件能力缺陷——Paper 上全绿。Folia 的**真实能力断言**（`snap`、事件、任务、命令、GUI、HTTP）全部通过。
+> **Folia 结果构成**：平台**能力缺失 2 项**（`scoreboard`、`player-teleport-event`）记为 **skipped**
+> （不计通过、不计失败，原因随报告展示、多版本矩阵同样可见）+ 版本项（1.19.4 的 `entity-target-event`、
+> 1.21.8 的 `client-sneak-event`、1.19.4 / 1.20.4 **不可测**的 `client-player-command`）。
+> 0.9.0 起 `/yeow` 管理命令由 Folia 运行时提供（分派逻辑在 core 的 `AdminCommand`），原先依赖它的 4 个探针
+> （`reload:re-ready` ×2、`cmd:shared-survives-unload`、`http:sweep-after-reload`）已转绿。
+> Folia 的**真实能力断言**（`snap`、事件、任务、命令、GUI、HTTP）全部通过。
 
 > **可复现性**：适配器**默认固定世界种子**（并关闭结构生成），同一版本的结果稳定可复现；
 > 需要随机地形模糊时设 `E2E_RANDOM_SEED=1`（此时实体族可能偶发抖动，见第 5 类）。
@@ -73,13 +77,13 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 
 失败项归类：
 
-1. **平台差异（已知，如实红、不做特判）**：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）。
+1. **平台能力缺失（记为 skipped，不计通过/失败）**：`scoreboard`（Folia 不允许创建全局目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）——上游确实不具备的能力，原因随报告展示。
 2. **不可测（协议限制，如实标注）**：`client-player-command`（1.19–1.20.4 需已签名聊天会话；测试为离线、无 profile key ⇒ 未签名、被服务端拒绝），由 `caps.chatSignature === 'required'` 判定，不写版本正则。
 3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）。
 4. **版本性失败（偶发）**：`entity-target-event`（1.19.4 / 1.20.4 偶发红，取决于僵尸自主锁定的时序；固定种子下多数运行通过）。
 5. **地形相关抖动（已由「确定性世界」消除）**：实体族曾因随机种子 + 复杂地形（海洋/冰面/树冠）偶发"生成后查不到"。现在适配器**默认固定种子 + 关闭结构生成**，且所有实体生成点统一走 `safeStand`（含 `entityTarget` 的铁傀儡/僵尸）；仅 `E2E_RANDOM_SEED=1` 时可能复现。
 6. **已根治（确定性）**：`command-completer`/`client:tab-complete`（命令建议树同步，Paper ≤1.20.4）、实体生成择地、事件列表上限挤占（目标实体不受上限约束）。
-7. **Folia 缺管理命令（已知项，非平台差异）**：四个依赖 `/yeow` 的探针（见上文「Folia 未通过构成」）。Folia 移植 `/yeow` 后应自动转绿。
+7. **已根治（0.9.0）**：Folia 缺 `/yeow` 管理命令——命令分派提炼到 core 的 `AdminCommand`，两平台共用；四个依赖它的探针已转绿。
 
 
 ### 输出约定
@@ -288,17 +292,17 @@ failure`；未签名命令亦可能被静默丢弃）⇒ 该版本**不可用假
   再发 `window_click` DROP；
 - 挖掘：插件在 `onJoin` 把玩家脚下那一格设为 `minecraft:stone`（创造模式即时破坏），不受世界随机种子 / 水域影响。
 
-### Folia 差异：不做特判，直接以失败呈现
+### Folia 差异：能力缺失记 skipped，行为差异如实失败
 
-套件核心与测试插件**不引入平台分支**：Folia 上任何不符合统一断言的差异都保持**失败**，不写成平台契约、
-也不降级放行——这些正是插件在 Folia 上真实会遇到的问题，显示出来比掩盖更有价值。因此 full-folia 可能
-长期带红（Paper 保持全绿），这是**预期状态**，直到运行时修好或确认需要改变产品语义。
+区分两类差异（套件仍然**不写平台契约、不降级放行**）：
 
-当前在 Folia 上**如实失败**的项：`scoreboard`（不支持创建全局目标）、`player-teleport-event`
-（`teleportAsync` 不派发该事件），以及各版本在 Paper 上同样未通过的项（1.19.4/1.20.4 的
-`entity-target-event` + `client-player-command`、1.21.8 的 `client-sneak-event`）。`World#getPlayers` 的区域范围语义按平台差异
-记录在 info。**Folia 1.20.4 另有偶发时序抖动**（`world-time-weather-difficulty` 的 `time` 设置后回读、
-`player-perform-command` 未达执行体）——非平台固有，属待查缺陷，出现时按失败呈现。
+- **上游能力确实不存在**（`scoreboard` 全局目标创建、`PlayerTeleportEvent` 不派发）→ 插件侧
+  `rec.skip(name, reason)` 记一条 **skipped**：不计通过、不计失败，原因随报告展示（终端 `−`、
+  Markdown ⏭）；多版本矩阵里同样可见，因此**掩盖不了新回归**。
+- **行为层面不符合统一断言**的值一律**如实失败**——这些正是插件在 Folia 上真实会遇到的问题，
+  显示出来比掩盖更有价值。`World#getPlayers` 的区域范围语义按平台差异记录在 info。
+  **Folia 1.20.4 另有偶发时序抖动**（`world-time-weather-difficulty` 的 `time` 设置后回读、
+  `player-perform-command` 未达执行体）——非平台固有，属待查缺陷，出现时按失败呈现。
 
 调试可用 --suite=<a,b> 只跑指定能力、--no-block-bench 跳过方块基准。
 ### 测试插件（多模块）
@@ -353,6 +357,17 @@ adapter = {
 > **超时时限覆盖启动阶段**：套件在调用 `adapter.start(...)` **之前**就武装 `--timeout`，
 > 因此服务端 jar 的下载/解析与 JVM 启动同样受时限保护（此前 timer 在 `start` 返回后才设置，
 > 最容易挂住的阶段反而没有任何时限）。
+
+### profiler 探针（`profile:window-data`）
+
+报告到齐后、任何重载之前，套件执行 `/yeow profile` 并要求输出出现
+`-- Yeow Profile (N x 1s windows) --`（`N ≥ 5`）。窗口只能由**每 tick 的 `onTick`** 驱动
+（`WindowCollector` 满 20 tick 才收口一个 1s 窗口），而窗口回调才是心跳 ping / 告警检测 /
+挂起自恢复 / profile 环形数据的唯一来源——Folia 在 0.9.0 之前从不调用 `onTick`，整条链路
+**静默失效**（命令永远回答 `Not enough data yet (0/5 windows)`）。因此这条断言是
+「tick 插桩已接线」的端到端证据，Paper / Folia 各测一次。适配器默认写入
+`profile:\n  enabled: true`（`/yeow profile` 与 `/yeow track` 的前置开关，运行时默认 false）；
+被禁用或窗口不足会分别给出可定位的失败原因（`Full profiling is disabled` / `only n/5 windows`）。
 
 ### 重载探针（`--no-reload-probe` 关闭）
 

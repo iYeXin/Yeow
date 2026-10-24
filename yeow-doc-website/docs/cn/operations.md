@@ -72,10 +72,10 @@ profile:
   suspend-warn-seconds: 30       # 插件挂起检测阈值（s）
   backlog-threshold: 35          # 扩容信号：40 tick 中积压次数阈值
   backlog-window-ticks: 40
-  scheduler-saturation-pct: 80   # 调度饱和告警百分比
+  scheduler-saturation-pct: 80   # 调度饱和告警百分比（仅 Paper——Folia 的 tick 耗时是跨区域合计，见 runtime-warning.md）
 
   scaler:
-    enabled: true                # 动态扩容
+    enabled: true                # 动态扩容（仅 Paper：Folia 按固定 folia.tick-budget-ms 派发，无扩容）
     expansion-factor: 1.3        # 每次扩容倍数
     max-multiplier: 3.0          # 最大扩容上限
 

@@ -126,7 +126,9 @@ When a hang occurs, the runtime follows [Unload and Forced Termination](specific
 
 **Detection Mechanism:** Recent 40 ticks HIGH/NORMAL queue backlog count ≥35 (sliding window, `backlog-threshold`).
 
-**Meaning:** Task submission speed exceeds processing capacity, real-time interaction degraded. Runtime will automatically expand tick budget (see [Dynamic Expansion](#dynamic-expansion)); recovers and alerts after backlog cleared.
+**Meaning:** Task submission speed exceeds processing capacity, real-time interaction degraded. On Paper the runtime automatically expands the tick budget (see [Dynamic Expansion](#dynamic-expansion)); recovers and alerts after backlog cleared.
+
+> **Folia: no dynamic expansion.** `BudgetScaler` is a Paper-only implementation; Folia's `folia.tick-budget-ms` is a **fixed** cap on the scheduler's active wall time per 50ms window, so backlog only means submissions outpace regional parallel processing. The judgement itself (HIGH/NORMAL backlog tick count) is identical to Paper.
 
 > **LOW batch queue not counted** — large batch repetitive tasks allow backlog and delay.
 
@@ -137,6 +139,8 @@ When a hang occurs, the runtime follows [Unload and Forced Termination](specific
 **Detection Mechanism:** HIGH/NORMAL execution time within a window exceeds 80% of tick total duration.
 
 **Meaning:** Real-time scheduling near capacity, LOW batch tasks will be indefinitely postponed, interactive response degraded.
+
+> **Paper only.** The denominator is the **wall-clock** tick-budget usage (HIGH+NORMAL execution is a subset, so the ratio is meaningfully ≤100%). Folia has no global tick loop: the same field is the **cross-region sum of task execution time** (parallel overlap counted repeatedly, LOW included, possibly far above 20ms), so the ratio degrades into "realtime share of total task time" — a purely realtime plugin set running a few ms per second would read close to 100%. The detector is therefore **disabled on Folia**; the saturation signal there is `budget.congested` (queue backlog).
 
 ---
 
@@ -157,7 +161,7 @@ profile:
   suspend-warn-seconds: 30          # Plugin hang detection threshold (s)
   backlog-threshold: 35             # Expansion signal: backlog count threshold in 40 ticks
   backlog-window-ticks: 40          # Backlog statistics window
-  scheduler-saturation-pct: 80      # Scheduler saturation alert percentage
+  scheduler-saturation-pct: 80      # Scheduler saturation alert percentage (Paper only; see above for Folia)
 ```
 
 > `callback-timeout-*` is **runtime behavior** (actual wait limit for event bridge/command bridge); `*-slow-threshold-*` is **alert threshold** (earlier warning, but doesn't affect behavior).

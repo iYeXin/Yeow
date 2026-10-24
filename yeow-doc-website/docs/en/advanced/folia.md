@@ -2,8 +2,9 @@
 
 > **Status: experimental.** The core paths (scheduler / tasks / events / commands / timers / PDC / text /
 > permissions) are verified on real Folia. Tasks and events are aligned with Paper, but Folia's regionised
-> multithreading makes a few behaviours impossible to align - those differences **fail as-is**, they are never
-> special-cased. See [Known differences](#known-differences).
+> multithreading makes a few behaviours impossible to align: capabilities **upstream genuinely lacks** (e.g.
+> creating global scoreboard objectives) are recorded as skipped in e2e, while **behavioural** differences still fail
+> honestly - never special-cased, never waived. See [Known differences](#known-differences).
 
 ## Environment requirements and server support range
 
@@ -438,10 +439,19 @@ by the residency cycle or the event thread; dispatched tasks are registered in t
 - Folia's former deadlock scenario (long synchronous block writes plus an event on the same region): before the
   fix `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog; after the fix
   **`block-bench 6 rows` (~5.5s)** completes with no watchdog and no timeouts
-- `full-folia`: **139 passed / 0 failed / 2 skipped** (the two skipped ones are upstream capability gaps: global
-  scoreboard objective creation and the missing `PlayerTeleportEvent`; the `/yeow reload|unload` probes and Folia's
-  event/tab warning data all pass now)
-- Paper `full`: **141 passed / 0 failed**
+- `full-folia`: **141 passed / 0 failed / 2 skipped** (the two skipped ones are upstream capability gaps: global
+  scoreboard objective creation and the missing `PlayerTeleportEvent`; the `/yeow reload|unload` probes, Folia's
+  event/tab warning data and the new `profile:window-data` probe (34 x 1s windows) all pass now)
+- **Warning/recovery pipeline is wired**: `FoliaScheduler` now reports "task execution time of this tick +
+  three-tier queue depths" to the Profiler every tick (previously Folia never produced a 1s window, so
+  `heartbeat.timeout` / `plugin.hung` / event and tab warnings / hung auto-reload / the `/yeow profile` window data
+  were all silently dead); now it matches Paper.
+- **A metric caveat, stated honestly**: Folia's "tick duration" is the **cross-region sum of task execution time**
+  (parallel overlap counted repeatedly, LOW included), not Paper's pump wall clock - so ratio-based
+  `scheduler.saturated` is **disabled on Folia**; the saturation signal there is the queue backlog
+  (`budget.congested`), whose "auto-expand the tick budget" advice becomes a fixed budget on Folia (no `BudgetScaler`).
+  See [Runtime warnings](../runtime-warning.md#schedulersaturated).
+- Paper `full`: **143 passed / 0 failed** (the `profile:window-data` probe observed 26 windows)
 
 ## FAQ
 
@@ -471,10 +481,12 @@ remapper of older Paper (older ASM) read them; a server below Java 17 refuses to
 `UnsupportedClassVersionError`. The reason 1.18-1.20 are still only partially usable is no longer the class version but
 runtime compatibility with older APIs and the fake client's action timing.
 
-**Q: Why are some assertions red on Folia?**
-A: platform differences are **not special-cased and not waived**: Folia cannot create global scoreboard objectives,
-`teleportAsync` does not fire `PlayerTeleportEvent`, and `World#getPlayers` is region-scoped. Those checks fail
-honestly and the multi-version matrix surfaces them.
+**Q: Which assertions are skipped on Folia, and which still fail?**
+A: two kinds. **Upstream capability gaps** - Folia cannot create global scoreboard objectives and `teleportAsync` does
+not fire `PlayerTeleportEvent` - are recorded as skipped (neither pass nor fail; the reason is shown in the report and
+in the multi-version matrix, so they cannot mask a regression). **Behavioural** mismatches still fail honestly (e.g.
+the region-scoped `World#getPlayers` semantics are recorded in the info). `/yeow` and the warning pipeline both work
+on Folia.
 
 **Q: How do I diagnose `Tick region … has not responded`?**
 A: the message means a region thread did not return for a long time - in Yeow terms usually an event spin or a long

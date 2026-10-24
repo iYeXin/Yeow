@@ -102,6 +102,20 @@ export async function runSuite(adapter, opts) {
   const tail = [];
   const logMarkers = new Set();    // "<LEVEL>:<payload>"
   const jsReports = new Set();     // 运行时打印的 JS 侧上报行（含 code），供插件声明核验
+  /**
+   * 控制台输出的**带序号**副本（profiler 探针用）：`tail` 只有 100 行上限，启服日志就吃掉了大半，
+   * 用序号在"命令之后的新行"里匹配才不会被截断误判。
+   */
+  const consoleSeq = { next: 0 };
+  const consoleRecent = [];
+  const MAX_CONSOLE_RECENT = 800;
+  /** 在 `fromSeq` 之后的新行里找第一条匹配行（无则 null）。 */
+  const findRecentLine = (fromSeq, re) => consoleRecent.find((e) => e.seq >= fromSeq && re.test(e.line)) ?? null;
+  /** 等待 `fromSeq` 之后出现匹配行（超时返回 null）。 */
+  const waitForRecentLine = async (fromSeq, re, timeoutMs) => {
+    await waitFor(() => !!findRecentLine(fromSeq, re), timeoutMs, 100);
+    return findRecentLine(fromSeq, re);
+  };
   let ready = false;               // 服务器就绪 → 连接假玩家
   // 客户端用例队列：**顺序由测试主进程持有**，插件逐用例"请求下一个"（/client-next）——
   // 用例彼此独立、单例失败不影响后续；`quit`（断开）永远排在最后且不受 --suite 过滤。
@@ -401,6 +415,55 @@ export async function runSuite(adapter, opts) {
   };
 
   /**
+   * **预警/自恢复时间源探针**：`/yeow profile` 只有在**窗口真的产出**时才会打印窗口摘要。
+   *
+   * <p>`WindowCollector` 每到 20 个 tick 才收口一个 1s 窗口，而窗口回调负责发心跳 ping、
+   * 跑告警检测器与挂起自恢复、给 `/yeow profile` 提供环形缓冲。窗口只能由每 tick 的
+   * `onTick` 驱动——Folia 在 0.9.0 之前**从不调用** `onTick`，于是整条链路静默失效
+   * （不告警、不重载、profile 永远 "Not enough data yet (0/5 windows)"）。
+   *
+   * <p>因此本探针就是「tick 插桩已接线」的端到端证据：启动后已有 >5s 活动，
+   * 命令输出必须出现 `-- Yeow Profile (N x 1s windows) --`（N ≥ 5）。适配器负责把
+   * `profile.enabled` 打开（否则命令只会提示 disabled——那是配置问题，不是插桩问题）。
+   */
+  const profilerProbe = async () => {
+    if (typeof handle?.command !== 'function') {
+      op(ui.color.yellow('profiler probe skipped: adapter has no console channel'));
+      return;
+    }
+    const target = reports.has('e2e-tests') ? 'e2e-tests' : [...reports.keys()][0];
+    if (!target) return; // 没有插件上报：没有可挂靠的结果集
+    const from = consoleSeq.next;
+    try {
+      handle.command('/yeow profile');
+      op(`console /yeow profile`);
+    } catch (e) {
+      addClientResults(target, [{ name: 'profile:window-data', ok: false, detail: e.message }]);
+      return;
+    }
+    const hit = await waitForRecentLine(from, /-- Yeow Profile \((\d+) x 1s windows\) --/, 15_000);
+    if (hit) {
+      const n = Number(/\((\d+) x 1s windows\)/.exec(hit.line)[1]);
+      addClientResults(target, [{
+        name: 'profile:window-data', ok: true,
+        info: `${n} x 1s windows aggregated — tick instrumentation is producing windows`,
+      }]);
+      return;
+    }
+    const notEnough = findRecentLine(from, /Not enough data yet \((\d+)\/5 windows\)/);
+    const disabled = findRecentLine(from, /Full profiling is disabled/);
+    addClientResults(target, [{
+      name: 'profile:window-data', ok: false,
+      detail: disabled
+        ? 'profiling is disabled — the adapter did not write profile.enabled: true'
+        : notEnough
+          ? `only ${/\((\d+)\/5 windows\)/.exec(notEnough.line)[1]} window(s) after >5s of activity — `
+            + 'tick instrumentation is not producing windows (on Folia: onTick never called)'
+          : 'no /yeow profile output within 15s — console command channel or AdminCommand is broken',
+    }]);
+  };
+
+  /**
    * 重载探针：`/yeow reload <plugin>` → 插件必须重新执行入口（再次 `/ready` 或再次 `/report`）。
    *
    * <p>覆盖此前完全没有 e2e 的整条链路：控制台指令通道（适配器 stdin）→ 运行时卸载/重建插件实体
@@ -449,6 +512,10 @@ export async function runSuite(adapter, opts) {
     if (opts.outfile) appendFileSync(opts.outfile, ui.stripAnsi(line) + '\n');
     if (opts.serverLog) process.stdout.write(line + '\n');
     else { tail.push(line); if (tail.length > MAX_TAIL) tail.shift(); }
+
+    // 探针用的带序号副本（见 consoleSeq；profilerProbe 只在命令之后的新行里匹配）
+    consoleRecent.push({ seq: consoleSeq.next++, line });
+    if (consoleRecent.length > MAX_CONSOLE_RECENT) consoleRecent.shift();
 
     // 重载探针的"重新进入入口"信号（插件在 /report 里声明的 reloadMarker）：
     // 只累加**注册之后**出现的行，因此天然是单调计数、不会与旧行混淆。
@@ -503,6 +570,9 @@ export async function runSuite(adapter, opts) {
     return 1;
   }
   clearTimeout(timer);
+  // 预警/自恢复时间源探针（见 profilerProbe）：所有报告到齐后、任何重载之前执行——
+  // 此刻窗口已累积 >5s，正好覆盖"窗口真的在产出"（Folia tick 插桩的唯一端到端证据）。
+  await profilerProbe();
   // 重载探针（见 reloadProbe）：所有报告到齐后、停服之前执行；
   // 紧随其后的清扫探针覆盖"热重载后 HTTP 挂起清扫仍然生效"（曾经失效的那条路径）。
   if (opts.reloadProbe) {

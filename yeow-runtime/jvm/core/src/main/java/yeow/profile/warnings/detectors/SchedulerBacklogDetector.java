@@ -46,7 +46,7 @@ public final class SchedulerBacklogDetector implements WarningDetector {
                     String.format(" HIGH/NORMAL 队列在最近 %d tick 中积压 %d 次（阈值 %d）。",
                         cfg.backlogWindowTicks(), backlogCount, cfg.backlogThreshold()),
                     " 实时调度队列不应存在积压--任务提交速度超过了处理能力。",
-                    " 运行时将自动扩容 tick 预算（不影响 LOW 批量队列）。",
+                    budgetAdvice(),
                     " 建议：排查高频循环提交任务的插件（可用 /yeow track 定位）。")));
         } else if (congested) {
             clearTicks += w.tickCount();
@@ -59,6 +59,17 @@ public final class SchedulerBacklogDetector implements WarningDetector {
             }
         }
         return out;
+    }
+
+    /**
+     * 预算相关的建议按平台改写：**只有 Paper 有 BudgetScaler**（按积压自动扩容 tick 预算）；
+     * Folia 的 {@code folia.tick-budget-ms} 是固定值（每 50ms 窗口内调度器活跃物理时间的上限），
+     * 不存在自动扩容——沿用 Paper 文案会让服主去翻一个不生效的配置。
+     */
+    private String budgetAdvice() {
+        return cfg.folia()
+            ? " Folia 按固定预算派发（folia.tick-budget-ms，无自动扩容）：积压说明提交速度超过了区域并行处理能力。"
+            : " 运行时将自动扩容 tick 预算（不影响 LOW 批量队列）。";
     }
 
     private void pushBacklog(boolean backlog) {

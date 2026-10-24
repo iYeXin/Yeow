@@ -70,10 +70,10 @@ profile:
   suspend-warn-seconds: 30       # Plugin hang detection threshold (s)
   backlog-threshold: 35          # Expansion signal: backlog count threshold in 40 ticks
   backlog-window-ticks: 40
-  scheduler-saturation-pct: 80   # Scheduler saturation alert percentage
+  scheduler-saturation-pct: 80   # Scheduler saturation alert percentage (Paper only — Folia's tick cost is a cross-region sum, see runtime-warning.md)
 
   scaler:
-    enabled: true                # Dynamic expansion
+    enabled: true                # Dynamic expansion (Paper only: Folia dispatches on a fixed folia.tick-budget-ms)
     expansion-factor: 1.3        # Expansion multiplier each time
     max-multiplier: 3.0          # Maximum expansion limit
 

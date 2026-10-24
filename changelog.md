@@ -87,6 +87,23 @@
 - **Folia 插桩装配**：`FoliaEventBridge.setSink` / `FoliaCommandBridge.setProfileSink` 接入 Profiler——
   此前 Folia 上 `event.slow` / `event.timeout` / `tab.slow` / `tab.timeout` **永不触发**，
   `/yeow profile` 也没有事件/补全数据（已与 Paper 对齐：超时同样记录样本、按插件分别上报耗时）。
+- **预警/自恢复时间源接通（tick 插桩）**：`FoliaScheduler` 在每个 tick 边界向 Profiler 上报
+  「本 tick 跨区域任务执行时间合计 + 三级队列深度」（`noteTaskTime` / `tickInstrumentation`，
+  把原有"每 tick 全局任务"扩为职责四合一）。此前 Folia **从不调用 `onTick`**，而 `WindowCollector`
+  要凑满 20 tick 才收口一个 1s 窗口——窗口回调才是心跳 ping、告警检测、挂起自恢复与 `/yeow profile`
+  环形数据的**唯一来源**，于是 `heartbeat.timeout`、`plugin.hung`、事件与补全告警、挂起自动重载、
+  窗口报告在 Folia 上**全部静默失效**（连提示都没有）。现与 Paper 同口径；
+  单测 `FoliaSchedulerInstrumentationTest`（5 例：累加 / 每 tick 清零 / 负数忽略 / 无 sink / 插桩抛错不影响调度）。
+- **`scheduler.saturated` 按平台分流（指标口径）**：该判定的分母 `tickDurationSumNs` 在 Paper 上是
+  pump 的**墙钟**（tick 预算占用，HIGH+NORMAL 耗时为子集 ⇒ 比值 ≤100% 有明确含义），在 Folia 上是
+  **跨区域任务执行时间合计**（并行重叠重复计入、含 LOW，可远超 20ms）⇒ 比值退化为"实时任务占总任务
+  时间比"，纯实时负载即使每秒只跑几毫秒也会接近 100%——误报并掩盖真实积压。因此 Folia 上停用该检测器
+  （饱和信号交由与平台无关的 `budget.congested` 承担），其"自动扩容 tick 预算"的建议在 Folia 上改为
+  **固定预算、无动态扩容**（Folia 没有 `BudgetScaler`，`profile.scaler.*` 在 Folia 上不生效）。
+  `TickMetric` / `WindowMetrics` / `ProfileConfig` 补平台口径说明；`DetectorTest` 新增 2 例守住分流。
+- **e2e 新增 profiler 探针**（`profile:window-data`）：`/yeow profile` 必须报告 ≥5 个 1s 窗口
+  （适配器写入 `profile.enabled: true`）。窗口只能由每 tick 的 `onTick` 驱动，因此这是
+  「插桩已接线」的端到端证据——Folia 上此前恒为 `Not enough data yet (0/5 windows)`。
 - **`debug` 通道 command 节点（fill 基准）**：Folia 按区块把 fill 投递到各自的 region 线程执行，
   与 Paper 同口径返回 `{count, elapsedMs, blocksPerSec}`（此前 `not implemented`，Folia 的方块基准缺失）。
 - **停用阶段资源清理**：`FoliaRuntime.onGameThread` 在插件已停用（关服/重载）时就地执行清理，
@@ -95,8 +112,8 @@
 - **e2e 平台差异显式化**：新增 `rec.skip()` 与套件侧 `skipped` 统计（不计通过也不计失败，原因随报告展示，
   终端为灰色 `−`、Markdown 为 ⏭）；Folia 的两项**上游能力缺失**（全局记分板目标创建、`PlayerTeleportEvent`
   不派发）改为 skipped——它们仍会出现在多版本矩阵里，但不再与真正的回归混在一起；`/yeow` 探针因此转为通过。
-- 实测：`full-folia` **139 passed / 0 failed / 2 skipped**（此前 133/6，且 155s → 53s：不再有 30s 的重载探针超时），
-  Paper `full` **141 passed / 0 failed**；`quickjs` 4/4。
+- 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（新增 `profile:window-data` 探针通过——34 个 1s 窗口；
+  此前 133/6，且 155s → 60s：不再有 30s 的重载探针超时），Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
 
 **脚手架（create-yeow）**
 

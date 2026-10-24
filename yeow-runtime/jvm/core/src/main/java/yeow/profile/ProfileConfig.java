@@ -26,8 +26,10 @@ public final class ProfileConfig {
     private final boolean scalerEnabled;
     private final double scalerFactor;
     private final double scalerMax;
+    private final boolean folia;
 
     private ProfileConfig(YeowConfig c) {
+        this.folia = c.folia();
         this.fullEnabled = c.profileEnabled();
         this.warningsEnabled = c.profileWarningsEnabled();
         this.warnCooldownSec = c.profileWarnCooldownSeconds();
@@ -97,4 +99,12 @@ public final class ProfileConfig {
     public boolean scalerEnabled() { return scalerEnabled; }
     public double scalerFactor() { return scalerFactor; }
     public double scalerMax() { return scalerMax; }
+
+    /**
+     * Folia 平台（指标口径不同，见 {@link yeow.profile.collector.WindowMetrics}）：
+     * 窗口里的 `tickDurationSumNs` 是**跨区域任务执行时间合计**，不是 tick 预算占用。
+     * 依赖该比值的告警（{@code scheduler.saturated}）在 Folia 上语义不成立，必须跳过；
+     * 文案里关于"自动扩容 tick 预算"的承诺也只对 Paper 成立（Folia 无 BudgetScaler）。
+     */
+    public boolean folia() { return folia; }
 }

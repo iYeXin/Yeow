@@ -123,7 +123,9 @@ eventOn('playerJoin', (e) => {
 
 **检测机制：** 最近 40 tick 中 HIGH/NORMAL 队列出现积压的次数 ≥35（滑动窗口，`backlog-threshold`）。
 
-**含义：** 任务提交速度超过处理能力，实时交互受损。运行时将自动扩容 tick 预算（见[动态扩容](#动态扩容)）；积压清除后恢复并提示。
+**含义：** 任务提交速度超过处理能力，实时交互受损。Paper 上运行时将自动扩容 tick 预算（见[动态扩容](#动态扩容)）；积压清除后恢复并提示。
+
+> **Folia：没有动态扩容。** `BudgetScaler` 是 Paper 独有实现；Folia 的 `folia.tick-budget-ms` 是每 50ms 窗口内调度器活跃物理时间的**固定**上限，积压只说明提交速度超过了区域并行处理能力。告警判据（HIGH/NORMAL 积压 tick 数）与 Paper 同口径。
 
 > **LOW 批量队列不计入**——大批量重复任务允许积压与延迟。
 
@@ -134,6 +136,11 @@ eventOn('playerJoin', (e) => {
 **检测机制：** 窗口内 HIGH/NORMAL 执行时间占 tick 总时长 >80%。
 
 **含义：** 实时调度接近吃满，LOW 批量任务将被无限期推迟，交互响应下降。
+
+> **仅 Paper。** 该比值的分母是 tick 预算的**墙钟占用**（HIGH+NORMAL 耗时为子集，比值 ≤100% 有明确含义）。
+> Folia 没有全局 tick 循环，同一字段是**跨区域任务执行时间合计**（并行重叠重复计入、含 LOW，可远超 20ms），
+> 比值退化为「实时任务占总任务时间比」——纯实时负载即使每秒只跑几毫秒也会接近 100%。因此 **Folia 上不启用
+> 本告警**，饱和信号以 `budget.congested`（队列积压）为准。
 
 ---
 
@@ -154,7 +161,7 @@ profile:
   suspend-warn-seconds: 30          # 插件挂起检测阈值（s）
   backlog-threshold: 35             # 扩容信号：40 tick 中积压次数阈值
   backlog-window-ticks: 40          # 积压统计窗口
-  scheduler-saturation-pct: 80      # 调度饱和告警百分比
+  scheduler-saturation-pct: 80      # 调度饱和告警百分比（仅 Paper；Folia 无全局 tick，见上文）
 ```
 
 > `callback-timeout-*` 是**运行时行为**（事件桥/命令桥实际等待的上限）；`*-slow-threshold-*` 是**告警阈值**（更早预警，但不影响行为）。

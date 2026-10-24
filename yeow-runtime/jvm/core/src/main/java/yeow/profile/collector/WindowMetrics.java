@@ -10,10 +10,14 @@ import java.util.Set;
  * 语义约定（重要）：
  * - HIGH / NORMAL 队列承载实时性与交互响应，**不应存在积压**--分析指标与告警只看这两级；
  * - LOW 队列承载大批量重复任务，**允许积压与延迟完成**--不计入健康评分、不告警。
+ * - `tickDurationSumNs` / `tickDurationMaxNs` 的含义**按平台不同**（见 {@link yeow.profile.instrumentation.TickMetric}）：
+ *   Paper = pump 墙钟（预算占用）；Folia = 跨区域任务执行时间合计（工作量，可超过墙钟）。
+ *   任何"占 tick 时长的百分比"只对 Paper 成立。
  */
 public record WindowMetrics(
     long startMs,
     int tickCount,
+    /** 平台相关：Paper = tick 预算的墙钟占用；Folia = 跨区域任务执行时间合计。 */
     long tickDurationSumNs,
     long tickDurationMaxNs,
     /** 窗口内 HIGH/NORMAL 出现积压（深度>0）的 tick 数。 */

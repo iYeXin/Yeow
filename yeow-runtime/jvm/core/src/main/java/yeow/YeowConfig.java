@@ -87,6 +87,12 @@ public class YeowConfig {
         }
         return new double[]{ 0.5, 0.3, 0.2 };
     }
+    /**
+     * 本实例是否属于 Folia 平台（构造参数）。供 Profile 判定**指标口径**：
+     * Folia 没有全局 tick 循环，`TickMetric` 的"tick 耗时"是**跨区域任务执行时间合计**
+     * （含并行重叠与 LOW），与 Paper 的 pump 墙钟不可直接比较。
+     */
+    public boolean folia() { return folia; }
     public boolean autoDemote() { return getBool("auto-demote", true); }
     public int demoteThreshold() { return getInt("demote-threshold", 200); }
     public int idleSpinUs() { return getInt("idle-spin-us", 100); }

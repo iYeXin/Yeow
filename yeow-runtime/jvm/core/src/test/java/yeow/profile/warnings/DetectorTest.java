@@ -206,4 +206,48 @@ class DetectorTest {
             List.of(), List.of(), List.of(), Map.of(), 200_000_000L);
         assertTrue(d.check(w2).isEmpty());
     }
+
+    /**
+     * Folia 上 `scheduler.saturated` 必须**不触发**：窗口的分母是跨区域任务执行时间合计
+     * （含并行重叠与 LOW），比值不是"tick 预算占用"。同一个窗口在 Paper 上要告警、
+     * 在 Folia 上必须保持沉默——否则纯实时负载（每秒只跑几毫秒）也会被判成饱和。
+     */
+    @Test
+    void saturationIsSkippedOnFolia() {
+        var foliaCfg = ProfileConfig.from(
+            new yeow.YeowConfig(new java.io.File("target/test-data-folia"), true));
+        assertTrue(foliaCfg.folia(), "Folia config must carry the platform flag");
+        assertFalse(CFG.folia(), "Paper config must not carry the Folia flag");
+
+        var saturated = window(20, 0, 0,
+            tier(10, 90_000_000L), tier(10, 90_000_000L), tier(0, 0),
+            List.of(), List.of(), List.of(), Map.of(), 200_000_000L);
+        assertFalse(new SchedulerSaturationDetector(CFG).check(saturated).isEmpty());
+        assertTrue(new SchedulerSaturationDetector(foliaCfg).check(saturated).isEmpty(),
+            "the same window must not be reported as saturated on Folia");
+    }
+
+    /** 积压告警的预算建议按平台改写：只有 Paper 承诺自动扩容（Folia 无 BudgetScaler）。 */
+    @Test
+    void budgetAdviceDependsOnPlatform() {
+        var foliaCfg = ProfileConfig.from(
+            new yeow.YeowConfig(new java.io.File("target/test-data-folia-advice"), true));
+        var busy = window(20, 20, 0, tier(0,0), tier(0,0), tier(0,0),
+            List.of(), List.of(), List.of(), Map.of(), 1_000_000_000L);
+
+        var paperWarn = new SchedulerBacklogDetector(CFG);
+        paperWarn.check(busy);                       // 20/40
+        var paperLines = paperWarn.check(busy).stream() // 40/40 → 触发
+            .filter(x -> x.code().equals("budget.congested")).findFirst().orElseThrow().lines();
+        assertTrue(String.join(" ", paperLines).contains("运行时将自动扩容"), "Paper still promises auto-expansion");
+
+        var foliaWarn = new SchedulerBacklogDetector(foliaCfg);
+        foliaWarn.check(busy);
+        var foliaLines = foliaWarn.check(busy).stream()
+            .filter(x -> x.code().equals("budget.congested")).findFirst().orElseThrow().lines();
+        var text = String.join(" ", foliaLines);
+        assertFalse(text.contains("运行时将自动扩容"),
+            "Folia has no BudgetScaler — must not promise auto-expansion");
+        assertTrue(text.contains("固定预算"), "Folia advice must state the fixed budget");
+    }
 }

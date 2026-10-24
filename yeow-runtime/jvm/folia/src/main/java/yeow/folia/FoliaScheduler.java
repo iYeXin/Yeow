@@ -8,6 +8,7 @@ import yeow.YeowConfig;
 import yeow.profile.instrumentation.ProfileSink;
 import yeow.profile.instrumentation.TaskMetric;
 import yeow.profile.instrumentation.TaskPriority;
+import yeow.profile.instrumentation.TickMetric;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -194,6 +195,8 @@ public class FoliaScheduler implements TaskScheduler {
     }
 
     private volatile ProfileSink sink;
+    /** 本 tick 已执行任务的耗时合计（ns，跨区域并行执行；tick 边界上报后清零）。 */
+    private final java.util.concurrent.atomic.LongAdder activeNs = new java.util.concurrent.atomic.LongAdder();
     private long lastLowQueueWarnMs;
 
     private volatile boolean running = false;
@@ -225,10 +228,12 @@ public class FoliaScheduler implements TaskScheduler {
 
     @Override public void start() {
         running = true;
-        // 每 tick 定时任务（全局 region），职责三合一（均借用 Folia 调度器任务，无独立线程）：
+        activeNs.reset();
+        // 每 tick 定时任务（全局 region），职责四合一（均借用 Folia 调度器任务，无独立线程）：
         //   ① 预算尽 pending 的 cycle 在**下一个 tick 边界**重启（等待 ≈ 窗口剩余，典型 ~30ms）
         //   ② 看门狗：cycleRunning=true 但超阈值无活动（启动投递丢失/意外消失）→ 强制重启
         //   ③ 粗粒度扫描在途投递超时（替代每投递一个 runDelayed 定时器）
+        //   ④ Profiler 插桩（tick 耗时/队列深度——预警与自恢复的时间源，见 tickInstrumentation）
         // **重叠安全性（不变量链）**：pendingRestart 仅在 finishCycle（cycle 循环 finally）置位，
         // 而循环绝不在任务执行中途退出——长任务（如 50ms）期间 pendingRestart 恒 false，定时任务必然
         // no-op；重启经 runCycleOn 投递到下一个 task phase，旧 cycle 线程早已回到区域 tick 循环。
@@ -252,11 +257,14 @@ public class FoliaScheduler implements TaskScheduler {
                 sweepInflights();
                 sweepStaleQueued();
             }
+            // ④ 插桩：把本 tick 的任务执行时间与队列深度交给 Profiler（预警/自恢复/报告的时间源）
+            tickInstrumentation();
         }, 1, 1);
     }
 
     @Override public void shutdown() {
         running = false;
+        activeNs.reset();
         pendingRestart = false;
         if (restartTickTask != null) {
             try { restartTickTask.cancel(); } catch (Exception ignored) {}
@@ -670,6 +678,7 @@ public class FoliaScheduler implements TaskScheduler {
     /** 任务结果收尾：Profile 插桩 + 完成 future/回调（就地与投递两条路径共用）。 */
     private void onTaskResult(PendingTask t, long startNs, Object result) {
         var elapsed = System.nanoTime() - startNs;
+        noteTaskTime(elapsed);
         ProfileSink s = sink;
         if (s != null && s.taskSampled()) {
             s.onTask(new TaskMetric(t.id(), t.pluginName(), t.taskType(),
@@ -681,6 +690,39 @@ public class FoliaScheduler implements TaskScheduler {
                 elapsed));
         }
         completeTask(t, result);
+    }
+
+    /**
+     * 累计本 tick 的任务执行时间（ns）：Folia 没有全局 tick 循环，{@link #tickInstrumentation()}
+     * 在每个 tick 边界把这段累计值作为该 tick 的"调度器工作时间"上报——与 Paper `tickInstrumentation`
+     * 的语义对齐（队列在区域线程上并行执行，因此这是**跨区域合计**）。
+     *
+     * <p>独立成包内可见方法，便于单测直接注入累计值（不启动调度器）。
+     */
+    void noteTaskTime(long ns) {
+        if (ns > 0) activeNs.add(ns);
+    }
+
+    /**
+     * 每 tick 收尾插桩：把"上一 tick 的任务执行时间 + 三级队列深度"交给 Profiler。
+     *
+     * <p>**这是 Folia 上预警/自恢复链路的唯一时间源**：`WindowCollector` 每 20 次 `onTick` 才产出一个
+     * 1s 窗口，而窗口回调负责发心跳 ping、跑告警检测器与挂起自恢复。此前 Folia 从不调用 `onTick`，
+     * 于是 `heartbeat.timeout` / `plugin.hung` / 事件与补全告警 / 自动重载 / `/yeow profile` 的窗口数据
+     * 全部失效（静默——没有告警，也没有任何提示）。
+     *
+     * <p>插桩属于"只读观测"，其故障绝不能影响调度本身（与 Paper 同一约定）。
+     */
+    void tickInstrumentation() {
+        ProfileSink s = sink;
+        long workNs = activeNs.sumThenReset();
+        if (s == null) return;
+        try {
+            s.onTick(new TickMetric(System.currentTimeMillis(), workNs,
+                highPool.size(), normalPool.size(), lowPool.size()));
+        } catch (Throwable t) {
+            LOG.log(java.util.logging.Level.WARNING, "[Yeow] tick instrumentation failed — metrics skipped", t);
+        }
     }
 
     /**

@@ -1,7 +1,8 @@
 # Folia 支持（实验性）
 
 > **状态：实验性。** 核心链路（调度器 / 任务 / 事件 / 命令 / 定时器 / PDC / 文本 / 权限）已在 Folia 实机验证。
-> 任务与事件与 Paper 全对齐，但 Folia 的**区域化多线程**决定了少数行为无法对齐——这些差异**如实失败、不做特判**，
+> 任务与事件与 Paper 全对齐，但 Folia 的**区域化多线程**决定了少数行为无法对齐：**上游确实不具备的能力**
+> （如创建全局记分板目标）在 e2e 里记为 skipped，**行为层面**的差异仍然如实失败——不做特判、不做降级放行，
 > 见[已知差异](#已知差异)。
 
 ## 环境要求与服务端支持范围
@@ -358,9 +359,16 @@ eventSubscribe('playerTeleport', async (e) => {
 ### 实测结果（2026-10-24）
 
 - Folia 原死锁场景（长同步写块 + 同区域事件）：修复前 `event timeout: entitySpawn … pending=1` + `task dispatch timed out` + watchdog；修复后 **`block-bench 6 rows`（≈5.5s）** 正常完成，无 watchdog/超时
-- `full-folia`：**139 passed / 0 failed / 2 skipped**（两项 skipped = 上游能力缺失：scoreboard 全局目标创建、`PlayerTeleportEvent` 不派发；
-  `/yeow reload|unload` 等探针与 Folia 事件/补全告警数据均已通过）
-- Paper `full`：**141 passed / 0 failed**
+- `full-folia`：**141 passed / 0 failed / 2 skipped**（两项 skipped = 上游能力缺失：scoreboard 全局目标创建、`PlayerTeleportEvent` 不派发；
+  `/yeow reload|unload` 等探针、Folia 事件/补全告警数据与新增的 `profile:window-data`（34 个 1s 窗口）均已通过）
+- **预警/自恢复链路已接通**：`FoliaScheduler` 每 tick 向 Profiler 上报"本 tick 任务执行时间 + 三级队列深度"
+  （此前 Folia 从不产生 1s 窗口 ⇒ `heartbeat.timeout` / `plugin.hung` / 事件与补全告警 / 挂起自动重载 /
+  `/yeow profile` 的窗口数据**全部静默失效**）；现与 Paper 同口径。
+- **口径差异（如实标注）**：Folia 的"tick 耗时"是**跨区域任务执行时间合计**（并行重叠重复计入、含 LOW），
+  不是 Paper 的 pump 墙钟——因此"占 tick 时长百分比"类的 `scheduler.saturated` **在 Folia 上停用**，
+  饱和信号以队列积压 `budget.congested` 为准；该告警的"自动扩容 tick 预算"建议在 Folia 上也改为固定预算
+  （Folia 没有 `BudgetScaler`）。详见[运行时警告](../runtime-warning.md#schedulersaturated调度饱和)。
+- Paper `full`：**143 passed / 0 failed**（`profile:window-data` 观测到 26 个窗口）
 
 ## 常见问题
 
@@ -379,8 +387,10 @@ A：Folia 是区域化 ticking，没有全局 tick 循环；`server.getTps` 返�
 **Q：为什么必须 Java 17？**
 A：运行时、模板与 JNI 桥均以 Java 17 目标编译（class file 61）。这样旧版 Paper 的插件重映射器（旧 ASM）也能读取；低于 Java 17 的服务端会以 `UnsupportedClassVersionError` 拒绝加载。1.18–1.20 目前"部分可用"的原因已不再是 class 版本，而是运行时的旧版 API 兼容与假客户端动作时序。
 
-**Q：Folia 上为什么有些断言是红的？**
-A：平台差异**不做特判、不做降级放行**：Folia 不支持创建全局记分板目标、`teleportAsync` 不派发 `PlayerTeleportEvent`、`World#getPlayers` 是区域范围语义。这些项在 Folia 上如实失败，多版本矩阵会把它们显示出来。
+**Q：Folia 上哪些断言是 skipped、哪些仍然失败？**
+A：区分两类。**上游能力缺失**——Folia 不允许创建全局记分板目标、`teleportAsync` 不派发 `PlayerTeleportEvent`——记为
+skipped（不计通过/失败，原因随报告与多版本矩阵展示，掩盖不了新回归）；**行为层面不符统一断言**的仍然如实失败
+（例如 `World#getPlayers` 的区域范围语义会记在 info 里）。`/yeow` 管理命令与预警链路在 Folia 上均可用。
 
 **Q：如何定位 `Tick region … has not responded`？**
 A：该报错表示某 region 线程长时间未返回——在 Yeow 语境下通常是事件自旋或长任务占住了该 region。配合 `--server-log` 看时序，并开 `-Dyeow.debug.sched=true` 观察 `[sched] reclaim id=…` 日志。
