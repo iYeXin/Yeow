@@ -16,6 +16,7 @@
 | [native-service](native-service/index.md) | Native Service 子进程协议（TCP 帧协议：header JSON + raw body）                                |
 | [runtime](runtime/index.md)               | 运行时机制（JS 环境、回调系统、全局变量、事件循环）                       |
 | [values.md](values.md)                    | **值域附录**：取值格式规则（R1-R5）与清单——平台专有枚举直接维护（游戏模式/难度/BossBar/计分板/ClickType/ItemFlag/InventoryType 等）+ 参考实现（非强制：DamageCause/传送原因/回血原因）；版本变迁域（方块/物品/实体/生物群系/音效/粒子/附魔/药水/属性/伤害类型/游戏规则/翻译键/进度/配方）给规则 + 权威链接 |
+| [v1-pre](v1-pre/index.md)               | V1 前的候选池与规划（**不实现**）：取消语义修订、载荷中立化、候补任务/事件、能力矩阵 |
 
 ---
 

@@ -181,7 +181,8 @@
   `material.` / `gzip.`；sitemap 与 Hangar 主页同步；
 - `specifications/message/debug.md` 按 `report` 重写（类型表、兼容说明、dev 转发类型），`worker.md` /
   `specifications/README.md` / `advanced/channels.md` / `advanced/architecture.md` / `cli.md` 同步；
-- `runtime-warning.md` 新增「提醒与计数机制（三次提醒）」+ 配置项 `warn-max-prints`，并指向 JS 侧上报；
+- 规范新增 **v1-pre（V1 前规划）** 模块：只记录 V1 冻结前的候选池（取消语义分层、载荷中立化、候补事件/任务、
+  能力矩阵元数据），**明确不实现**、不新增 task/event 条目；cn/en 站点导航、sitemap 与模板 sitemap 同步。- `runtime-warning.md` 新增「提醒与计数机制（三次提醒）」+ 配置项 `warn-max-prints`，并指向 JS 侧上报；
   `api/event.md`、`advanced/events.md` 补自动检测说明；
 - 顺带修正：事件示例的"载荷含玩家名"与"同步操作加 `Sync` 后缀"等残留说法、`api/fs.md` 的
   `exists`/`mkdir` 语义、方块事件的 `world` 字段（规范漏写）。

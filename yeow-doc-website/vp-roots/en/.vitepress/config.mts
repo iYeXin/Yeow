@@ -179,6 +179,7 @@ export default defineConfig({
                 items: [
                     { text: 'Specifications Overview', link: '/specifications/' },
                     { text: 'Value Domain Appendix', link: '/specifications/values' },
+                    { text: 'Pre-V1 Planning', link: '/specifications/v1-pre/' },
                     {
                         text: 'Message Channels',
                         collapsed: true,

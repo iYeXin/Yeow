@@ -180,6 +180,7 @@ export default defineConfig({
                 items: [
                     { text: '规范总览', link: '/specifications/' },
                     { text: '值域附录', link: '/specifications/values' },
+                    { text: 'V1 前规划', link: '/specifications/v1-pre/' },
                     {
                         text: '消息通道',
                         collapsed: true,

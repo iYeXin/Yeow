@@ -16,6 +16,7 @@
 | [native-service](native-service/index.md) | Native Service subprocess protocol (TCP framed protocol: header JSON + raw body)                              |
 | [runtime](runtime/index.md)             | Runtime mechanics (JS environment, callback system, global variables, event loop) |
 | [values.md](values.md)                  | **Value Appendix**: format rules (R1–R5) and listings — platform-specific enums maintained directly (gamemode/difficulty/BossBar/scoreboard/ClickType/ItemFlag/InventoryType, etc.) + reference implementations (non-normative: DamageCause/teleport cause/regen cause); version-varying domains (blocks/items/entities/biomes/sounds/particles/enchantments/potions/attributes/damage types/game rules/translation keys/advancements/recipes) with rules and authoritative links |
+| [v1-pre](v1-pre/index.md)               | Pre-V1 candidate pool and planning (**not implemented**): cancellation semantics, payload neutralization, candidate tasks/events, capability matrix |
 
 ---
 
