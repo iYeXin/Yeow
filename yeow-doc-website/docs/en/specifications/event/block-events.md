@@ -1,5 +1,9 @@
 # Block Events
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `blockBreak`, `blockPlace`; Standard — `blockGrow`; Extension — `blockFade`, `blockSpread`, `blockExplode`
+<!-- spec-tiers:end -->
+
 ## `blockBreak`
 
 | Field  | Type          | Description                        |

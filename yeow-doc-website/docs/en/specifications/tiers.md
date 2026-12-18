@@ -56,8 +56,8 @@ Capabilities are exposed via `getEnv()` (`spec.level` plus per-item `capabilitie
 
 ## Current split (first version)
 
-- **Tasks**: 218 spec game tasks = **Core 96 / Standard 114 / Extension 8**; control frames (command 4 + event 3 + permission 4) are all Core. Per-item labels are in the [Task overview](task/index.md) and module pages.
-- **Events**: 41 = **Core 21 / Standard 13 / Extension 7**. Per-item labels are in the [Event overview](event/index.md).
+- **Tasks**: the specification metadata holds **233** task entries = **Core 110 / Standard 115 / Extension 8** (including 11 control frames — all Core — plus reference-only entries such as `material.*` and `player.getFlying`; `player.getFlying` is a compatibility alias of `player.isFlying` and is Standard). Each module page starts with a "Tiers" quick list; the full Core task checklist is [Core Specification Checklist](core.md).
+- **Events**: 41 = **Core 21 / Standard 13 / Extension 7**. Per-item labels are in the [Event overview](event/index.md) and the [Core Specification Checklist](core.md).
 - **Value domains**: see [Value Appendix](values.md) (Core format rules and fixed enums / Standard / Extension / version-varying domains).
 - **Text / MiniMessage**: Core subset / nearly complete Standard / interactive & dynamic Extension.
 - **Formats / protocol**: protocol layer is entirely Core; basic `ItemStack.meta` fields and core object shapes are Core; full `meta` and full MiniMessage are Standard; the chunk snapshot format and the `native-service` protocol are Extension.

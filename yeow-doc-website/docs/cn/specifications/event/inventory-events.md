@@ -1,5 +1,9 @@
 # Inventory 事件
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `inventoryClose`；标准 — `inventoryOpen`；扩展 — `inventoryClick`
+<!-- spec-tiers:end -->
+
 ## `inventoryOpen`
 
 | 字段 | 类型 | 说明 |

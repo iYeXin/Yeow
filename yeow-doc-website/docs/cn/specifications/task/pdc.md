@@ -1,5 +1,9 @@
 # PDC 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `pdc.get`、`pdc.getAll`、`pdc.has`、`pdc.keys`、`pdc.remove`、`pdc.set`
+<!-- spec-tiers:end -->
+
 自定义持久化数据（Persistent Data Container）。pdc 通用键值存储，支持 Player、Entity、World、Block 四种持有者。
 
 所有值类型为 `string`（JSON 序列化由 yeow-api 层自动处理）。

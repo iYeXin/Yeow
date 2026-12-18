@@ -1,5 +1,9 @@
 # Block 事件
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `blockBreak`、`blockPlace`；标准 — `blockGrow`；扩展 — `blockFade`、`blockSpread`、`blockExplode`
+<!-- spec-tiers:end -->
+
 ## `blockBreak`
 
 | 字段 | 类型 | 说明 |

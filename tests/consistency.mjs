@@ -11,6 +11,7 @@
 //
 // 退出码：0 全绿；1 存在不一致（打印缺失与多出的键，便于直接定位）。
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -286,6 +287,56 @@ for (const lang of ['cn', 'en']) {
 }
 if (docOffenders.length) bad('API 文档不再出现同步调用', docOffenders.join(', '));
 else ok('API 文档不再出现同步调用（cn + en）');
+
+// ─────────────────────────────────────────────────────────────────────
+console.log('\n\u25b8 consistency · spec tiers');
+// ─────────────────────────────────────────────────────────────────────
+// 三档规范的元数据（spec-tiers.json）是分档的唯一事实源；任务/事件集合必须与实现/规范一致，
+// 且文档里由生成器维护的档位块与 core.md 必须同步。改任务/事件/分档后跑
+// `node yeow-doc-website/scripts/spec-tiers.mjs` 重新生成。
+const TIER_SET = new Set(['core', 'standard', 'extension']);
+const tierMeta = JSON.parse(read('yeow-doc-website/spec-tiers.json'));
+const tierValue = (v) => (typeof v === 'string' ? v : v && v.tier);
+const tierProblems = [];
+for (const [section, get] of [['tasks', tierValue], ['events', tierValue], ['values', tierValue], ['text', tierValue], ['formats', tierValue]]) {
+  const obj = tierMeta[section] || {};
+  if (!Object.keys(obj).length) { tierProblems.push(`${section} 为空`); continue; }
+  for (const [k, v] of Object.entries(obj)) {
+    if (!TIER_SET.has(get(v))) tierProblems.push(`${section}.${k}: 非法档位 ${JSON.stringify(get(v))}`);
+  }
+}
+if (tierProblems.length) bad('分档元数据合法', tierProblems.join('\n'));
+else ok('分档元数据合法', `tasks ${Object.keys(tierMeta.tasks).length} / events ${Object.keys(tierMeta.events).length} / values ${Object.keys(tierMeta.values).length} / text ${Object.keys(tierMeta.text).length} / formats ${Object.keys(tierMeta.formats).length}`);
+
+// 任务全集：规范任务页 ∪ Paper Tasks ∪ NeoForge TaskTable（event.timeout 是 profiler 告警码，不是任务）
+const specTaskDir = join(ROOT, 'yeow-doc-website', 'docs', 'cn', 'specifications', 'task');
+const specTaskIds = [];
+for (const f of readdirSync(specTaskDir).filter((n) => n.endsWith('.md'))) {
+  const text = readFileSync(join(specTaskDir, f), 'utf8');
+  for (const m of text.matchAll(/`((?:server|player|world|entity|inventory|pdc|scoreboard|bossbar|recipe|advancement|command|event|permission|chunk|block|material)\.[a-zA-Z][a-zA-Z0-9]*)`/g)) {
+    specTaskIds.push(m[1]);
+  }
+}
+const knownTaskSet = uniq([
+  ...specTaskIds.filter((t) => t !== 'event.timeout'),
+  ...matchAll(read('yeow-runtime/jvm/paper/src/main/java/yeow/task/Tasks.java'), /case\s+"([^"]+)"\s*->/g),
+  ...matchAll(read('yeow-runtime/jvm/neoforge/common/src/main/java/yeow/neoforge/common/TaskTable.java'), /case\s+"([^"]+)"\s*->/g),
+]);
+const metaTaskIds = Object.keys(tierMeta.tasks);
+const taskOnlyMeta = diff(metaTaskIds, knownTaskSet).filter((t) => t !== 'event.timeout');
+const taskOnlyKnown = diff(knownTaskSet, metaTaskIds);
+if (taskOnlyMeta.length || taskOnlyKnown.length) {
+  bad('任务分档覆盖', `仅元数据: ${list(taskOnlyMeta)}\n仅实现/规范: ${list(taskOnlyKnown)}`);
+} else ok('任务分档覆盖', `${metaTaskIds.length} tasks`);
+
+// 事件：与 EventMap 完全一致（apiEvents 在 event keys 段已解析）
+const metaEventIds = Object.keys(tierMeta.events);
+sameSet('事件分档覆盖 ↔ EventMap', 'EventMap', apiEvents, 'spec-tiers.json', metaEventIds);
+
+// 文档生成物：task/event 页档位块 + core.md 必须与元数据同步
+const gen = spawnSync(process.execPath, [join(ROOT, 'yeow-doc-website', 'scripts', 'spec-tiers.mjs'), '--check'], { encoding: 'utf8' });
+if (gen.status === 0) ok('分档文档生成物同步', (gen.stdout || '').trim());
+else bad('分档文档生成物同步', ((gen.stdout || '') + (gen.stderr || '')).trim() || 'spec-tiers.mjs --check failed');
 
 // ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · version identity');

@@ -1,5 +1,9 @@
 # Player Events
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `playerJoin`, `playerQuit`, `playerChat`, `playerCommand`, `playerDeath`, `playerRespawn`, `playerTeleport`, `playerItemConsume`, `playerDropItem`, `playerPickupItem`, `playerExpChange`, `playerLevelChange`, `playerGameModeChange`; Standard — `playerAdvancementDone`, `playerMove`, `playerInteract`, `playerToggleSneak`, `playerToggleFlight`, `foodLevelChange`, `playerBucketFill`, `playerBucketEmpty`
+<!-- spec-tiers:end -->
+
 ## `playerJoin`
 
 | Field          | Type          | Description                                        |

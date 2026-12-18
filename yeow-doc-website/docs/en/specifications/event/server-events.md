@@ -1,5 +1,9 @@
 # Server Events
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `serverCommand`; Extension — `serverPing`, `playerResourcePackStatus`
+<!-- spec-tiers:end -->
+
 ## `serverPing`
 
 | Field        | Type   | Description                          |

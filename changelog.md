@@ -18,6 +18,12 @@
 - **验证**：`docs: build:cn` / `build:en` 通过（tiers/values 页面已生成）；`tests/consistency.mjs` 通过。
 - **后续（按方案逐步落地）**：spec-tiers 元数据与全量标注 → core 清单/能力矩阵生成 → 运行时能力声明与统一错误码 → 参考运行时 Core 缺口修复 → core 一致性套件与插件开发者文档。
 
+### 三档元数据与核心清单（`spec-tiers.json`）
+
+- 新增 `yeow-doc-website/spec-tiers.json`（分档唯一事实源）：tasks 233（核心 110 / 标准 115 / 扩展 8）、events 41（21 / 13 / 7）、values 29（9 / 17 / 3）、text 26（11 / 11 / 4）、formats 15（12 / 1 / 2）。
+- 新增 `yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers` / `spec-tiers:check`）：从元数据生成每个任务/事件模块页顶部的「档位速查」、`task/index.md` / `event/index.md` 的档位摘要，以及 `specifications/core.md`（cn/en，核心规范全量清单：核心任务/事件/值域/文本/格式）。
+- 分档标注：全部任务模块页与事件模块页生成档位块；`core.md` 加入规范 README、cn/en sitemap、VitePress 侧边栏与模板 sitemap。
+- `tests/consistency.mjs` 新增「spec tiers」校验：元数据合法性、任务/事件覆盖（与规范页 + Paper/NeoForge 实现 + EventMap 对齐）、生成物同步；`node tests/consistency.mjs` 通过；文档站点 cn/en 构建通过。
 ## 2026-10-23 ~ 2026-10-24
 
 ### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）

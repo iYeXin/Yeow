@@ -1,5 +1,9 @@
 # Inventory Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `inventory.addItem`, `inventory.clear`, `inventory.fill`, `inventory.getContents`, `inventory.getItem`, `inventory.getSize`, `inventory.getType`, `inventory.removeItem`, `inventory.setContents`, `inventory.setItem`, `inventory.setItems`; Standard — `inventory.close`, `inventory.closePlayer`, `inventory.create`, `inventory.destroy`, `inventory.getViewers`, `inventory.open`
+<!-- spec-tiers:end -->
+
 Unified container operations (2026-08-13 refactor: the former `gui.*` task family was merged into `inventory.*`).
 
 **Three addressing modes** (task parameters carry the corresponding fields according to the holder):

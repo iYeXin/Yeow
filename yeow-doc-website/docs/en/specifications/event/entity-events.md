@@ -1,5 +1,9 @@
 # Entity Events
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `entityDamage`, `entityDeath`, `entityRegainHealth`, `entityTarget`; Standard — `entitySpawn`, `entityExplode`, `projectileHit`; Extension — `projectileLaunch`
+<!-- spec-tiers:end -->
+
 ## `entityDamage`
 
 | Field        | Type          | Description |

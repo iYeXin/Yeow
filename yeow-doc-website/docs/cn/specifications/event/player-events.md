@@ -1,5 +1,9 @@
 # Player 事件
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `playerJoin`、`playerQuit`、`playerChat`、`playerCommand`、`playerDeath`、`playerRespawn`、`playerTeleport`、`playerItemConsume`、`playerDropItem`、`playerPickupItem`、`playerExpChange`、`playerLevelChange`、`playerGameModeChange`；标准 — `playerAdvancementDone`、`playerMove`、`playerInteract`、`playerToggleSneak`、`playerToggleFlight`、`foodLevelChange`、`playerBucketFill`、`playerBucketEmpty`
+<!-- spec-tiers:end -->
+
 ## `playerJoin`
 
 | 字段          | 类型          | 说明                                       |

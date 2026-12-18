@@ -1,5 +1,9 @@
 # Entity 事件
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `entityDamage`、`entityDeath`、`entityRegainHealth`、`entityTarget`；标准 — `entitySpawn`、`entityExplode`、`projectileHit`；扩展 — `projectileLaunch`
+<!-- spec-tiers:end -->
+
 ## `entityDamage`
 
 | 字段 | 类型 | 说明 |

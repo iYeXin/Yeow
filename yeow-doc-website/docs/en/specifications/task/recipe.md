@@ -1,5 +1,9 @@
 # Recipe Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Standard — `recipe.getForItem`; Extension — `recipe.add`, `recipe.remove`
+<!-- spec-tiers:end -->
+
 Recipe add, remove, query.
 
 ---

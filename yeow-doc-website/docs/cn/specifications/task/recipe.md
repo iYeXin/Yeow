@@ -1,5 +1,9 @@
 # Recipe 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：标准 — `recipe.getForItem`；扩展 — `recipe.add`、`recipe.remove`
+<!-- spec-tiers:end -->
+
 配方添加、移除、查询。
 
 ---

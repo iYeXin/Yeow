@@ -1,0 +1,440 @@
+{
+  "description": "Yeow server specification tier metadata (Core/Standard/Extension). Source of truth for docs tier labels, core checklist and coverage tooling.",
+  "version": 1,
+  "tasks": {
+    "advancement.awardCriteria": "standard",
+    "advancement.getProgress": "standard",
+    "advancement.grant": "standard",
+    "advancement.revoke": "standard",
+    "advancement.revokeCriteria": "standard",
+    "block.breakNaturally": "core",
+    "bossbar.addFlag": "standard",
+    "bossbar.addPlayer": "standard",
+    "bossbar.create": "standard",
+    "bossbar.destroy": "standard",
+    "bossbar.removeAll": "standard",
+    "bossbar.removeFlag": "standard",
+    "bossbar.removePlayer": "standard",
+    "bossbar.setColor": "standard",
+    "bossbar.setProgress": "standard",
+    "bossbar.setStyle": "standard",
+    "bossbar.setTitle": "standard",
+    "bossbar.setVisible": "standard",
+    "chunk.getSnapshot": "extension",
+    "chunk.getTopSnapshot": "extension",
+    "command.dispatch": "core",
+    "command.register": "core",
+    "command.tabComplete": "core",
+    "command.unregisterAll": "core",
+    "entity.addPotionEffect": "standard",
+    "entity.clearPotionEffects": "standard",
+    "entity.damage": "core",
+    "entity.get": "core",
+    "entity.getActivePotionEffects": "standard",
+    "entity.getBoundingBox": "standard",
+    "entity.getCustomName": "core",
+    "entity.getFireTicks": "standard",
+    "entity.getHealth": "core",
+    "entity.getLocation": "core",
+    "entity.getMaxHealth": "core",
+    "entity.getName": "core",
+    "entity.getPassengers": "standard",
+    "entity.getTicksLived": "standard",
+    "entity.getType": "core",
+    "entity.getVehicle": "standard",
+    "entity.getVelocity": "core",
+    "entity.getWorld": "core",
+    "entity.hasGravity": "standard",
+    "entity.isDead": "core",
+    "entity.isGlowing": "standard",
+    "entity.isInvulnerable": "standard",
+    "entity.isOnGround": "standard",
+    "entity.isSilent": "standard",
+    "entity.remove": "core",
+    "entity.removePotionEffect": "standard",
+    "entity.setCustomName": "core",
+    "entity.setCustomNameVisible": "standard",
+    "entity.setFireTicks": "standard",
+    "entity.setGlowing": "standard",
+    "entity.setGravity": "standard",
+    "entity.setHealth": "core",
+    "entity.setInvulnerable": "standard",
+    "entity.setSilent": "standard",
+    "entity.setTarget": "standard",
+    "entity.setTicksLived": "standard",
+    "entity.setVelocity": "core",
+    "entity.snap": "standard",
+    "entity.teleport": "core",
+    "event.complete": "core",
+    "event.subscribe": "core",
+    "event.unsubscribe": "core",
+    "inventory.addItem": "core",
+    "inventory.clear": "core",
+    "inventory.close": "standard",
+    "inventory.closePlayer": "standard",
+    "inventory.create": "standard",
+    "inventory.destroy": "standard",
+    "inventory.fill": "core",
+    "inventory.getContents": "core",
+    "inventory.getItem": "core",
+    "inventory.getSize": "core",
+    "inventory.getType": "core",
+    "inventory.getViewers": "standard",
+    "inventory.open": "standard",
+    "inventory.removeItem": "core",
+    "inventory.setContents": "core",
+    "inventory.setItem": "core",
+    "inventory.setItems": "core",
+    "material.getMaxDurability": "core",
+    "material.isAir": "core",
+    "material.isSolid": "core",
+    "pdc.get": "core",
+    "pdc.getAll": "core",
+    "pdc.has": "core",
+    "pdc.keys": "core",
+    "pdc.remove": "core",
+    "pdc.set": "core",
+    "permission.complete": "core",
+    "permission.register": "core",
+    "permission.subscribeCheck": "core",
+    "permission.unsubscribeCheck": "core",
+    "player.get": "core",
+    "player.getAll": "core",
+    "player.getAllowFlight": "standard",
+    "player.getBedLocation": "standard",
+    "player.getDisplayName": "core",
+    "player.getExp": "core",
+    "player.getFlying": "standard",
+    "player.getFlySpeed": "standard",
+    "player.getFood": "core",
+    "player.getGamemode": "core",
+    "player.getHealth": "core",
+    "player.getItemInMainHand": "core",
+    "player.getItemInOffHand": "core",
+    "player.getLevel": "core",
+    "player.getLocation": "core",
+    "player.getPing": "core",
+    "player.getSaturation": "standard",
+    "player.getTotalExperience": "standard",
+    "player.getWalkSpeed": "standard",
+    "player.getWorld": "core",
+    "player.giveExp": "standard",
+    "player.hasPermission": "core",
+    "player.isFlying": "standard",
+    "player.isOnline": "core",
+    "player.isOp": "standard",
+    "player.isSneaking": "core",
+    "player.isSprinting": "core",
+    "player.kick": "core",
+    "player.performCommand": "core",
+    "player.playSound": "standard",
+    "player.sendActionBar": "core",
+    "player.sendBlockChange": "standard",
+    "player.sendMessage": "core",
+    "player.sendResourcePack": "standard",
+    "player.sendTabHeader": "core",
+    "player.sendTitle": "core",
+    "player.setAllowFlight": "standard",
+    "player.setBorder": "extension",
+    "player.setDisplayName": "core",
+    "player.setExp": "core",
+    "player.setFlying": "standard",
+    "player.setFlySpeed": "standard",
+    "player.setFood": "core",
+    "player.setGamemode": "core",
+    "player.setHealth": "core",
+    "player.setItemInMainHand": "core",
+    "player.setItemInOffHand": "core",
+    "player.setLevel": "core",
+    "player.setPlayerListName": "extension",
+    "player.setWalkSpeed": "standard",
+    "player.snap": "standard",
+    "player.stopAllSounds": "standard",
+    "player.stopSound": "standard",
+    "player.teleport": "core",
+    "recipe.add": "extension",
+    "recipe.getForItem": "standard",
+    "recipe.remove": "extension",
+    "scoreboard.createBoard": "standard",
+    "scoreboard.createObjective": "standard",
+    "scoreboard.createTeam": "standard",
+    "scoreboard.deleteBoard": "standard",
+    "scoreboard.deleteObjective": "standard",
+    "scoreboard.deleteTeam": "standard",
+    "scoreboard.getObjectives": "standard",
+    "scoreboard.getScore": "standard",
+    "scoreboard.getTeam": "standard",
+    "scoreboard.getTeams": "standard",
+    "scoreboard.resetScore": "standard",
+    "scoreboard.setObjectiveDisplay": "standard",
+    "scoreboard.setPlayerBoard": "standard",
+    "scoreboard.setScore": "standard",
+    "scoreboard.setTeamColor": "standard",
+    "scoreboard.setTeamDisplayName": "standard",
+    "scoreboard.setTeamFriendlyFire": "standard",
+    "scoreboard.setTeamOption": "standard",
+    "scoreboard.setTeamPrefix": "standard",
+    "scoreboard.setTeamSeeInvisible": "standard",
+    "scoreboard.setTeamSuffix": "standard",
+    "scoreboard.teamAddEntry": "standard",
+    "scoreboard.teamGetEntries": "standard",
+    "scoreboard.teamRemoveEntry": "standard",
+    "server.broadcast": "core",
+    "server.getBlocks": "standard",
+    "server.getItems": "standard",
+    "server.getMaterials": "standard",
+    "server.getMaxPlayers": "core",
+    "server.getMotd": "core",
+    "server.getTps": "extension",
+    "server.getVersion": "core",
+    "server.setMotd": "standard",
+    "world.createExplosion": "standard",
+    "world.dropItem": "core",
+    "world.get": "core",
+    "world.getAll": "core",
+    "world.getBiome": "core",
+    "world.getBlock": "core",
+    "world.getBlockLightLevel": "core",
+    "world.getBorder": "standard",
+    "world.getChunkAt": "standard",
+    "world.getDifficulty": "core",
+    "world.getEntities": "core",
+    "world.getEnvironment": "core",
+    "world.getGameRule": "standard",
+    "world.getGameRules": "standard",
+    "world.getHighestBlockY": "core",
+    "world.getNearbyEntities": "core",
+    "world.getPlayers": "core",
+    "world.getSeed": "core",
+    "world.getSkyLightLevel": "core",
+    "world.getSpawnLocation": "core",
+    "world.getStorm": "core",
+    "world.getThundering": "core",
+    "world.getTime": "core",
+    "world.getWorldType": "extension",
+    "world.isChunkGenerated": "standard",
+    "world.isChunkLoaded": "standard",
+    "world.loadChunk": "standard",
+    "world.playSound": "standard",
+    "world.setBlock": "core",
+    "world.setBorderCenter": "standard",
+    "world.setBorderDamage": "standard",
+    "world.setBorderMoving": "standard",
+    "world.setBorderSize": "standard",
+    "world.setBorderWarning": "standard",
+    "world.setDifficulty": "core",
+    "world.setGameRule": "standard",
+    "world.setSpawnLocation": "core",
+    "world.setStorm": "core",
+    "world.setThundering": "core",
+    "world.setTime": "core",
+    "world.snap": "standard",
+    "world.spawnEntity": "core",
+    "world.spawnItem": "core",
+    "world.spawnParticle": "standard",
+    "world.strikeLightning": "standard",
+    "world.strikeLightningEffect": "standard",
+    "world.unloadChunk": "standard"
+  },
+  "events": {
+    "playerJoin": {
+      "tier": "core"
+    },
+    "playerQuit": {
+      "tier": "core"
+    },
+    "playerChat": {
+      "tier": "core"
+    },
+    "playerCommand": {
+      "tier": "core"
+    },
+    "playerDeath": {
+      "tier": "core"
+    },
+    "playerRespawn": {
+      "tier": "core"
+    },
+    "playerTeleport": {
+      "tier": "core"
+    },
+    "playerItemConsume": {
+      "tier": "core"
+    },
+    "playerDropItem": {
+      "tier": "core"
+    },
+    "playerPickupItem": {
+      "tier": "core"
+    },
+    "playerExpChange": {
+      "tier": "core"
+    },
+    "playerLevelChange": {
+      "tier": "core"
+    },
+    "playerGameModeChange": {
+      "tier": "core"
+    },
+    "entityDamage": {
+      "tier": "core"
+    },
+    "entityDeath": {
+      "tier": "core"
+    },
+    "entityRegainHealth": {
+      "tier": "core"
+    },
+    "entityTarget": {
+      "tier": "core"
+    },
+    "blockBreak": {
+      "tier": "core"
+    },
+    "blockPlace": {
+      "tier": "core"
+    },
+    "inventoryClose": {
+      "tier": "core"
+    },
+    "serverCommand": {
+      "tier": "core"
+    },
+    "playerAdvancementDone": {
+      "tier": "standard"
+    },
+    "playerMove": {
+      "tier": "standard"
+    },
+    "playerInteract": {
+      "tier": "standard"
+    },
+    "playerToggleSneak": {
+      "tier": "standard"
+    },
+    "playerToggleFlight": {
+      "tier": "standard"
+    },
+    "foodLevelChange": {
+      "tier": "standard"
+    },
+    "playerBucketFill": {
+      "tier": "standard"
+    },
+    "playerBucketEmpty": {
+      "tier": "standard"
+    },
+    "entitySpawn": {
+      "tier": "standard"
+    },
+    "entityExplode": {
+      "tier": "standard"
+    },
+    "projectileHit": {
+      "tier": "standard"
+    },
+    "blockGrow": {
+      "tier": "standard"
+    },
+    "inventoryOpen": {
+      "tier": "standard"
+    },
+    "blockFade": {
+      "tier": "extension"
+    },
+    "blockSpread": {
+      "tier": "extension"
+    },
+    "blockExplode": {
+      "tier": "extension"
+    },
+    "serverPing": {
+      "tier": "extension"
+    },
+    "projectileLaunch": {
+      "tier": "extension"
+    },
+    "playerResourcePackStatus": {
+      "tier": "extension"
+    },
+    "inventoryClick": {
+      "tier": "extension"
+    }
+  },
+  "values": {
+    "registry-key": "core",
+    "gamemode": "core",
+    "difficulty": "core",
+    "environment": "core",
+    "inventory-type": "core",
+    "text-color": "core",
+    "message-key": "core",
+    "block-state": "core",
+    "death-type": "core",
+    "game-rules": "standard",
+    "sound": "standard",
+    "particle": "standard",
+    "enchantment": "standard",
+    "potion-effect": "standard",
+    "attribute": "standard",
+    "advancement-key": "standard",
+    "recipe-key": "standard",
+    "interact-action": "standard",
+    "team-color": "standard",
+    "display-slot": "standard",
+    "team-option": "standard",
+    "bossbar": "standard",
+    "item-flag": "standard",
+    "damage-cause": "standard",
+    "teleport-cause": "standard",
+    "regain-reason": "standard",
+    "world-type": "extension",
+    "resource-pack-status": "extension",
+    "click-action": "extension"
+  },
+  "text": {
+    "escape": "core",
+    "newline": "core",
+    "named-color": "core",
+    "hex-color": "core",
+    "bold": "core",
+    "italic": "core",
+    "underlined": "core",
+    "strikethrough": "core",
+    "obfuscated": "core",
+    "reset": "core",
+    "message-object": "core",
+    "gradient": "standard",
+    "rainbow": "standard",
+    "click": "standard",
+    "hover": "standard",
+    "insert": "standard",
+    "keybind": "standard",
+    "translatable": "standard",
+    "font": "standard",
+    "transition": "standard",
+    "comments": "standard",
+    "message-key-localization": "standard",
+    "score": "extension",
+    "nbt": "extension",
+    "selector": "extension",
+    "dynamic-hover": "extension"
+  },
+  "formats": {
+    "package": "core",
+    "manifest": "core",
+    "frames": "core",
+    "callbacks": "core",
+    "lifecycle": "core",
+    "permissions": "core",
+    "errors": "core",
+    "location": "core",
+    "item-basic": "core",
+    "message": "core",
+    "block-state": "core",
+    "event-envelope": "core",
+    "item-meta-full": "standard",
+    "chunk-snapshot": "extension",
+    "native-service": "extension"
+  }
+}

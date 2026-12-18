@@ -18,6 +18,7 @@
 | [native-service](native-service/index.md) | Native Service 子进程协议（TCP 帧协议：header JSON + raw body）                                |
 | [runtime](runtime/index.md)               | 运行时机制（JS 环境、回调系统、全局变量、事件循环）                       |
 | [tiers.md](tiers.md)                      | **三档规范**：核心（MUST）/ 标准（SHOULD）/ 扩展（MAY）的定义、判定标准、硬规则与支持度模型 |
+| [core.md](core.md)                        | **核心规范清单**（生成物）：核心任务/事件/值域/文本/格式的全量清单——新平台实现与验收的最小目标 |
 | [values.md](values.md)                    | **值域附录（三档）**：格式规则 R1-R5、核心/标准/扩展固定枚举、版本变迁域；核心值域不含平台专有枚举 |
 | [v1-pre](v1-pre/index.md)               | V1 前的候选池与规划（**不实现**）：取消语义修订、载荷中立化、候补任务/事件、能力矩阵 |
 

@@ -1,5 +1,9 @@
 # Player Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `player.get`, `player.getAll`, `player.getDisplayName`, `player.getExp`, `player.getFood`, `player.getGamemode`, `player.getHealth`, `player.getItemInMainHand`, `player.getItemInOffHand`, `player.getLevel`, `player.getLocation`, `player.getPing`, `player.getWorld`, `player.hasPermission`, `player.isOnline`, `player.isSneaking`, `player.isSprinting`, `player.kick`, `player.performCommand`, `player.sendActionBar`, `player.sendMessage`, `player.sendTabHeader`, `player.sendTitle`, `player.setDisplayName`, `player.setExp`, `player.setFood`, `player.setGamemode`, `player.setHealth`, `player.setItemInMainHand`, `player.setItemInOffHand`, `player.setLevel`, `player.teleport`; Standard — `player.getAllowFlight`, `player.getBedLocation`, `player.getFlySpeed`, `player.getSaturation`, `player.getTotalExperience`, `player.getWalkSpeed`, `player.giveExp`, `player.isFlying`, `player.isOp`, `player.playSound`, `player.sendBlockChange`, `player.sendResourcePack`, `player.setAllowFlight`, `player.setFlying`, `player.setFlySpeed`, `player.setWalkSpeed`, `player.snap`, `player.stopAllSounds`, `player.stopSound`; Extension — `player.setPlayerListName`
+<!-- spec-tiers:end -->
+
 Player-related operations. All tasks are sent via the `task` channel.
 
 ---

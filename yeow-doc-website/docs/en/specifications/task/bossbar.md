@@ -1,5 +1,9 @@
 # BossBar Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Standard — `bossbar.addFlag`, `bossbar.addPlayer`, `bossbar.create`, `bossbar.destroy`, `bossbar.removeAll`, `bossbar.removeFlag`, `bossbar.removePlayer`, `bossbar.setColor`, `bossbar.setProgress`, `bossbar.setStyle`, `bossbar.setTitle`, `bossbar.setVisible`
+<!-- spec-tiers:end -->
+
 BossBar creation, attribute modification, and player binding. All tasks are sent through the `task` channel, and `id` is the resource identifier assigned at creation time.
 
 ### Resource Lifecycle

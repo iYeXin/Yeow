@@ -1,5 +1,9 @@
 # BossBar 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：标准 — `bossbar.addFlag`、`bossbar.addPlayer`、`bossbar.create`、`bossbar.destroy`、`bossbar.removeAll`、`bossbar.removeFlag`、`bossbar.removePlayer`、`bossbar.setColor`、`bossbar.setProgress`、`bossbar.setStyle`、`bossbar.setTitle`、`bossbar.setVisible`
+<!-- spec-tiers:end -->
+
 BossBar 创建、属性修改、玩家绑定。所有任务通过 `task` 通道发送，`id` 为创建时分配的资源标识符。
 
 ### 资源生命周期

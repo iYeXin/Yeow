@@ -1,5 +1,9 @@
 # Scoreboard 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：标准 — `scoreboard.createBoard`、`scoreboard.createObjective`、`scoreboard.createTeam`、`scoreboard.deleteBoard`、`scoreboard.deleteObjective`、`scoreboard.deleteTeam`、`scoreboard.getObjectives`、`scoreboard.getScore`、`scoreboard.getTeam`、`scoreboard.getTeams`、`scoreboard.resetScore`、`scoreboard.setObjectiveDisplay`、`scoreboard.setPlayerBoard`、`scoreboard.setScore`、`scoreboard.setTeamColor`、`scoreboard.setTeamDisplayName`、`scoreboard.setTeamFriendlyFire`、`scoreboard.setTeamOption`、`scoreboard.setTeamPrefix`、`scoreboard.setTeamSeeInvisible`、`scoreboard.setTeamSuffix`、`scoreboard.teamAddEntry`、`scoreboard.teamGetEntries`、`scoreboard.teamRemoveEntry`
+<!-- spec-tiers:end -->
+
 计分板 Objective、Score、Team 操作。支持主计分板和自定义计分板。
 
 ---

@@ -1,5 +1,9 @@
 # Command Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `command.dispatch`, `command.register`, `command.tabComplete`, `command.unregisterAll`
+<!-- spec-tiers:end -->
+
 Command registration, execution, and Tab completion.
 
 ---

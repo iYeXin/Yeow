@@ -11,6 +11,7 @@
 - **三档规范**：新增 [三档规范](https://cn.yexin.wiki/yeow/v1/specifications/tiers)（cn/en）——核心（MUST）/ 标准（SHOULD）/ 扩展（MAY）定义、支持度（`full`/`approx`/`none`）与硬规则；首版摘要：任务 96/114/8、事件 21/13/7、控制帧全核心。
 - **值域附录**：三档化重组；核心值域不再含 Paper 专有枚举；`Sound` 改为 R1 键（如 `minecraft:block.note_block.pling`）；游戏规则为版本相关标准值域（26.x `advanceTime` 等，入参兼容旧别名）；删除方块状态完整键清单；`UNKNOWN` → `minecraft:generic`。详见仓库根 `changelog.md`。
 
+- **分档元数据与核心清单**：新增 `spec-tiers.json` 与 `scripts/spec-tiers.mjs`；各任务/事件模块页顶部生成「档位速查」；新增 [核心规范清单](https://cn.yexin.wiki/yeow/v1/specifications/core)。`consistency` 新增档位覆盖与生成物同步校验。详见仓库根 `changelog.md`。
 ## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0（破坏性）：事件注册重塑为 `event.on`（默认，运行时等待处理）/ `event.manual`（异步决定后归还）/ `event.subscribe`（只读、完全不阻塞）；`eventWatch`、`eventIntercept` 移除；新增 `event`/`command` 命名空间；`Material`/`Gzip` 改小驼峰；命令补全标志改 `manualComplete`。详见仓库根 `changelog.md`。

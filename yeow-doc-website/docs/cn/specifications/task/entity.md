@@ -1,5 +1,9 @@
 # Entity 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `entity.damage`、`entity.get`、`entity.getCustomName`、`entity.getHealth`、`entity.getLocation`、`entity.getMaxHealth`、`entity.getName`、`entity.getType`、`entity.getVelocity`、`entity.getWorld`、`entity.isDead`、`entity.remove`、`entity.setCustomName`、`entity.setHealth`、`entity.setVelocity`、`entity.teleport`；标准 — `entity.addPotionEffect`、`entity.clearPotionEffects`、`entity.getActivePotionEffects`、`entity.getBoundingBox`、`entity.getFireTicks`、`entity.getPassengers`、`entity.getTicksLived`、`entity.getVehicle`、`entity.hasGravity`、`entity.isGlowing`、`entity.isInvulnerable`、`entity.isOnGround`、`entity.isSilent`、`entity.removePotionEffect`、`entity.setCustomNameVisible`、`entity.setFireTicks`、`entity.setGlowing`、`entity.setGravity`、`entity.setInvulnerable`、`entity.setSilent`、`entity.setTarget`、`entity.setTicksLived`、`entity.snap`
+<!-- spec-tiers:end -->
+
 实体相关操作，包含基础实体、生物（LivingEntity）、药水效果。
 
 ---

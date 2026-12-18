@@ -1,5 +1,9 @@
 # Inventory Events
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `inventoryClose`; Standard — `inventoryOpen`; Extension — `inventoryClick`
+<!-- spec-tiers:end -->
+
 ## `inventoryOpen`
 
 | Field           | Type          | Description |

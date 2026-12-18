@@ -1,5 +1,9 @@
 # Server Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `server.broadcast`, `server.getMaxPlayers`, `server.getMotd`, `server.getVersion`; Standard — `server.getBlocks`, `server.getItems`, `server.getMaterials`, `server.setMotd`; Extension — `server.getTps`
+<!-- spec-tiers:end -->
+
 Server global operations.
 
 ---

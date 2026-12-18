@@ -1,5 +1,9 @@
 # Event 事件规范
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `playerJoin`、`playerQuit`、`playerChat`、`playerCommand`、`playerDeath`、`playerRespawn`、`playerTeleport`、`playerItemConsume`、`playerDropItem`、`playerPickupItem`、`playerExpChange`、`playerLevelChange`、`playerGameModeChange`、`entityDamage`、`entityDeath`、`entityRegainHealth`、`entityTarget`、`blockBreak`、`blockPlace`、`inventoryClose`、`serverCommand`；标准 — `playerAdvancementDone`、`playerMove`、`playerInteract`、`playerToggleSneak`、`playerToggleFlight`、`foodLevelChange`、`playerBucketFill`、`playerBucketEmpty`、`entitySpawn`、`entityExplode`、`projectileHit`、`blockGrow`、`inventoryOpen`；扩展 — `blockFade`、`blockSpread`、`blockExplode`、`serverPing`、`projectileLaunch`、`playerResourcePackStatus`、`inventoryClick`。逐项字段见下表；核心全量清单见 [core.md](../core.md)。
+<!-- spec-tiers:end -->
+
 ## 概述
 
 Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过 `event.subscribe` 订阅事件，运行时通过 `cb` 通道投递事件数据。

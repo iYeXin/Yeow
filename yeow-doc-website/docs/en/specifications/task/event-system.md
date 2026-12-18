@@ -1,5 +1,9 @@
 # Event System Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `event.complete`, `event.subscribe`, `event.unsubscribe`
+<!-- spec-tiers:end -->
+
 Event subscription, cancellation, and completion notifications.
 
 ---

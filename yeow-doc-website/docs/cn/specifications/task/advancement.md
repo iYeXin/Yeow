@@ -1,5 +1,9 @@
 # Advancement 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：标准 — `advancement.awardCriteria`、`advancement.getProgress`、`advancement.grant`、`advancement.revoke`、`advancement.revokeCriteria`
+<!-- spec-tiers:end -->
+
 进度（成就）授予/撤销/查询操作。
 
 ---

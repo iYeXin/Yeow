@@ -1,5 +1,9 @@
 # Event Specification
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `playerJoin`, `playerQuit`, `playerChat`, `playerCommand`, `playerDeath`, `playerRespawn`, `playerTeleport`, `playerItemConsume`, `playerDropItem`, `playerPickupItem`, `playerExpChange`, `playerLevelChange`, `playerGameModeChange`, `entityDamage`, `entityDeath`, `entityRegainHealth`, `entityTarget`, `blockBreak`, `blockPlace`, `inventoryClose`, `serverCommand`; Standard — `playerAdvancementDone`, `playerMove`, `playerInteract`, `playerToggleSneak`, `playerToggleFlight`, `foodLevelChange`, `playerBucketFill`, `playerBucketEmpty`, `entitySpawn`, `entityExplode`, `projectileHit`, `blockGrow`, `inventoryOpen`; Extension — `blockFade`, `blockSpread`, `blockExplode`, `serverPing`, `projectileLaunch`, `playerResourcePackStatus`, `inventoryClick`. Per-event fields are in the table below; see [core.md](../core.md) for the full Core checklist.
+<!-- spec-tiers:end -->
+
 ## Overview
 
 The Yeow event system is the mechanism by which the runtime delivers game events to plugins. Plugins subscribe to events via `event.subscribe`, and the runtime delivers event data through the `cb` channel.

@@ -1,5 +1,9 @@
 # Advancement Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Standard — `advancement.awardCriteria`, `advancement.getProgress`, `advancement.grant`, `advancement.revoke`, `advancement.revokeCriteria`
+<!-- spec-tiers:end -->
+
 Grant/revoke/query operations for advancements (achievements).
 
 ---

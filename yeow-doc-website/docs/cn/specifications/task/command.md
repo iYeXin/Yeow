@@ -1,5 +1,9 @@
 # Command 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `command.dispatch`、`command.register`、`command.tabComplete`、`command.unregisterAll`
+<!-- spec-tiers:end -->
+
 命令注册、执行和 Tab 补全。
 
 ---

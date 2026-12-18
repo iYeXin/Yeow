@@ -1,5 +1,9 @@
 # Entity Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `entity.damage`, `entity.get`, `entity.getCustomName`, `entity.getHealth`, `entity.getLocation`, `entity.getMaxHealth`, `entity.getName`, `entity.getType`, `entity.getVelocity`, `entity.getWorld`, `entity.isDead`, `entity.remove`, `entity.setCustomName`, `entity.setHealth`, `entity.setVelocity`, `entity.teleport`; Standard — `entity.addPotionEffect`, `entity.clearPotionEffects`, `entity.getActivePotionEffects`, `entity.getBoundingBox`, `entity.getFireTicks`, `entity.getPassengers`, `entity.getTicksLived`, `entity.getVehicle`, `entity.hasGravity`, `entity.isGlowing`, `entity.isInvulnerable`, `entity.isOnGround`, `entity.isSilent`, `entity.removePotionEffect`, `entity.setCustomNameVisible`, `entity.setFireTicks`, `entity.setGlowing`, `entity.setGravity`, `entity.setInvulnerable`, `entity.setSilent`, `entity.setTarget`, `entity.setTicksLived`, `entity.snap`
+<!-- spec-tiers:end -->
+
 Entity-related operations, including base entities, living entities (LivingEntity), and potion effects.
 
 ---

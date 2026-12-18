@@ -1,5 +1,9 @@
 # PDC Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `pdc.get`, `pdc.getAll`, `pdc.has`, `pdc.keys`, `pdc.remove`, `pdc.set`
+<!-- spec-tiers:end -->
+
 Custom persistent data (Persistent Data Container). A generic key-value store for pdc, supporting four holders: Player, Entity, World, and Block.
 
 All value types are `string` (JSON serialization is handled automatically by the yeow-api layer).

@@ -1,5 +1,9 @@
 # Event System 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `event.complete`、`event.subscribe`、`event.unsubscribe`
+<!-- spec-tiers:end -->
+
 事件订阅、取消和完成通知。
 
 ---

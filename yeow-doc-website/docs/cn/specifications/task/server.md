@@ -1,5 +1,9 @@
 # Server 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `server.broadcast`、`server.getMaxPlayers`、`server.getMotd`、`server.getVersion`；标准 — `server.getBlocks`、`server.getItems`、`server.getMaterials`、`server.setMotd`；扩展 — `server.getTps`
+<!-- spec-tiers:end -->
+
 服务器全局操作。
 
 ---

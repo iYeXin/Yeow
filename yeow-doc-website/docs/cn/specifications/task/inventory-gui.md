@@ -1,5 +1,9 @@
 # Inventory 任务
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `inventory.addItem`、`inventory.clear`、`inventory.fill`、`inventory.getContents`、`inventory.getItem`、`inventory.getSize`、`inventory.getType`、`inventory.removeItem`、`inventory.setContents`、`inventory.setItem`、`inventory.setItems`；标准 — `inventory.close`、`inventory.closePlayer`、`inventory.create`、`inventory.destroy`、`inventory.getViewers`、`inventory.open`
+<!-- spec-tiers:end -->
+
 统一容器操作（2026-08-13 重构：原 gui.* 任务族并入 inventory.*）。
 
 **三寻址**（任务参数按持有者携带对应字段）：

@@ -1,5 +1,9 @@
 # Server 事件
 
+<!-- spec-tiers:start -->
+> **档位速查**：核心 — `serverCommand`；扩展 — `serverPing`、`playerResourcePackStatus`
+<!-- spec-tiers:end -->
+
 ## `serverPing`
 
 | 字段         | 类型   | 说明           |

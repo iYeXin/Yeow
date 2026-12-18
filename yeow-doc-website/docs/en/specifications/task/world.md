@@ -1,5 +1,9 @@
 # World Tasks
 
+<!-- spec-tiers:start -->
+> **Tiers**: Core — `block.breakNaturally`, `material.getMaxDurability`, `material.isAir`, `material.isSolid`, `world.dropItem`, `world.get`, `world.getAll`, `world.getBiome`, `world.getBlock`, `world.getBlockLightLevel`, `world.getDifficulty`, `world.getEntities`, `world.getEnvironment`, `world.getHighestBlockY`, `world.getNearbyEntities`, `world.getPlayers`, `world.getSeed`, `world.getSkyLightLevel`, `world.getSpawnLocation`, `world.getStorm`, `world.getThundering`, `world.getTime`, `world.setBlock`, `world.setDifficulty`, `world.setSpawnLocation`, `world.setStorm`, `world.setThundering`, `world.setTime`, `world.spawnEntity`, `world.spawnItem`; Standard — `world.createExplosion`, `world.getBorder`, `world.getChunkAt`, `world.getGameRule`, `world.getGameRules`, `world.isChunkGenerated`, `world.isChunkLoaded`, `world.loadChunk`, `world.playSound`, `world.setBorderCenter`, `world.setBorderDamage`, `world.setBorderMoving`, `world.setBorderSize`, `world.setBorderWarning`, `world.setGameRule`, `world.snap`, `world.spawnParticle`, `world.strikeLightning`, `world.strikeLightningEffect`, `world.unloadChunk`; Extension — `chunk.getSnapshot`, `chunk.getTopSnapshot`, `world.getWorldType`
+<!-- spec-tiers:end -->
+
 World and global game operations.
 
 ---

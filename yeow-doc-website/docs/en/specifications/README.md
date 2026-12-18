@@ -18,6 +18,7 @@
 | [native-service](native-service/index.md) | Native Service subprocess protocol (TCP framed protocol: header JSON + raw body)                              |
 | [runtime](runtime/index.md)             | Runtime mechanics (JS environment, callback system, global variables, event loop) |
 | [tiers.md](tiers.md)                    | **Three-tier specification**: definitions, criteria, hard rules and support model for Core (MUST) / Standard (SHOULD) / Extension (MAY) |
+| [core.md](core.md)                      | **Core specification checklist** (generated): full list of Core tasks/events/value domains/text/formats — the minimum target for a new platform |
 | [values.md](values.md)                  | **Value Appendix (three tiers)**: format rules R1–R5, Core/Standard/Extension fixed enums, version-varying domains; Core value domains contain no platform-proprietary enums |
 | [v1-pre](v1-pre/index.md)               | Pre-V1 candidate pool and planning (**not implemented**): cancellation semantics, payload neutralization, candidate tasks/events, capability matrix |
 

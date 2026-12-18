@@ -6,6 +6,8 @@
     "description": "Yeow documentation site (VitePress)",
     "scripts": {
         "docs:zip": "node scripts/build-docs-zip.mjs",
+        "spec-tiers": "node scripts/spec-tiers.mjs",
+        "spec-tiers:check": "node scripts/spec-tiers.mjs --check",
         "dev": "vitepress dev vp-roots/cn",
         "dev:en": "vitepress dev vp-roots/en",
         "build:cn": "vitepress build vp-roots/cn",
