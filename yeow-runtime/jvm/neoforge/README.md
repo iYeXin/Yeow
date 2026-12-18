@@ -205,7 +205,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
 
 ## 扩展原则：可以暂时不做，但不能「做不到」
 
-- 未实现的任务返回明确错误（`Not implemented on neoforge: <type>`），绝不静默 null/假结果。
+- 未实现的任务返回明确错误（统一 `Not implemented: <type>`，错误对象 `code: not-implemented`），绝不静默 null/假结果。
 - 每个暂缺能力都要有可落地映射（例：世界时间用 WorldClock；插件命令用 Brigadier）。
 - 尚未实现（都有映射路径，属工作量）：`recipe`/`advancement`/
   `service.registerNative`、`player` 的 `playSound`/`sendTitle`/`sendActionBar`/`setPlayerListName`
@@ -259,7 +259,7 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 - 插件数据目录 = `<gameDir>/plugins/<name>/`（core 的平台无关约定），运行时数据仍是 `<gameDir>/yeow/`；
 - **无控制台通道**：Gradle 不转发 stdin → 套件跳过 `/yeow` 相关探针（RCON 是后续补齐方式）；
 - 实测（2026-10-24）：**72 passed / 64 failed**（143s，两个插件均上报）。失败几乎全部是
-  `Not implemented on neoforge: <task>` 与只实现了 3 个事件所致——开发预览阶段**不以通过率为目标**，
+  `Not implemented: <task>`（`code: not-implemented`）与只实现了 3 个事件所致——开发预览阶段**不以通过率为目标**，
   这条适配器用来验证"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
 
 

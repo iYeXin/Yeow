@@ -139,7 +139,7 @@ const ADAPTER_NOTES = {
   ],
   paper: [],
   neoforge: [
-    '开发预览：只实现了一小部分任务/事件/命令（见 yeow-runtime/jvm/neoforge/README.md），未实现的任务返回 "Not implemented on neoforge"。',
+    '开发预览：只实现了一小部分任务/事件/命令（见 yeow-runtime/jvm/neoforge/README.md），未实现的任务返回统一的 not-implemented 错误（`Not implemented: <type>`）。',
     '没有 Bukkit 权限系统：权限走 Yeow 模型（onPermissionCheck → 节点默认值），/yeow 用 OP 等级判定。',
     '世界名用维度路径（overworld / the_nether / the_end），与 Bukkit 的 world / world_nether 不同。',
     '服务器由 Gradle 开发模式启动（无独立 server jar），首次运行会先编译，启动耗时高于 Paper/Folia。',

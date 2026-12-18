@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate the reference-runtime capability matrix (docs/{cn,en}/specifications/capability-matrix.md)
 // from the implementations + spec-tiers.json. Supports --check (used by tests/consistency.mjs).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = resolve(HERE, '..');
 const ROOT = resolve(SITE, '..');
 const meta = JSON.parse(readFileSync(join(SITE, 'spec-tiers.json'), 'utf8'));
+const supportPath = join(SITE, 'spec-support.json');
+const support = existsSync(supportPath) ? JSON.parse(readFileSync(supportPath, 'utf8')) : { overrides: {} };
+const OVERRIDES = support.overrides || {};
 const TIERS = ['core', 'standard', 'extension'];
 
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
@@ -69,7 +72,7 @@ const L = {
     file: 'yeow-doc-website/docs/cn/specifications/capability-matrix.md',
     title: '能力矩阵（参考运行时）',
     note:
-      '> 本页由 `yeow-doc-website/scripts/spec-matrix.mjs` 从实现源码生成，**请勿手改**；修改实现后重新生成。\n> 档位定义见 [三档规范](tiers.md)；核心档全量清单见 [核心规范清单](core.md)。\n> 图例：✅ 已实现（任务有对应 case / 事件有注册）；⬜ 未实现。近似（approx）与平台限制见各平台文档（如 NeoForge 的 `COVERAGE.md`）。',
+      '> 本页由 `yeow-doc-website/scripts/spec-matrix.mjs` 从实现源码生成，**请勿手改**；修改实现后重新生成。\n> 档位定义见 [三档规范](tiers.md)；核心档全量清单见 [核心规范清单](core.md)。\n> 图例：✅ 完整实现（任务有对应 case / 事件有注册，且无声明限制）；≈ 已实现但存在已声明的近似（见 `spec-support.json` 与各平台文档，如 NeoForge 的 `COVERAGE.md`）；⬜ 未实现。汇总中 ≈ 计入「已实现」。',
     summary: '## 汇总',
     summaryHead: '| 平台 | 核心任务 | 标准任务 | 扩展任务 | 核心事件 | 标准事件 | 扩展事件 |',
     tasksHead: '## 任务',
@@ -84,7 +87,7 @@ const L = {
     file: 'yeow-doc-website/docs/en/specifications/capability-matrix.md',
     title: 'Capability Matrix (Reference Runtimes)',
     note:
-      '> Generated from implementation sources by `yeow-doc-website/scripts/spec-matrix.mjs`; **do not edit by hand**. Regenerate after changing implementations.\n> See [Three-Tier Specification](tiers.md) for tiers and the [Core Specification Checklist](core.md) for the full Core checklist.\n> Legend: ✅ implemented (task case / event registration present); ⬜ not implemented. Approximations and platform limits are documented in each platform\'s docs (e.g. NeoForge `COVERAGE.md`).',
+      '> Generated from implementation sources by `yeow-doc-website/scripts/spec-matrix.mjs`; **do not edit by hand**. Regenerate after changing implementations.\n> See [Three-Tier Specification](tiers.md) for tiers and the [Core Specification Checklist](core.md) for the full Core checklist.\n> Legend: ✅ fully implemented (task case / event registration present, no declared limitation); ≈ implemented with a declared approximation (see `spec-support.json` and platform docs such as NeoForge `COVERAGE.md`); ⬜ not implemented. The summary counts ≈ as implemented.',
     summary: '## Summary',
     summaryHead: '| Platform | Core tasks | Standard tasks | Extension tasks | Core events | Standard events | Extension events |',
     tasksHead: '## Tasks',
@@ -98,7 +101,10 @@ const L = {
 };
 
 function mark(platform, kind, id) {
-  return platforms[platform][kind].has(id) ? '✅' : '⬜';
+  const override = OVERRIDES[platform]?.[kind]?.[id];
+  if (override === 'none') return '⬜';
+  if (!platforms[platform][kind].has(id)) return '⬜';
+  return override === 'approx' ? '≈' : '✅';
 }
 
 function render(lang) {

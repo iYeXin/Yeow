@@ -3,6 +3,7 @@ package yeow;
 import com.google.gson.JsonObject;
 
 import java.io.File;
+import java.util.Map;
 import java.util.logging.Logger;
 
 /**
@@ -24,6 +25,29 @@ public interface PlatformHost {
 
     /** 平台名（env 通道 yeow.platform，如 "paper"）。 */
     String platformName();
+
+    /**
+     * 运行时能力快照（env 的 {@code spec} + {@code capabilities}）。
+     *
+     * <p>默认从 classpath 的 {@code /yeow/spec-capabilities.json} 读取——该文件由
+     * {@code yeow-runtime/spec-capabilities.mjs} 从规范分档元数据 + 实现生成，由各平台打进
+     * 自己的运行时 jar（Paper/Folia 资源目录；NeoForge common 资源）。宿主也可以覆写本方法直接给出
+     * 能力表；返回 {@code null} 表示未提供（插件侧按 Core-only 兜底）。</p>
+     *
+     * <p>形状：{@code { "level": "core|standard|extension|none",
+     * "capabilities": { "tasks": { "<task>": "full|approx|none" }, "events": { ... } } }}。</p>
+     */
+    default Map<String, Object> specCapabilities() {
+        try (var in = PlatformHost.class.getResourceAsStream("/yeow/spec-capabilities.json")) {
+            if (in == null) return null;
+            var json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            var map = (Map<String, Object>) new com.google.gson.Gson().fromJson(json, Map.class);
+            return map;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     /** 运行时数据目录（plugins/Yeow，插件扫描/缓存/报告）。 */
     File dataFolder();

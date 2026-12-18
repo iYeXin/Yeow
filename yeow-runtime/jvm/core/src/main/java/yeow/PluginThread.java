@@ -839,6 +839,15 @@ public class PluginThread implements Runnable, PluginEntity {
         m.put("arch", os + "-" + arch);
         m.put("minecraftVersion", core.host().minecraftVersion());
         m.put("yeow", Map.of("platform", core.host().platformName(), "version", yeowVersion));
+        // 三档规范能力快照（spec.level + capabilities.tasks/events；由各平台从生成的
+        // yeow/spec-capabilities.json 提供）。缺失时不写字段——插件侧 supports() 按 Core-only 兜底。
+        var specCaps = core.host().specCapabilities();
+        if (specCaps != null) {
+            var level = specCaps.get("level");
+            if (level instanceof String lv) m.put("spec", Map.of("level", lv));
+            var caps = specCaps.get("capabilities");
+            if (caps instanceof Map<?, ?> c) m.put("capabilities", c);
+        }
         // 原 dir 通道并入 env：插件数据目录（fs plugin 级 base；Worker 共享主插件目录）
         m.put("pluginDir", "plugins/" + name);
         return m;

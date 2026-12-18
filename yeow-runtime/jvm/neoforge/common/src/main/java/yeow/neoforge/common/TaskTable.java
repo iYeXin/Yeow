@@ -398,7 +398,7 @@ public final class TaskTable implements TaskExecutor {
             // 26.x 没有 Bukkit WorldType 对应物（Paper 在异常时同样返回 null）
             case "world.getWorldType" -> null;
 
-            default -> throw new IllegalArgumentException("Not implemented on neoforge: " + type);
+            default -> throw new yeow.NotImplementedException(type);
         };
     }
 

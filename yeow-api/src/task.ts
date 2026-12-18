@@ -29,6 +29,7 @@ export function post<T = unknown>(
         }
         (e as any).javaType = result.type || null;
         (e as any).taskType = result.task || null;
+        (e as any).code = result.code || null;
         reject(e);
       } else resolve(result as T);
     });
@@ -83,6 +84,7 @@ export function postBatch<T = unknown>(tasks: BatchTask[]): Promise<T[]> {
         }
         (e as any).javaType = result.type || null;
         (e as any).taskType = result.task || null;
+        (e as any).code = result.code || null;
         reject(e);
       } else {
         resolve(result as T[]);

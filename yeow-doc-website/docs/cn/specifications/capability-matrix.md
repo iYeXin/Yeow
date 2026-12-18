@@ -2,15 +2,15 @@
 
 > 本页由 `yeow-doc-website/scripts/spec-matrix.mjs` 从实现源码生成，**请勿手改**；修改实现后重新生成。
 > 档位定义见 [三档规范](tiers.md)；核心档全量清单见 [核心规范清单](core.md)。
-> 图例：✅ 已实现（任务有对应 case / 事件有注册）；⬜ 未实现。近似（approx）与平台限制见各平台文档（如 NeoForge 的 `COVERAGE.md`）。
+> 图例：✅ 完整实现（任务有对应 case / 事件有注册，且无声明限制）；≈ 已实现但存在已声明的近似（见 `spec-support.json` 与各平台文档，如 NeoForge 的 `COVERAGE.md`）；⬜ 未实现。汇总中 ≈ 计入「已实现」。
 
 ## 汇总
 
 | 平台 | 核心任务 | 标准任务 | 扩展任务 | 核心事件 | 标准事件 | 扩展事件 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Paper | 110/110 | 114/115 | 7/8 | 21/21 | 13/13 | 7/7 |
-| Folia | 110/110 | 114/115 | 7/8 | 21/21 | 13/13 | 7/7 |
-| NeoForge | 110/110 | 115/115 | 5/8 | 21/21 | 13/13 | 1/7 |
+| Paper | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
+| Folia | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
+| NeoForge | 110/110 | 114/114 | 6/9 | 21/21 | 13/13 | 1/7 |
 
 ## 任务
 
@@ -22,16 +22,16 @@
 | `server.getMaterials` | 标准 | ✅ | ✅ | ✅ |
 | `server.getMaxPlayers` | 核心 | ✅ | ✅ | ✅ |
 | `server.getMotd` | 核心 | ✅ | ✅ | ✅ |
-| `server.getTps` | 扩展 | ✅ | ✅ | ✅ |
+| `server.getTps` | 扩展 | ✅ | ≈ | ✅ |
 | `server.getVersion` | 核心 | ✅ | ✅ | ✅ |
 | `server.setMotd` | 标准 | ✅ | ✅ | ✅ |
 | `player.get` | 核心 | ✅ | ✅ | ✅ |
 | `player.getAll` | 核心 | ✅ | ✅ | ✅ |
 | `player.getAllowFlight` | 标准 | ✅ | ✅ | ✅ |
-| `player.getBedLocation` | 标准 | ✅ | ✅ | ✅ |
+| `player.getBedLocation` | 标准 | ✅ | ✅ | ≈ |
 | `player.getDisplayName` | 核心 | ✅ | ✅ | ✅ |
 | `player.getExp` | 核心 | ✅ | ✅ | ✅ |
-| `player.getFlying` | 标准 | ⬜ | ⬜ | ✅ |
+| `player.getFlying` | 扩展 | ⬜ | ⬜ | ✅ |
 | `player.getFlySpeed` | 标准 | ✅ | ✅ | ✅ |
 | `player.getFood` | 核心 | ✅ | ✅ | ✅ |
 | `player.getGamemode` | 核心 | ✅ | ✅ | ✅ |
@@ -62,7 +62,7 @@
 | `player.sendTabHeader` | 核心 | ✅ | ✅ | ✅ |
 | `player.sendTitle` | 核心 | ✅ | ✅ | ✅ |
 | `player.setAllowFlight` | 标准 | ✅ | ✅ | ✅ |
-| `player.setBorder` | 扩展 | ⬜ | ⬜ | ✅ |
+| `player.setBorder` | 扩展 | ⬜ | ⬜ | ⬜ |
 | `player.setDisplayName` | 核心 | ✅ | ✅ | ✅ |
 | `player.setExp` | 核心 | ✅ | ✅ | ✅ |
 | `player.setFlying` | 标准 | ✅ | ✅ | ✅ |
@@ -91,18 +91,18 @@
 | `world.getDifficulty` | 核心 | ✅ | ✅ | ✅ |
 | `world.getEntities` | 核心 | ✅ | ✅ | ✅ |
 | `world.getEnvironment` | 核心 | ✅ | ✅ | ✅ |
-| `world.getGameRule` | 标准 | ✅ | ✅ | ✅ |
-| `world.getGameRules` | 标准 | ✅ | ✅ | ✅ |
+| `world.getGameRule` | 标准 | ✅ | ✅ | ≈ |
+| `world.getGameRules` | 标准 | ✅ | ✅ | ≈ |
 | `world.getHighestBlockY` | 核心 | ✅ | ✅ | ✅ |
 | `world.getNearbyEntities` | 核心 | ✅ | ✅ | ✅ |
 | `world.getPlayers` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSeed` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSkyLightLevel` | 核心 | ✅ | ✅ | ✅ |
-| `world.getSpawnLocation` | 核心 | ✅ | ✅ | ✅ |
+| `world.getSpawnLocation` | 核心 | ✅ | ✅ | ≈ |
 | `world.getStorm` | 核心 | ✅ | ✅ | ✅ |
 | `world.getThundering` | 核心 | ✅ | ✅ | ✅ |
 | `world.getTime` | 核心 | ✅ | ✅ | ✅ |
-| `world.getWorldType` | 扩展 | ✅ | ✅ | ✅ |
+| `world.getWorldType` | 扩展 | ✅ | ✅ | ≈ |
 | `world.isChunkGenerated` | 标准 | ✅ | ✅ | ✅ |
 | `world.isChunkLoaded` | 标准 | ✅ | ✅ | ✅ |
 | `world.loadChunk` | 标准 | ✅ | ✅ | ✅ |
@@ -114,8 +114,8 @@
 | `world.setBorderSize` | 标准 | ✅ | ✅ | ✅ |
 | `world.setBorderWarning` | 标准 | ✅ | ✅ | ✅ |
 | `world.setDifficulty` | 核心 | ✅ | ✅ | ✅ |
-| `world.setGameRule` | 标准 | ✅ | ✅ | ✅ |
-| `world.setSpawnLocation` | 核心 | ✅ | ✅ | ✅ |
+| `world.setGameRule` | 标准 | ✅ | ✅ | ≈ |
+| `world.setSpawnLocation` | 核心 | ✅ | ✅ | ≈ |
 | `world.setStorm` | 核心 | ✅ | ✅ | ✅ |
 | `world.setThundering` | 核心 | ✅ | ✅ | ✅ |
 | `world.setTime` | 核心 | ✅ | ✅ | ✅ |
@@ -128,7 +128,7 @@
 | `world.unloadChunk` | 标准 | ✅ | ✅ | ✅ |
 | `entity.addPotionEffect` | 标准 | ✅ | ✅ | ✅ |
 | `entity.clearPotionEffects` | 标准 | ✅ | ✅ | ✅ |
-| `entity.damage` | 核心 | ✅ | ✅ | ✅ |
+| `entity.damage` | 核心 | ✅ | ✅ | ≈ |
 | `entity.get` | 核心 | ✅ | ✅ | ✅ |
 | `entity.getActivePotionEffects` | 标准 | ✅ | ✅ | ✅ |
 | `entity.getBoundingBox` | 标准 | ✅ | ✅ | ✅ |
@@ -160,7 +160,7 @@
 | `entity.setHealth` | 核心 | ✅ | ✅ | ✅ |
 | `entity.setInvulnerable` | 标准 | ✅ | ✅ | ✅ |
 | `entity.setSilent` | 标准 | ✅ | ✅ | ✅ |
-| `entity.setTarget` | 标准 | ✅ | ✅ | ✅ |
+| `entity.setTarget` | 标准 | ✅ | ✅ | ≈ |
 | `entity.setTicksLived` | 标准 | ✅ | ✅ | ✅ |
 | `entity.setVelocity` | 核心 | ✅ | ✅ | ✅ |
 | `entity.snap` | 标准 | ✅ | ✅ | ✅ |
@@ -203,9 +203,9 @@
 | `material.getMaxDurability` | 核心 | ✅ | ✅ | ✅ |
 | `material.isAir` | 核心 | ✅ | ✅ | ✅ |
 | `material.isSolid` | 核心 | ✅ | ✅ | ✅ |
-| `scoreboard.createBoard` | 标准 | ✅ | ✅ | ✅ |
-| `scoreboard.createObjective` | 标准 | ✅ | ✅ | ✅ |
-| `scoreboard.createTeam` | 标准 | ✅ | ✅ | ✅ |
+| `scoreboard.createBoard` | 标准 | ✅ | ≈ | ✅ |
+| `scoreboard.createObjective` | 标准 | ✅ | ≈ | ✅ |
+| `scoreboard.createTeam` | 标准 | ✅ | ≈ | ✅ |
 | `scoreboard.deleteBoard` | 标准 | ✅ | ✅ | ✅ |
 | `scoreboard.deleteObjective` | 标准 | ✅ | ✅ | ✅ |
 | `scoreboard.deleteTeam` | 标准 | ✅ | ✅ | ✅ |
@@ -254,12 +254,12 @@
 
 | 事件 | 档位 | Paper | Folia | NeoForge |
 | --- | --- | --- | --- | --- |
-| `playerJoin` | 核心 | ✅ | ✅ | ✅ |
-| `playerQuit` | 核心 | ✅ | ✅ | ✅ |
-| `playerChat` | 核心 | ✅ | ✅ | ✅ |
+| `playerJoin` | 核心 | ✅ | ✅ | ≈ |
+| `playerQuit` | 核心 | ✅ | ✅ | ≈ |
+| `playerChat` | 核心 | ≈ | ≈ | ≈ |
 | `playerCommand` | 核心 | ✅ | ✅ | ✅ |
-| `playerDeath` | 核心 | ✅ | ✅ | ✅ |
-| `playerRespawn` | 核心 | ✅ | ✅ | ✅ |
+| `playerDeath` | 核心 | ✅ | ✅ | ≈ |
+| `playerRespawn` | 核心 | ✅ | ✅ | ≈ |
 | `playerTeleport` | 核心 | ✅ | ✅ | ✅ |
 | `playerItemConsume` | 核心 | ✅ | ✅ | ✅ |
 | `playerDropItem` | 核心 | ✅ | ✅ | ✅ |
@@ -267,7 +267,7 @@
 | `playerExpChange` | 核心 | ✅ | ✅ | ✅ |
 | `playerLevelChange` | 核心 | ✅ | ✅ | ✅ |
 | `playerGameModeChange` | 核心 | ✅ | ✅ | ✅ |
-| `entityDamage` | 核心 | ✅ | ✅ | ✅ |
+| `entityDamage` | 核心 | ✅ | ✅ | ≈ |
 | `entityDeath` | 核心 | ✅ | ✅ | ✅ |
 | `entityRegainHealth` | 核心 | ✅ | ✅ | ✅ |
 | `entityTarget` | 核心 | ✅ | ✅ | ✅ |
@@ -276,22 +276,22 @@
 | `inventoryClose` | 核心 | ✅ | ✅ | ✅ |
 | `serverCommand` | 核心 | ✅ | ✅ | ✅ |
 | `playerAdvancementDone` | 标准 | ✅ | ✅ | ✅ |
-| `playerMove` | 标准 | ✅ | ✅ | ✅ |
-| `playerInteract` | 标准 | ✅ | ✅ | ✅ |
-| `playerToggleSneak` | 标准 | ✅ | ✅ | ✅ |
-| `playerToggleFlight` | 标准 | ✅ | ✅ | ✅ |
-| `foodLevelChange` | 标准 | ✅ | ✅ | ✅ |
+| `playerMove` | 标准 | ✅ | ✅ | ≈ |
+| `playerInteract` | 标准 | ✅ | ✅ | ≈ |
+| `playerToggleSneak` | 标准 | ✅ | ✅ | ≈ |
+| `playerToggleFlight` | 标准 | ✅ | ✅ | ≈ |
+| `foodLevelChange` | 标准 | ✅ | ✅ | ≈ |
 | `playerBucketFill` | 标准 | ✅ | ✅ | ✅ |
 | `playerBucketEmpty` | 标准 | ✅ | ✅ | ✅ |
-| `entitySpawn` | 标准 | ✅ | ✅ | ✅ |
-| `entityExplode` | 标准 | ✅ | ✅ | ✅ |
+| `entitySpawn` | 标准 | ✅ | ✅ | ≈ |
+| `entityExplode` | 标准 | ✅ | ✅ | ≈ |
 | `projectileHit` | 标准 | ✅ | ✅ | ✅ |
-| `blockGrow` | 标准 | ✅ | ✅ | ✅ |
-| `inventoryOpen` | 标准 | ✅ | ✅ | ✅ |
+| `blockGrow` | 标准 | ✅ | ✅ | ≈ |
+| `inventoryOpen` | 标准 | ✅ | ✅ | ≈ |
 | `blockFade` | 扩展 | ✅ | ✅ | ⬜ |
 | `blockSpread` | 扩展 | ✅ | ✅ | ⬜ |
 | `blockExplode` | 扩展 | ✅ | ✅ | ⬜ |
 | `serverPing` | 扩展 | ✅ | ✅ | ⬜ |
 | `projectileLaunch` | 扩展 | ✅ | ✅ | ⬜ |
 | `playerResourcePackStatus` | 扩展 | ✅ | ✅ | ⬜ |
-| `inventoryClick` | 扩展 | ✅ | ✅ | ✅ |
+| `inventoryClick` | 扩展 | ✅ | ✅ | ≈ |

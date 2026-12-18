@@ -34,17 +34,21 @@ export const taskSuite: Suite = {
       return `${Object.keys(p.params).length} params echoed`;
     });
 
-    // 错误形状：未知任务类型在 Java 侧抛 IllegalArgumentException → 调度器 errObject。
-    //（Paper 报 "Unknown: …"，Folia 的路由器报 "Not implemented on folia: …"——两者都表示未知任务）
+    // 错误形状：未知任务类型在 Java 侧统一抛 NotImplementedException → 调度器 errObject。
+    // 错误对象统一为 { err, code, type, task, stack }：未实现 = code "not-implemented"，
+    // err 文案与平台无关（Not implemented: <type>），插件不再需要解析平台名/文案。
     await rec.checkAsync('task-error-shape', async () => {
       try {
         await post('e2e.task.does.not.exist');
         throw new Error('expected an unknown task type to fail');
       } catch (e) {
-        const err = e as { message?: string };
+        const err = e as { message?: string; code?: string };
         const msg = String(err.message ?? '');
-        if (!/Unknown|Not implemented/.test(msg)) throw new Error(`unexpected error: ${msg}`);
-        return msg.slice(0, 70);
+        if (err.code !== 'not-implemented') throw new Error(`expected code not-implemented, got ${String(err.code)} (${msg})`);
+        if (msg !== '[NotImplementedException] Not implemented: e2e.task.does.not.exist') {
+          throw new Error(`unexpected error: ${msg}`);
+        }
+        return `${err.code} · ${msg.slice(0, 70)}`;
       }
     });
   },

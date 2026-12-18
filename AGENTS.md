@@ -118,7 +118,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
   来源目录同时提供同名类）。未来 1.20/1.21 需要 mappings + JDK 21，但 common 与四个 SPI 接口不变。
 - **权限**：统一走 Yeow 自己的模型（注册表 `{node,default}` + `onPermissionCheck` → 默认值策略），
   **不要**把 NeoForge/vanilla 权限当作语义来源；`/yeow` 管理命令例外（引导性，用 OP 级判定）。
-- **任务表**：未实现的任务必须抛 `Not implemented on neoforge: <type>`，不得静默返回 null/假结果；
+- **任务表**：未实现的任务必须抛 `yeow.NotImplementedException`（统一错误：`Not implemented: <type>` + `code: not-implemented`），不得静默返回 null/假结果；
   新增任务要确认目标 MC 行的映射路径存在（例：26.x 世界时间用 `Level#getOverworldClockTime` /
   `ServerClockManager#setTotalTicks`，不是旧的 `LevelData#getDayTime`）。
 - **已知限制标记**：暂时不能完美实现的映射写在源码 // LIMITATION(26.1): …，由 coverage.mjs 汇总进 COVERAGE 的「已知限制」一节——改实现时同步删标记，别让清单漂移。

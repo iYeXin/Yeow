@@ -277,7 +277,7 @@ public class Tasks {
             case "server.getMaterials" -> MaterialTasks.getMaterials(p);
             case "server.getBlocks"    -> MaterialTasks.getBlocks(p);
             case "server.getItems"     -> MaterialTasks.getItems(p);
-            default -> throw new IllegalArgumentException("Unknown: " + taskType);
+            default -> throw new yeow.NotImplementedException(taskType);
         };
     }
 }

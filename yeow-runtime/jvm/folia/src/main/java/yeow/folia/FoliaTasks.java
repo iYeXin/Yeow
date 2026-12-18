@@ -1384,7 +1384,7 @@ public class FoliaTasks {
                 FoliaPermissionRegistry.register(node, def);
                 yield true;
             }
-            default -> throw new IllegalArgumentException("Not implemented on folia: " + taskType);
+            default -> throw new yeow.NotImplementedException(taskType);
         };
     }
 

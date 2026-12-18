@@ -8,7 +8,7 @@
 
 ### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录
 
-- **三档规范**：新增 `specifications/tiers.md`（cn/en）——定义**核心（Core，MUST）/ 标准（Standard，SHOULD）/ 扩展（Extension，MAY）**、判定标准、支持度（`full` / `approx` / `none`）、硬规则（一项一档、字段级分档；Core 不得含只能近似/状态对比/mixin 的能力；Core 值域中立；文本降级不得暴露原始标签；协议层整体 Core，`service.registerNative` 属 Extension；档位只能升级、Standard→Core 需所有参考运行时 full 并通过核心套件）与首版分档摘要（任务 96/114/8、事件 21/13/7）。同步 cn/en sitemap、VitePress 侧边栏与模板 sitemap。
+- **三档规范**：新增 `specifications/tiers.md`（cn/en）——定义**核心（Core，MUST）/ 标准（Standard，SHOULD）/ 扩展（Extension，MAY）**、判定标准、支持度（`full` / `approx` / `none`）、硬规则（一项一档、字段级分档；Core 不得含只能近似/状态对比/mixin 的能力；Core 值域中立；文本降级不得暴露原始标签；协议层整体 Core，`service.registerNative` 属 Extension；档位只能升级、Standard→Core 需所有参考运行时 full 并通过核心套件）与首版分档摘要（任务 110/114/9、事件 21/13/7）。同步 cn/en sitemap、VitePress 侧边栏与模板 sitemap。
 - **值域附录重修（三档化）**：
   - 分档：核心 = R1 注册键、R2 小写规范串、R4 翻译键、游戏模式/难度/环境/物品栏类型/文本颜色、`Message.key`、方块状态、`playerDeath.deathType`；标准 = 游戏规则（R3，版本相关）、音效/粒子/附魔/药水/属性/进度/配方键、玩家交互动作、计分板（展示槽/队伍颜色/队伍选项）、BossBar、ItemFlag、事件 `cause`/`reason`（推荐 R1 键）；扩展 = 世界类型、资源包状态、`ClickType`。
   - **去 Paper 值域耦合**：删除 Paper 专有 enum 清单（`DamageCause`/`TeleportCause`/`RegainReason` 不再维护，推荐 R1 键，旧 R5 仅兼容输入）；`Sound` 明确为 R1 键（`minecraft:block.note_block.pling`），修正任务/API 文档中「Paper 系 Sound 枚举名」的表述。
@@ -20,11 +20,19 @@
 
 ### 三档元数据与核心清单（`spec-tiers.json`）
 
-- 新增 `yeow-doc-website/spec-tiers.json`（分档唯一事实源）：tasks 233（核心 110 / 标准 115 / 扩展 8）、events 41（21 / 13 / 7）、values 29（9 / 17 / 3）、text 26（11 / 11 / 4）、formats 15（12 / 1 / 2）。
+- 新增 `yeow-doc-website/spec-tiers.json`（分档唯一事实源）：tasks 233（核心 110 / 标准 114 / 扩展 9）、events 41（21 / 13 / 7）、values 29（9 / 17 / 3）、text 26（11 / 11 / 4）、formats 15（12 / 1 / 2）。
 - 新增 `yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers` / `spec-tiers:check`）：从元数据生成每个任务/事件模块页顶部的「档位速查」、`task/index.md` / `event/index.md` 的档位摘要，以及 `specifications/core.md`（cn/en，核心规范全量清单：核心任务/事件/值域/文本/格式）。
 - 分档标注：全部任务模块页与事件模块页生成档位块；`core.md` 加入规范 README、cn/en sitemap、VitePress 侧边栏与模板 sitemap。
 - `tests/consistency.mjs` 新增「spec tiers」校验：元数据合法性、任务/事件覆盖（与规范页 + Paper/NeoForge 实现 + EventMap 对齐）、生成物同步；`node tests/consistency.mjs` 通过；文档站点 cn/en 构建通过。
 - 新增能力矩阵 `specifications/capability-matrix.md`（cn/en，生成物）：`scripts/spec-matrix.mjs` 从 Paper / Folia / NeoForge 的实现生成任务与事件覆盖（按档位汇总 + 逐项 ✅/⬜）；当前覆盖 Paper/Folia 任务 110/114/7、事件 21/13/7；NeoForge 任务 110/115/5、事件 21/13/1（差距即已记录的扩展项：6 个无上游事件、`setPlayerListName`、`recipe.add/remove` 等）。接入 `spec-matrix:check` 与 `consistency`。
+
+### 运行时能力声明与统一错误语义
+
+- `getEnv()` 增补 `spec.level` 与 `capabilities.tasks/events`；新增 `supports('task:<type>')` / `supports('event:<key>')`（运行时未上报能力时按 Core-only 兜底）；`yeow-api/src/spec-core.ts` 为生成的 Core 列表。
+- 新增 `yeow-runtime/spec-capabilities.mjs`：从 `spec-tiers.json` + `spec-support.json` + 三平台实现生成 `yeow/spec-capabilities.json`（Paper/Folia 资源目录、NeoForge common 资源），由 `PlatformHost#specCapabilities()` 默认从 classpath 读取并在 `PluginThread.envStatic()` 注入 `__env`（Worker 继承）；`spec-support.json` 记录已声明的 `approx`/`none`（能力矩阵显示 ✅ / ≈ / ⬜）。
+- 统一任务错误：新增 `yeow.NotImplementedException` / `yeow.TaskErrors`；Paper/Folia/NeoForge 任务表 default 统一抛 `NotImplementedException`；错误对象新增 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），`err` 统一为 `Not implemented: <type>`；`yeow-api` 在 Error 上附加 `code`；e2e `task-error-shape` / `env` 场景、`AGENTS.md`、NeoForge README 同步。
+- 文档：`api/env.md`（`spec`/`capabilities`/`supports()`）、`specifications/message/task.md`（错误对象 + `code`）、`specifications/tiers.md`（level/support 语义）、`tests/consistency.mjs` 校验 support/capability 生成物。
+- 验证：`mvn package`（core/paper/folia）与 core/paper/folia JUnit 通过；`tsc`（yeow-api 与 e2e 测试插件）通过；文档构建 cn/en、`tests/consistency.mjs` 通过。
 ## 2026-10-23 ~ 2026-10-24
 
 ### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）

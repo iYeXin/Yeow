@@ -343,6 +343,27 @@ const matrixGen = spawnSync(process.execPath, [join(ROOT, 'yeow-doc-website', 's
 if (matrixGen.status === 0) ok('能力矩阵生成物同步', (matrixGen.stdout || '').trim());
 else bad('能力矩阵生成物同步', ((matrixGen.stdout || '') + (matrixGen.stderr || '')).trim() || 'spec-matrix.mjs --check failed');
 
+// 各平台「已声明近似/不可用」覆盖表（能力矩阵与运行时 env 能力快照共用）
+const supportMeta = JSON.parse(read('yeow-doc-website/spec-support.json'));
+const supportProblems = [];
+for (const [platform, kinds] of Object.entries(supportMeta.overrides || {})) {
+  for (const kind of ['tasks', 'events']) {
+    const map = kinds[kind] || {};
+    for (const [id, value] of Object.entries(map)) {
+      const universe = kind === 'tasks' ? tierMeta.tasks : tierMeta.events;
+      if (!(id in universe)) supportProblems.push(`${platform}.${kind}.${id}: 不在 spec-tiers 中`);
+      if (value !== 'approx' && value !== 'none') supportProblems.push(`${platform}.${kind}.${id}: 支持度只能是 approx/none`);
+    }
+  }
+}
+if (supportProblems.length) bad('平台近似覆盖表合法', supportProblems.join('\n'));
+else ok('平台近似覆盖表合法', `${Object.keys(supportMeta.overrides || {}).length} platforms`);
+
+// 运行时能力快照（各平台 resources/yeow/spec-capabilities.json + yeow-api Core 兜底列表）
+const capGen = spawnSync(process.execPath, [join(ROOT, 'yeow-runtime', 'spec-capabilities.mjs'), '--check'], { encoding: 'utf8' });
+if (capGen.status === 0) ok('运行时能力快照生成物同步', (capGen.stdout || '').trim());
+else bad('运行时能力快照生成物同步', ((capGen.stdout || '') + (capGen.stderr || '')).trim() || 'spec-capabilities.mjs --check failed');
+
 // ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · version identity');
 // ─────────────────────────────────────────────────────────────────────

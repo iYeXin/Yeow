@@ -87,8 +87,8 @@ export { Service, PluginService, NativeService, ServiceReply, registerService, r
 export type { ServiceKind, ServiceRequestOptions, ServiceResponse, NativeTerminateInfo, NativePlatforms } from './service.js';
 export { log, Logger } from './log.js';
 export type { Message } from './message.js';
-export { getEnv } from './env.js';
-export type { EnvInfo } from './env.js';
+export { getEnv, supports } from './env.js';
+export type { EnvInfo, SpecTier, SupportLevel, RuntimeCapabilities } from './env.js';
 export { registerPermission, onPermissionCheck } from './permission.js';
 export type {
     Permission, PermissionOptions, PermissionDefault,

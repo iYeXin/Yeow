@@ -96,6 +96,12 @@ declare global {
         minecraftVersion: string;
         yeow: { platform: string; version: string };
         pluginDir: string;
+        /** 三档规范能力（旧运行时可能缺失；`getEnv()` 会补齐默认值）。 */
+        spec?: { level: 'none' | 'core' | 'standard' | 'extension' };
+        capabilities?: {
+          tasks: Record<string, 'full' | 'approx' | 'none'>;
+          events: Record<string, 'full' | 'approx' | 'none'>;
+        };
       }
     | undefined;
 

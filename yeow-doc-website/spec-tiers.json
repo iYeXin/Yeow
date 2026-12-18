@@ -104,7 +104,7 @@
     "player.getBedLocation": "standard",
     "player.getDisplayName": "core",
     "player.getExp": "core",
-    "player.getFlying": "standard",
+    "player.getFlying": "extension",
     "player.getFlySpeed": "standard",
     "player.getFood": "core",
     "player.getGamemode": "core",

@@ -432,11 +432,8 @@ public class RuntimeCore {
 
     /** 批量任务错误项：与执行器 errObject 同形状（含 type/task），避免同一数组内两种错误形状并存。 */
     private static Map<String, Object> batchErr(Exception e, String taskType) {
-        var m = new LinkedHashMap<String, Object>();
-        m.put("err", e.getMessage() != null ? e.getMessage() : e.toString());
-        m.put("type", e.getClass().getSimpleName());
-        if (taskType != null) m.put("task", taskType);
-        return m;
+        // 与执行器错误对象同形（err / code / type / task；批量项不带 stack）
+        return TaskErrors.object(e, taskType, false);
     }
 
     /**

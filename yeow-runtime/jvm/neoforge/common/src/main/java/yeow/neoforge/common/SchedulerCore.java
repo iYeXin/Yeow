@@ -158,14 +158,8 @@ public final class SchedulerCore implements TaskScheduler {
 
     /** 错误对象：与 Paper/Folia 同形（JS 侧 task.ts 在 reject 时展示 stack）。 */
     public static Map<String, Object> errObject(Exception e, String taskType) {
-        var err = new LinkedHashMap<String, Object>();
-        err.put("err", e.getMessage() != null ? e.getMessage() : e.toString());
-        err.put("type", e.getClass().getSimpleName());
-        err.put("task", taskType);
-        var sw = new java.io.StringWriter();
-        e.printStackTrace(new java.io.PrintWriter(sw));
-        err.put("stack", sw.toString());
-        return err;
+        // 统一错误形状：err / code / type / task / stack（见 yeow.TaskErrors）
+        return yeow.TaskErrors.object(e, taskType, true);
     }
 
     /** tick 收尾插桩：与 Paper 同口径（墙钟 + 队列深度），供预警引擎与 /yeow profile 使用。 */

@@ -2,15 +2,15 @@
 
 > Generated from implementation sources by `yeow-doc-website/scripts/spec-matrix.mjs`; **do not edit by hand**. Regenerate after changing implementations.
 > See [Three-Tier Specification](tiers.md) for tiers and the [Core Specification Checklist](core.md) for the full Core checklist.
-> Legend: ✅ implemented (task case / event registration present); ⬜ not implemented. Approximations and platform limits are documented in each platform's docs (e.g. NeoForge `COVERAGE.md`).
+> Legend: ✅ fully implemented (task case / event registration present, no declared limitation); ≈ implemented with a declared approximation (see `spec-support.json` and platform docs such as NeoForge `COVERAGE.md`); ⬜ not implemented. The summary counts ≈ as implemented.
 
 ## Summary
 
 | Platform | Core tasks | Standard tasks | Extension tasks | Core events | Standard events | Extension events |
 | --- | --- | --- | --- | --- | --- | --- |
-| Paper | 110/110 | 114/115 | 7/8 | 21/21 | 13/13 | 7/7 |
-| Folia | 110/110 | 114/115 | 7/8 | 21/21 | 13/13 | 7/7 |
-| NeoForge | 110/110 | 115/115 | 5/8 | 21/21 | 13/13 | 1/7 |
+| Paper | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
+| Folia | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
+| NeoForge | 110/110 | 114/114 | 6/9 | 21/21 | 13/13 | 1/7 |
 
 ## Tasks
 
@@ -22,16 +22,16 @@
 | `server.getMaterials` | Standard | ✅ | ✅ | ✅ |
 | `server.getMaxPlayers` | Core | ✅ | ✅ | ✅ |
 | `server.getMotd` | Core | ✅ | ✅ | ✅ |
-| `server.getTps` | Extension | ✅ | ✅ | ✅ |
+| `server.getTps` | Extension | ✅ | ≈ | ✅ |
 | `server.getVersion` | Core | ✅ | ✅ | ✅ |
 | `server.setMotd` | Standard | ✅ | ✅ | ✅ |
 | `player.get` | Core | ✅ | ✅ | ✅ |
 | `player.getAll` | Core | ✅ | ✅ | ✅ |
 | `player.getAllowFlight` | Standard | ✅ | ✅ | ✅ |
-| `player.getBedLocation` | Standard | ✅ | ✅ | ✅ |
+| `player.getBedLocation` | Standard | ✅ | ✅ | ≈ |
 | `player.getDisplayName` | Core | ✅ | ✅ | ✅ |
 | `player.getExp` | Core | ✅ | ✅ | ✅ |
-| `player.getFlying` | Standard | ⬜ | ⬜ | ✅ |
+| `player.getFlying` | Extension | ⬜ | ⬜ | ✅ |
 | `player.getFlySpeed` | Standard | ✅ | ✅ | ✅ |
 | `player.getFood` | Core | ✅ | ✅ | ✅ |
 | `player.getGamemode` | Core | ✅ | ✅ | ✅ |
@@ -62,7 +62,7 @@
 | `player.sendTabHeader` | Core | ✅ | ✅ | ✅ |
 | `player.sendTitle` | Core | ✅ | ✅ | ✅ |
 | `player.setAllowFlight` | Standard | ✅ | ✅ | ✅ |
-| `player.setBorder` | Extension | ⬜ | ⬜ | ✅ |
+| `player.setBorder` | Extension | ⬜ | ⬜ | ⬜ |
 | `player.setDisplayName` | Core | ✅ | ✅ | ✅ |
 | `player.setExp` | Core | ✅ | ✅ | ✅ |
 | `player.setFlying` | Standard | ✅ | ✅ | ✅ |
@@ -91,18 +91,18 @@
 | `world.getDifficulty` | Core | ✅ | ✅ | ✅ |
 | `world.getEntities` | Core | ✅ | ✅ | ✅ |
 | `world.getEnvironment` | Core | ✅ | ✅ | ✅ |
-| `world.getGameRule` | Standard | ✅ | ✅ | ✅ |
-| `world.getGameRules` | Standard | ✅ | ✅ | ✅ |
+| `world.getGameRule` | Standard | ✅ | ✅ | ≈ |
+| `world.getGameRules` | Standard | ✅ | ✅ | ≈ |
 | `world.getHighestBlockY` | Core | ✅ | ✅ | ✅ |
 | `world.getNearbyEntities` | Core | ✅ | ✅ | ✅ |
 | `world.getPlayers` | Core | ✅ | ✅ | ✅ |
 | `world.getSeed` | Core | ✅ | ✅ | ✅ |
 | `world.getSkyLightLevel` | Core | ✅ | ✅ | ✅ |
-| `world.getSpawnLocation` | Core | ✅ | ✅ | ✅ |
+| `world.getSpawnLocation` | Core | ✅ | ✅ | ≈ |
 | `world.getStorm` | Core | ✅ | ✅ | ✅ |
 | `world.getThundering` | Core | ✅ | ✅ | ✅ |
 | `world.getTime` | Core | ✅ | ✅ | ✅ |
-| `world.getWorldType` | Extension | ✅ | ✅ | ✅ |
+| `world.getWorldType` | Extension | ✅ | ✅ | ≈ |
 | `world.isChunkGenerated` | Standard | ✅ | ✅ | ✅ |
 | `world.isChunkLoaded` | Standard | ✅ | ✅ | ✅ |
 | `world.loadChunk` | Standard | ✅ | ✅ | ✅ |
@@ -114,8 +114,8 @@
 | `world.setBorderSize` | Standard | ✅ | ✅ | ✅ |
 | `world.setBorderWarning` | Standard | ✅ | ✅ | ✅ |
 | `world.setDifficulty` | Core | ✅ | ✅ | ✅ |
-| `world.setGameRule` | Standard | ✅ | ✅ | ✅ |
-| `world.setSpawnLocation` | Core | ✅ | ✅ | ✅ |
+| `world.setGameRule` | Standard | ✅ | ✅ | ≈ |
+| `world.setSpawnLocation` | Core | ✅ | ✅ | ≈ |
 | `world.setStorm` | Core | ✅ | ✅ | ✅ |
 | `world.setThundering` | Core | ✅ | ✅ | ✅ |
 | `world.setTime` | Core | ✅ | ✅ | ✅ |
@@ -128,7 +128,7 @@
 | `world.unloadChunk` | Standard | ✅ | ✅ | ✅ |
 | `entity.addPotionEffect` | Standard | ✅ | ✅ | ✅ |
 | `entity.clearPotionEffects` | Standard | ✅ | ✅ | ✅ |
-| `entity.damage` | Core | ✅ | ✅ | ✅ |
+| `entity.damage` | Core | ✅ | ✅ | ≈ |
 | `entity.get` | Core | ✅ | ✅ | ✅ |
 | `entity.getActivePotionEffects` | Standard | ✅ | ✅ | ✅ |
 | `entity.getBoundingBox` | Standard | ✅ | ✅ | ✅ |
@@ -160,7 +160,7 @@
 | `entity.setHealth` | Core | ✅ | ✅ | ✅ |
 | `entity.setInvulnerable` | Standard | ✅ | ✅ | ✅ |
 | `entity.setSilent` | Standard | ✅ | ✅ | ✅ |
-| `entity.setTarget` | Standard | ✅ | ✅ | ✅ |
+| `entity.setTarget` | Standard | ✅ | ✅ | ≈ |
 | `entity.setTicksLived` | Standard | ✅ | ✅ | ✅ |
 | `entity.setVelocity` | Core | ✅ | ✅ | ✅ |
 | `entity.snap` | Standard | ✅ | ✅ | ✅ |
@@ -203,9 +203,9 @@
 | `material.getMaxDurability` | Core | ✅ | ✅ | ✅ |
 | `material.isAir` | Core | ✅ | ✅ | ✅ |
 | `material.isSolid` | Core | ✅ | ✅ | ✅ |
-| `scoreboard.createBoard` | Standard | ✅ | ✅ | ✅ |
-| `scoreboard.createObjective` | Standard | ✅ | ✅ | ✅ |
-| `scoreboard.createTeam` | Standard | ✅ | ✅ | ✅ |
+| `scoreboard.createBoard` | Standard | ✅ | ≈ | ✅ |
+| `scoreboard.createObjective` | Standard | ✅ | ≈ | ✅ |
+| `scoreboard.createTeam` | Standard | ✅ | ≈ | ✅ |
 | `scoreboard.deleteBoard` | Standard | ✅ | ✅ | ✅ |
 | `scoreboard.deleteObjective` | Standard | ✅ | ✅ | ✅ |
 | `scoreboard.deleteTeam` | Standard | ✅ | ✅ | ✅ |
@@ -254,12 +254,12 @@
 
 | Event | Tier | Paper | Folia | NeoForge |
 | --- | --- | --- | --- | --- |
-| `playerJoin` | Core | ✅ | ✅ | ✅ |
-| `playerQuit` | Core | ✅ | ✅ | ✅ |
-| `playerChat` | Core | ✅ | ✅ | ✅ |
+| `playerJoin` | Core | ✅ | ✅ | ≈ |
+| `playerQuit` | Core | ✅ | ✅ | ≈ |
+| `playerChat` | Core | ≈ | ≈ | ≈ |
 | `playerCommand` | Core | ✅ | ✅ | ✅ |
-| `playerDeath` | Core | ✅ | ✅ | ✅ |
-| `playerRespawn` | Core | ✅ | ✅ | ✅ |
+| `playerDeath` | Core | ✅ | ✅ | ≈ |
+| `playerRespawn` | Core | ✅ | ✅ | ≈ |
 | `playerTeleport` | Core | ✅ | ✅ | ✅ |
 | `playerItemConsume` | Core | ✅ | ✅ | ✅ |
 | `playerDropItem` | Core | ✅ | ✅ | ✅ |
@@ -267,7 +267,7 @@
 | `playerExpChange` | Core | ✅ | ✅ | ✅ |
 | `playerLevelChange` | Core | ✅ | ✅ | ✅ |
 | `playerGameModeChange` | Core | ✅ | ✅ | ✅ |
-| `entityDamage` | Core | ✅ | ✅ | ✅ |
+| `entityDamage` | Core | ✅ | ✅ | ≈ |
 | `entityDeath` | Core | ✅ | ✅ | ✅ |
 | `entityRegainHealth` | Core | ✅ | ✅ | ✅ |
 | `entityTarget` | Core | ✅ | ✅ | ✅ |
@@ -276,22 +276,22 @@
 | `inventoryClose` | Core | ✅ | ✅ | ✅ |
 | `serverCommand` | Core | ✅ | ✅ | ✅ |
 | `playerAdvancementDone` | Standard | ✅ | ✅ | ✅ |
-| `playerMove` | Standard | ✅ | ✅ | ✅ |
-| `playerInteract` | Standard | ✅ | ✅ | ✅ |
-| `playerToggleSneak` | Standard | ✅ | ✅ | ✅ |
-| `playerToggleFlight` | Standard | ✅ | ✅ | ✅ |
-| `foodLevelChange` | Standard | ✅ | ✅ | ✅ |
+| `playerMove` | Standard | ✅ | ✅ | ≈ |
+| `playerInteract` | Standard | ✅ | ✅ | ≈ |
+| `playerToggleSneak` | Standard | ✅ | ✅ | ≈ |
+| `playerToggleFlight` | Standard | ✅ | ✅ | ≈ |
+| `foodLevelChange` | Standard | ✅ | ✅ | ≈ |
 | `playerBucketFill` | Standard | ✅ | ✅ | ✅ |
 | `playerBucketEmpty` | Standard | ✅ | ✅ | ✅ |
-| `entitySpawn` | Standard | ✅ | ✅ | ✅ |
-| `entityExplode` | Standard | ✅ | ✅ | ✅ |
+| `entitySpawn` | Standard | ✅ | ✅ | ≈ |
+| `entityExplode` | Standard | ✅ | ✅ | ≈ |
 | `projectileHit` | Standard | ✅ | ✅ | ✅ |
-| `blockGrow` | Standard | ✅ | ✅ | ✅ |
-| `inventoryOpen` | Standard | ✅ | ✅ | ✅ |
+| `blockGrow` | Standard | ✅ | ✅ | ≈ |
+| `inventoryOpen` | Standard | ✅ | ✅ | ≈ |
 | `blockFade` | Extension | ✅ | ✅ | ⬜ |
 | `blockSpread` | Extension | ✅ | ✅ | ⬜ |
 | `blockExplode` | Extension | ✅ | ✅ | ⬜ |
 | `serverPing` | Extension | ✅ | ✅ | ⬜ |
 | `projectileLaunch` | Extension | ✅ | ✅ | ⬜ |
 | `playerResourcePackStatus` | Extension | ✅ | ✅ | ⬜ |
-| `inventoryClick` | Extension | ✅ | ✅ | ✅ |
+| `inventoryClick` | Extension | ✅ | ✅ | ≈ |

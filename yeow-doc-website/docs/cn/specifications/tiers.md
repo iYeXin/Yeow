@@ -38,7 +38,7 @@ Yeow 要接入多个平台（Paper / Folia / NeoForge，以及未来更多 MC �
 | `approx` | 已实现但存在文档化的近似（仅标准/扩展允许） |
 | `none` | 未实现（Core 不允许；标准/扩展需在能力表中声明） |
 
-能力通过 `getEnv()` 暴露（`spec.level` 与逐项 `capabilities`），插件可通过 `supports('task:<type>')` / `supports('event:<key>')` 查询。
+能力通过 `getEnv()` 暴露（`spec.level` 与逐项 `capabilities`），插件可通过 `supports('task:<type>')` / `supports('event:<key>')` 查询。`spec.level` 是运行时宣示的最高连续**已实现**档位（条目支持度不是 `none`）；逐项 `full`/`approx`/`none` 以 `capabilities` 为准。Core 条目出现 `approx` 表示尚未达到严格的核心一致性（对齐平台限制文档）；旧运行时未注入能力字段时，`supports()` 按 Core-only 兜底。
 
 ---
 
@@ -49,14 +49,14 @@ Yeow 要接入多个平台（Paper / Folia / NeoForge，以及未来更多 MC �
 3. **Core 值域中立**：Core 不得出现平台专有枚举名（Paper `Sound` / `ChatColor` / `ClickType` 等）；核心值域 = R1 注册键、R2 小写规范串、R4 翻译键、少量平台中立固定枚举、颜色名/hex。输入的宽松兼容（旧枚举名、省略命名空间、大小写）是允许的；**输出必须规范**。详见 [值域附录](values.md)。
 4. **文本降级例外**：Core 的 MiniMessage 是**子集**，样式效果可以不完整（例如不支持渐变时退化为最近颜色/纯文本；`<obfuscated>` 可降级），但**任何标签都不得把原始 `<...>` 代码显示给玩家**——运行时必须消费掉标签或输出其纯文本内容。标准档 = 接近完整的 MiniMessage 渲染；扩展档 = 依赖实时数据/交互/平台能力的标签（如 `<score>` / `<nbt>` / `<selector>` 等）。
 5. **协议层整体为 Core**：包结构、`yeow.json`、`.yeow/main.js`、assets、加载流程、生命周期帧（INIT/LOAD/DISABLE/RELOAD）、`$send`/`$hm` 帧、回调系统、权限模型，以及 `timer` / `log` / `env` / `debug` / `fs` / `http` / `assets` / `worker` / `service` 通道全部与平台无关，所有 Yeow 运行时必须实现。其中 **`service.registerNative`（原生子进程：SHA-256 声明、提取、spawn、TCP 帧协议）属于扩展能力**（受运行环境能否 spawn 进程限制），运行时可按项声明；`worker` 仍属 Core。
-6. **档位是包含关系**：声明 Standard 的运行时必须完整满足 Core；Extension 项可零散支持，由能力表逐项声明。运行时`spec.level` 是**最高连续达标档位**。
+6. **档位是包含关系**：声明 Standard 的运行时必须完整满足 Core；Extension 项可零散支持，由能力表逐项声明。运行时 `spec.level` 是**最高连续已实现档位**（逐项支持度见 `capabilities`；Core 条目出现 `approx` 即为未达核心一致性的声明偏差，需在平台文档中标注）。
 7. **档位变更**：Core 只增不降（降级是破坏性变更）；Standard → Core 的晋升要求所有参考运行时达到 `full` 并通过核心一致性套件。V1 前档位仍可调整，但每次调整必须走 changelog 与文档同步。
 
 ---
 
 ## 当前分档摘要（首版）
 
-- **任务**：规范元数据共 **233** 条任务条目 = **核心 110 / 标准 115 / 扩展 8**（含 11 条控制帧——全部核心——以及 `material.*`、`player.getFlying` 等参考实现条目；`player.getFlying` 作为 `player.isFlying` 的兼容别名归标准）。各模块页顶部有「档位速查」，完整核心任务清单见 [核心规范清单](core.md)。
+- **任务**：规范元数据共 **233** 条任务条目 = **核心 110 / 标准 114 / 扩展 9**（含 11 条控制帧——全部核心——以及 `material.*`、`player.getFlying` 等参考实现条目；`player.getFlying` 作为 `player.isFlying` 的兼容别名归扩展）。各模块页顶部有「档位速查」，完整核心任务清单见 [核心规范清单](core.md)。
 - **事件**：41 条 = **核心 21 / 标准 13 / 扩展 7**。逐项见 [事件总览](event/index.md) 与 [核心规范清单](core.md)。
 - **值域**：见 [值域附录](values.md)（核心格式规则与固定枚举 / 标准 / 扩展 / 版本变迁域）。
 - **文本 / MiniMessage**：核心子集 / 标准近完整 / 扩展动态与交互标签。

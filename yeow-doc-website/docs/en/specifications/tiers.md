@@ -38,7 +38,7 @@ Each implemented item also has a **support level**:
 | `approx` | Implemented with a documented approximation (Standard/Extension only) |
 | `none` | Not implemented (not allowed for Core; must be declared for Standard/Extension) |
 
-Capabilities are exposed via `getEnv()` (`spec.level` plus per-item `capabilities`); plugins can query `supports('task:<type>')` / `supports('event:<key>')`.
+Capabilities are exposed via `getEnv()` (`spec.level` plus per-item `capabilities`); plugins can query `supports('task:<type>')` / `supports('event:<key>')`. `spec.level` is the highest contiguous **implemented** tier (no item with support `none`); per-item `full`/`approx`/`none` is authoritative in `capabilities`. A Core item reported as `approx` means strict Core conformance is not yet reached (align with the platform limitation docs); when an old runtime injects no capability fields, `supports()` falls back to Core-only.
 
 ---
 
@@ -49,14 +49,14 @@ Capabilities are exposed via `getEnv()` (`spec.level` plus per-item `capabilitie
 3. **Core value domains stay neutral**: no platform-proprietary enum names (Paper `Sound` / `ChatColor` / `ClickType`, etc.). Core values = R1 registry keys, R2 lowercase canonical strings, R4 translation keys, a small set of platform-neutral fixed enums, color names/hex. Lenient input aliases (legacy enum names, omitted namespace, case) are allowed; **canonical output is required**. See [Value Appendix](values.md).
 4. **Text degradation exception**: the Core MiniMessage subset allows incomplete style effects (e.g., unsupported gradients degrade to the nearest color/plain text; `<obfuscated>` may degrade), but **no tag may ever be shown to players as raw `<...>` markup** — runtimes must consume tags or render their plain text content. Standard = nearly complete MiniMessage rendering; Extension = tags requiring live data, interaction, or platform capabilities (`<score>` / `<nbt>` / `<selector>`, etc.).
 5. **The protocol layer is Core as a whole**: package structure, `yeow.json`, `.yeow/main.js`, assets, load flow, lifecycle frames (INIT/LOAD/DISABLE/RELOAD), `$send`/`$hm` frames, callback system, permission model, and the `timer` / `log` / `env` / `debug` / `fs` / `http` / `assets` / `worker` / `service` channels are platform-neutral and must be implemented by every Yeow runtime. **`service.registerNative`** (native subprocesses: SHA-256 declaration, extraction, spawn, TCP frame protocol) is an **Extension** capability (it depends on whether the host permits spawning processes); runtimes may declare it per item. `worker` remains Core.
-6. **Tiers are nested**: a runtime claiming Standard must fully satisfy Core; Extension items may be supported sparsely and are declared per item in the capability table. `spec.level` is the **highest contiguous tier** fully met.
+6. **Tiers are nested**: a runtime claiming Standard must fully satisfy Core; Extension items may be supported sparsely and are declared per item in the capability table. `spec.level` is the **highest contiguous implemented tier** (per-item support in `capabilities`; a Core item reported as `approx` is a declared deviation from Core conformance and must be noted in the platform docs).
 7. **Tier changes**: Core only grows, never shrinks (demotion is breaking). Promotion Standard → Core requires all reference runtimes to reach `full` and pass the Core conformance suite. Before V1 tiers may still change, but every change must be synced to docs and the changelog.
 
 ---
 
 ## Current split (first version)
 
-- **Tasks**: the specification metadata holds **233** task entries = **Core 110 / Standard 115 / Extension 8** (including 11 control frames — all Core — plus reference-only entries such as `material.*` and `player.getFlying`; `player.getFlying` is a compatibility alias of `player.isFlying` and is Standard). Each module page starts with a "Tiers" quick list; the full Core task checklist is [Core Specification Checklist](core.md).
+- **Tasks**: the specification metadata holds **233** task entries = **Core 110 / Standard 114 / Extension 9** (including 11 control frames — all Core — plus reference-only entries such as `material.*` and `player.getFlying`; `player.getFlying` is a compatibility alias of `player.isFlying` and is Extension). Each module page starts with a "Tiers" quick list; the full Core task checklist is [Core Specification Checklist](core.md).
 - **Events**: 41 = **Core 21 / Standard 13 / Extension 7**. Per-item labels are in the [Event overview](event/index.md) and the [Core Specification Checklist](core.md).
 - **Value domains**: see [Value Appendix](values.md) (Core format rules and fixed enums / Standard / Extension / version-varying domains).
 - **Text / MiniMessage**: Core subset / nearly complete Standard / interactive & dynamic Extension.

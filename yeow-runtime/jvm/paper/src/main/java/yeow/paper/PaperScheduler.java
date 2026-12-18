@@ -206,15 +206,8 @@ public class PaperScheduler implements TaskScheduler {
     }
 
     private static Map<String, Object> errObject(Exception e, String taskType) {
-        var err = new LinkedHashMap<String, Object>();
-        err.put("err", e.getMessage() != null ? e.getMessage() : e.toString());
-        err.put("type", e.getClass().getSimpleName());
-        err.put("task", taskType);
-        // 完整 Java 堆栈（JS 侧 task.ts post() reject 时附到错误上：'--- runtime executer error ---'）
-        var sw = new java.io.StringWriter();
-        e.printStackTrace(new java.io.PrintWriter(sw));
-        err.put("stack", sw.toString());
-        return err;
+        // 统一错误形状：err / code / type / task / stack（见 yeow.TaskErrors）
+        return yeow.TaskErrors.object(e, taskType, true);
     }
 
     // ── 主线程 pump ────────────────────────────────────────────────
