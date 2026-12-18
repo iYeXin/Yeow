@@ -24,7 +24,7 @@ All async (`Promise`).
 | `difficulty` | `string` | Read/Write | PEACEFUL / EASY / NORMAL / HARD |
 | `spawnLocation` | `Location \| null` | Read/Write | World spawn point |
 
-> Difficulty values (`difficulty`) see [Value Domain Appendix · Directly Maintained Enumeration List](../specifications/values.md#2-directly-maintained-enumeration-list); Game rule keys see [Value Domain Appendix · Version Change Domain](../specifications/values.md#4-version-change-domain-rules--references).
+> Difficulty values (`difficulty`) see [Value Appendix](../specifications/values.md); Game rule keys see [Value Appendix](../specifications/values.md).
 
 ## Methods
 
@@ -37,7 +37,7 @@ world.getGameRule(rule)             // Promise<string | null>
 world.setGameRule(rule, value)      // Promise
 ```
 
-Rule names are **R3 camelCase format** (value domain appendix, e.g., `keepInventory`, `doDaylightCycle`), case-insensitive (input lenient; output strict camelCase).
+Rule names are **R3 vanilla naming (version-dependent)** (value appendix): camelCase on 1.20/1.21 (e.g., `keepInventory`, `doDaylightCycle`), snake_case on 26.x with some rules renamed (e.g., `advanceTime`); input is case-insensitive and accepts historical aliases; output is the current version's canonical rule name.
 
 ### World Info & WorldBorder
 
@@ -132,7 +132,7 @@ world.spawnEntity(type, x, y, z)       // Promise<string | null> — Returns ent
 world.playSound(sound, x, y, z, volume?, pitch?)         // Promise
 ```
 
-World-level sound. `sound` is Paper series Sound enumeration name (e.g., `block.note_block.pling`).
+World-level sound. `sound` is an R1 sound registry key (e.g., `minecraft:block.note_block.pling`); input may omit the namespace and legacy enum names are accepted as compatibility input.
 
 Particle effect API see [Particle documentation](particle.md).
 
@@ -157,7 +157,7 @@ const keepInv = s.gameRule('keepInventory');
 | `seed` | `number` | Seed |
 | `environment` | `string` | Dimension (`NORMAL` / `NETHER` / `THE_END`) |
 | `worldType` | `string \| null` | World type |
-| `gameRules` | `Record<string, string>` | camelCase rule name → string value (read in one go) |
+| `gameRules` | `Record<string, string>` | rule name (current MC version canonical name) → string value (read in one go) |
 | `border` | `WorldBorderInfo` | Border (same shape as `getBorder()`) |
 
 Helpers (local, zero round trips):

@@ -45,7 +45,7 @@ const id = bar.toString();   // or bar.handle
 await bar.destroy();
 ```
 
-> For the BossBar color/style/flag value domains (BarColor / BarStyle / BarFlag), see [Value Appendix · Directly Maintained Enum List](../specifications/values.md#ii-directly-maintained-enum-listing).
+> For the BossBar color/style/flag value domains (BarColor / BarStyle / BarFlag), see [Value Appendix](../specifications/values.md).
 
 ## Example
 

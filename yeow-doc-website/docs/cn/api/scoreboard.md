@@ -65,7 +65,7 @@ const teams = await board.getTeams();       // Team[]
 await team.delete();
 ```
 
-> 计分板取值域（展示槽 DisplaySlot、队伍选项 TeamOption、队伍颜色等）见 [值域附录 · 直接维护的枚举清单](../specifications/values.md#二直接维护的枚举清单)。
+> 计分板取值域（展示槽 DisplaySlot、队伍选项 TeamOption、队伍颜色等）见 [值域附录](../specifications/values.md)。
 
 ## 玩家个人计分板
 

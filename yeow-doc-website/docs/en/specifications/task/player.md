@@ -89,7 +89,7 @@ In the following tasks, `uuid` is the player UUID string.
 | `player.sendMessage` | `{ "uuid": "<uuid>", "message": <Message> }` | `true` | Sends a message (`message` is a [Message object](#message-object-translatable-component) or plain text) |
 | `player.sendActionBar` | `{ "uuid": "<uuid>", "message": <Message> }` | `true` | Sends an action bar message (same as above) |
 | `player.sendTitle` | `{ "uuid": "<uuid>", "title": "<text>", "subtitle": "<text>", "fadeIn": <int>, "stay": <int>, "fadeOut": <int> }` | `true` | Sends title/subtitle (MiniMessage). `fadeIn`/`stay`/`fadeOut` are in ticks (default 10/70/20); pass `null` to `title`/`subtitle` to clear the respective field |
-| `player.playSound` | `{ "uuid": "<uuid>", "sound": "<key>", "volume": <float>, "pitch": <float> }` | `true` | Plays a sound effect (sound is a Paper Sound enum name, e.g. `block.note_block.pling`) |
+| `player.playSound` | `{ "uuid": "<uuid>", "sound": "<key>", "volume": <float>, "pitch": <float> }` | `true` | Plays a sound effect (sound is an R1 sound registry key, e.g. `minecraft:block.note_block.pling`; input may omit the namespace and legacy enum names are accepted as compatibility input) |
 | `player.stopSound` | `{ "uuid": "<uuid>", "sound": "<key>" }` | `true` | Stops a specified sound. `sound` is resolved by registry key (e.g. `minecraft:block.note_block.pling`); **returns an error for unknown sounds** (will not accidentally stop all sounds) |
 | `player.stopAllSounds` | `{ "uuid": "<uuid>" }` | `true` | Stops all sounds |
 | `player.kick` | `{ "uuid": "<uuid>", "reason": "<text>" }` | `true` | Kicks the player |

@@ -43,7 +43,7 @@ interface AttributeModifierData {
 }
 ```
 
-> 附魔与属性修饰符键（`minecraft:sharpness`、`minecraft:attack_damage`）、`itemFlags`（ItemFlag）的取值域见 [值域附录](../specifications/values.md)（附魔/属性见「版本变迁域」，ItemFlag 见「直接维护的枚举清单」）。
+> 附魔与属性修饰符键（`minecraft:sharpness`、`minecraft:attack_damage`）、`itemFlags`（ItemFlag）的取值域见 [值域附录](../specifications/values.md)。
 >
 > 工具/盔甲等的耐久上限通过 `material.getMaxDurability(type)` 获取，详见 [Material API](./material.md)。
 

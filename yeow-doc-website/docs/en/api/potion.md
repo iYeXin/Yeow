@@ -20,7 +20,7 @@ interface PotionEffect {
 }
 ```
 
-> The valid values for potion effect keys (such as `minecraft:speed`) are described in the [Values Appendix · Version-Changing Domains](../specifications/values.md#四版本变迁域规则--引用).
+> The valid values for potion effect keys (such as `minecraft:speed`) are described in the [Value Appendix](../specifications/values.md).
 
 ## Methods (LivingEntity / Player instance methods)
 

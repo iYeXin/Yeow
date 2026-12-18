@@ -98,7 +98,7 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 
 ## 事件列表
 
-> 事件字段取值域（交互/点击动作 `action`、伤害/传送原因 `cause`、容器类型 `inventoryType` 等）见 [值域附录](../specifications/values.md)（动作/容器类型见「直接维护的枚举清单」，伤害/回血原因见「参考实现」）。
+> 事件字段取值域（交互/点击动作 `action`、伤害/传送原因 `cause`、容器类型 `inventoryType` 等）见 [值域附录](../specifications/values.md)。
 
 ### 玩家事件
 

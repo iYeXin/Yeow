@@ -73,7 +73,8 @@
 | 页面           | URL                                                            | 摘要                                                                                                                                                                                                                                                                             |
 | -------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 规范总览       | `https://cn.yexin.wiki/yeow/v1/specifications/`                | 协议层总纲：包结构（yeow.json/.yeow/main.js/assets）、加载流程、权限模型、运行时架构、任务执行器、事件/命令桥、Native Service、合格运行时检查清单                                                                                                                                |
-| 值域附录       | `https://cn.yexin.wiki/yeow/v1/specifications/values`          | 取值格式规则（R1-R5）与清单：平台枚举直接维护（游戏模式/难度/BossBar/计分板/ClickType/ItemFlag/InventoryType 等）；参考实现（非强制：DamageCause/传送原因/回血原因）；版本变迁域规则+链接（方块/物品/实体/生物群系/音效/粒子/附魔/药水/属性/伤害类型/游戏规则/翻译键/进度/配方） |
+| 三档规范       | `https://cn.yexin.wiki/yeow/v1/specifications/tiers`         | 核心（MUST）/ 标准（SHOULD）/ 扩展（MAY）三档定义、判定标准、硬规则与支持度模型 |
+| 值域附录       | `https://cn.yexin.wiki/yeow/v1/specifications/values`          | 值域三档化：格式规则 R1-R5、核心/标准/扩展固定枚举、版本变迁域；核心值域不含 Paper 专有枚举 |
 | V1 前规划     | `https://cn.yexin.wiki/yeow/v1/specifications/v1-pre/` | V1 冻结前的候选池（**不实现**）：事件取消语义分层、载荷中立化、候补事件/任务、能力矩阵元数据；明确 V1 前不新增条目 |
 | 运行时环境标准 | `https://cn.yexin.wiki/yeow/v1/specifications/runtime/`        | JS 环境：语言标准（ES2025+SecU8）、回调系统（cb 语义）、事件循环、卸载与强制终止（含示例流程）、通道总览与权限、全局变量（$send/$dev/fetch/timers/performance）                                                                                                                                                            |
 | 原生服务       | `https://cn.yexin.wiki/yeow/v1/specifications/native-service/` | 原生子进程协议：平台选择（仅单文件）、强制 SHA-256 声明、提取、TCP 帧协议（header JSON + raw body，ready/request/response/publish）                                                                                                                                                                                                  |
@@ -132,5 +133,5 @@
 API 参考：API 索引 → 玩家与服务器(Player/Server/Env/Permission) · 世界与方块(World/Chunk/Location/Block/Material) · 实体(Entity/Potion/Particle) · 交互界面(Inventory/BossBar/Scoreboard/Advancement/Recipe) · 事件与命令(Event/Command) · 物品(ItemStack) · 服务与网络(Service/HTTP/HTTP Server) · 多线程(Worker) · 文件与数据(FS/Assets/PDC/Util) · 文本(Text) · Log
 进阶（默认折叠）：进阶索引 · 架构与线程模型 · 调度器与任务 · Folia 支持 · 事件与回调 · 生命周期与热重载 · 环境能力与通道 · 服务机制 · 关于 Yeow
 依赖包开发：编写依赖包 · 封装 Service 的依赖包
-平台规范（默认折叠）：规范总览 · 值域附录 → 消息通道(12) · 任务类型(13) · 事件(6) · 环境(2)
+平台规范（默认折叠）：规范总览 · 三档规范 · 值域附录 → 消息通道(12) · 任务类型(13) · 事件(6) · 环境(2)
 ```

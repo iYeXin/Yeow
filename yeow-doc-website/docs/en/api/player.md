@@ -41,7 +41,7 @@ import { Player } from 'yeow-api';
 | `getFlySpeed()` / `setFlySpeed(v)` | `Promise<number>` / `Promise<void>` | Fly speed 0-1 |
 | `inventory` | `Inventory` | Inventory handle (**purely local**, no round trip) |
 
-> Game mode values (`gamemode`) see [Value Domain Appendix · Directly Maintained Enumeration List](../specifications/values.md#2-directly-maintained-enumeration-list).
+> Game mode values (`gamemode`) see [Value Appendix](../specifications/values.md).
 > Prefer `await player.snap()` when reading several fields — see [Read-only snapshot](#read-only-snapshot-snap).
 
 ## Methods

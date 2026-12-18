@@ -3,6 +3,8 @@
 > **Who is this directory for?** It targets developers who want to **implement a Yeow-compatible runtime** (e.g., writing a runtime bridge for another platform). It describes the **protocol layer** between plugin JS code and the runtime: package structure, loading flow, message channel formats, task types, event data, and Native Service communication.
 
 > **Regular plugin developers do not need to read this directory.** For day-to-day development, use the [API Reference](../api/README.md) — yeow-api encapsulates all underlying protocols.
+>
+> **Three-tier specification**: items in this directory are tiered as Core / Standard / Extension; see [Three-Tier Specification](tiers.md). Every Yeow runtime must implement Core fully; Standard should be implemented as far as possible; Extension is optional.
 
 ---
 
@@ -15,7 +17,8 @@
 | [event](event/index.md)                 | Event subscription mechanism and data fields for each event type                  |
 | [native-service](native-service/index.md) | Native Service subprocess protocol (TCP framed protocol: header JSON + raw body)                              |
 | [runtime](runtime/index.md)             | Runtime mechanics (JS environment, callback system, global variables, event loop) |
-| [values.md](values.md)                  | **Value Appendix**: format rules (R1–R5) and listings — platform-specific enums maintained directly (gamemode/difficulty/BossBar/scoreboard/ClickType/ItemFlag/InventoryType, etc.) + reference implementations (non-normative: DamageCause/teleport cause/regen cause); version-varying domains (blocks/items/entities/biomes/sounds/particles/enchantments/potions/attributes/damage types/game rules/translation keys/advancements/recipes) with rules and authoritative links |
+| [tiers.md](tiers.md)                    | **Three-tier specification**: definitions, criteria, hard rules and support model for Core (MUST) / Standard (SHOULD) / Extension (MAY) |
+| [values.md](values.md)                  | **Value Appendix (three tiers)**: format rules R1–R5, Core/Standard/Extension fixed enums, version-varying domains; Core value domains contain no platform-proprietary enums |
 | [v1-pre](v1-pre/index.md)               | Pre-V1 candidate pool and planning (**not implemented**): cancellation semantics, payload neutralization, candidate tasks/events, capability matrix |
 
 ---
@@ -274,7 +277,7 @@ Plugins can include native programs (Go/Rust/C++, etc.) and invoke them via the 
 
 ## Compliant Runtime Checklist
 
-Implementing a Yeow-compatible runtime requires handling:
+The checklist below covers the **protocol layer** (all Core); for the tier obligations of game tasks, events, value domains and text, see [Three-Tier Specification](tiers.md). Implementing a Yeow-compatible runtime requires handling:
 
 - [ ] **Package structure parsing**: Read ZIP (yeow.json, .yeow/main.js, assets/; optional dev.json), JAR and `.yeow.zip` are structurally identical
 - [ ] **Unique name enforcement**: Reject load and warn on plugin name conflict (same behavior for auto-scan / commands / host mechanism)

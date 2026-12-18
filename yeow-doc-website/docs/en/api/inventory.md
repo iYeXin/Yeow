@@ -45,7 +45,7 @@ inv.getContents()                 // Promise<(ItemStack | null)[]> — snapshot 
 inv.setContents(items)            // write the whole container (a short array only writes the leading part; null clears the corresponding slot)
 ```
 
-> For the container type values (the InventoryType such as `getType()`'s `"CHEST"`), see [Values appendix · Directly maintained enum list](../specifications/values.md#二直接维护的枚举清单).
+> For the container type values (the InventoryType such as `getType()`'s `"CHEST"`), see [Value Appendix](../specifications/values.md).
 
 | Parameter | Type | Description |
 |------|------|------|

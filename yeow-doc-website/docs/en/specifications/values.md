@@ -1,53 +1,71 @@
-# Value Appendix: Enums and Set Rules
+# Value Appendix: Enums and Set Rules (Three Tiers)
 
-> Scope: Format rules and listings for enum/set values in task payloads and events.
-
-> This appendix is part of the Yeow specification.
+> Scope: enum/set values in task payloads and events. See [Three-Tier Specification](tiers.md) for the tier definitions.
+>
+> This appendix is maintained in three tiers: **Core / Standard / Extension**. Core value domains must be implemented by every Yeow runtime; Standard domains should be implemented as far as possible (declared approximations allowed); Extension domains are optional.
+>
+> **Core value rule**: no platform-proprietary enum names (e.g. Paper `Sound` / `ChatColor` / `ClickType`); registry keys always follow R1; input lenient, output strict.
 
 ---
 
 ## I. Format Rules
 
-| Rule               | Canonical Format                                  | Applicable Domains                                                                              |
-| ------------------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| **R1 Registry Key** | `namespace:path` lowercase (e.g., `minecraft:zombie`) | Blocks/Items/Materials, Entity Types, Biomes, Sounds, Particles, Enchantments, Potion Effects, Attributes, Damage Types, Advancement Keys, Recipe Keys |
-| **R2 Lowercase Canonical String** | Lowercase (e.g., `survival`)             | Gamemode, Difficulty                                                                            |
-| **R3 Vanilla Naming** | Vanilla naming (camelCase, e.g., `keepInventory`) | Game Rules                                                                                    |
-| **R4 Translation Key** | Vanilla translation key (lowercase dot-separated, e.g., `death.attack.lava`) | `Message.key`                                                                         |
-| **R5 Reserved Enum** | UPPERCASE (e.g., `CHEST`)                        | See Section II listing                                                                          |
+| Rule | Canonical Format | Tier | Applicable Domains |
+| --- | --- | --- | --- |
+| **R1 Registry Key** | `namespace:path` lowercase (e.g., `minecraft:zombie`) | Core | Blocks/Items/Materials, Entity Types, Biomes, Sounds, Particles, Enchantments, Potion Effects, Attributes, Damage Types, Advancement Keys, Recipe Keys |
+| **R2 Lowercase Canonical String** | Lowercase (e.g., `survival`) | Core | Gamemode, Difficulty |
+| **R3 Vanilla Naming (version-dependent)** | The running MC version's official rule identifier; camelCase on 1.20/1.21 (e.g., `keepInventory`), snake_case on 26.x with some renames (e.g., `advanceTime`) | Standard | Game Rules |
+| **R4 Translation Key** | Vanilla translation key, lowercase dot-separated (e.g., `death.attack.lava`) | Core | `Message.key` |
+| **R5 Reserved Enum** | UPPERCASE with underscores (e.g., `CHEST`) | Core / Standard / Extension | See the fixed-enum lists of each tier |
 
-**Direction Rule**: Input parameters should accept multiple formats (including: 1. omitting the `minecraft` namespace 2. case-insensitive), while output values must strictly follow the rules below.
+**Direction Rule (Core)**: inputs should accept multiple formats (1. omitting the `minecraft` namespace; 2. case-insensitive); outputs must strictly follow the rules above.
 
-**Runtime Dynamic Enums**: `server.getBlocks` / `server.getItems` / `server.getMaterials` (blocks/items/materials), `world.getGameRules` (game rules), `world.getBiome(x, y, z)` (single-point biome).
+**Runtime Dynamic Enums**: `server.getBlocks` / `server.getItems` / `server.getMaterials` (blocks/items/materials, Standard), `world.getGameRules` (game rules, Standard), `world.getBiome(x, y, z)` (single-point biome, Core). Values of dynamic enums change with the Minecraft version and are **not enumerated by this specification**; they follow the registry of the runtime's game version.
 
-**Complete Value Table**:
-
-| Value Domain                                                                                         | Canonical Format                                               | Output                 |
-| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------- |
-| Block / Item / Material (`type`, `blockType`, `item.type`)                                           | R1 Key                                                        | R1 Key                 |
-| Entity Type (`entity.getType`, `spawnEntity.type`, event `entityType`/`projectileType`)              | R1 Key                                                        | R1 Key                 |
-| Biome (`world.getBiome`)                                                                             | R1 Key                                                        | R1 Key                 |
-| Sound (`sound`)                                                                                      | R1 Key                                                        | — (input only)         |
-| Particle (`spawnParticle.particle`)                                                                  | R1 Key                                                        | — (input only)         |
-| Enchantment (`meta.enchantments` key)                                                                | R1 Key                                                        | R1 Key                 |
-| Potion Effect (`type`)                                                                               | R1 Key (`minecraft:speed`)                                    | R1 Key                 |
-| Attribute (`meta.attributeModifiers[].attribute`)                                                    | R1 Key (`minecraft:attack_damage`)                            | R1 Key                 |
-| Damage Type (`playerDeath.deathType`)                                                                | R1 Key (`minecraft:fall`)                                     | R1 Key                 |
-| Advancement Key (`advancement.*` `key`)                                                              | R1 Key                                                        | —                      |
-| Recipe Key (`recipe.*` `key`)                                                                        | R1 Key                                                        | R1 Key                 |
-| Gamemode / Difficulty                                                                                | R2 lowercase                                                   | R2 lowercase           |
-| Game Rules                                                                                           | R3 camelCase                                                   | R3 camelCase           |
-| Block State (`world.getBlock` `state`)                                                               | Keys lowercase, values preserve type (number/boolean/string); key name version changes see Section IV | Strictly lowercase, values preserve type |
-| Interaction Action (`playerInteract.action`), Resource Pack Status (`playerResourcePackStatus.status`) | R5 UPPERCASE (maintained directly)                            | R5 UPPERCASE           |
-| `Message.key`                                                                                        | R4 Translation Key                                             | —                      |
-| R5 Enums (see Section II)                                                                            | R5 UPPERCASE                                                   | R5 UPPERCASE           |
-| Reference Implementations (`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`, see Section III) | R5 UPPERCASE (**non-normative, no guarantee**) | R5 UPPERCASE           |
+**R3 note (Standard)**: game rules are a version-dependent value domain. Inputs must accept common historical aliases (e.g., `doDaylightCycle` is accepted for `advanceTime`, `doWeatherCycle` for `advanceWeather`); outputs use the running version's canonical rule identifier. Plugins must not treat a version's rule name as a cross-version constant.
 
 ---
 
-## II. Directly Maintained Enum Listing
+## II. Value Domain Summary
 
-This listing is guaranteed by the Yeow specification; runtimes should fully implement the format rules and all enum values:
+| Value Domain | Canonical Format | Tier | Output |
+| --- | --- | --- | --- |
+| Block / Item / Material (`type`, `blockType`, `item.type`) | R1 Key | Core | R1 Key |
+| Entity Type (`entity.getType`, `spawnEntity.type`, event `entityType`/`projectileType`) | R1 Key | Core | R1 Key |
+| Biome (`world.getBiome`) | R1 Key | Core | R1 Key |
+| Damage Type (`playerDeath.deathType`) | R1 Key | Core | R1 Key |
+| Gamemode / Difficulty | R2 lowercase | Core | R2 lowercase |
+| Environment (`world.getEnvironment`) | R5 UPPERCASE | Core | R5 UPPERCASE |
+| Inventory Type (`inventory.getType`, event `inventoryType`) | R5 UPPERCASE (normalized container kind) | Core | R5 UPPERCASE |
+| Text Color (Message / MiniMessage / legacy text) | 16 lowercase color names + `#RRGGBB` | Core | — (text parsing only) |
+| `Message.key` | R4 Translation Key | Core | — (input only) |
+| Block State (`world.getBlock` `state`) | Keys lowercase, values preserve type (number/boolean/string) | Core | strictly lowercase, values preserve type |
+| Sound (`sound`) | R1 Key | Standard | — (input only) |
+| Particle (`spawnParticle.particle`) | R1 Key | Standard | — (input only) |
+| Enchantment (`meta.enchantments` key) | R1 Key | Standard | R1 Key |
+| Potion Effect (`type`) | R1 Key (e.g., `minecraft:speed`) | Standard | R1 Key |
+| Attribute (`meta.attributeModifiers[].attribute`) | R1 Key (e.g., `minecraft:attack_damage`) | Standard | R1 Key |
+| Advancement Key (`advancement.*` `key`) | R1 Key | Standard | — (input only) |
+| Recipe Key (`recipe.*` `key`) | R1 Key | Standard | R1 Key |
+| Game Rules | R3 vanilla naming (version-dependent) | Standard | R3 current-version canonical name |
+| Player Interaction Action (`playerInteract.action`) | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| Scoreboard Display Slot (`scoreboard.setObjectiveDisplay`) | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| Team Color (`scoreboard.setTeamColor`) | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| Team Options (`scoreboard.setTeamOption`) | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| BossBar `color` / `style` / `flag` | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| `ItemStack.meta.itemFlags` | R5 UPPERCASE | Standard | R5 UPPERCASE |
+| Event `cause` / `reason` (`entityDamage.cause`, `playerTeleport.cause`, `entityRegainHealth.reason`) | R1 Key (recommended); legacy R5 enum names accepted as compatibility input only | Standard | R1 Key |
+| World Type (`world.getWorldType`) | R5 UPPERCASE | Extension | R5 UPPERCASE (`null` when unsupported) |
+| Resource Pack Status (`playerResourcePackStatus.status`) | R5 UPPERCASE | Extension | R5 UPPERCASE |
+| Click Action (`inventoryClick.action`) | R5 UPPERCASE | Extension | R5 UPPERCASE |
+
+> Platform-proprietary enum names (Paper `Sound` enum, `Material` enum names, `ChatColor`, etc.) are **not part of the specification's value domains**. Runtimes may accept them as compatibility input (the direction rule permits lenient input), but canonical output must use the formats in the table.
+
+---
+
+## III. Core Fixed Enums (Core)
+
+Core fixed enums are maintained by this specification and **must be fully implemented by every Yeow runtime**:
 
 ### Gamemode (`player.getGamemode` / `setGamemode`)
 
@@ -57,27 +75,45 @@ This listing is guaranteed by the Yeow specification; runtimes should fully impl
 
 `peaceful` / `easy` / `normal` / `hard`
 
-### Player Interaction Action (`playerInteract.action`, PlayerInteractAction)
-
-`LEFT_CLICK_BLOCK` / `RIGHT_CLICK_BLOCK` / `LEFT_CLICK_AIR` / `RIGHT_CLICK_AIR` / `PHYSICAL`
-
-### Resource Pack Status (`playerResourcePackStatus.status`, ResourcePackStatus)
-
-`SUCCESSFULLY_LOADED` / `DECLINED` / `FAILED_DOWNLOAD` / `ACCEPTED` / `DOWNLOADED` / `INVALID_URL` / `FAILED_RELOAD` / `DISCARDED`
-
 ### Environment (`world.getEnvironment`)
 
 `NORMAL` / `NETHER` / `THE_END` / `CUSTOM`
 
-### World Type (`world.getWorldType`)
+### Inventory Type (`inventory.getType`, event `inventoryType`)
 
-`NORMAL` / `FLAT` / `LARGE_BIOMES` / `AMPLIFIED` (returns `null` when unsupported by the platform)
+`CHEST` / `DISPENSER` / `DROPPER` / `FURNACE` / `WORKBENCH` / `CRAFTING` / `ENCHANTING` / `BREWING` / `PLAYER` / `CREATIVE` / `MERCHANT` / `ENDER_CHEST` / `ANVIL` / `SMITHING` / `BEACON` / `HOPPER` / `SHULKER_BOX` / `BARREL` / `BLAST_FURNACE` / `LECTERN` / `SMOKER` / `LOOM` / `CARTOGRAPHY` / `GRINDSTONE` / `STONECUTTER` / `COMPOSTER` / `CHISELED_BOOKSHELF` / `JUKEBOX` / `DECORATED_POT` / `CRAFTER` / `SMITHING_NEW`
 
-### Team Color (`scoreboard.setTeamColor`, ChatColor color component)
+> Custom Inventory is `CUSTOM`; player inventory is `PLAYER`. These names are **normalized container kinds**, not a literal dependency on Paper's `InventoryType` enum; `PLAYER` / `CUSTOM` are Yeow-reserved.
+
+### Text Color (Message / MiniMessage / legacy)
+
+`black` `dark_blue` `dark_green` `dark_aqua` `dark_red` `dark_purple` `gold` `gray` `dark_gray` `blue` `green` `aqua` `red` `light_purple` `yellow` `white`
+
+- Also supports `#RRGGBB` hex colors (MiniMessage syntax, e.g. `<#ff8800>` or `<color:#ff8800>`).
+- Text **format tags** (bold/italic/underlined/strikethrough/obfuscated/reset) belong to the core MiniMessage subset; the Core tier allows style effects to degrade, but **raw tag markup must never be shown to players**.
+
+---
+
+## IV. Standard Value Domains (Standard)
+
+Standard value domains apply to mainstream runtimes; declared approximations or implementation-order differences are allowed.
+
+### Game Rules (`world.getGameRules` / `getGameRule` / `setGameRule`)
+
+- R3 vanilla naming, **version-dependent**: camelCase on 1.20/1.21 (e.g., `keepInventory`, `doDaylightCycle`); snake_case on 26.x with some rules renamed (e.g., `advanceTime`).
+- Inputs must accept common historical aliases (lenient input); outputs use the running version's canonical rule identifier.
+- Dynamic enum: `world.getGameRules`.
+- Rule values are always strings (e.g., `"true"` / `"false"` / `"3"`).
+
+### Player Interaction Action (`playerInteract.action`)
+
+`LEFT_CLICK_BLOCK` / `RIGHT_CLICK_BLOCK` / `LEFT_CLICK_AIR` / `RIGHT_CLICK_AIR` / `PHYSICAL`
+
+### Team Color (`scoreboard.setTeamColor`)
 
 `BLACK` `DARK_BLUE` `DARK_GREEN` `DARK_AQUA` `DARK_RED` `DARK_PURPLE` `GOLD` `GRAY` `DARK_GRAY` `BLUE` `GREEN` `AQUA` `RED` `LIGHT_PURPLE` `YELLOW` `WHITE`
 
-> ChatColor also has formatting codes `MAGIC` / `BOLD` / `STRIKETHROUGH` / `UNDERLINE` / `ITALIC` / `RESET` (for text formatting, not used for team colors).
+> Color names match the core text colors; here they are UPPERCASE per R5.
 
 ### Scoreboard Display Slot (`scoreboard.setObjectiveDisplay`)
 
@@ -85,122 +121,133 @@ This listing is guaranteed by the Yeow specification; runtimes should fully impl
 
 ### Team Options (`scoreboard.setTeamOption`)
 
-| Field    | Values                                                                  |
-| -------- | ----------------------------------------------------------------------- |
-| `option` | `NAME_TAG_VISIBILITY` / `DEATH_MESSAGE_VISIBILITY` / `COLLISION_RULE`   |
-| `value`  | `ALWAYS` / `NEVER` / `FOR_OTHER_TEAMS` / `FOR_OWN_TEAM`                |
+| Field | Values |
+| --- | --- |
+| `option` | `NAME_TAG_VISIBILITY` / `DEATH_MESSAGE_VISIBILITY` / `COLLISION_RULE` |
+| `value` | `ALWAYS` / `NEVER` / `FOR_OTHER_TEAMS` / `FOR_OWN_TEAM` |
 
 ### BossBar (`bossbar.*`)
 
-| Field   | Values                                                                                       |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `color` | `PINK` / `BLUE` / `RED` / `GREEN` / `YELLOW` / `PURPLE` / `WHITE` (default `PURPLE`)        |
+| Field | Values |
+| --- | --- |
+| `color` | `PINK` / `BLUE` / `RED` / `GREEN` / `YELLOW` / `PURPLE` / `WHITE` (default `PURPLE`) |
 | `style` | `SOLID` / `SEGMENTED_6` / `SEGMENTED_10` / `SEGMENTED_12` / `SEGMENTED_20` (default `SOLID`) |
-| `flag`  | `DARKEN_SKY` / `PLAY_BOSS_MUSIC` / `CREATE_FOG`                                              |
-
-### Click Action (`inventoryClick.action`, ClickType)
-
-`LEFT` / `SHIFT_LEFT` / `RIGHT` / `SHIFT_RIGHT` / `WINDOW_BORDER_LEFT` / `WINDOW_BORDER_RIGHT` / `MIDDLE` / `NUMBER_KEY` / `DOUBLE_CLICK` / `DROP` / `CONTROL_DROP` / `CREATIVE` / `SWAP_OFFHAND` / `UNKNOWN`
+| `flag` | `DARKEN_SKY` / `PLAY_BOSS_MUSIC` / `CREATE_FOG` |
 
 ### ItemFlag (`ItemStack.meta.itemFlags`)
 
 `HIDE_ENCHANTS` / `HIDE_ATTRIBUTES` / `HIDE_UNBREAKABLE` / `HIDE_DESTROYS` / `HIDE_PLACED_ON` / `HIDE_ADDITIONAL_TOOLTIP` / `HIDE_DYE` / `HIDE_ARMOR_TRIM` / `HIDE_STORED_ENCHANTS` / `HIDE_ITEM_SPECIFICS`
 
-### Inventory Type (`inventory.getType`, event `inventoryType`, InventoryType)
+### Event reason domains (`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`)
 
-`CHEST` / `DISPENSER` / `DROPPER` / `FURNACE` / `WORKBENCH` / `CRAFTING` / `ENCHANTING` / `BREWING` / `PLAYER` / `CREATIVE` / `MERCHANT` / `ENDER_CHEST` / `ANVIL` / `SMITHING` / `BEACON` / `HOPPER` / `SHULKER_BOX` / `BARREL` / `BLAST_FURNACE` / `LECTERN` / `SMOKER` / `LOOM` / `CARTOGRAPHY` / `GRINDSTONE` / `STONECUTTER` / `COMPOSTER` / `CHISELED_BOOKSHELF` / `JUKEBOX` / `DECORATED_POT` / `CRAFTER` / `SMITHING_NEW`
-
-> Custom Inventory is `CUSTOM`; player inventory is `PLAYER`.
-
----
-
-## III. Reference Implementations (non-normative, non-mandatory)
-
-The following enums are **reference implementations**: the Yeow specification **does not mandate their implementation and does not guarantee value stability**; they only list commonly seen reference values. The format follows uppercase enums (R5 style); plugins **should not depend on** their completeness.
-
-### Damage Cause (`entityDamage.cause`, DamageCause)
-
-`KILL` / `WORLD_BORDER` / `CONTACT` / `ENTITY_ATTACK` / `ENTITY_SWEEP_ATTACK` / `PROJECTILE` / `SUFFOCATION` / `FALL` / `FIRE` / `FIRE_TICK` / `MELTING` / `LAVA` / `DROWNING` / `BLOCK_EXPLOSION` / `ENTITY_EXPLOSION` / `VOID` / `LIGHTNING` / `SUICIDE` / `STARVATION` / `POISON` / `MAGIC` / `WITHER` / `FALLING_BLOCK` / `THORNS` / `DRAGON_BREATH` / `CUSTOM` / `FLY_INTO_WALL` / `HOT_FLOOR` / `CAMPFIRE` / `CRAMMING` / `DRYOUT` / `FREEZE` / `SONIC_BOOM`
-
-### Teleport Cause (`playerTeleport.cause`, TeleportCause)
-
-`ENDER_PEARL` / `COMMAND` / `PLUGIN` / `NETHER_PORTAL` / `END_GATEWAY` / `SPECTATE` / `ENDERMAN` / `CHORUS_FRUIT` / `DISMOUNT` / `HORSE` / `UNKNOWN`
-
-### Regain Health Reason (`entityRegainHealth.reason`, RegainReason)
-
-`REGEN` / `SATURATED` / `EATING` / `ENDER_CRYSTAL` / `MAGIC` / `MAGIC_REGEN` / `WITHER` / `WITHER_SPAWN` / `CUSTOM`
+- Canonical values: **R1 registry keys** (damage type keys such as `minecraft:fall`, `minecraft:player_attack`; teleport/regain reasons are likewise mapped to namespaced keys by the runtime).
+- Legacy R5 uppercase enum names (e.g., `FALL`, `PLAYER`) are **compatibility input only**; this specification no longer maintains their complete list and plugins must not rely on them.
+- When the damage type cannot be determined, use `minecraft:generic` (or the version's equivalent generic type key).
 
 ---
 
-## IV. Version-Varying Domains (Rules + References)
+## V. Extension Value Domains (Extension)
 
-This listing follows Minecraft version changes; the Yeow specification does not mandate specific enum values but requires runtimes to implement the following format rules:
+Extension domains are optional per platform; plugins must feature-detect before use.
 
-### Block / Item / Material
+### World Type (`world.getWorldType`)
 
-R1 Key, lowercase (e.g., `minecraft:stone`, `minecraft:diamond_pickaxe`); block states are key-value objects (`state`, values preserve type — number/boolean/string, see "Block States" in Section II). Dynamic enums: `getBlocks` / `getItems` / `getMaterials`. [Minecraft Wiki – Blocks](https://minecraft.wiki/w/Java_Edition_data_values#Blocks) · [Items](https://minecraft.wiki/w/Java_Edition_data_values#Items)
+`NORMAL` / `FLAT` / `LARGE_BIOMES` / `AMPLIFIED` (`null` when unsupported by the platform)
 
-### Block State (`state` key names)
+### Resource Pack Status (`playerResourcePackStatus.status`)
 
-**Implementations should ensure common key names and their corresponding value semantics are stable** (e.g., `axis` / `facing` / `waterlogged` / `level`). **The complete key set changes with versions**; below is the current key name **listing** (refer to [Minecraft Wiki – Block states](https://minecraft.wiki/w/Block_states)):
+`SUCCESSFULLY_LOADED` / `DECLINED` / `FAILED_DOWNLOAD` / `ACCEPTED` / `DOWNLOADED` / `INVALID_URL` / `FAILED_RELOAD` / `DISCARDED`
 
-```
-unstable,half,axis,age,type,waterlogged,east,north,south,up,west,facing,shape,ominous,vault_state,trial_spawner_state,powered,rotation,side_chain,face,in_wall,open,hinge,distance,persistent,stage,level,down,triggered,dusted,crafting,orientation,conditional,occupied,part,candles,lit,has_record,hatch,creaking_heart_state,natural,tilt,hydration,bloom,can_summon,shrieking,power,sculk_sensor_phase,attached,copper_golem_pose,hanging,eye,segment_amount,drag,berries,extended,short,mode,pickles,eggs,thickness,vertical_direction,enabled,snowy,signal_fire,potent_sulfur_state,leaves,flower_amount,delay,locked,disarmed,moisture,bottom,tip,bites,honey_level,has_book,has_bottle_0,has_bottle_1,has_bottle_2,charges,attachment,inverted,slot_0_occupied,slot_1_occupied,slot_2_occupied,slot_3_occupied,slot_4_occupied,slot_5_occupied,layers,instrument,note,cracked
-```
+### Click Action (`inventoryClick.action`)
 
-**Common Key Value Specifications** (normative: the key names and value semantics in the table below are guaranteed stable by the specification):
+`LEFT` / `SHIFT_LEFT` / `RIGHT` / `SHIFT_RIGHT` / `WINDOW_BORDER_LEFT` / `WINDOW_BORDER_RIGHT` / `MIDDLE` / `NUMBER_KEY` / `DOUBLE_CLICK` / `DROP` / `CONTROL_DROP` / `CREATIVE` / `SWAP_OFFHAND` / `UNKNOWN`
 
-| Key                                                                                                     | Type           | Allowed Values                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waterlogged` / `lit` / `powered` / `open` / `snowy` / `hanging` / `enabled` / `attached` / `natural` | Boolean        | `true` / `false`                                                                                                                            |
-| `axis`                                                                                                  | Enum           | `x` / `y` / `z` (logs/hay blocks/purpillar, etc.)                                                                                           |
-| `facing`                                                                                                | Enum           | `north` / `south` / `east` / `west` / `up` / `down`; some blocks only four directions: `north` / `south` / `east` / `west` (e.g., levers, buttons, pistons) |
-| `half`                                                                                                  | Enum           | `top` / `bottom` (doors, slabs, double-height plants; doors also have `upper`/`lower`)                                                      |
-| `face`                                                                                                  | Enum           | `floor` / `wall` / `ceiling` (buttons, levers)                                                                                              |
-| `type`                                                                                                  | Enum           | Varies by block: double slabs `top` / `bottom` / `double`, tall plants `upper` / `lower`, note block `note`, cactus `top` / `middle` / `bottom` |
-| `level`                                                                                                 | Integer        | Upper limit varies by block: water `0`–`15`, cauldron `0`–`3`; snow layers see `layers` (`1`–`8`)                                           |
-| `age`                                                                                                   | Integer        | Starting at `0`, upper limit varies by crop (e.g., wheat `0`–`7`)                                                                           |
-| `rotation`                                                                                              | Integer        | `0`–`15` (skulls, item displays)                                                                                                            |
-| `north` / `south` / `east` / `west` / `up` / `down`                                                    | Boolean or Enum | Connection: mostly boolean `true` / `false`; walls are `none` / `low` / `tall`; glass panes/iron bars are boolean                            |
+---
 
-> The table above is the **canonical value domain** for common keys; other keys (e.g., `vault_state`, `trial_spawner_state`, and other special block-specific keys) have values that vary by version/block — refer to [Minecraft Wiki – Block states](https://minecraft.wiki/w/Block_states) for authoritative values.
+## VI. Version-Varying Domains (Rules + References)
 
-### Entity Type
+The following domains change with the Minecraft version. This specification does not enumerate their concrete values; runtimes must implement the format rules and provide the correct dynamic values for the current version.
+
+### Block / Item / Material (Core)
+
+R1 Key, lowercase (e.g., `minecraft:stone`, `minecraft:diamond_pickaxe`); block states are key-value objects (`state`, values preserve type; see below). Dynamic enums: `server.getBlocks` / `server.getItems` / `server.getMaterials` (Standard-tier APIs). [Minecraft Wiki – Blocks](https://minecraft.wiki/w/Java_Edition_data_values#Blocks) · [Items](https://minecraft.wiki/w/Java_Edition_data_values#Items)
+
+### Block State (Core)
+
+**Implementations should keep common key names and their value semantics stable** (e.g., `axis` / `facing` / `waterlogged` / `level`). **The complete key set changes with versions and is not enumerated here**; it follows the runtime's current block-state definitions and [Minecraft Wiki – Block states](https://minecraft.wiki/w/Block_states). Runtimes can expose the actual keys via `world.getBlock`'s `state`.
+
+**Common key value rules** (key names and value semantics below are guaranteed stable):
+
+| Key | Type | Allowed Values |
+| --- | --- | --- |
+| `waterlogged` / `lit` / `powered` / `open` / `snowy` / `hanging` / `enabled` / `attached` / `natural` | Boolean | `true` / `false` |
+| `axis` | Enum | `x` / `y` / `z` (logs/hay blocks/chorus plants, etc.) |
+| `facing` | Enum | `north` / `south` / `east` / `west` / `up` / `down`; some blocks only four directions: `north` / `south` / `east` / `west` (e.g., levers, buttons, pistons) |
+| `half` | Enum | `top` / `bottom` (doors, slabs, double-height plants; doors also have `upper`/`lower`) |
+| `face` | Enum | `floor` / `wall` / `ceiling` (buttons, levers) |
+| `type` | Enum | Varies by block: double slabs `top` / `bottom` / `double`, tall plants `upper` / `lower`, note block `note`, cactus `top` / `middle` / `bottom` |
+| `level` | Integer | Upper limit varies by block: water `0`–`15`, cauldron `0`–`3`; snow layers see `layers` (`1`–`8`) |
+| `age` | Integer | Starting at `0`, upper limit varies by crop (e.g., wheat `0`–`7`) |
+| `rotation` | Integer | `0`–`15` (skulls, item displays) |
+| `north` / `south` / `east` / `west` / `up` / `down` | Boolean or Enum | Connection: mostly boolean `true` / `false`; walls are `none` / `low` / `tall`; glass panes/iron bars are boolean |
+
+> Other keys (e.g., `vault_state`, `trial_spawner_state`, and other special block-specific keys) vary by version/block; follow the runtime and the Minecraft Wiki.
+
+### Entity Type (Core)
 
 R1 Key (e.g., `minecraft:zombie`); [Minecraft Wiki – Entities](https://minecraft.wiki/w/Java_Edition_data_values#Entities) · [Mob List](https://minecraft.wiki/w/Mob)
 
-### Biome
+### Biome (Core)
 
 R1 Key (e.g., `minecraft:plains`). [Minecraft Wiki – Biome](https://minecraft.wiki/w/Biome)
 
-### Sound
+### Damage Type (Core: `playerDeath.deathType`; Standard: `entityDamage.cause`)
 
-R1 Key (e.g., `block.note_block.pling`). [Minecraft Wiki – Sounds.json](https://minecraft.wiki/w/Sounds.json)
+R1 Key (e.g., `minecraft:fall`, `minecraft:mob_attack`); use `minecraft:generic` when indeterminate. [Minecraft Wiki – Damage type](https://minecraft.wiki/w/Damage_type)
 
-### Particle
+### Sound (Standard)
 
-R1 Key (e.g., `minecraft:flame`); [Paper Javadoc – Particle](https://jd.papermc.io/paper/1.21.4/org/bukkit/Particle.html)
+R1 Key (e.g., `minecraft:block.note_block.pling`, `minecraft:entity.creeper.primed`). **Not** a Paper `Sound` enum name; runtimes may accept legacy enum names or the namespace-omitted form as compatibility input. [Minecraft Wiki – Sounds.json](https://minecraft.wiki/w/Sounds.json)
 
-### Enchantment
+### Particle (Standard)
+
+R1 Key (e.g., `minecraft:flame`). [Minecraft Wiki – Particle](https://minecraft.wiki/w/Particle)
+
+### Enchantment (Standard)
 
 R1 Key (e.g., `minecraft:fortune`). [Minecraft Wiki – Enchanting](https://minecraft.wiki/w/Enchanting)
 
-### Potion Effect
+### Potion Effect (Standard)
 
-R1 Key (e.g., `minecraft:speed`); [Minecraft Wiki – Status Effect](https://minecraft.wiki/w/Status_effect)
+R1 Key (e.g., `minecraft:speed`); [Minecraft Wiki – Status effect](https://minecraft.wiki/w/Status_effect)
 
-### Attribute
+### Attribute (Standard)
 
-R1 Key (e.g., `minecraft:attack_damage`); [Minecraft Wiki – Attribute](https://minecraft.wiki/w/Attribute) · [Paper Javadoc – Attribute](https://jd.papermc.io/paper/1.21.4/org/bukkit/attribute/Attribute.html)
+R1 Key (e.g., `minecraft:attack_damage`); [Minecraft Wiki – Attribute](https://minecraft.wiki/w/Attribute)
 
-### Damage Type (`playerDeath.deathType`)
+### Advancement Key (Standard)
 
-R1 Key (e.g., `minecraft:fall`, `minecraft:mob_attack`); `UNKNOWN` when indeterminate. [Minecraft Wiki – Damage Type](https://minecraft.wiki/w/Damage_type)
+R1 Key (e.g., `minecraft:story/root`). Dynamic source: the datapack advancement definitions of the runtime's version.
 
-### Game Rules
+### Recipe Key (Standard)
 
-R3 camelCase names, case-insensitive. Dynamic enum: `world.getGameRules`.
+R1 Key (e.g., `minecraft:iron_sword`). Dynamic source: the recipe registry of the runtime's version.
 
-### Translation Keys
+### Game Rules (Standard)
 
-R4 vanilla translation keys, lowercase dot-separated (e.g., `death.attack.lava`, `item.minecraft.diamond`); authoritative from vanilla lang files, custom keys require resource packs. [Minecraft Wiki – Language](https://minecraft.wiki/w/Language)
+R3 vanilla naming, version-dependent; inputs accept historical aliases, outputs use the current version's canonical name. Dynamic enum: `world.getGameRules`.
+
+### Translation Keys (Core)
+
+R4 vanilla translation keys, lowercase dot-separated (e.g., `death.attack.lava`, `item.minecraft.diamond`); the vanilla lang files are authoritative; custom keys require resource packs. [Minecraft Wiki – Language](https://minecraft.wiki/w/Language)
+
+---
+
+## VII. Changes from the Previous Value Appendix (Migration)
+
+1. **Game rules (R3) are no longer fixed camelCase**: they are a version-dependent Standard domain; 26.x renames some rules (e.g., `doDaylightCycle` → `advanceTime`) and inputs must accept historical aliases.
+2. **Sound** is an explicit R1 registry key (`minecraft:block.note_block.pling`); Paper `Sound` enum names are no longer specification values.
+3. **`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`** should use R1 keys; legacy R5 uppercase enum lists are no longer maintained (compatibility input only).
+4. **`inventoryType` (normalized container enum), Environment, Gamemode, Difficulty, and color names** are explicitly **Core** fixed enums; scoreboard/BossBar/ItemFlag/interaction actions are **Standard**; `world.getWorldType`, `playerResourcePackStatus.status`, and `ClickType` are **Extension**.
+5. **The exhaustive block-state key list** is no longer hard-coded (it is an endless version-dependent list); the spec keeps "common key rules + the running version / game wiki".
+6. Indeterminate damage type changed from `UNKNOWN` to `minecraft:generic` (keeps R1 format).

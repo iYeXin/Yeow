@@ -45,7 +45,7 @@ inv.getContents()                 // Promise<(ItemStack | null)[]> — 全槽位
 inv.setContents(items)            // 整容器写入（短数组只写前段；null 清空对应槽位）
 ```
 
-> 容器类型取值（`getType()` 的 `"CHEST"` 等 InventoryType）见 [值域附录 · 直接维护的枚举清单](../specifications/values.md#二直接维护的枚举清单)。
+> 容器类型取值（`getType()` 的 `"CHEST"` 等 InventoryType）见 [值域附录](../specifications/values.md)。
 
 | 参数 | 类型 | 说明 |
 |------|------|------|

@@ -160,7 +160,7 @@
 |------|------|------|
 | `world.playSound` | `{ "world": "<name>", "sound": "<sound>", "x": <double>, "y": <double>, "z": <double>, "volume": <float>, "pitch": <float> }` | `true` |
 
-`sound` 为 Paper 系 Sound 枚举名（如 `entity.creeper.primed`）。
+`sound` 为 R1 音效注册键（如 `minecraft:entity.creeper.primed`）；输入可省略命名空间/大小写不敏感，并兼容旧 Paper Sound 枚举名。
 
 ### 粒子
 
@@ -230,7 +230,7 @@
 | `seed` | number | 种子 |
 | `environment` | string | `NORMAL` / `NETHER` / `THE_END` |
 | `worldType` | string \| null | 世界类型 |
-| `gameRules` | object | 驼峰规则名 → 字符串值（一次读全，如 `{ "keepInventory": "false" }`） |
+| `gameRules` | object | 规则名（当前 MC 版本规范名）→ 字符串值（一次读全，如 `{ "keepInventory": "false" }`；26.x 可能为 `advanceTime`） |
 | `border` | object | 与 `world.getBorder` **同形** |
 
 - **不含**玩家/实体列表：那会随平台与运行时变化，代价也不恒定（需要遍历区块）

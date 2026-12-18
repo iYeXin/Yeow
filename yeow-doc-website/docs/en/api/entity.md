@@ -33,7 +33,7 @@ new Entity(uuid)                // Reference entity by UUID
 | `passengers` | `string[]` | Read-only | Passenger UUIDs |
 | `vehicle` | `string \| null` | Read-only | Vehicle UUID |
 
-> Entity type keys (`minecraft:zombie` etc.) value domain see [Value Domain Appendix · Version Change Domain](../specifications/values.md#4-version-change-domain-rules--references).
+> Entity type keys (`minecraft:zombie` etc.) value domain see [Value Appendix](../specifications/values.md).
 
 ## Methods
 

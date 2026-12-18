@@ -65,7 +65,7 @@ const teams = await board.getTeams();       // Team[]
 await team.delete();
 ```
 
-> Scoreboard value domains (DisplaySlot, TeamOption, team colors, etc.) are described in the [Values Appendix · Directly Maintained Enum List](../specifications/values.md#二直接维护的枚举清单).
+> Scoreboard value domains (DisplaySlot, TeamOption, team colors, etc.) are described in the [Value Appendix](../specifications/values.md).
 
 ## Player individual scoreboards
 

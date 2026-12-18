@@ -33,7 +33,7 @@ new Entity(uuid)                // 通过 UUID 引用实体
 | `passengers` | `string[]` | 只读 | 乘客 UUID |
 | `vehicle` | `string \| null` | 只读 | 载具 UUID |
 
-> 实体类型键（`minecraft:zombie` 等）的取值域见 [值域附录 · 版本变迁域](../specifications/values.md#四版本变迁域规则--引用)。
+> 实体类型键（`minecraft:zombie` 等）的取值域见 [值域附录](../specifications/values.md)。
 
 ## 方法
 

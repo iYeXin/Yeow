@@ -32,7 +32,7 @@ await spawnParticle({
 | `speed` | number | Extra speed parameter |
 | `force` | boolean | Visible from far away |
 
-> For the valid range of particle type keys (`minecraft:flame`, etc.), see [Values appendix · Version transition domain](../specifications/values.md#iv-version-varying-domains-rules--references).
+> For the valid range of particle type keys (`minecraft:flame`, etc.), see [Value Appendix](../specifications/values.md).
 
 ## Colored particles
 

@@ -38,7 +38,7 @@ Notes:
 - The checks are independent of block state (e.g. `minecraft:chest[facing=...]` is solid in any state)
 - A `Block` instance's `isSolid()` etc. delegate to this
 
-> For the value format of material / block / item keys (`minecraft:xxx`), see [Values appendix · Version transition domain](../specifications/values.md#四版本变迁域规则--引用).
+> For the value format of material / block / item keys (`minecraft:xxx`), see [Value Appendix](../specifications/values.md).
 
 ## MaterialInfo
 

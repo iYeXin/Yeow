@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-18
+
+> Start of the three-tier specification: new "Three-Tier Specification" page (Core/Standard/Extension); value appendix rewritten (no Paper enums, version-dependent game rules, block-state list removed, tiers split).
+
+- **Three-tier specification**: new [Three-Tier Specification](https://yexin.wiki/yeow/v1/specifications/tiers) (cn/en) — definitions, support levels (`full`/`approx`/`none`) and hard rules for Core (MUST) / Standard (SHOULD) / Extension (MAY); first summary: tasks 96/114/8, events 21/13/7, control frames all Core.
+- **Value appendix**: reorganized into three tiers; Core value domains no longer contain Paper-proprietary enums; `Sound` is now an R1 key (e.g. `minecraft:block.note_block.pling`); game rules are a version-dependent Standard domain (26.x `advanceTime`, historical aliases accepted on input); exhaustive block-state key list removed; `UNKNOWN` → `minecraft:generic`. See the repository root `changelog.md` for details.
+
 ## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0 (breaking): event registration is reshaped into `event.on` (default, the runtime waits for the handler) / `event.manual` (release after an async decision) / `event.subscribe` (read-only, never blocking); `eventWatch` and `eventIntercept` are gone; new `event` / `command` namespaces; `Material` / `Gzip` become lowerCamelCase; the command completer flag is now `manualComplete`. See the repository `changelog.md` for details.

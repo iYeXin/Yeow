@@ -40,7 +40,7 @@ import { Player } from 'yeow-api';
 | `getFlySpeed()` / `setFlySpeed(v)` | `Promise<number>` / `Promise<void>` | 飞行速度 0-1 |
 | `inventory` | `Inventory` | 物品栏句柄（**纯本地**，无往返） |
 
-> 游戏模式取值（`gamemode`）见 [值域附录 · 直接维护的枚举清单](../specifications/values.md#二直接维护的枚举清单)。
+> 游戏模式取值（`gamemode`）见 [值域附录](../specifications/values.md)。
 > 读多个字段时优先 `await player.snap()`——见下文[只读快照](#只读快照snap)。
 
 ## 方法

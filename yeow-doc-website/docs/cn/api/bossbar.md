@@ -45,7 +45,7 @@ const id = bar.toString();   // 或 bar.handle
 await bar.destroy();
 ```
 
-> BossBar 颜色/样式/Flag 取值域（BarColor / BarStyle / BarFlag）见 [值域附录 · 直接维护的枚举清单](../specifications/values.md#二直接维护的枚举清单)。
+> BossBar 颜色/样式/Flag 取值域（BarColor / BarStyle / BarFlag）见 [值域附录](../specifications/values.md)。
 
 ## 示例
 

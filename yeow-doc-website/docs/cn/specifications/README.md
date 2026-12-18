@@ -3,6 +3,8 @@
 > **本目录面向谁？** 面向希望**实现 Yeow 兼容运行时**的开发者（例如为其他平台编写运行时桥接）。描述了插件 JS 代码与运行时之间的**协议层**：包结构、加载流程、消息通道格式、task 类型、事件数据、Native Service 通信。
 
 > **普通插件开发者无需阅读本目录。** 日常开发请使用 [API 参考](../api/README.md) —— yeow-api 已封装全部底层协议。
+>
+> **三档规范**：本目录条目按核心 / 标准 / 扩展分档，见 [三档规范](tiers.md)。所有 Yeow 运行时必须完整实现核心；标准应当尽可能实现；扩展可选。
 
 ---
 
@@ -15,7 +17,8 @@
 | [event](event/index.md)                   | 事件订阅机制与各类事件的数据字段                                          |
 | [native-service](native-service/index.md) | Native Service 子进程协议（TCP 帧协议：header JSON + raw body）                                |
 | [runtime](runtime/index.md)               | 运行时机制（JS 环境、回调系统、全局变量、事件循环）                       |
-| [values.md](values.md)                    | **值域附录**：取值格式规则（R1-R5）与清单——平台专有枚举直接维护（游戏模式/难度/BossBar/计分板/ClickType/ItemFlag/InventoryType 等）+ 参考实现（非强制：DamageCause/传送原因/回血原因）；版本变迁域（方块/物品/实体/生物群系/音效/粒子/附魔/药水/属性/伤害类型/游戏规则/翻译键/进度/配方）给规则 + 权威链接 |
+| [tiers.md](tiers.md)                      | **三档规范**：核心（MUST）/ 标准（SHOULD）/ 扩展（MAY）的定义、判定标准、硬规则与支持度模型 |
+| [values.md](values.md)                    | **值域附录（三档）**：格式规则 R1-R5、核心/标准/扩展固定枚举、版本变迁域；核心值域不含平台专有枚举 |
 | [v1-pre](v1-pre/index.md)               | V1 前的候选池与规划（**不实现**）：取消语义修订、载荷中立化、候补任务/事件、能力矩阵 |
 
 ---
@@ -274,7 +277,7 @@ JS 侧通过 `getAssetsPath()` 获取带命名空间的路径（如 `"assets/a1b
 
 ## 合格运行时检查清单
 
-实现一个 Yeow 兼容运行时需要处理：
+以下清单是**协议层**通用要求（全属核心档）；游戏任务、事件、值域与文本的档位义务见 [三档规范](tiers.md)。实现一个 Yeow 兼容运行时需要处理：
 
 - [ ] **包结构解析**：读 ZIP（yeow.json、.yeow/main.js、assets/；可选 dev.json），JAR 与 `.yeow.zip` 同构
 - [ ] **同名唯一**：插件名冲突时拒绝加载并警告（自动扫描 / 命令 / 宿主机制途径一致）

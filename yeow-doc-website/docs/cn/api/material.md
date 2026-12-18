@@ -38,7 +38,7 @@ material.getMaxDurability('minecraft:diamond_pickaxe');  // Promise<number> — 
 - 判断与方块状态无关（如 `minecraft:chest[facing=...]` 任何状态都是固体）
 - `Block` 实例的 `isSolid()` 等即委托此处
 
-> 材料 / 方块 / 物品键（`minecraft:xxx`）的取值格式见 [值域附录 · 版本变迁域](../specifications/values.md#四版本变迁域规则--引用)。
+> 材料 / 方块 / 物品键（`minecraft:xxx`）的取值格式见 [值域附录](../specifications/values.md)。
 
 ## MaterialInfo
 

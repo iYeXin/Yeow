@@ -160,7 +160,7 @@ Throw an item.
 |------|---------|---------|
 | `world.playSound` | `{ "world": "<name>", "sound": "<sound>", "x": <double>, "y": <double>, "z": <double>, "volume": <float>, "pitch": <float> }` | `true` |
 
-`sound` is a Paper Sound enum name (e.g. `entity.creeper.primed`).
+`sound` is an R1 sound registry key (e.g. `minecraft:entity.creeper.primed`); input is case-insensitive, may omit the namespace and accepts legacy Paper Sound enum names as compatibility input.
 
 ### Particles
 
@@ -230,7 +230,7 @@ Fetches the world's common state in one round trip.
 | `seed` | number | Seed |
 | `environment` | string | `NORMAL` / `NETHER` / `THE_END` |
 | `worldType` | string \| null | World type |
-| `gameRules` | object | camelCase rule name → string value (read in one go, e.g. `{ "keepInventory": "false" }`) |
+| `gameRules` | object | rule name (current MC version canonical name) → string value (read in one go, e.g. `{ "keepInventory": "false" }`; on 26.x may be `advanceTime`) |
 | `border` | object | **Same shape as** `world.getBorder` |
 
 - **No player/entity lists**: those vary by platform and runtime and their cost is not constant (they require iterating chunks)

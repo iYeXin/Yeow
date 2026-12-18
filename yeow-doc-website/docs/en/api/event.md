@@ -108,7 +108,7 @@ In JS mode event object field names match type table, `player` field automatical
 
 ## Event List
 
-> Event field value domains (interaction/click action `action`, damage/teleport cause `cause`, container type `inventoryType` etc.) see [Value Domain Appendix](../specifications/values.md) (action/container types see "Directly Maintained Enumeration List", damage/health regen causes see "Reference Implementation").
+> Event field value domains (interaction/click action `action`, damage/teleport cause `cause`, container type `inventoryType` etc.) see [Value Domain Appendix](../specifications/values.md) .
 
 ### Player Events
 

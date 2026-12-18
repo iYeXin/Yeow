@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-12-18
+
+### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录
+
+- **三档规范**：新增 `specifications/tiers.md`（cn/en）——定义**核心（Core，MUST）/ 标准（Standard，SHOULD）/ 扩展（Extension，MAY）**、判定标准、支持度（`full` / `approx` / `none`）、硬规则（一项一档、字段级分档；Core 不得含只能近似/状态对比/mixin 的能力；Core 值域中立；文本降级不得暴露原始标签；协议层整体 Core，`service.registerNative` 属 Extension；档位只能升级、Standard→Core 需所有参考运行时 full 并通过核心套件）与首版分档摘要（任务 96/114/8、事件 21/13/7）。同步 cn/en sitemap、VitePress 侧边栏与模板 sitemap。
+- **值域附录重修（三档化）**：
+  - 分档：核心 = R1 注册键、R2 小写规范串、R4 翻译键、游戏模式/难度/环境/物品栏类型/文本颜色、`Message.key`、方块状态、`playerDeath.deathType`；标准 = 游戏规则（R3，版本相关）、音效/粒子/附魔/药水/属性/进度/配方键、玩家交互动作、计分板（展示槽/队伍颜色/队伍选项）、BossBar、ItemFlag、事件 `cause`/`reason`（推荐 R1 键）；扩展 = 世界类型、资源包状态、`ClickType`。
+  - **去 Paper 值域耦合**：删除 Paper 专有 enum 清单（`DamageCause`/`TeleportCause`/`RegainReason` 不再维护，推荐 R1 键，旧 R5 仅兼容输入）；`Sound` 明确为 R1 键（`minecraft:block.note_block.pling`），修正任务/API 文档中「Paper 系 Sound 枚举名」的表述。
+  - **游戏规则 R3 修正**：版本相关（1.20/1.21 camelCase；26.x snake_case 且 `doDaylightCycle`→`advanceTime` 等改名），入参必须兼容历史别名，出参为当前版本规范名。
+  - **方块状态**：移除写死的完整键清单（版本无底洞），保留「常用键值规范 + 运行时/游戏百科为准」。
+  - **其他**：伤害类型无法判定由 `UNKNOWN` 改为 `minecraft:generic`；`api/world.md` 游戏规则说明、`api/player.md` 等文档同步；`values.md` 锚点引用全部迁移；新增迁移说明章节。
+- **验证**：`docs: build:cn` / `build:en` 通过（tiers/values 页面已生成）；`tests/consistency.mjs` 通过。
+- **后续（按方案逐步落地）**：spec-tiers 元数据与全量标注 → core 清单/能力矩阵生成 → 运行时能力声明与统一错误码 → 参考运行时 Core 缺口修复 → core 一致性套件与插件开发者文档。
+
 ## 2026-10-23 ~ 2026-10-24
 
 ### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）

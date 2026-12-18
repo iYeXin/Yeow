@@ -20,7 +20,7 @@ interface PotionEffect {
 }
 ```
 
-> 药水效果键（`minecraft:speed` 等）的取值域见 [值域附录 · 版本变迁域](../specifications/values.md#四版本变迁域规则--引用)。
+> 药水效果键（`minecraft:speed` 等）的取值域见 [值域附录](../specifications/values.md)。
 
 ## 方法（LivingEntity / Player 实例方法）
 

@@ -178,6 +178,7 @@ export default defineConfig({
                 collapsed: true,
                 items: [
                     { text: 'Specifications Overview', link: '/specifications/' },
+                    { text: 'Three-Tier Specification', link: '/specifications/tiers' },
                     { text: 'Value Domain Appendix', link: '/specifications/values' },
                     { text: 'Pre-V1 Planning', link: '/specifications/v1-pre/' },
                     {

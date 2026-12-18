@@ -179,6 +179,7 @@ export default defineConfig({
                 collapsed: true,
                 items: [
                     { text: '规范总览', link: '/specifications/' },
+                    { text: '三档规范', link: '/specifications/tiers' },
                     { text: '值域附录', link: '/specifications/values' },
                     { text: 'V1 前规划', link: '/specifications/v1-pre/' },
                     {

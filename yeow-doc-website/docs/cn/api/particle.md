@@ -32,7 +32,7 @@ await spawnParticle({
 | `speed` | number | 额外速度参数 |
 | `force` | boolean | 远距离可见 |
 
-> 粒子类型键（`minecraft:flame` 等）的取值域见 [值域附录 · 版本变迁域](../specifications/values.md#四版本变迁域规则--引用)。
+> 粒子类型键（`minecraft:flame` 等）的取值域见 [值域附录](../specifications/values.md)。
 
 ## 染色粒子
 

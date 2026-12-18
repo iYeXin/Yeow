@@ -23,7 +23,7 @@ import { World } from 'yeow-api';
 | `difficulty` | `string` | 读写 | PEACEFUL / EASY / NORMAL / HARD |
 | `spawnLocation` | `Location \| null` | 读写 | 世界出生点 |
 
-> 难度取值（`difficulty`）见 [值域附录 · 直接维护的枚举清单](../specifications/values.md#二直接维护的枚举清单)；游戏规则键见 [值域附录 · 版本变迁域](../specifications/values.md#四版本变迁域规则--引用)。
+> 难度取值（`difficulty`）见 [值域附录](../specifications/values.md)；游戏规则键见 [值域附录](../specifications/values.md)。
 
 ## 方法
 
@@ -34,7 +34,7 @@ import { World } from 'yeow-api';
 world.getGameRule(rule)             // Promise<string | null>
 world.setGameRule(rule, value)      // Promise
 ```
-规则名为 **R3 驼峰格式**（值域附录，如 `keepInventory`、`doDaylightCycle`），大小写不敏感（入参宽松；出参严格驼峰）。
+规则名为 **R3 原版命名（版本相关）**（值域附录）：1.20/1.21 为 camelCase（如 `keepInventory`、`doDaylightCycle`），26.x 为 snake_case 且部分规则改名（如 `advanceTime`）；入参大小写不敏感并兼容历史别名，出参为当前版本的规范规则名。
 
 ### 世界信息与 WorldBorder
 
@@ -129,7 +129,7 @@ world.spawnEntity(type, x, y, z)       // Promise<string | null> — 返回实�
 world.playSound(sound, x, y, z, volume?, pitch?)         // Promise
 ```
 
-世界级音效。`sound` 为 Paper 系 Sound 枚举名（如 `block.note_block.pling`）。
+世界级音效。`sound` 为 R1 音效注册键（如 `minecraft:block.note_block.pling`）；输入可省略命名空间并兼容旧枚举名。
 
 粒子效果 API 参见 [Particle 文档](particle.md)。
 
@@ -154,7 +154,7 @@ const keepInv = s.gameRule('keepInventory');
 | `seed` | `number` | 种子 |
 | `environment` | `string` | 维度（`NORMAL` / `NETHER` / `THE_END`） |
 | `worldType` | `string \| null` | 世界类型 |
-| `gameRules` | `Record<string, string>` | 驼峰规则名 → 字符串值（一次读全） |
+| `gameRules` | `Record<string, string>` | 规则名（当前 MC 版本规范名）→ 字符串值（一次读全） |
 | `border` | `WorldBorderInfo` | 边界（与 `getBorder()` 同形） |
 
 辅助方法（本地计算，零往返）：
