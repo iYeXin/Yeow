@@ -12,6 +12,7 @@
 - **Value appendix**: reorganized into three tiers; Core value domains no longer contain Paper-proprietary enums; `Sound` is now an R1 key (e.g. `minecraft:block.note_block.pling`); game rules are a version-dependent Standard domain (26.x `advanceTime`, historical aliases accepted on input); exhaustive block-state key list removed; `UNKNOWN` → `minecraft:generic`. See the repository root `changelog.md` for details.
 
 - **Tier metadata and core checklist**: new `spec-tiers.json` and `scripts/spec-tiers.mjs`; every task/event module page now starts with a "Tiers" quick list; new [Core Specification Checklist](https://yexin.wiki/yeow/v1/specifications/core). `consistency` checks tier coverage and generated-doc sync. See the repository root `changelog.md` for details.
+- **Capability matrix**: new [Capability Matrix](https://yexin.wiki/yeow/v1/specifications/capability-matrix) (Paper/Folia/NeoForge × tier, generated from implementations); `consistency` also verifies the generated file.
 ## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0 (breaking): event registration is reshaped into `event.on` (default, the runtime waits for the handler) / `event.manual` (release after an async decision) / `event.subscribe` (read-only, never blocking); `eventWatch` and `eventIntercept` are gone; new `event` / `command` namespaces; `Material` / `Gzip` become lowerCamelCase; the command completer flag is now `manualComplete`. See the repository `changelog.md` for details.

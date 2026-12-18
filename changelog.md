@@ -24,6 +24,7 @@
 - 新增 `yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers` / `spec-tiers:check`）：从元数据生成每个任务/事件模块页顶部的「档位速查」、`task/index.md` / `event/index.md` 的档位摘要，以及 `specifications/core.md`（cn/en，核心规范全量清单：核心任务/事件/值域/文本/格式）。
 - 分档标注：全部任务模块页与事件模块页生成档位块；`core.md` 加入规范 README、cn/en sitemap、VitePress 侧边栏与模板 sitemap。
 - `tests/consistency.mjs` 新增「spec tiers」校验：元数据合法性、任务/事件覆盖（与规范页 + Paper/NeoForge 实现 + EventMap 对齐）、生成物同步；`node tests/consistency.mjs` 通过；文档站点 cn/en 构建通过。
+- 新增能力矩阵 `specifications/capability-matrix.md`（cn/en，生成物）：`scripts/spec-matrix.mjs` 从 Paper / Folia / NeoForge 的实现生成任务与事件覆盖（按档位汇总 + 逐项 ✅/⬜）；当前覆盖 Paper/Folia 任务 110/114/7、事件 21/13/7；NeoForge 任务 110/115/5、事件 21/13/1（差距即已记录的扩展项：6 个无上游事件、`setPlayerListName`、`recipe.add/remove` 等）。接入 `spec-matrix:check` 与 `consistency`。
 ## 2026-10-23 ~ 2026-10-24
 
 ### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）

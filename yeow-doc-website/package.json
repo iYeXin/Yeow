@@ -8,6 +8,8 @@
         "docs:zip": "node scripts/build-docs-zip.mjs",
         "spec-tiers": "node scripts/spec-tiers.mjs",
         "spec-tiers:check": "node scripts/spec-tiers.mjs --check",
+        "spec-matrix": "node scripts/spec-matrix.mjs",
+        "spec-matrix:check": "node scripts/spec-matrix.mjs --check",
         "dev": "vitepress dev vp-roots/cn",
         "dev:en": "vitepress dev vp-roots/en",
         "build:cn": "vitepress build vp-roots/cn",

@@ -338,6 +338,11 @@ const gen = spawnSync(process.execPath, [join(ROOT, 'yeow-doc-website', 'scripts
 if (gen.status === 0) ok('分档文档生成物同步', (gen.stdout || '').trim());
 else bad('分档文档生成物同步', ((gen.stdout || '') + (gen.stderr || '')).trim() || 'spec-tiers.mjs --check failed');
 
+// 参考运行时能力矩阵（Paper / Folia / NeoForge × 档位）同样从实现生成
+const matrixGen = spawnSync(process.execPath, [join(ROOT, 'yeow-doc-website', 'scripts', 'spec-matrix.mjs'), '--check'], { encoding: 'utf8' });
+if (matrixGen.status === 0) ok('能力矩阵生成物同步', (matrixGen.stdout || '').trim());
+else bad('能力矩阵生成物同步', ((matrixGen.stdout || '') + (matrixGen.stderr || '')).trim() || 'spec-matrix.mjs --check failed');
+
 // ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · version identity');
 // ─────────────────────────────────────────────────────────────────────

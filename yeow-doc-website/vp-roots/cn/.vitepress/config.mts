@@ -181,6 +181,7 @@ export default defineConfig({
                     { text: '规范总览', link: '/specifications/' },
                     { text: '三档规范', link: '/specifications/tiers' },
                     { text: '核心规范清单', link: '/specifications/core' },
+                    { text: '能力矩阵', link: '/specifications/capability-matrix' },
                     { text: '值域附录', link: '/specifications/values' },
                     { text: 'V1 前规划', link: '/specifications/v1-pre/' },
                     {
