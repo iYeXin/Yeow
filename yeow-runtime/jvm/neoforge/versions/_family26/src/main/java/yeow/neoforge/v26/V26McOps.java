@@ -299,7 +299,13 @@ final class V26McOps implements McOps {
         return true;
     }
 
-    @Override public String playerDisplayName(UUID uuid) { return requirePlayer(uuid).getDisplayName().getString(); }
+    @Override public String playerDisplayName(UUID uuid) {
+        // setDisplayName 用 setCustomName 实现；原版 Player#getDisplayName 不读 custom name，
+        // 因此先读 custom name 再回退（保证 get/setDisplayName 往返一致——Core 合同）。
+        var p = requirePlayer(uuid);
+        var custom = p.getCustomName();
+        return custom != null ? custom.getString() : p.getDisplayName().getString();
+    }
 
     @Override public boolean setPlayerDisplayName(UUID uuid, String value) {
         requirePlayer(uuid).setCustomName(value == null ? null : Component.literal(value));
@@ -388,7 +394,7 @@ final class V26McOps implements McOps {
         m.put("isSprinting", pl.isSprinting());
         m.put("walkSpeed", (double) pl.getAbilities().getWalkingSpeed());
         m.put("flySpeed", (double) pl.getAbilities().getFlyingSpeed());
-        m.put("displayName", pl.getDisplayName().getString());
+        m.put("displayName", playerDisplayName(uuid));
         m.put("bedLocation", playerBedLocation(uuid));
         m.put("mainHand", itemMap(pl.getMainHandItem()));
         m.put("offHand", itemMap(pl.getOffhandItem()));
