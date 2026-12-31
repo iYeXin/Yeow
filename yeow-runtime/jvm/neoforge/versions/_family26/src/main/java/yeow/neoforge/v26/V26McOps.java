@@ -73,9 +73,7 @@ import java.util.UUID;
  */
 // LIMITATION(26.1): 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。
 // LIMITATION(26.1): player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。
-// LIMITATION(26.1): worldSpawnLocation/playerBedLocation 的 yaw/pitch 固定 0（26.1 的 RespawnData 不携带面向）。
 // LIMITATION(26.1): entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。
-// LIMITATION(26.1): entity.damage 的伤害类型由 damager 推导（playerAttack/mobAttack/generic），不暴露完整 DamageCause。
 // LIMITATION(26.1): world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。
 // LIMITATION(26.1): 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。
 // LIMITATION(26.1): 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。

@@ -82,7 +82,7 @@ export const interactSuite: Suite = {
       emit(state.ep, 'inventoryClose', { inventoryType: e.inventoryType });
     });
 
-    // 聊天事件（只读观测）：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 不影响广播
+    // 聊天事件（只读观测；改写/取消语义由 core 套件断言：core-chat-rewrite / core-chat-cancel）
     //（setMessage / 取消均被 Adventure 管线忽略）——协同断言只看"事件是否带正确载荷到达"。
     eventSubscribe('playerChat', async (e: PlayerChatEvent) => {
       if (!state.observed.chatEvent) {

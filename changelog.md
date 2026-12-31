@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-31
+
+### 核心规范缺口修复 + Core 一致性套件 + 插件开发者兼容性文档
+
+- **playerChat（Core 合同生效）**：Paper/Folia 桥接从 legacy `AsyncPlayerChatEvent` 迁移到 Adventure `AsyncChatEvent`；事件在触发线程上**同步派发**（Paper 不再 hop 主线程、Folia 对 `playerChat` 不再 hop region）——`e.message` 改写与 `e.cancelled` 取消在广播之前生效。NeoForge `ServerChatEvent` 现在应用 `cancelled`。`format` 字段废弃（不再出现在载荷中，写入被忽略）。
+- **entityDamage（统一取消与原因值域）**：NeoForge 改用 `LivingIncomingDamageEvent`（`ICancellableEvent`：取消即不结算；`setAmount` 改写伤害）；`cause` / `deathType` 平台侧统一为 **R1 伤害类型键**（Paper/Folia 取 `DamageSource#getDamageType` 的 key，NeoForge 取 `DamageSource#typeHolder().unwrapKey().identifier()`）；移除 `entityDamage.cancelled` / `entityDamage.cause` / `entity.damage` 的旧限制标记。
+- **值域与事件字段档位**：`entityDamage.cause` 明确为 R1 键；`playerTeleport.cause` / `entityRegainHealth.reason` 保持 R5 规范化枚举；补充玩家/世界出生点与床点 `yaw/pitch` 恒为 0 的说明；事件页标注「标准字段」（`joinMessage`/`quitMessage`、`playerDeath.deathMessage` 回写、`playerRespawn.respawnLocation` 回写、`playerTeleport.cause`、`entityRegainHealth.reason`、`entityDamage.cause`），`playerChat.format` 标为废弃。
+- **能力快照**：重新生成 `spec-capabilities.json`（Paper/Folia 事件 41 全 full；NeoForge 事件 25 full / 10 approx；`spec-support.json` 去掉已修好的 `playerChat`、`entityDamage` 等近似）。
+- **Core 一致性套件**：`e2e-tests` 新增 `core` 套件（只使用 Core 档任务/事件/文本子集：server/material/text/log/world/player/inventory/pdc/entity/block + `entityDamage` 取消 / `entityDeath` / `playerChat` 改写与取消），新增客户端协同 `core-chat-rewrite` / `core-chat-cancel`；新增 `node tests/run.mjs core`（默认 Paper；`--platform=folia|neoforge` 可切换），接入 CI（`e2e-paper` job 追加 core 步骤）；`tests/README.md` 补充 core 档说明。
+- **文档**：新增 [跨平台兼容与三档规范](../yeow-doc-website/docs/cn/api/compatibility.md)（cn/en，含生成的按模块档位速查表）并登记到 API 索引、侧边栏、cn/en sitemap 与模板 sitemap；`api/text.md` 增加核心 MiniMessage 子集/标准/扩展降级表；`api/event.md`、`advanced/events.md`、`advanced/folia.md` 同步聊天语义；`v1-pre` 把能力元数据/错误语义/核心套件标为已落地并缩小剩余规划范围。
+- **验证**：`node tests/run.mjs core`（Paper 26.1.2）**24/24 通过**（24.8s）；Folia 1.21.4 **24/24 通过**（40s）；`full` Paper 26.1.2 **158 通过 / 1 失败**（仅既有 `client-sneak-event` 假客户端 26.1 协议限制，非本次回归）；`tests/consistency.mjs` 全绿；`tsc`（yeow-api、e2e 测试插件）通过；文档 `build:cn` / `build:en` 通过；`mvn package/test`（core/paper/folia）通过。NeoForge Gradle 构建因 `jst-cli-bundle` 依赖下载缓慢未在本轮完成（改动类已按 26.1 补丁 MC + NeoForge API 做过 javac 校验，26.2/26.3 的 `ResourceKey#identifier` 已核对）；NeoForge 实机 core 套件待后续重试。
 ## 2026-12-18
 
 ### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录
@@ -33,6 +44,7 @@
 - 统一任务错误：新增 `yeow.NotImplementedException` / `yeow.TaskErrors`；Paper/Folia/NeoForge 任务表 default 统一抛 `NotImplementedException`；错误对象新增 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），`err` 统一为 `Not implemented: <type>`；`yeow-api` 在 Error 上附加 `code`；e2e `task-error-shape` / `env` 场景、`AGENTS.md`、NeoForge README 同步。
 - 文档：`api/env.md`（`spec`/`capabilities`/`supports()`）、`specifications/message/task.md`（错误对象 + `code`）、`specifications/tiers.md`（level/support 语义）、`tests/consistency.mjs` 校验 support/capability 生成物。
 - 验证：`mvn package`（core/paper/folia）与 core/paper/folia JUnit 通过；`tsc`（yeow-api 与 e2e 测试插件）通过；文档构建 cn/en、`tests/consistency.mjs` 通过。
+
 ## 2026-10-23 ~ 2026-10-24
 
 ### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）

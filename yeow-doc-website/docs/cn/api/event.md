@@ -106,7 +106,7 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 | ----------------------- | ----------------------------------------------------------- | :----: |
 | `playerJoin`            | player, joinMessage                                         |        |
 | `playerQuit`            | player, quitMessage                                         |        |
-| `playerChat`            | player, message, format                                     |   ✔    |
+| `playerChat`            | player, message                                             |   ✔    |
 | `playerMove`            | player, from, to                                            |   ✔    |
 | `playerInteract`        | player, action, material, block                             |   ✔    |
 | `playerCommand`         | player, message                                             |   ✔    |
@@ -228,7 +228,7 @@ eventOn('blockBreak', (e) => {
 > |------|-----------|------|
 > | `playerJoin` | `joinMessage` | 加入消息 |
 > | `playerQuit` | `quitMessage` | 退出消息 |
-> | `playerChat` | `message` / `format` | 聊天内容 / 格式 |
+> | `playerChat` | `message` | 聊天内容（`format` 已废弃） |
 > | `playerCommand` | `message` | 命令字符串（含 `/`） |
 > | `playerMove` / `playerTeleport` | `to` | 目标位置：`{x, y, z, yaw?, pitch?, world?}`（world 缺省用当前世界；`from` / `cause` 只读） |
 > | `playerRespawn` | `respawnLocation` | 重生位置（同上形状） |

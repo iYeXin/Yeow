@@ -2,6 +2,8 @@
 
 Complete API index grouped by module. Marked ⭐ are **common APIs** (core capabilities most plugins will use).
 
+> Writing portable plugins? Read [Cross-Platform Compatibility and the Three Tiers](compatibility.md) first: Core-only plugins run on every runtime without probing; probe Standard/Extension capabilities with `supports()` and provide fallbacks.
+
 ## Player & Entity
 
 | Documentation | Description |

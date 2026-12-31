@@ -28,7 +28,7 @@
 | `player.get` | Core | ✅ | ✅ | ✅ |
 | `player.getAll` | Core | ✅ | ✅ | ✅ |
 | `player.getAllowFlight` | Standard | ✅ | ✅ | ✅ |
-| `player.getBedLocation` | Standard | ✅ | ✅ | ≈ |
+| `player.getBedLocation` | Standard | ✅ | ✅ | ✅ |
 | `player.getDisplayName` | Core | ✅ | ✅ | ✅ |
 | `player.getExp` | Core | ✅ | ✅ | ✅ |
 | `player.getFlying` | Extension | ⬜ | ⬜ | ✅ |
@@ -98,7 +98,7 @@
 | `world.getPlayers` | Core | ✅ | ✅ | ✅ |
 | `world.getSeed` | Core | ✅ | ✅ | ✅ |
 | `world.getSkyLightLevel` | Core | ✅ | ✅ | ✅ |
-| `world.getSpawnLocation` | Core | ✅ | ✅ | ≈ |
+| `world.getSpawnLocation` | Core | ✅ | ✅ | ✅ |
 | `world.getStorm` | Core | ✅ | ✅ | ✅ |
 | `world.getThundering` | Core | ✅ | ✅ | ✅ |
 | `world.getTime` | Core | ✅ | ✅ | ✅ |
@@ -115,7 +115,7 @@
 | `world.setBorderWarning` | Standard | ✅ | ✅ | ✅ |
 | `world.setDifficulty` | Core | ✅ | ✅ | ✅ |
 | `world.setGameRule` | Standard | ✅ | ✅ | ≈ |
-| `world.setSpawnLocation` | Core | ✅ | ✅ | ≈ |
+| `world.setSpawnLocation` | Core | ✅ | ✅ | ✅ |
 | `world.setStorm` | Core | ✅ | ✅ | ✅ |
 | `world.setThundering` | Core | ✅ | ✅ | ✅ |
 | `world.setTime` | Core | ✅ | ✅ | ✅ |
@@ -128,7 +128,7 @@
 | `world.unloadChunk` | Standard | ✅ | ✅ | ✅ |
 | `entity.addPotionEffect` | Standard | ✅ | ✅ | ✅ |
 | `entity.clearPotionEffects` | Standard | ✅ | ✅ | ✅ |
-| `entity.damage` | Core | ✅ | ✅ | ≈ |
+| `entity.damage` | Core | ✅ | ✅ | ✅ |
 | `entity.get` | Core | ✅ | ✅ | ✅ |
 | `entity.getActivePotionEffects` | Standard | ✅ | ✅ | ✅ |
 | `entity.getBoundingBox` | Standard | ✅ | ✅ | ✅ |
@@ -254,12 +254,12 @@
 
 | Event | Tier | Paper | Folia | NeoForge |
 | --- | --- | --- | --- | --- |
-| `playerJoin` | Core | ✅ | ✅ | ≈ |
-| `playerQuit` | Core | ✅ | ✅ | ≈ |
-| `playerChat` | Core | ≈ | ≈ | ≈ |
+| `playerJoin` | Core | ✅ | ✅ | ✅ |
+| `playerQuit` | Core | ✅ | ✅ | ✅ |
+| `playerChat` | Core | ✅ | ✅ | ✅ |
 | `playerCommand` | Core | ✅ | ✅ | ✅ |
-| `playerDeath` | Core | ✅ | ✅ | ≈ |
-| `playerRespawn` | Core | ✅ | ✅ | ≈ |
+| `playerDeath` | Core | ✅ | ✅ | ✅ |
+| `playerRespawn` | Core | ✅ | ✅ | ✅ |
 | `playerTeleport` | Core | ✅ | ✅ | ✅ |
 | `playerItemConsume` | Core | ✅ | ✅ | ✅ |
 | `playerDropItem` | Core | ✅ | ✅ | ✅ |
@@ -267,7 +267,7 @@
 | `playerExpChange` | Core | ✅ | ✅ | ✅ |
 | `playerLevelChange` | Core | ✅ | ✅ | ✅ |
 | `playerGameModeChange` | Core | ✅ | ✅ | ✅ |
-| `entityDamage` | Core | ✅ | ✅ | ≈ |
+| `entityDamage` | Core | ✅ | ✅ | ✅ |
 | `entityDeath` | Core | ✅ | ✅ | ✅ |
 | `entityRegainHealth` | Core | ✅ | ✅ | ✅ |
 | `entityTarget` | Core | ✅ | ✅ | ✅ |

@@ -62,6 +62,8 @@
 | `player.getAllowFlight` | `{ "uuid": "<uuid>" }` | `boolean` |
 | `player.setAllowFlight` | `{ "uuid": "<uuid>", "value": <boolean> }` | `true` |
 
+> 床重生点不保存朝向：`yaw` / `pitch` 固定为 0；没有床时返回 `null`。
+
 ### 速度属性
 
 | 任务 | 请求 | 返回 |

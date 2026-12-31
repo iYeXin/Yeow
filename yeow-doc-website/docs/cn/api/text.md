@@ -80,3 +80,16 @@ eventSubscribe('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```
+
+## 三档支持与降级
+
+文本渲染也按 [三档规范](../specifications/tiers.md) 分档（插件视角摘要见 [跨平台兼容与三档规范](compatibility.md)）：
+
+| 档位 | 能力 | 插件可假设 |
+| --- | --- | --- |
+| **核心（Core）** | 转义规则；16 个命名颜色 + `<#rrggbb>` / `<color:...>`；`<bold>/<b>`、`<italic>/<i>`、`<underlined>/<u>`、`<strikethrough>/<st>`、`<obfuscated>/<obf>`、`<reset>`、`<newline>`；标签嵌套；`Message` 的 `{ text }` 纯文本兜底 | 任何运行时都接受并消费标签；**任何标签都不会以原始 `<...>` 文本显示给玩家**。样式效果可以降级（例如不支持渐变时退化为最近颜色/内部文本）；未知标签被消费或按纯文本输出 |
+| **标准（Standard）** | 近乎完整的 MiniMessage：`<gradient>`、`<rainbow>`、`<click>`、`<hover>`、`<insert>`、`<keybind>`、`<translatable>`、`<font>`、`<transition>`、注释等；`Message` 的 `{ key, args }` 本地化展开 | 主流运行时可用；少数边缘标签可能有差异。`Message` 的 `key/args` 属标准档（核心档只保证 `text` 兜底） |
+| **扩展（Extension）** | 依赖实时数据/平台能力的标签：`<score>`、`<nbt>`、`<selector>`、动态 `<hover:show_item/show_entity>` 等 | 必须先探测（`supports()` 无法逐标签判断；以平台文档为准）并提供降级 |
+
+> 提示：可移植插件优先只用核心子集；确实需要渐变/点击等效果时，按标准档预期使用，并确保在效果缺失时文本仍然可读。
+> `Message` 对象里同时带 `key` 与 `text` 时，即使某个运行时不做本地化，也仍有 `text` 作为兜底。

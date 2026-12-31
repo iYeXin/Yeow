@@ -1,5 +1,6 @@
 import type { Suite } from '../lib/suite.js';
 import { envSuite } from './env.js';
+import { coreSuite } from './core.js';
 import { serverSuite } from './server.js';
 import { taskSuite } from './task.js';
 import { timerSuite } from './timer.js';
@@ -35,6 +36,8 @@ import { permissionSuite } from './permission.js';
 export const SUITES: Suite[] = [
   // 静态：不依赖假玩家
   envSuite,
+  coreSuite,
+  // （core 套件是 Core 档一致性面，--suite=core 单独跑见 tests/run.mjs core）
   serverSuite,
   taskSuite,
   timerSuite,

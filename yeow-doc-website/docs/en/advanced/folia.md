@@ -348,7 +348,7 @@ by the residency cycle or the event thread; dispatched tasks are registered in t
 | --- | --- |
 | **Missing `world` field** | block/explosion events (`blockBreak`/`blockPlace`/`blockFade`/`blockGrow`/`blockSpread`/`blockExplode`/`blockIgnite`/`entityExplode`) now carry `world`, with the nested `block`/`hitBlock` object kept in sync |
 | **Sibling events sharing one HandlerList** | `ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` declare no `getHandlerList()` of their own, so the whole `EntitySpawnEvent` family shares one (`PlayerTeleportEvent`/`PlayerMoveEvent` likewise) - the listener entry point **drops by registered type** and warns, removing cross-talk and wasted dispatches |
-| **Chat events** | always `AsyncPlayerChatEvent` (registering the legacy `PlayerChatEvent` never fires on Folia) |
+| **Chat events** | always `AsyncChatEvent` (legacy `AsyncPlayerChatEvent` does not affect the modern chat pipeline; `message`/cancel write-backs take effect) |
 | **Asynchronous events** | dispatched after hopping to the **target region/entity scheduler**, matching Paper's "hop to the main thread" semantics |
 | **Entity resolution** | the **concurrent player map first** (`Bukkit.getPlayer`), then the entity tables; an `AsyncCatcher` violation degrades instead of aborting the scheduling pump |
 | **Teleport** | `player/entity.teleport` always goes through `teleportAsync` (a synchronous teleport on a region thread throws `Must use teleportAsync`) |

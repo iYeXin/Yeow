@@ -116,7 +116,7 @@ In JS mode event object field names match type table, `player` field automatical
 | ----------------------- | ----------------------------------------------------------- | :---------: |
 | `playerJoin`            | player, joinMessage                                         |             |
 | `playerQuit`            | player, quitMessage                                         |             |
-| `playerChat`            | player, message, format                                     |      ✔      |
+| `playerChat`            | player, message                                             |      ✔      |
 | `playerMove`            | player, from, to                                            |      ✔      |
 | `playerInteract`        | player, action, material, block                             |      ✔      |
 | `playerCommand`         | player, message                                             |      ✔      |
@@ -249,7 +249,7 @@ eventOn('blockBreak', (e) => {
 > |------|-----------|------|
 > | `playerJoin` | `joinMessage` | Join message |
 > | `playerQuit` | `quitMessage` | Quit message |
-> | `playerChat` | `message` / `format` | Chat content / format |
+> | `playerChat` | `message` | Chat content (`format` is deprecated) |
 > | `playerCommand` | `message` | Command string (including `/`) |
 > | `playerMove` / `playerTeleport` | `to` | Target location: `{x, y, z, yaw?, pitch?, world?}` (world defaults to the current one; `from` / `cause` are read-only) |
 > | `playerRespawn` | `respawnLocation` | Respawn location (same shape) |

@@ -37,6 +37,7 @@
 | 页面        | URL                                             | 摘要                                                                                                                                                                             |
 | ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API 索引    | `https://cn.yexin.wiki/yeow/v1/api/`            | 全部 API 模块的分组索引                                                                                                                                                          |
+| 跨平台兼容与三档规范 | `https://cn.yexin.wiki/yeow/v1/api/compatibility` | 插件开发者视角的三档规范：Core 即写即跑、Standard 允许近似、Extension 必须 `supports()` 探测；值域/文本/事件字段的跨平台避坑、已知近似与常见问题 |
 | Player      | `https://cn.yexin.wiki/yeow/v1/api/player`      | 玩家：属性（血量/饥饿/经验/飞行等）、位置、消息（Message 对象）、Title/ActionBar、音效、资源包、传送、权限、`performCommand`、手持物品（ItemStack 快照）                         |
 | Server      | `https://cn.yexin.wiki/yeow/v1/api/server`      | 服务器级：广播、MOTD（setMotd 全局默认，⚠ 写入 server.properties 持久化）、serverPing 事件回写（按次覆盖 motd/icon/人数，不持久化）、版本、TPS、最大玩家数                                                                  |
 | Env         | `https://cn.yexin.wiki/yeow/v1/api/env`         | 运行时环境信息（**纯本地读取**，静态快照）：CPU 核心数、内存、系统架构、Minecraft 版本、Yeow 运行时信息、插件数据目录（**不含时间戳**；需要时间用 `Date.now()`/`performance.now()`） |

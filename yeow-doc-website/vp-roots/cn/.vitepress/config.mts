@@ -59,6 +59,7 @@ export default defineConfig({
                 text: 'API 参考',
                 items: [
                     { text: 'API 索引', link: '/api/' },
+                    { text: '跨平台兼容与三档规范', link: '/api/compatibility' },
                     {
                         text: '玩家与服务器',
                         collapsed: true,

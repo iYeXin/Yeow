@@ -80,3 +80,16 @@ eventSubscribe('playerAdvancementDone', (e) => {
     broadcast(e.title ?? e.description);
 });
 ```
+
+## Tiers and degradation
+
+Text rendering also follows the [Three-Tier Specification](../specifications/tiers.md) (plugin view: [Cross-Platform Compatibility and the Three Tiers](compatibility.md)):
+
+| Tier | Capabilities | What plugins may assume |
+| --- | --- | --- |
+| **Core** | Escaping rules; 16 named colors + `<#rrggbb>` / `<color:...>`; `<bold>/<b>`, `<italic>/<i>`, `<underlined>/<u>`, `<strikethrough>/<st>`, `<obfuscated>/<obf>`, `<reset>`, `<newline>`; tag nesting; `Message` `{ text }` plain-text fallback | Every runtime accepts and consumes tags; **no tag is ever shown to players as raw `<...>` text**. Style effects may degrade (e.g. unsupported gradients fall back to the nearest color/inner text); unknown tags are consumed or rendered as plain text |
+| **Standard** | Nearly complete MiniMessage: `<gradient>`, `<rainbow>`, `<click>`, `<hover>`, `<insert>`, `<keybind>`, `<translatable>`, `<font>`, `<transition>`, comments, etc.; `Message` `{ key, args }` localization | Available on mainstream runtimes; a few edge tags may differ. `Message` `key/args` is Standard (Core only guarantees the `text` fallback) |
+| **Extension** | Tags that depend on live data/platform capabilities: `<score>`, `<nbt>`, `<selector>`, dynamic `<hover:show_item/show_entity>`, etc. | Probe first (`supports()` cannot inspect individual tags; check platform docs) and provide a fallback |
+
+> Tip: portable plugins should stay in the Core subset. If you really need gradients/clicks, treat them as Standard and make sure the text stays readable when effects are missing.
+> When a `Message` carries both `key` and `text`, a runtime that does not localize still has the `text` fallback.

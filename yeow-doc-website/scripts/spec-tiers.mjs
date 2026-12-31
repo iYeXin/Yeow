@@ -194,6 +194,36 @@ function countTiers() {
 
 const targets = new Map(); // path -> expected content
 
+/** 核心运行时之外的兼容性说明页里的「三档速查」表（按模块计数 + 事件计数）。 */
+function overviewBlock(lang) {
+  const head = lang.code === 'cn'
+    ? ['模块', '核心', '标准', '扩展']
+    : ['Module', 'Core', 'Standard', 'Extension'];
+  const rows = [];
+  for (const m of MODULE_ORDER) {
+    const ids = Object.keys(TASKS).filter((id) => id.startsWith(m + '.'));
+    if (!ids.length) continue;
+    const c = { core: 0, standard: 0, extension: 0 };
+    for (const id of ids) c[TASKS[id]]++;
+    rows.push(`| \`${m}\` | ${c.core} | ${c.standard} | ${c.extension} |`);
+  }
+  const ec = { core: 0, standard: 0, extension: 0 };
+  for (const v of Object.values(EVENTS)) ec[v]++;
+  rows.push(`| ${lang.code === 'cn' ? '事件（事件名）' : 'Events (event names)'} | ${ec.core} | ${ec.standard} | ${ec.extension} |`);
+  const lines = [
+    `| ${head.join(' | ')} |`,
+    `| ${head.map(() => '---').join(' | ')} |`,
+    ...rows,
+  ];
+  const note = lang.code === 'cn'
+    ? '（各单元格为条目数；逐项清单见 [核心规范清单](../specifications/core.md) 与 [能力矩阵](../specifications/capability-matrix.md)。）'
+    : '(Cells are item counts; per-item lists are in the [Core Specification Checklist](../specifications/core.md) and the [capability matrix](../specifications/capability-matrix.md).)';
+  return lines.join('\n') + '\n\n' + note;
+}
+
+const OVERVIEW_START = '<!-- spec-tier-overview:start -->';
+const OVERVIEW_END = '<!-- spec-tier-overview:end -->';
+
 for (const lang of Object.values(L)) {
   const taskDir = join(lang.specDir, 'task');
   const eventDir = join(lang.specDir, 'event');
@@ -241,6 +271,18 @@ for (const lang of Object.values(L)) {
   }
 
   targets.set(join(lang.specDir, 'core.md'), corePage(lang));
+
+  // 插件开发者兼容性页里的生成式速查表（仅替换标记之间的内容；两侧语言各自维护）
+  const compatPath = join(DOCS, lang.code, 'api', 'compatibility.md');
+  if (existsSync(compatPath)) {
+    const ctext = readFileSync(compatPath, 'utf8');
+    const s = ctext.indexOf(OVERVIEW_START);
+    const e = ctext.indexOf(OVERVIEW_END, s);
+    if (s >= 0 && e >= 0) {
+      const block = `${OVERVIEW_START}\n${overviewBlock(lang)}\n${OVERVIEW_END}`;
+      targets.set(compatPath, ctext.slice(0, s) + block + ctext.slice(e + OVERVIEW_END.length));
+    }
+  }
 }
 
 let failed = false;

@@ -62,6 +62,8 @@ In the following tasks, `uuid` is the player UUID string.
 | `player.getAllowFlight` | `{ "uuid": "<uuid>" }` | `boolean` |
 | `player.setAllowFlight` | `{ "uuid": "<uuid>", "value": <boolean> }` | `true` |
 
+> A bed respawn point stores no facing: `yaw` / `pitch` are 0; when no bed is set, the result is `null`.
+
 ### Speed Properties
 
 | Task | Request | Returns |

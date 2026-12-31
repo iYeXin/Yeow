@@ -54,7 +54,8 @@
 | 队伍选项（`scoreboard.setTeamOption`） | R5 大写 | 标准 | R5 大写 |
 | BossBar `color` / `style` / `flag` | R5 大写 | 标准 | R5 大写 |
 | `ItemStack.meta.itemFlags` | R5 大写 | 标准 | R5 大写 |
-| 事件 `cause` / `reason`（`entityDamage.cause`、`playerTeleport.cause`、`entityRegainHealth.reason`） | R1 键（推荐）；旧 R5 枚举名仅可作兼容输入 | 标准 | R1 键 |
+| `entityDamage.cause`（伤害类型） | R1 键（如 `minecraft:fall`） | 标准 | R1 键 |
+| `playerTeleport.cause` / `entityRegainHealth.reason` | R5 大写（规范化原因枚举） | 标准 | R5 大写 |
 | 世界类型（`world.getWorldType`） | R5 大写 | 扩展 | R5 大写（不支持时为 `null`） |
 | 资源包状态（`playerResourcePackStatus.status`） | R5 大写 | 扩展 | R5 大写 |
 | 点击动作（`inventoryClick.action`） | R5 大写 | 扩展 | R5 大写 |
@@ -138,11 +139,17 @@
 
 `HIDE_ENCHANTS` / `HIDE_ATTRIBUTES` / `HIDE_UNBREAKABLE` / `HIDE_DESTROYS` / `HIDE_PLACED_ON` / `HIDE_ADDITIONAL_TOOLTIP` / `HIDE_DYE` / `HIDE_ARMOR_TRIM` / `HIDE_STORED_ENCHANTS` / `HIDE_ITEM_SPECIFICS`
 
-### 事件原因值域（`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`）
+### 伤害类型（`entityDamage.cause`）
 
-- 规范推荐值：**R1 注册键**（伤害类型键如 `minecraft:fall`、`minecraft:player_attack`；传送原因/回血原因同理由运行时映射为命名空间键）。
-- 旧版 R5 大写枚举名（如 `FALL`、`PLAYER`）**仅可作为兼容输入**，规范不再维护其完整清单，插件不应依赖。
-- 无法判定伤害类型时使用 `minecraft:generic`（或该版本等价的通用类型键）。
+- R1 伤害类型键（如 `minecraft:fall`、`minecraft:player_attack`）；无法判定时使用 `minecraft:generic`。
+- 旧版 R5 大写枚举名（如 `FALL`）**仅可作为兼容输入**，规范不再维护其完整清单。
+
+### 传送原因 / 回血原因（`playerTeleport.cause` / `entityRegainHealth.reason`）
+
+- R5 大写规范化枚举：
+  - `playerTeleport.cause`：`PLUGIN` / `COMMAND` / `NETHER_PORTAL` / `END_PORTAL` / `ENDER_PEARL` / `CHORUS_FRUIT` / `UNKNOWN`
+  - `entityRegainHealth.reason`：`MAGIC` / `REGEN` / `SATIATED` / `EATING` / `ENDER_PEARL` / `WITHER`
+- 平台可以返回额外的近似值（如 `CUSTOM`）；插件应对未知值做容错。
 
 ---
 
@@ -247,7 +254,7 @@ R4 原版翻译键，小写点分（如 `death.attack.lava`、`item.minecraft.di
 
 1. **游戏规则（R3）不再固定为 camelCase**：它是版本相关值域，降为**标准档**；26.x 部分规则改名（如 `doDaylightCycle` → `advanceTime`），入参必须兼容旧别名。
 2. **音效**改为明确的 R1 注册键（`minecraft:block.note_block.pling`），不再把 Paper `Sound` 枚举名当作规范值。
-3. **`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`** 推荐使用 R1 键；旧 R5 大写枚举清单不再维护（仅保留为兼容输入）。
+3. **`entityDamage.cause`** 改为 R1 伤害类型键；`playerTeleport.cause` / `entityRegainHealth.reason` 保持 R5 规范化枚举（平台可给 `CUSTOM` 等近似值）；旧 R5 伤害枚举清单不再维护（仅保留为兼容输入）。
 4. **`inventoryType`（规范化容器枚举）、环境、游戏模式、难度、颜色名**明确为**核心**固定枚举；计分板/BossBar/ItemFlag/交互动作等为**标准**固定枚举；`world.getWorldType`、`playerResourcePackStatus.status`、`ClickType` 为**扩展**枚举。
 5. **方块状态完整键清单**不再写死在规范里（版本相关的无底洞）；改为「常用键值规范 + 运行时/游戏版本为准」。
 6. 伤害类型无法判定时由 `UNKNOWN` 改为 `minecraft:generic`（保持 R1 格式）。

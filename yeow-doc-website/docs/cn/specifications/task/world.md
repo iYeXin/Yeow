@@ -55,6 +55,8 @@
 | `world.getSpawnLocation` | `{ "world": "<name>" }` | `{ "x": <double>, "y": <double>, "z": <double>, "yaw": <double>, "pitch": <double> }` |
 | `world.setSpawnLocation` | `{ "world": "<name>", "x": <int>, "y": <int>, "z": <int> }` | `true` |
 
+> 原版世界出生点不保存朝向：`yaw` / `pitch` 固定为 0（平台可用的默认值，插件不应依赖其非零）；`setSpawnLocation` 只接受坐标。
+
 ### 游戏规则
 
 | 任务 | 请求 | 返回 |

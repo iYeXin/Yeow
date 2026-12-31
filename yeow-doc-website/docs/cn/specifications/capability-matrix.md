@@ -28,7 +28,7 @@
 | `player.get` | 核心 | ✅ | ✅ | ✅ |
 | `player.getAll` | 核心 | ✅ | ✅ | ✅ |
 | `player.getAllowFlight` | 标准 | ✅ | ✅ | ✅ |
-| `player.getBedLocation` | 标准 | ✅ | ✅ | ≈ |
+| `player.getBedLocation` | 标准 | ✅ | ✅ | ✅ |
 | `player.getDisplayName` | 核心 | ✅ | ✅ | ✅ |
 | `player.getExp` | 核心 | ✅ | ✅ | ✅ |
 | `player.getFlying` | 扩展 | ⬜ | ⬜ | ✅ |
@@ -98,7 +98,7 @@
 | `world.getPlayers` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSeed` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSkyLightLevel` | 核心 | ✅ | ✅ | ✅ |
-| `world.getSpawnLocation` | 核心 | ✅ | ✅ | ≈ |
+| `world.getSpawnLocation` | 核心 | ✅ | ✅ | ✅ |
 | `world.getStorm` | 核心 | ✅ | ✅ | ✅ |
 | `world.getThundering` | 核心 | ✅ | ✅ | ✅ |
 | `world.getTime` | 核心 | ✅ | ✅ | ✅ |
@@ -115,7 +115,7 @@
 | `world.setBorderWarning` | 标准 | ✅ | ✅ | ✅ |
 | `world.setDifficulty` | 核心 | ✅ | ✅ | ✅ |
 | `world.setGameRule` | 标准 | ✅ | ✅ | ≈ |
-| `world.setSpawnLocation` | 核心 | ✅ | ✅ | ≈ |
+| `world.setSpawnLocation` | 核心 | ✅ | ✅ | ✅ |
 | `world.setStorm` | 核心 | ✅ | ✅ | ✅ |
 | `world.setThundering` | 核心 | ✅ | ✅ | ✅ |
 | `world.setTime` | 核心 | ✅ | ✅ | ✅ |
@@ -128,7 +128,7 @@
 | `world.unloadChunk` | 标准 | ✅ | ✅ | ✅ |
 | `entity.addPotionEffect` | 标准 | ✅ | ✅ | ✅ |
 | `entity.clearPotionEffects` | 标准 | ✅ | ✅ | ✅ |
-| `entity.damage` | 核心 | ✅ | ✅ | ≈ |
+| `entity.damage` | 核心 | ✅ | ✅ | ✅ |
 | `entity.get` | 核心 | ✅ | ✅ | ✅ |
 | `entity.getActivePotionEffects` | 标准 | ✅ | ✅ | ✅ |
 | `entity.getBoundingBox` | 标准 | ✅ | ✅ | ✅ |
@@ -254,12 +254,12 @@
 
 | 事件 | 档位 | Paper | Folia | NeoForge |
 | --- | --- | --- | --- | --- |
-| `playerJoin` | 核心 | ✅ | ✅ | ≈ |
-| `playerQuit` | 核心 | ✅ | ✅ | ≈ |
-| `playerChat` | 核心 | ≈ | ≈ | ≈ |
+| `playerJoin` | 核心 | ✅ | ✅ | ✅ |
+| `playerQuit` | 核心 | ✅ | ✅ | ✅ |
+| `playerChat` | 核心 | ✅ | ✅ | ✅ |
 | `playerCommand` | 核心 | ✅ | ✅ | ✅ |
-| `playerDeath` | 核心 | ✅ | ✅ | ≈ |
-| `playerRespawn` | 核心 | ✅ | ✅ | ≈ |
+| `playerDeath` | 核心 | ✅ | ✅ | ✅ |
+| `playerRespawn` | 核心 | ✅ | ✅ | ✅ |
 | `playerTeleport` | 核心 | ✅ | ✅ | ✅ |
 | `playerItemConsume` | 核心 | ✅ | ✅ | ✅ |
 | `playerDropItem` | 核心 | ✅ | ✅ | ✅ |
@@ -267,7 +267,7 @@
 | `playerExpChange` | 核心 | ✅ | ✅ | ✅ |
 | `playerLevelChange` | 核心 | ✅ | ✅ | ✅ |
 | `playerGameModeChange` | 核心 | ✅ | ✅ | ✅ |
-| `entityDamage` | 核心 | ✅ | ✅ | ≈ |
+| `entityDamage` | 核心 | ✅ | ✅ | ✅ |
 | `entityDeath` | 核心 | ✅ | ✅ | ✅ |
 | `entityRegainHealth` | 核心 | ✅ | ✅ | ✅ |
 | `entityTarget` | 核心 | ✅ | ✅ | ✅ |

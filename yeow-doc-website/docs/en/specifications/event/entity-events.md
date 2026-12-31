@@ -4,14 +4,18 @@
 > **Tiers**: Core — `entityDamage`, `entityDeath`, `entityRegainHealth`, `entityTarget`; Standard — `entitySpawn`, `entityExplode`, `projectileHit`; Extension — `projectileLaunch`
 <!-- spec-tiers:end -->
 
+> **Field tiers**: fields marked "standard field" are not part of the event's Core contract (Core runtimes may treat them as read-only, return an empty string, or provide an approximation); unmarked fields belong to the event's tier contract.
+
 ## `entityDamage`
 
 | Field        | Type          | Description |
 |--------------|---------------|-------------|
 | `entity`     | string (UUID) | The damaged entity |
-| `damage`     | number        | The damage amount (**writable**: `mods.damage` overrides the damage amount) |
-| `cause`      | string        | The damage cause (`ENTITY_ATTACK`, `FALL`, `LAVA`, etc.) |
+| `damage`     | number        | The damage amount (**writable**: `mods.damage` overrides the damage amount; Bukkit-style raw damage) |
+| `cause`      | string        | The damage type (**standard field**; R1 key such as `minecraft:player_attack`, `minecraft:fall`; `minecraft:generic` when indeterminate) |
 | `entityType` | string        | The entity type (Minecraft registry key, e.g. `minecraft:zombie`) |
+
+> **Core contract**: `entity`, `damage` (writable) and cancellation (`cancelled`; a cancelled hit deals no damage); `cause` is a standard field.
 
 ## `entityDeath`
 
@@ -49,7 +53,7 @@
 |----------|---------------|-------------|
 | `entity` | string (UUID) | The entity that regained health |
 | `amount` | number        | The amount of health regained (**writable**: `mods.amount` overrides the regained amount) |
-| `reason` | string        | The reason for regaining health (`SATIATED`, `REGEN`, `EATING`, etc.) |
+| `reason` | string        | The reason for regaining health (**standard field**; normalized enum such as `SATIATED`, `REGEN`, `EATING`; platforms may return approximation values such as `CUSTOM`) |
 
 ## `entityTarget`
 

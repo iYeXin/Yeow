@@ -31,7 +31,7 @@ import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerExpChangeEvent;
@@ -155,7 +155,7 @@ public class FoliaEventBridge implements Listener {
         switch (et) {
             case "playerJoin" -> pm.registerEvent(PlayerJoinEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerJoin", (Event) e), runtime);
             case "playerQuit" -> pm.registerEvent(PlayerQuitEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerQuit", (Event) e), runtime);
-            case "playerChat" -> pm.registerEvent(AsyncPlayerChatEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerChat", (Event) e), runtime);
+            case "playerChat" -> pm.registerEvent(AsyncChatEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerChat", (Event) e), runtime);
             case "playerMove" -> pm.registerEvent(PlayerMoveEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerMove", (Event) e), runtime);
             case "playerCommand" -> pm.registerEvent(PlayerCommandPreprocessEvent.class, inst, EventPriority.NORMAL, (l, e) -> dispatch("playerCommand", (Event) e), runtime);
             // PlayerDeathEvent 继承 EntityDeathEvent——此 Folia build 的事件分发会向父类型注册的
@@ -251,10 +251,11 @@ public class FoliaEventBridge implements Listener {
         if (!hasIntercept && !hasWatch) return;
         var target = routeTarget(ev);
         if (target == null && !"serverPing".equals(et) && !"serverCommand".equals(et)) return;
-        // **异步事件**（Netty / 聊天线程）：与 Paper「先跳到主线程再派发」同理——Folia 无主线程，
-        // 改为跳到**目标所在 region** 再派发。否则自旋泵运行在非 tick 线程上：同步 handler 内的
-        // 同步游戏调用无法内联执行（只能投递，而事件回调又在等 handler 完成 → 互等到超时）。
-        if (ev.isAsynchronous() && !TargetKey.ownedHere(target)
+        // **异步事件**（Netty / 聊天线程）：普通异步事件先跳到**目标所在 region** 再派发（Folia 无主线程）。
+        // playerChat 例外：必须**在原线程同步派发**（dispatchLocal 的 SpinPump 会就地排空本事件插件的任务），
+        // 否则 hop 是异步的，callEvent 立即返回 → 广播/取消先于插件回写生效（改写与 cancelled 失效）。
+        // 这与 Paper 侧「聊天事件不 hop、同步完成 dispatch」是同一语义。
+        if (ev.isAsynchronous() && !"playerChat".equals(et) && !TargetKey.ownedHere(target)
                 && scheduleOnTarget(target, () -> dispatchLocal(et, ev, target))) {
             return;
         }
@@ -272,7 +273,7 @@ public class FoliaEventBridge implements Listener {
             // EntitySpawnEvent；BlockSpreadEvent extends BlockFormEvent extends BlockGrowEvent）
             if (ev instanceof PlayerJoinEvent e) return "uuid:" + e.getPlayer().getUniqueId();
             else if (ev instanceof PlayerQuitEvent e) return "uuid:" + e.getPlayer().getUniqueId();
-            else if (ev instanceof AsyncPlayerChatEvent e) return "uuid:" + e.getPlayer().getUniqueId();
+            else if (ev instanceof AsyncChatEvent e) return "uuid:" + e.getPlayer().getUniqueId();
             else if (ev instanceof PlayerTeleportEvent e) return "uuid:" + e.getPlayer().getUniqueId();
             else if (ev instanceof PlayerMoveEvent e) return "uuid:" + e.getPlayer().getUniqueId();
             else if (ev instanceof PlayerCommandPreprocessEvent e) return "uuid:" + e.getPlayer().getUniqueId();
@@ -447,10 +448,9 @@ public class FoliaEventBridge implements Listener {
             e.setJoinMessage(str(m.get("joinMessage")));
         if (m.containsKey("quitMessage") && ev instanceof PlayerQuitEvent e)
             e.setQuitMessage(str(m.get("quitMessage")));
-        if (m.containsKey("message") && ev instanceof AsyncPlayerChatEvent e)
-            e.setMessage(str(m.get("message")));
-        if (m.containsKey("format") && ev instanceof AsyncPlayerChatEvent e)
-            e.setFormat(str(m.get("format")));
+        if (m.containsKey("message") && ev instanceof AsyncChatEvent e)
+            e.message(net.kyori.adventure.text.Component.text(str(m.get("message"))));
+        // message 回写见上（AsyncChatEvent.message(Component)，字面文本）；format 字段已废弃
         if (m.containsKey("message") && ev instanceof PlayerCommandPreprocessEvent e)
             e.setMessage(str(m.get("message")));
         // playerTeleport 继承 PlayerMoveEvent——同一分支覆盖两事件的 `to`（from/cause 只读）
@@ -584,7 +584,7 @@ public class FoliaEventBridge implements Listener {
         switch (et) {
             case "playerJoin" -> { var e = (PlayerJoinEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("joinMessage", e.getJoinMessage()); }
             case "playerQuit" -> { var e = (PlayerQuitEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("quitMessage", e.getQuitMessage()); }
-            case "playerChat" -> { var e = (AsyncPlayerChatEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("message", e.getMessage()); m.put("format", e.getFormat()); }
+            case "playerChat" -> { var e = (AsyncChatEvent) ev; m.put("player", e.getPlayer().getUniqueId().toString()); m.put("message", PLAIN.serialize(e.message())); }
             case "playerMove" -> {
                 var e = (PlayerMoveEvent) ev;
                 m.put("player", e.getPlayer().getUniqueId().toString());
@@ -706,7 +706,7 @@ public class FoliaEventBridge implements Listener {
                 var e = (EntityDamageEvent) ev;
                 m.put("entity", e.getEntity().getUniqueId().toString());
                 m.put("damage", e.getDamage());
-                m.put("cause", e.getCause().name());
+                m.put("cause", e.getDamageSource() != null ? e.getDamageSource().getDamageType().getKey().toString() : "minecraft:generic");
                 m.put("entityType", e.getEntityType().getKey().toString());
             }
             case "entitySpawn" -> {

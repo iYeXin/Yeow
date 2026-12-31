@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-31
+
+> 核心规范缺口修复 + Core 一致性套件 + 插件开发者兼容性文档。
+
+- **核心事件修复**：`playerChat` 在 Paper/Folia 改用 `AsyncChatEvent` 并同步派发（`message` 改写、`cancelled` 取消生效，`format` 废弃）；NeoForge `entityDamage` 改用 `LivingIncomingDamageEvent`（真取消），`cause`/`deathType` 统一 R1 伤害类型键；值域与事件页补充字段级档位与出生点 `yaw/pitch` 说明。
+- **Core 一致性套件**：`node tests/run.mjs core`（默认 Paper，`--platform=folia|neoforge` 可切换；只跑 Core 档），接入 CI；Paper 24/24、Folia 24/24 通过；`full` Paper 158 通过 / 1 失败（既有 `client-sneak-event`）。
+- **插件开发者文档**：新增 [跨平台兼容与三档规范](https://cn.yexin.wiki/yeow/v1/api/compatibility)（cn/en，含按模块档位速查）；`api/text.md` 增加三档与降级表；`v1-pre` 更新已落地/剩余规划。详见仓库根 `changelog.md`。
 ## 2026-12-18
 
 > 规范三档化开端：新增「三档规范」定义页（Core/Standard/Extension）；重修值域附录（去 Paper 枚举、游戏规则版本化、方块状态清单收敛、值域分档）。
@@ -15,6 +22,7 @@
 - **能力矩阵**：新增 [能力矩阵](https://cn.yexin.wiki/yeow/v1/specifications/capability-matrix)（Paper/Folia/NeoForge × 档位，由实现生成）；`consistency` 同时校验其生成物。
 
 - **运行时能力与错误语义**：`getEnv()` 新增 `spec.level` 与 `capabilities.tasks/events`，新增 `supports('task:…')` / `supports('event:…')`（旧运行时 Core-only 兜底）；任务错误对象新增 `code`（`not-implemented` 等），未实现统一为 `Not implemented: <type>`。详见仓库根 `changelog.md`。
+
 ## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0（破坏性）：事件注册重塑为 `event.on`（默认，运行时等待处理）/ `event.manual`（异步决定后归还）/ `event.subscribe`（只读、完全不阻塞）；`eventWatch`、`eventIntercept` 移除；新增 `event`/`command` 命名空间；`Material`/`Gzip` 改小驼峰；命令补全标志改 `manualComplete`。详见仓库根 `changelog.md`。

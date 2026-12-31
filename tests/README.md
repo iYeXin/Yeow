@@ -7,8 +7,11 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | `quickjs` | 否 | QuickJS 桥测试组件 + runtime 单元测试（Maven） | 秒级 |
 | `full` | 是（真实 Paper） | 加载测试插件、假客户端协同、断言与基准 | 十几秒～一分钟 |
 | `full-folia` | 是（真实 Folia） | 同上，切换 Folia 适配器 | 同上（首跑需下载/补丁 Folia） |
+| `core` | 是（默认 Paper） | **核心规范一致性套件**：只跑 Core 档（`--suite=env,core`），新平台接入的最小验收面；`--platform=folia|neoforge` 可切换平台 | 十几秒～一分钟 |
 
 > `simple` 是 `quickjs` 的旧名（2026-09-25 更名）；传入旧名会提示改名。
+>
+> **`core` 档**：只使用核心规范（Core）任务/事件/文本子集，不依赖标准/扩展条目（不计入基准与重载探针）。新平台通过 `node tests/run.mjs core` 即可宣告核心一致性；核心档定义见 `yeow-doc-website/docs/cn/specifications/tiers.md`，全量核心清单见 `yeow-doc-website/docs/cn/specifications/core.md`。
 
 ## 前置
 
@@ -255,12 +258,12 @@ node tests/run.mjs full --server-log --timeout=300
 
 **平台差异（断言口径，无"降级=通过"豁免）**：
 
-- **Paper**：legacy `AsyncPlayerChatEvent` 为**只读观测**——事件会触发且载荷正确，但 `setMessage` / `cancelled`
-  不影响广播（聊天由 Adventure 管线驱动）。聊天协同只断言"事件到达"与"广播可达"。
-- **Folia**：与 Paper 使用**同一批事件类**（`playerChat` → `AsyncPlayerChatEvent`）；无全局 TPS，
-  `server` 断言的 TPS 记为 `n/a`、方块基准的 TPS 段落记为 `unavailable`（能力缺失写在断言 info 里，
-  不改变通过/失败判定）。未知任务类型的错误文案在 Folia 为 `Not implemented on folia: …`
-  （Paper 为 `Unknown: …`），断言两者都接受。
+- **Paper**：`playerChat` 桥接 Adventure 的 `AsyncChatEvent`（核心合同）：事件在触发线程上**同步派发**，
+  `message` 改写与 `cancelled` 取消均生效；专用 `core` 套件（`--suite=core`）断言「改写后广播」与「取消后不广播」，
+  `interact` 套件只保留「事件到达 + 广播可达」的回归。
+- **Folia**：与 Paper 使用**同一批事件类**（`playerChat` → `AsyncChatEvent`，除 `playerChat` 外在目标 region 派发）；
+  无全局 TPS，`server` 断言的 TPS 记为 `n/a`、方块基准的 TPS 段落记为 `unavailable`（能力缺失写在断言 info 里，
+  不改变通过/失败判定）。未实现任务统一为 `Not implemented: <type>`（错误对象 `code: not-implemented`）。
 - **Folia 上方块基准默认关闭**（`--block-bench` 可强制）：长同步写方块循环期间，世界为**同一插件**
   派发事件（如爆炸残留的下落方块触发 `entitySpawn`）会造成**双向互等**——JS 线程阻塞在 `setBlockSync`
   等区域线程执行，而区域线程正在 `SpinPump` 里等 JS 线程处理该事件，直到 5s 事件超时并触发 Folia
@@ -270,8 +273,8 @@ node tests/run.mjs full --server-log --timeout=300
 
   已被该原则修正的**真实缺陷**（全部由本套件发现、已修复并有断言守护）：
 
-  1. **Folia `playerChat` 永不触发**：Folia 桥注册的是早已废弃的**同步** `PlayerChatEvent`
-     （Paper 侧注册 `AsyncPlayerChatEvent`），现代服务端不会派发前者。
+  1. **Folia `playerChat` 永不触发**：Folia 桥曾注册早已废弃的**同步** `PlayerChatEvent`，现代服务端不会派发它；
+     现在统一桥接 `AsyncChatEvent`（与 Paper 一致，可改写、可取消）。
   2. **方块 PDC 目标解析错误**：`BlockState` 本身**不是** `PersistentDataHolder`（只有 `TileState` 是），
      而 `World` **是**。Paper 侧实现从方块分支落空后落到 world 分支 → 方块 PDC 被静默写进**世界 PDC**
      （跨坐标共享、读回假值）；Folia 侧则返回 `null`（静默失败）。现在两平台一致：tile entity
@@ -285,9 +288,10 @@ node tests/run.mjs full --server-log --timeout=300
      非 tick 线程上被拦截——异常还会中止调度泵，最终表现为
      `task dispatch timed out: player.setHealth`。现在一律**先查玩家表**（`Bukkit.getPlayer` 走并发
      玩家表，任意线程安全），并把 AsyncCatcher 异常按"无法在该上下文解析"降级处理。
-  5. **异步事件在 Folia 上没有"主线程"可跳**：Paper 会把 `AsyncPlayerChatEvent` 跳到主线程再派发；
-     Folia 改为跳到**目标所在 region/实体调度器**再派发——否则自旋泵运行在聊天线程上，同步 handler
-     里的同步游戏调用只能投递，而事件回调又在等 handler 完成，互等至超时。
+  5. **异步事件的同步派发**：除 `playerChat` 外的异步事件在 Folia 上跳到**目标所在 region/实体调度器**再派发；
+     `playerChat` 必须在触发线程上同步完成派发（Paper 与 Folia 相同）——否则 `callEvent` 先返回、广播先于
+     插件回写，`message` 改写与 `cancelled` 都不生效（事件观测器的同步游戏调用在非 tick 线程上仍不能内联执行，
+     但引擎侧 `SpinPump` 会在派发线程上排空本轮插件任务）。
   6. **套件侧教训**：测试插件的事件观测器一律用 **async handler**（本框架推荐写法）——高频事件
      （`playerMove`）配同步 handler 会让事件桥在区域线程上长时间自旋，饿死其他派发（表现为
      移动/点击断言偶发失败）。移动断言改为**插件侧 teleport 到确定坐标 + 轮询确认落地**，

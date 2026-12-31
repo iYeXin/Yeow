@@ -55,6 +55,8 @@ In all property task requests, `world` is the world name string. `value` is the 
 | `world.getSpawnLocation` | `{ "world": "<name>" }` | `{ "x": <double>, "y": <double>, "z": <double>, "yaw": <double>, "pitch": <double> }` |
 | `world.setSpawnLocation` | `{ "world": "<name>", "x": <int>, "y": <int>, "z": <int> }` | `true` |
 
+> The vanilla world spawn stores no facing: `yaw` / `pitch` are 0 (the platform's available default; plugins must not rely on non-zero values). `setSpawnLocation` accepts coordinates only.
+
 ### Game Rules
 
 | Task | Request | Returns |

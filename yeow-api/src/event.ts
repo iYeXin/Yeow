@@ -25,7 +25,11 @@ export interface PlayerQuitEvent {
 export interface PlayerChatEvent {
   readonly player: Player;
   message: string;
-  format: string;
+  /**
+   * @deprecated 已废弃字段：Paper/Folia 桥接 `AsyncChatEvent` 后不再提供，写入被忽略。
+   * 仍保留为可选字段以兼容旧插件代码。
+   */
+  format?: string;
   cancelled?: boolean;
 }
 export interface PlayerMoveEvent {

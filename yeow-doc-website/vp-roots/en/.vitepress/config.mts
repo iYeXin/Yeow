@@ -58,6 +58,7 @@ export default defineConfig({
                 text: 'API Reference',
                 items: [
                     { text: 'API Index', link: '/api/' },
+                    { text: 'Cross-Platform Compatibility & Tiers', link: '/api/compatibility' },
                     {
                         text: 'Player & Server',
                         collapsed: true,

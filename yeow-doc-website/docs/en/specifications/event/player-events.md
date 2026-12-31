@@ -4,19 +4,21 @@
 > **Tiers**: Core — `playerJoin`, `playerQuit`, `playerChat`, `playerCommand`, `playerDeath`, `playerRespawn`, `playerTeleport`, `playerItemConsume`, `playerDropItem`, `playerPickupItem`, `playerExpChange`, `playerLevelChange`, `playerGameModeChange`; Standard — `playerAdvancementDone`, `playerMove`, `playerInteract`, `playerToggleSneak`, `playerToggleFlight`, `foodLevelChange`, `playerBucketFill`, `playerBucketEmpty`
 <!-- spec-tiers:end -->
 
+> **Field tiers**: fields marked "standard field" are not part of the event's Core contract (Core runtimes may treat them as read-only, return an empty string, or provide an approximation); unmarked fields belong to the event's tier contract.
+
 ## `playerJoin`
 
 | Field          | Type          | Description                                        |
 |----------------|---------------|----------------------------------------------------|
 | `player`       | string (UUID) | The joined player                                  |
-| `joinMessage`  | string        | The join message (**writable**: `mods.joinMessage`) |
+| `joinMessage`  | string        | The join message (**standard field**; writable: `mods.joinMessage`) |
 
 ## `playerQuit`
 
 | Field          | Type          | Description                                        |
 |----------------|---------------|----------------------------------------------------|
 | `player`       | string (UUID) | The player who quit                                |
-| `quitMessage`  | string        | The quit message (**writable**: `mods.quitMessage`) |
+| `quitMessage`  | string        | The quit message (**standard field**; writable: `mods.quitMessage`) |
 
 ## `playerChat`
 
@@ -24,7 +26,9 @@
 |-----------|---------------|-----------------------------------------------|
 | `player`  | string (UUID) | The player who sent the message               |
 | `message` | string        | The message content (**writable**: `mods.message`) |
-| `format`  | string        | The message format (**writable**: `mods.format`) |
+
+> **Core contract**: `player`, `message` (writable) and cancellation (`cancelled`; a cancelled message is not broadcast).
+> The `format` field is deprecated: it is no longer included in the payload and writes are ignored (Paper/Folia bridge `AsyncChatEvent`, which has no writable format string).
 
 ## `playerMove`
 
@@ -59,6 +63,8 @@
 | `deathType`     | string                                                   | The damage type registry key, e.g. `minecraft:lava` (see value ranges in appendix R1) |
 
 > Plugins can directly forward `deathMessage` to a message-sending API (`broadcast`, `player.sendMessage`, etc.) — the Message object is naturally compatible.
+>
+> **Field tiers**: `deathMessage` `key`/`args` expansion and `mods.deathMessage` writes are **standard fields**; the Core contract only guarantees a read-only `{text}` plain-text fallback. `deathType` is a Core field (R1 damage type key).
 
 ## `playerRespawn`
 
@@ -67,6 +73,8 @@
 | `player`           | string (UUID) | The respawning player |
 | `respawnLocation`  | Location      | The respawn location (**writable**: `mods.respawnLocation` is `{x,y,z,yaw?,pitch?,world?}`) |
 
+> **Field tiers**: writing `respawnLocation` is a **standard field**; the Core contract only guarantees it is readable.
+
 ## `playerTeleport`
 
 | Field    | Type          | Description |
@@ -74,7 +82,7 @@
 | `player` | string (UUID) | The teleported player |
 | `from`   | Location      | The teleport start position (read-only) |
 | `to`     | Location      | The teleport target position (**writable**: `mods.to`, same as `playerMove`) |
-| `cause`  | string        | The teleport cause (`PLUGIN`, `COMMAND`, `SPECTATE`, etc.) (read-only) |
+| `cause`  | string        | The teleport cause (**standard field**, read-only; `PLUGIN`, `COMMAND`, `NETHER_PORTAL`, etc.) |
 
 ## `playerItemConsume`
 

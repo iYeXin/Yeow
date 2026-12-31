@@ -25,7 +25,7 @@ Paper 系事件触发
         handler(e, complete) → 用户调用 complete(mods)
   → Scheduler → Tasks.execute('event.complete')
   → SyncCallbackHelper.complete(cbId, mods)
-  → applyMods(): 应用回写字段（cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing 的 motd 等——完整清单见 api/event.md 事件回写）
+  → applyMods(): 应用回写字段（cancelled / joinMessage / quitMessage / message / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing 的 motd 等——完整清单见 api/event.md 事件回写）
 ```
 
 ## 三种注册方式
@@ -64,12 +64,11 @@ Paper 系事件触发
 - `from`/`to`/`respawnLocation` → `Location` 对象
 - 全部字段经 getter/setter 包装——handler **直接赋值**（`e.deathMessage = ...` 等）即记录为回写 mods（与返回值合并，直接赋值优先）；`cancelled` 仅可取消事件暴露
 
-> [!WARNING]
-> **`playerChat` 的回写在 Paper 1.21.4 上无效**：该事件桥接到 Bukkit 的 legacy `AsyncPlayerChatEvent`，
-> 而聊天广播由 Adventure（`AsyncChatEvent`）管线驱动——事件会正常触发且载荷正确，但
-> **`e.message = …` / `return { message }` / `e.cancelled = true` 都不影响实际广播**。
-> 需要在聊天链路上生效的改写请使用命令/`player.sendMessage` 等替代手段（该限制已固化在 e2e 断言口径中，
-> 见 [tests/README.md](https://github.com/iYeXin/Yeow/blob/main/tests/README.md)）。
+> [!NOTE]
+> **`playerChat` 的可写字段与取消**：Paper/Folia 桥接 Adventure 的 `AsyncChatEvent`，NeoForge 桥接 `ServerChatEvent`——
+> **`e.message = …` / `return { message }` / `e.cancelled = true` 都会生效**（核心合同）。`format` 字段已废弃：
+> 不再出现在载荷中、写入被忽略（旧版 legacy `AsyncPlayerChatEvent` 桥接已被替换）。
+> 这是核心规范的一部分；e2e 的 `playerChat` 断言口径同步更新。
 
 ## 事件处理器中的操作
 

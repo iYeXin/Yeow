@@ -24,6 +24,7 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
@@ -62,12 +63,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 // LIMITATION(26.1): playerMove/playerToggleSneak/playerToggleFlight/foodLevelChange 没有独立事件，用 PlayerTickEvent 状态对比（可能漏掉同一 tick 内的往返）。
 // LIMITATION(26.1): joinMessage/quitMessage 在 26.1 的 join/quit 事件里不存在，载荷保持空串、不可回写。
-// LIMITATION(26.1): entityDamage 的 cancelled 用"伤害归零"近似（Pre 事件不可取消）。
 // LIMITATION(26.1): entityExplode 的 cancelled 用"清空受影响方块"近似（Detonate 不可取消）。
 // LIMITATION(26.1): inventoryOpen 的 cancelled 用"立即关闭容器"近似（Open 不可取消）。
 // LIMITATION(26.1): playerInteract 的 cancelled 只在 Left/RightClickBlock 等子类生效（基类没有 setCanceled）。
 // LIMITATION(26.1): entitySpawn 用 EntityJoinLevelEvent（区块重载/跨维度也会触发，可能重复）。
-// LIMITATION(26.1): entityDamage.cause 用 DamageSource.getMsgId()（与 Bukkit 的 DamageCause 枚举命名不同）。
 // LIMITATION(26.1): playerDeath.deathMessage 只给 {text}（26.1 的死亡消息是可翻译组件，未展开 key/args）。
 // LIMITATION(26.1): blockGrow 用 BlockGrowFeatureEvent（只覆盖 feature 生长，不覆盖所有方块生长）。
 // LIMITATION(26.1): 无上游事件的 6 个键：blockFade/blockSpread/blockExplode/serverPing/projectileLaunch/playerResourcePackStatus（订阅时告警，需要 mixin）；inventoryClick 仅对自定义 Inventory 生效。
@@ -107,9 +106,10 @@ final class V26Events implements EventAdapter {
             case "playerChat" -> NeoForge.EVENT_BUS.addListener((ServerChatEvent e) -> {
                 var d = playerPayload(e.getPlayer());
                 d.put("message", e.getMessage() != null ? e.getMessage().getString() : e.getRawText());
-                d.put("format", "<%1$s> %2$s");
                 sink.dispatch("playerChat", d, true, mods -> {
                     if (mods.get("message") instanceof String s) e.setMessage(Component.literal(s));
+                    // ServerChatEvent 实现 ICancellableEvent：取消为真取消（不广播、不进入聊天管线）
+                    if (Boolean.TRUE.equals(mods.get("cancelled"))) e.setCanceled(true);
                 });
             });
             case "playerCommand" -> NeoForge.EVENT_BUS.addListener((CommandEvent e) -> {
@@ -138,7 +138,7 @@ final class V26Events implements EventAdapter {
                 var msg = p.getCombatTracker().getDeathMessage().getString();
                 d.put("deathMessage", Map.of("text", msg));
                 DamageSource src = e.getSource();
-                d.put("deathType", src != null ? src.getMsgId() : "minecraft:generic");
+                d.put("deathType", damageTypeKey(src));
                 sink.dispatch("playerDeath", d, false, null);
             });
             case "playerRespawn" -> NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
@@ -254,15 +254,15 @@ final class V26Events implements EventAdapter {
             });
 
             // ── 实体 ────────────────────────────────────────────────
-            case "entityDamage" -> NeoForge.EVENT_BUS.addListener((LivingDamageEvent.Pre e) -> {
+            case "entityDamage" -> NeoForge.EVENT_BUS.addListener((LivingIncomingDamageEvent e) -> {
                 var d = entityPayload(e.getEntity());
-                d.put("damage", (double) e.getNewDamage());
+                d.put("damage", (double) e.getAmount());
                 DamageSource src = e.getSource();
-                d.put("cause", src != null ? src.getMsgId() : "minecraft:generic");
+                d.put("cause", damageTypeKey(src));
                 sink.dispatch("entityDamage", d, true, mods -> {
-                    if (mods.get("damage") instanceof Number n) e.setNewDamage(n.floatValue());
-                    // Pre 事件不可取消：mods.cancelled 用"伤害归零"近似（与 Bukkit 的取消等价）
-                    if (Boolean.TRUE.equals(mods.get("cancelled"))) e.setNewDamage(0f);
+                    if (mods.get("damage") instanceof Number n) e.setAmount(n.floatValue());
+                    // LivingIncomingDamageEvent 实现 ICancellableEvent：取消为真取消（本次伤害不结算）
+                    if (Boolean.TRUE.equals(mods.get("cancelled"))) e.setCanceled(true);
                 });
             });
             case "entityDeath" -> NeoForge.EVENT_BUS.addListener((LivingDeathEvent e) -> {
@@ -542,6 +542,16 @@ final class V26Events implements EventAdapter {
         return src.getServer().getCommands().getDispatcher().parse(cmd, src);
     }
 
+    /** 伤害类型 → 规范 R1 注册键（如 minecraft:player_attack）；无法解析时退回 getMsgId 并补命名空间。 */
+    private static String damageTypeKey(DamageSource src) {
+        if (src == null) return "minecraft:generic";
+        try {
+            return src.typeHolder().unwrapKey().map(k -> k.identifier().toString()).orElse("minecraft:generic");
+        } catch (Exception ignored) {}
+        var id = src.getMsgId();
+        if (id == null || id.isEmpty()) return "minecraft:generic";
+        return id.indexOf(':') >= 0 ? id : "minecraft:" + id;
+    }
     /** 供版本层诊断用：已注册类型。 */
     Set<String> registered() { return Set.copyOf(registered); }
 

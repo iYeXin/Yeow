@@ -15,6 +15,7 @@ import org.bukkit.event.server.ServerListPingEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.CachedServerIcon;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import yeow.channel.SyncCallbackHelper;
 import yeow.profile.instrumentation.EventMetric;
 import yeow.profile.instrumentation.ProfileSink;
@@ -53,7 +54,7 @@ public class EventBridge implements Listener {
     static {
         EVENTS.put("playerJoin", PlayerJoinEvent.class);
         EVENTS.put("playerQuit", PlayerQuitEvent.class);
-        EVENTS.put("playerChat", AsyncPlayerChatEvent.class);
+        EVENTS.put("playerChat", AsyncChatEvent.class);
         EVENTS.put("playerMove", PlayerMoveEvent.class);
         EVENTS.put("playerInteract", PlayerInteractEvent.class);
         EVENTS.put("playerCommand", PlayerCommandPreprocessEvent.class);
@@ -137,13 +138,11 @@ public class EventBridge implements Listener {
                 }, runtime);
                 return;
             }
-            // AsyncPlayerChatEvent fires on a Netty thread - hop to the main thread before dispatching,
-            // because dispatch() runs the scheduler tick (Bukkit API must stay on the main thread).
-            // ServerListPingEvent 也在 Netty 线程触发，但**必须同步 dispatch（不 hop）**：
-            // Paper 的 ping 处理同步等待事件返回后才构建响应--hop 到主线程是异步的，
-            // callEvent 立即返回，响应在 dispatch 修改事件字段之前就已构建，mods（motd/icon 等）永远不生效。
-            // Netty 线程自旋等待期间不调 pump--event.complete 由主线程的正常 pump（runTaskTimer mainTickPump）执行。
-            var async = AsyncPlayerChatEvent.class.isAssignableFrom(c);
+            // AsyncChatEvent 可能在 Netty/聊天线程触发：**不 hop 到主线程**，必须在触发线程上
+            // 同步完成 dispatch（运行时等待插件 event.complete 并应用 mods）——Paper 在 callEvent
+            // 返回后立即继续广播/取消，hop 会让改写/取消晚于广播生效（EventBridge 的等待只在使用
+            // 主线程时排空调度器；非主线程由主线程 tick 自行处理插件任务，不会阻塞）。
+            // ServerListPingEvent 同样必须在原线程同步 dispatch（响应在 callEvent 返回后构建）。
             Bukkit.getPluginManager().registerEvent(c, this, EventPriority.NORMAL, (l, e) -> {
                 var ev = (Event) e;
                 // **兄弟事件守卫**：Bukkit 的 HandlerList 按"声明类"共享——`ProjectileLaunchEvent` /
@@ -152,12 +151,7 @@ public class EventBridge implements Listener {
                 //（反之亦然）。这类事件必须在入口按注册类型静默丢弃：否则每个刷怪/掉落物都会走一遍
                 // dispatch + 有效性告警。（playerTeleport/playerMove 同理：子类缺 HandlerList 时共享。）
                 if (!c.isInstance(ev)) return;
-                if (async && !Bukkit.isPrimaryThread()) {
-                    try { Bukkit.getScheduler().runTask(runtime, () -> dispatch(ev, et)); }
-                    catch (Exception ignored) { dispatch(ev, et); }
-                } else {
-                    dispatch(ev, et);
-                }
+                dispatch(ev, et);
             }, runtime);
         }
     }
@@ -459,10 +453,8 @@ public class EventBridge implements Listener {
             e.setJoinMessage(str(m.get("joinMessage")));
         if (m.containsKey("quitMessage") && ev instanceof PlayerQuitEvent e)
             e.setQuitMessage(str(m.get("quitMessage")));
-        if (m.containsKey("message") && ev instanceof AsyncPlayerChatEvent e)
-            e.setMessage(str(m.get("message")));
-        if (m.containsKey("format") && ev instanceof AsyncPlayerChatEvent e)
-            e.setFormat(str(m.get("format")));
+        if (m.containsKey("message") && ev instanceof AsyncChatEvent e)
+            e.message(net.kyori.adventure.text.Component.text(str(m.get("message"))));
         if (m.containsKey("message") && ev instanceof PlayerCommandPreprocessEvent e)
             e.setMessage(str(m.get("message")));
         // playerTeleport 继承 PlayerMoveEvent——同一分支覆盖两事件的 `to`（from/cause 只读）
@@ -595,7 +587,7 @@ public class EventBridge implements Listener {
         try { switch (type) {
             case "playerJoin":{ var e=(PlayerJoinEvent)ev; putP(m,e.getPlayer()); m.put("joinMessage",e.getJoinMessage()); break; }
             case "playerQuit":{ var e=(PlayerQuitEvent)ev; putP(m,e.getPlayer()); m.put("quitMessage",e.getQuitMessage()); break; }
-            case "playerChat":{ var e=(AsyncPlayerChatEvent)ev; putP(m,e.getPlayer()); m.put("message",e.getMessage()); m.put("format",e.getFormat()); break; }
+            case "playerChat":{ var e=(AsyncChatEvent)ev; putP(m,e.getPlayer()); m.put("message",PLAIN.serialize(e.message())); break; }
             case "playerMove":{ var e=(PlayerMoveEvent)ev; putP(m,e.getPlayer()); m.put("from",pos(e.getFrom())); m.put("to",pos(e.getTo())); break; }
             case "playerInteract":{ var e=(PlayerInteractEvent)ev; putP(m,e.getPlayer()); m.put("action",e.getAction().name());
                 m.put("material",e.getMaterial()!=null?e.getMaterial().getKey().toString():null);
@@ -628,7 +620,7 @@ public class EventBridge implements Listener {
             case "playerToggleFlight":{ var e=(PlayerToggleFlightEvent)ev; putP(m,e.getPlayer()); m.put("flying",e.isFlying()); break; }
             case "foodLevelChange":{ var e=(FoodLevelChangeEvent)ev; putP(m,(org.bukkit.entity.Player)e.getEntity()); m.put("oldFoodLevel",e.getEntity().getFoodLevel()); m.put("newFoodLevel",e.getFoodLevel()); break; }
             case "entityDamage":{ var e=(EntityDamageEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString()); m.put("damage",e.getDamage());
-                m.put("cause",e.getCause().name()); m.put("entityType",e.getEntityType().getKey().toString()); break; }
+                m.put("cause",e.getDamageSource()!=null?e.getDamageSource().getDamageType().getKey().toString():"minecraft:generic"); m.put("entityType",e.getEntityType().getKey().toString()); break; }
             case "entityDeath":{ var e=(EntityDeathEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString()); m.put("entityType",e.getEntityType().getKey().toString());
                 m.put("entityName",e.getEntity().getName()); break; }
             case "entitySpawn":{ var e=(EntitySpawnEvent)ev; m.put("entity",e.getEntity().getUniqueId().toString()); m.put("entityType",e.getEntityType().getKey().toString());

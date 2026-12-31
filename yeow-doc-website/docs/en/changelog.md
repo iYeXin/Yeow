@@ -4,6 +4,13 @@
 
 ---
 
+## 2026-12-31
+
+> Core spec gap fixes + Core conformance suite + plugin-developer compatibility docs.
+
+- **Core event fixes**: `playerChat` on Paper/Folia now bridges `AsyncChatEvent` and dispatches synchronously (message rewrite and cancel take effect; `format` deprecated); NeoForge `entityDamage` uses `LivingIncomingDamageEvent` (true cancellation); `cause`/`deathType` are R1 damage type keys; value domains and event pages document field tiers and spawn `yaw/pitch` behaviour.
+- **Core conformance suite**: `node tests/run.mjs core` (Paper by default, `--platform=folia|neoforge`; Core tier only), wired into CI; Paper 24/24 and Folia 24/24 pass; `full` Paper 158 passed / 1 failed (pre-existing `client-sneak-event`).
+- **Plugin-developer docs**: new [Cross-Platform Compatibility & Tiers](https://yexin.wiki/yeow/v1/api/compatibility) (cn/en with a generated per-module tier table); `api/text.md` gains the tier/degradation table; `v1-pre` updated with what landed vs what remains. See the repository root `changelog.md` for details.
 ## 2026-12-18
 
 > Start of the three-tier specification: new "Three-Tier Specification" page (Core/Standard/Extension); value appendix rewritten (no Paper enums, version-dependent game rules, block-state list removed, tiers split).
@@ -15,6 +22,7 @@
 - **Capability matrix**: new [Capability Matrix](https://yexin.wiki/yeow/v1/specifications/capability-matrix) (Paper/Folia/NeoForge × tier, generated from implementations); `consistency` also verifies the generated file.
 
 - **Runtime capabilities and error semantics**: `getEnv()` now exposes `spec.level` and `capabilities.tasks/events`, plus `supports('task:…')` / `supports('event:…')` (Core-only fallback on old runtimes); task error objects now carry `code` (`not-implemented`, etc.) and unimplemented tasks use `Not implemented: <type>`. See the repository root `changelog.md` for details.
+
 ## 2026-10-23 ~ 2026-10-24
 
 > 0.9.0 (breaking): event registration is reshaped into `event.on` (default, the runtime waits for the handler) / `event.manual` (release after an async decision) / `event.subscribe` (read-only, never blocking); `eventWatch` and `eventIntercept` are gone; new `event` / `command` namespaces; `Material` / `Gzip` become lowerCamelCase; the command completer flag is now `manualComplete`. See the repository `changelog.md` for details.

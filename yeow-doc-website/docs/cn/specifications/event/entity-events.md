@@ -4,14 +4,18 @@
 > **档位速查**：核心 — `entityDamage`、`entityDeath`、`entityRegainHealth`、`entityTarget`；标准 — `entitySpawn`、`entityExplode`、`projectileHit`；扩展 — `projectileLaunch`
 <!-- spec-tiers:end -->
 
+> **字段级档位**：标注「标准字段」的字段不属于该事件的核心合同（核心运行时可以只读、返回空串或近似值）；未标注字段属于该事件的档位合同。
+
 ## `entityDamage`
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `entity` | string (UUID) | 受伤的实体 |
-| `damage` | number | 伤害值（**可回写**：`mods.damage` 覆盖伤害值） |
-| `cause` | string | 伤害类型（`ENTITY_ATTACK`、`FALL`、`LAVA` 等） |
+| `damage` | number | 伤害值（**可回写**：`mods.damage` 覆盖伤害值；Bukkit 语义的 raw damage） |
+| `cause` | string | 伤害类型（**标准字段**；R1 注册键，如 `minecraft:player_attack`、`minecraft:fall`；无法判定时 `minecraft:generic`） |
 | `entityType` | string | 实体类型（minecraft 注册键，如 `minecraft:zombie`） |
+
+> **核心合同**：`entity`、`damage`（可回写）与取消（`cancelled`，取消后本次伤害不结算）；`cause` 为标准字段。
 
 ## `entityDeath`
 
@@ -49,7 +53,7 @@
 |------|------|------|
 | `entity` | string (UUID) | 回血的实体 |
 | `amount` | number | 回血量（**可回写**：`mods.amount` 覆盖回血量） |
-| `reason` | string | 回血原因（`SATIATED`、`REGEN`、`EATING` 等） |
+| `reason` | string | 回血原因（**标准字段**；`SATIATED`、`REGEN`、`EATING` 等规范化枚举；平台可能返回 `CUSTOM` 等近似值） |
 
 ## `entityTarget`
 

@@ -298,7 +298,7 @@ eventSubscribe('playerTeleport', async (e) => {
 | --- | --- |
 | **`world` 字段缺失** | 方块/爆炸类事件（`blockBreak`/`blockPlace`/`blockFade`/`blockGrow`/`blockSpread`/`blockExplode`/`blockIgnite`/`entityExplode`）补齐 `world`，嵌套 `block`/`hitBlock` 同步 |
 | **兄弟事件共享 HandlerList** | `ProjectileLaunchEvent`/`CreatureSpawnEvent`/`ItemSpawnEvent` 没有自有 `getHandlerList()`，整个 `EntitySpawnEvent` 家族共用一个（`PlayerTeleportEvent`/`PlayerMoveEvent` 同理）→ 监听器入口**按注册类型丢弃**并告警，消除串扰与无效派发 |
-| **聊天事件** | 统一使用 `AsyncPlayerChatEvent`（注册旧的 `PlayerChatEvent` 在 Folia 上永不触发） |
+| **聊天事件** | 统一使用 `AsyncChatEvent`（legacy `AsyncPlayerChatEvent` 不影响现代聊天管线；`message`/取消回写均生效） |
 | **异步事件派发** | 异步事件先跳到**目标 region / 实体调度器**再派发，语义与 Paper 的"跳主线程"对齐 |
 | **实体解析** | **并发玩家表优先**（`Bukkit.getPlayer`），再查实体表；`AsyncCatcher` 异常**降级**而非中止调度泵 |
 | **传送** | `player/entity.teleport` 统一走 `teleportAsync`（区域线程内同步传送会抛 `Must use teleportAsync`） |

@@ -53,9 +53,38 @@ export const INTERACTIONS = [
     },
   },
 
+  // ── 核心聊天语义（Core 合同）：message 改写生效、cancelled 取消广播 ─────────
+  {
+    id: 'core-chat-rewrite',
+    suite: 'core',
+    run: async ({ client, ack }) => {
+      const a = ack('coreChatRewrite', (d) => JSON.stringify(d).includes('E2E-CORE-REWRITTEN'), 5000, 'strict');
+      client.chat('E2E-CORE-REWRITE');
+      const probe = (x) => JSON.stringify(x).includes('E2E-CORE-REWRITTEN');
+      const p = (await client.waitFor(IN.systemChat, probe, 8000)) ?? (await client.waitFor(IN.playerChat, probe, 2000));
+      if (!p) throw new Error('rewritten chat message was not broadcast back to the client');
+      await a;
+      return `rewrite broadcast observed (${p.positionId ?? 'playerChat'})`;
+    },
+  },
+  {
+    id: 'core-chat-cancel',
+    suite: 'core',
+    run: async ({ client, ack, sleep }) => {
+      const a = ack('coreChatCancel', (d) => JSON.stringify(d).includes('E2E-CORE-CANCEL'), 5000, 'strict');
+      client.chat('E2E-CORE-CANCEL');
+      await a;
+      await sleep(1200);
+      const probe = (x) => JSON.stringify(x).includes('E2E-CORE-CANCEL');
+      const seen = [...client.seenOf(IN.systemChat), ...client.seenOf(IN.playerChat)].filter(probe);
+      if (seen.length) throw new Error('cancelled chat message was still broadcast to the client');
+      return 'cancel suppressed broadcast';
+    },
+  },
+
   // ── 聊天：客户端发消息 → 插件观测（服务端断言）→ 服务端广播 → 客户端收到 ──
-  // 注：Paper 1.21.4 的 legacy AsyncPlayerChatEvent 为**只读观测**（Adventure 管线），
-  // 故只断言广播可达，不断言改写/取消生效。
+  // 注：Paper/Folia 桥接 AsyncChatEvent、NeoForge 桥接 ServerChatEvent（可写/可取消，见 core 套件）；
+  // 本步骤只断言"广播可达"（标准套件层面的回归）。
   {
     id: 'chat-broadcast',
     suite: 'interact',
@@ -278,7 +307,7 @@ export const INTERACTIONS = [
  *   · `client-extra` 的挖掘前置（脚下石头随 join 设定）不受早先小步移动影响（dig 断言不依赖具体方块）；
  *   · `quit` 最后（断开 → playerQuit，插件在 finalize 断言）。
  */
-export const CLIENT_CASE_ORDER = ['interact', 'command', 'events', 'client-extra', 'quit'];
+export const CLIENT_CASE_ORDER = ['core', 'interact', 'command', 'events', 'client-extra', 'quit'];
 
 /** 某个客户端用例的全部步骤（保持声明顺序）。 */
 export function stepsForCase(caseId) {

@@ -25,7 +25,7 @@ Paper-based event triggered
         handler(e, complete) → user calls complete(mods)
   → Scheduler → Tasks.execute('event.complete')
   → SyncCallbackHelper.complete(cbId, mods)
-  → applyMods(): applies write-back fields (cancelled / joinMessage / quitMessage / message / format / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing motd, etc. — full list see api/event.md event write-back)
+  → applyMods(): applies write-back fields (cancelled / joinMessage / quitMessage / message / to / respawnLocation / deathMessage / newFoodLevel / damage / amount / target / clickedItem / cursorItem / serverPing motd, etc. — full list see api/event.md event write-back)
 ```
 
 ## The three registrations
@@ -66,12 +66,12 @@ All event fields are primitive types (string/number/boolean/object). On the JS s
 - `from`/`to`/`respawnLocation` → `Location` objects.
 - All fields are wrapped with getters/setters — handlers can **directly assign** (`e.deathMessage = ...`, etc.) and the assignment is recorded as a write-back mod (merged with the return value; direct assignment takes priority). `cancelled` can only cancel the event where it is exposed.
 
-> [!WARNING]
-> **`playerChat` write-backs have no effect on Paper 1.21.4**: this event bridges to Bukkit's legacy
-> `AsyncPlayerChatEvent`, while chat broadcast is driven by the Adventure (`AsyncChatEvent`) pipeline — the
-> event fires with a correct payload, but **`e.message = …` / `return { message }` / `e.cancelled = true` do not
-> affect the broadcast**. Use a command or `player.sendMessage` instead when the change must take effect.
-> This limitation is baked into the e2e assertion expectations (see `tests/README.md`).
+> [!NOTE]
+> **`playerChat` writable fields and cancellation**: Paper/Folia bridge Adventure's `AsyncChatEvent`, NeoForge bridges
+> `ServerChatEvent` — **`e.message = …` / `return { message }` / `e.cancelled = true` all take effect** (Core contract).
+> The `format` field is deprecated: it is no longer in the payload and writes are ignored (the legacy
+> `AsyncPlayerChatEvent` bridge has been replaced). This is part of the Core specification; the e2e `playerChat`
+> expectations are updated accordingly.
 
 ## Operations in Event Handlers
 

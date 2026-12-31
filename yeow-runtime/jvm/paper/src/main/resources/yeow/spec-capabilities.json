@@ -237,7 +237,7 @@
     "events": {
       "playerJoin": "full",
       "playerQuit": "full",
-      "playerChat": "approx",
+      "playerChat": "full",
       "playerCommand": "full",
       "playerDeath": "full",
       "playerRespawn": "full",

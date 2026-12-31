@@ -161,10 +161,16 @@ jobs:
       - name: full tier (Paper e2e)
         run: node tests/run.mjs full --report=tests/e2e/.work/ci-paper.md
 
+      # 核心规范一致性套件（Core 档）：新平台接入验收面，独立于 full 的 Standard/Extension 断言
+      - name: core tier (Core conformance, Paper)
+        run: node tests/run.mjs core --report=tests/e2e/.work/ci-core.md
+
       - name: Upload the e2e report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-report
-          path: tests/e2e/.work/ci-paper.md
+          path: |
+            tests/e2e/.work/ci-paper.md
+            tests/e2e/.work/ci-core.md
           if-no-files-found: ignore

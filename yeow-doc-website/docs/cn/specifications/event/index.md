@@ -35,6 +35,7 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 - `player` 字段值为玩家 UUID 字符串，调用方可按 UUID 查找 Player
 - `from`、`to`、`respawnLocation` 字段值为 `{ "x": <double>, "y": <double>, "z": <double>, "yaw": <double>, "pitch": <double>, "world": "<name>" }` 的位置对象
 - 事件以 `_cancellable` 字段标记是否可被取消
+- **字段级档位**：事件页标注「标准字段」的字段不属于该事件的核心合同（核心运行时可以只读、返回空串或近似值）；未标注字段属于该事件的档位合同。例如 `playerChat.format` 已废弃，`playerDeath.deathMessage` 的回写、`playerRespawn.respawnLocation` 的回写属于标准字段。
 
 ---
 

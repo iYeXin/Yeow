@@ -3,6 +3,7 @@
 //   node tests/run.mjs quickjs [--build] [--filter=...] [--json=...] [--api]
 //   node tests/run.mjs full     [--only=...] [--suite=...] [--no-block-bench] ...
 //   node tests/run.mjs full-folia [...]
+//   node tests/run.mjs core     [--platform=folia|neoforge] [...]   Core 档一致性套件
 //   --report=<path>：测试结束后另写一份 Markdown 报告（旧名 --markdown 仍可用）
 //
 // 报告由**模型**驱动：本进程产出前言与尾声，子进程（harness）产出 e2e 段（JSON），
@@ -125,13 +126,18 @@ const tiers = {
   // 开发预览：NeoForge 用**开发模式服务器**（Gradle :versions:<mc>:runServer），只支持 .yeow.zip。
   // 首次运行会先编译，启动明显慢于 Paper/Folia；建议配 --no-block-bench、--timeout=300。
   'full-neoforge': async (args) => { step('neoforge e2e', () => nodeScript('tests/e2e/harness.mjs', ['--platform=neoforge', ...args])); return 0; },
+  // 核心规范一致性套件：只跑 Core 档（新平台接入验收面）。默认 Paper；`--platform=folia|neoforge` 切换。
+  core: async (args) => {
+    step('core e2e', () => nodeScript('tests/e2e/harness.mjs', ['--only=minimal,e2e-tests', '--suite=env,core', '--no-block-bench', '--no-reload-probe', ...args]));
+    return 0;
+  },
 };
 
 const fn = tiers[tier];
 if (!fn) {
   const hint = tier === 'simple' ? '（simple 已更名为 quickjs）' : '';
   report.banner('test suite');
-  report.hint(`unknown tier: ${tier}${hint} — expected: quickjs | full | full-folia | full-neoforge`);
+  report.hint(`unknown tier: ${tier}${hint} — expected: quickjs | core | full | full-folia | full-neoforge`);
   report.flush();
   process.exit(2);
 }

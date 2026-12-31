@@ -1,11 +1,9 @@
 {
-  "description": "Declared per-platform support overrides for spec tasks/events. Values: 'approx' (implemented with a documented limitation) or 'none' (a task case/event registration exists but is not usable). Unlisted items: present in the implementation = full, absent = none.",
+  "description": "Declared per-platform support overrides for spec tasks/events. Values: 'approx' (implemented with a documented limitation) or 'none' (a task case/event registration exists but is not usable). Unlisted items: present in the implementation = full, absent = none. Item-level 'approx' refers to the item's tier contract: for Core items, core fields/cancellation semantics; field-level caveats on Standard fields are documented in the platform docs.",
   "overrides": {
     "paper": {
       "tasks": {},
-      "events": {
-        "playerChat": "approx"
-      }
+      "events": {}
     },
     "folia": {
       "tasks": {
@@ -14,35 +12,23 @@
         "scoreboard.createObjective": "approx",
         "scoreboard.createTeam": "approx"
       },
-      "events": {
-        "playerChat": "approx"
-      }
+      "events": {}
     },
     "neoforge": {
       "tasks": {
         "player.setBorder": "none",
-        "entity.damage": "approx",
         "entity.setTarget": "approx",
-        "player.getBedLocation": "approx",
-        "world.getSpawnLocation": "approx",
-        "world.setSpawnLocation": "approx",
         "world.getWorldType": "approx",
         "world.getGameRules": "approx",
         "world.getGameRule": "approx",
         "world.setGameRule": "approx"
       },
       "events": {
-        "playerJoin": "approx",
-        "playerQuit": "approx",
-        "playerChat": "approx",
-        "playerDeath": "approx",
-        "playerRespawn": "approx",
         "playerMove": "approx",
         "playerInteract": "approx",
         "playerToggleSneak": "approx",
         "playerToggleFlight": "approx",
         "foodLevelChange": "approx",
-        "entityDamage": "approx",
         "entityExplode": "approx",
         "entitySpawn": "approx",
         "blockGrow": "approx",

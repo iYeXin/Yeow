@@ -58,7 +58,15 @@ title: V1 前规划
 | `playerResourcePackStatus` | 平台扩展 | 低频 |
 | `blockFade` / `blockSpread` | mixin 或 Paper 扩展 | 低频，Paper 绑定较重 |
 
-### 5. 能力元数据草案（V1 后落地）
+### 5. 能力元数据（2026-12 已部分落地；剩余项留待 V1 后）
+
+已落地（见 [三档规范](../tiers.md)）：
+- 三档规范定义（核心/标准/扩展）、分档元数据 `spec-tiers.json` 与能力矩阵生成（[capability-matrix.md](../capability-matrix.md)，纳入 `consistency` 校验）；
+- 运行时能力声明：`getEnv().spec.level`、`getEnv().capabilities.tasks/events`（`full` / `approx` / `none`）、`supports('task:<type>')` / `supports('event:<key>')`；
+- 错误语义：错误对象 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），未实现统一 `Not implemented: <type>`；
+- 核心一致性套件 `node tests/run.mjs core`（只跑 Core 档，新平台接入验收面）。
+
+仍属规划（V1 后）：事件级 `EventSpec`（`cancellable` / `cancelSemantics` / `frequency` 等字段，当前用「三档 + 平台近似覆盖表 + 平台限制文档」表达）、跨平台逐字段一致性 e2e、`mixin` 支持态的机器可读声明：
 
 ```ts
 type Support = 'full' | 'approx' | 'mixin' | 'none';
@@ -73,7 +81,6 @@ interface EventSpec {
 ```
 
 - 由 `coverage` 类工具从「规范 × 平台 × 实现」生成，而不是手写；
-- 运行时暴露 `event.supports(key)`（或 `getEnv().capabilities.events`），插件据此降级；
 - `cancellable: 'platform'` 表示不同平台能力不同，插件必须用 `cancelSemantics` 判断实际效果。
 
 ## 任务规划
@@ -96,11 +103,11 @@ interface EventSpec {
 
 `recipe.add` / `recipe.remove`（应定义「数据包 + reload」的异步语义）、`player.setPlayerListName`（accessor / mixin）、`player.setBorder`（已移除）、`world.getWorldType`（无对应）、自定义计分板持久化、per-player board（包实现）、世界级 PDC（JSON 落盘）。
 
-## 规范机制（V1 前只准备，不落地）
+## 规范机制（部分已落地）
 
-- **能力矩阵**：`platforms` × `cancellable` × `support`，从实现生成并随覆盖文档校验；
-- **错误语义**：区分 `not-implemented` 与 `approximated`，插件可据此决定降级策略；
-- **跨平台一致性 e2e**：同一事件在多个平台断言同一组字段（现有 e2e 具备能力，缺的是字段清单）。
+- **能力矩阵**：`platforms` × `cancellable` × `support`，从实现生成并随覆盖文档校验——**已落地**（三档 + 平台近似覆盖表，纳入 `consistency`）；
+- **错误语义**：区分 `not-implemented` 与 `approximated`，插件可据此决定降级策略——**已落地**（错误对象 `code`；近似项在能力表逐项声明，不在每次调用返回错误）；
+- **跨平台一致性 e2e**：同一事件在多个平台断言同一组字段（现有 e2e 具备能力，缺的是字段清单）——**核心套件已落地**（`node tests/run.mjs core`），逐字段跨平台矩阵仍待补。
 
 ## 明确不做（V1 前）
 

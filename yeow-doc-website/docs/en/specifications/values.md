@@ -54,7 +54,8 @@
 | Team Options (`scoreboard.setTeamOption`) | R5 UPPERCASE | Standard | R5 UPPERCASE |
 | BossBar `color` / `style` / `flag` | R5 UPPERCASE | Standard | R5 UPPERCASE |
 | `ItemStack.meta.itemFlags` | R5 UPPERCASE | Standard | R5 UPPERCASE |
-| Event `cause` / `reason` (`entityDamage.cause`, `playerTeleport.cause`, `entityRegainHealth.reason`) | R1 Key (recommended); legacy R5 enum names accepted as compatibility input only | Standard | R1 Key |
+| `entityDamage.cause` (damage type) | R1 Key (e.g., `minecraft:fall`) | Standard | R1 Key |
+| `playerTeleport.cause` / `entityRegainHealth.reason` | R5 UPPERCASE (normalized reason enum) | Standard | R5 UPPERCASE |
 | World Type (`world.getWorldType`) | R5 UPPERCASE | Extension | R5 UPPERCASE (`null` when unsupported) |
 | Resource Pack Status (`playerResourcePackStatus.status`) | R5 UPPERCASE | Extension | R5 UPPERCASE |
 | Click Action (`inventoryClick.action`) | R5 UPPERCASE | Extension | R5 UPPERCASE |
@@ -138,11 +139,17 @@ Standard value domains apply to mainstream runtimes; declared approximations or 
 
 `HIDE_ENCHANTS` / `HIDE_ATTRIBUTES` / `HIDE_UNBREAKABLE` / `HIDE_DESTROYS` / `HIDE_PLACED_ON` / `HIDE_ADDITIONAL_TOOLTIP` / `HIDE_DYE` / `HIDE_ARMOR_TRIM` / `HIDE_STORED_ENCHANTS` / `HIDE_ITEM_SPECIFICS`
 
-### Event reason domains (`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`)
+### Damage Type (`entityDamage.cause`)
 
-- Canonical values: **R1 registry keys** (damage type keys such as `minecraft:fall`, `minecraft:player_attack`; teleport/regain reasons are likewise mapped to namespaced keys by the runtime).
-- Legacy R5 uppercase enum names (e.g., `FALL`, `PLAYER`) are **compatibility input only**; this specification no longer maintains their complete list and plugins must not rely on them.
-- When the damage type cannot be determined, use `minecraft:generic` (or the version's equivalent generic type key).
+- R1 damage type key (e.g., `minecraft:fall`, `minecraft:player_attack`); use `minecraft:generic` when indeterminate.
+- Legacy R5 uppercase enum names (e.g., `FALL`) are **compatibility input only**; the specification no longer maintains their full list.
+
+### Teleport Cause / Heal Reason (`playerTeleport.cause` / `entityRegainHealth.reason`)
+
+- R5 uppercase normalized enums:
+  - `playerTeleport.cause`: `PLUGIN` / `COMMAND` / `NETHER_PORTAL` / `END_PORTAL` / `ENDER_PEARL` / `CHORUS_FRUIT` / `UNKNOWN`
+  - `entityRegainHealth.reason`: `MAGIC` / `REGEN` / `SATIATED` / `EATING` / `ENDER_PEARL` / `WITHER`
+- Platforms may return additional approximation values (e.g., `CUSTOM`); plugins should tolerate unknown values.
 
 ---
 
@@ -247,7 +254,7 @@ R4 vanilla translation keys, lowercase dot-separated (e.g., `death.attack.lava`,
 
 1. **Game rules (R3) are no longer fixed camelCase**: they are a version-dependent Standard domain; 26.x renames some rules (e.g., `doDaylightCycle` → `advanceTime`) and inputs must accept historical aliases.
 2. **Sound** is an explicit R1 registry key (`minecraft:block.note_block.pling`); Paper `Sound` enum names are no longer specification values.
-3. **`entityDamage.cause` / `playerTeleport.cause` / `entityRegainHealth.reason`** should use R1 keys; legacy R5 uppercase enum lists are no longer maintained (compatibility input only).
+3. **`entityDamage.cause`** is now an R1 damage type key; `playerTeleport.cause` / `entityRegainHealth.reason` stay R5 normalized enums (platforms may return approximation values such as `CUSTOM`); legacy R5 damage enum lists are no longer maintained (compatibility input only).
 4. **`inventoryType` (normalized container enum), Environment, Gamemode, Difficulty, and color names** are explicitly **Core** fixed enums; scoreboard/BossBar/ItemFlag/interaction actions are **Standard**; `world.getWorldType`, `playerResourcePackStatus.status`, and `ClickType` are **Extension**.
 5. **The exhaustive block-state key list** is no longer hard-coded (it is an endless version-dependent list); the spec keeps "common key rules + the running version / game wiki".
 6. Indeterminate damage type changed from `UNKNOWN` to `minecraft:generic` (keeps R1 format).

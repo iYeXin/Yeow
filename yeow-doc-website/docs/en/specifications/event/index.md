@@ -35,6 +35,7 @@ In event data:
 - The `player` field holds the player's UUID string; the caller can look up the Player by UUID
 - The `from`, `to`, and `respawnLocation` fields hold location objects of the form `{ "x": <double>, "y": <double>, "z": <double>, "yaw": <double>, "pitch": <double>, "world": "<name>" }`
 - Events use the `_cancellable` field to indicate whether they can be cancelled
+- **Field tiers**: fields marked "standard field" on event pages are not part of the event's Core contract (Core runtimes may treat them as read-only, return an empty string, or approximate); unmarked fields belong to the event's tier contract. For example `playerChat.format` is deprecated, and writes to `playerDeath.deathMessage` / `playerRespawn.respawnLocation` are standard fields.
 
 ---
 
