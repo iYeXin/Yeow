@@ -91,7 +91,7 @@
 `black` `dark_blue` `dark_green` `dark_aqua` `dark_red` `dark_purple` `gold` `gray` `dark_gray` `blue` `green` `aqua` `red` `light_purple` `yellow` `white`
 
 - 另支持 `#RRGGBB` 十六进制颜色（MiniMessage 写法，如 `<#ff8800>` 或 `<color:#ff8800>`）。
-- 文本**格式标签**（粗体/斜体/下划线/删除线/混淆/重置）属于核心 MiniMessage 子集；核心档允许样式效果降级，但**不得把原始标签代码显示给玩家**。
+- 文本**格式标签**（粗体/斜体/下划线/删除线/混淆/重置）属于核心 MiniMessage 子集；核心档允许样式效果降级，但**受支持的标签不得把原始标签代码显示给玩家**。未识别/不支持的标签按平台 MiniMessage 解析器处理（可能按字面输出），插件不应依赖未支持标签被消费。
 
 ---
 

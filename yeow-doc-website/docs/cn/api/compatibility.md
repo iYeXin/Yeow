@@ -71,7 +71,7 @@ if (supports('task:player.setPlayerListName') === 'full') {
   - 游戏模式 `survival|creative|adventure|spectator`、难度 `peaceful|easy|normal|hard`、环境 `NORMAL|NETHER|THE_END|CUSTOM`、文本颜色名/十六进制。
   - 事件原因：`entityDamage.cause` 用 R1 伤害类型键（如 `minecraft:player_attack`），**不要**用 `ENTITY_ATTACK` 这类旧枚举。
 - 文本用 MiniMessage 的**核心子集**：命名颜色、`<#rrggbb>`、粗体/斜体/下划线/删除线/混淆/重置、`<newline>`、反斜杠转义、标签嵌套。
-  - 不支持的效果（例如渐变）可以退化为普通样式，但运行时**不会把原始 `<...>` 标签显示给玩家**。
+  - 不支持的效果（例如渐变）可以退化为普通样式，但**受支持的标签不会把原始 `<...>` 标签显示给玩家**；未识别的自定义标签可能按字面输出，插件不应依赖其被消费。
   - `Message` 对象至少保证 `{ text }` 纯文本兜底；`{ key, args }` 的本地化展开属于 Standard。
 - 核心事件的核心合同包括：载荷里的核心字段、文档标注的可回写字段、以及可取消事件的取消语义；标注为「标准字段」的字段（如 `joinMessage`、`playerDeath.deathMessage` 的回写、`playerRespawn.respawnLocation` 的回写）不要当成 Core 保证。
 - 不要依赖 `playerChat.format`（已废弃：不在载荷中，写入被忽略）。

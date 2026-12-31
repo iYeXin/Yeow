@@ -33,6 +33,7 @@
 - **能力模型覆盖五类**：`getEnv().capabilities` 现包含 `tasks` / `events` / `text` / `formats` / `values`；`supports()` 新增 `text:<key>`、`format:<key>`（或 `formats:`）、`value:<key>`（或 `values:`）查询，旧运行时按生成的 Core 列表兜底（`spec-core.ts` 新增 `CORE_TEXT` / `CORE_FORMATS` / `CORE_VALUES`）。`spec-support.json` 声明 NeoForge 的缺口：`text.message-key-localization: none`、`formats.item-meta-full: none`、`values.world-type: none`。
 - **`spec.level` 语义修正**：现在按全部五类综合计算「最高连续已实现（非 none）档位」——Paper/Folia 为 `standard`，NeoForge 因标准档文本/格式缺口（Message 本地化、完整 ItemStack.meta）诚实降为 `core`（Core 套件仍全绿；其能力表逐项可查）。
 - **通道错误码兜底**：新增 `yeow.ErrorEnvelope`，在 `PluginThread` 的 `$_send` 出口为遗留的「只有 `err` 字段」响应（fs/http/service 等通道及未分类异常）统一补 `code: error`；WorkerThread 自身的错误（`workers cannot create workers` / `Unknown service op` 等）补 `invalid-argument` / `error`；权限拒绝与 debug 默认值沿用已有 code。新增 `ErrorEnvelopeTest`。
+- **规范措辞收窄（MiniMessage 未知标签）**：`tiers.md` / `values.md` / `api/text.md` / `api/compatibility.md` 不再承诺「任何未识别标签都被消费」——只保证**已识别的受支持标签**不把原始 `<...>` 显示给玩家；未识别的自定义标签按平台 MiniMessage 解析器处理（可能按字面输出），插件不应依赖其被消费。
 - **Core 套件扩展**：新增 `core.command.control`（`command.register` + `command.dispatch`）、`core.permission.control`（`permission.register` + `onPermissionCheck` 的 subscribeCheck/complete）、`core.player.quit`（断开时投递 `playerQuit`）。结果：**Paper 28/28、Folia 28/28、NeoForge 27/27**。`mvn install`/`mvn test`、`tsc`、`consistency`、文档 `build:cn` 通过；英文文档站保持冻结。
 ## 2026-12-18
 

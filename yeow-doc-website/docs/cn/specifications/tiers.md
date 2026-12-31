@@ -47,7 +47,7 @@ Yeow 要接入多个平台（Paper / Folia / NeoForge，以及未来更多 MC �
 1. **每项只属一档**。复合对象可做**字段级分档**：例如 `ItemStack.meta`、`world.snap`、事件载荷、`Message` 的不同字段可有不同档位；核心合同只包含核心字段。
 2. **Core 不包含只能近似实现的能力**：任何参考运行时只能 tick-diff、状态对比、mixin、事后回滚或 close-after-open 才能实现的能力，都不能进 Core（放进 Standard / Extension）。唯二例外见规则 3、4。
 3. **Core 值域中立**：Core 不得出现平台专有枚举名（Paper `Sound` / `ChatColor` / `ClickType` 等）；核心值域 = R1 注册键、R2 小写规范串、R4 翻译键、少量平台中立固定枚举、颜色名/hex。输入的宽松兼容（旧枚举名、省略命名空间、大小写）是允许的；**输出必须规范**。详见 [值域附录](values.md)。
-4. **文本降级例外**：Core 的 MiniMessage 是**子集**，样式效果可以不完整（例如不支持渐变时退化为最近颜色/纯文本；`<obfuscated>` 可降级），但**任何标签都不得把原始 `<...>` 代码显示给玩家**——运行时必须消费掉标签或输出其纯文本内容。标准档 = 接近完整的 MiniMessage 渲染；扩展档 = 依赖实时数据/交互/平台能力的标签（如 `<score>` / `<nbt>` / `<selector>` 等）。
+4. **文本降级例外**：Core 的 MiniMessage 是**子集**，样式效果可以不完整（例如不支持渐变时退化为最近颜色/纯文本；`<obfuscated>` 可降级），但**已识别的标签（Core 子集，以及各档声明支持的标签）不得把原始 `<...>` 代码显示给玩家**——运行时必须消费掉标签或输出其纯文本内容。**未识别的自定义标签**不属于核心保证，按平台 MiniMessage 解析器处理（可能原样显示），插件不应依赖其被消费。标准档 = 接近完整的 MiniMessage 渲染；扩展档 = 依赖实时数据/交互/平台能力的标签（如 `<score>` / `<nbt>` / `<selector>` 等）。
 5. **协议层整体为 Core**：包结构、`yeow.json`、`.yeow/main.js`、assets、加载流程、生命周期帧（INIT/LOAD/DISABLE/RELOAD）、`$send`/`$hm` 帧、回调系统、权限模型，以及 `timer` / `log` / `env` / `debug` / `fs` / `http` / `assets` / `worker` / `service` 通道全部与平台无关，所有 Yeow 运行时必须实现。其中 **`service.registerNative`（原生子进程：SHA-256 声明、提取、spawn、TCP 帧协议）属于扩展能力**（受运行环境能否 spawn 进程限制），运行时可按项声明；`worker` 仍属 Core。
 6. **档位是包含关系**：声明 Standard 的运行时必须完整满足 Core；Extension 项可零散支持，由能力表逐项声明。运行时 `spec.level` 是**最高连续已实现档位**（逐项支持度见 `capabilities`；Core 条目出现 `approx` 即为未达核心一致性的声明偏差，需在平台文档中标注）。
 7. **档位变更**：Core 只增不降（降级是破坏性变更）；Standard → Core 的晋升要求所有参考运行时达到 `full` 并通过核心一致性套件。V1 前档位仍可调整，但每次调整必须走 changelog 与文档同步。
