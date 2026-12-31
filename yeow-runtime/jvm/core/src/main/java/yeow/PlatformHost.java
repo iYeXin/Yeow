@@ -123,6 +123,6 @@ public interface PlatformHost {
      * 开放条件（仅开发模式）与协议解析在 core（PluginThread）。
      */
     default Object debugCommand(JsonObject p) {
-        return java.util.Map.of("err", "not implemented");
+        return java.util.Map.of("err", "not implemented", "code", "not-implemented");
     }
 }

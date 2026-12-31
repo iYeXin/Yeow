@@ -84,6 +84,8 @@
 | `player.getDisplayName` | `{ "uuid": "<uuid>" }` | `string` |
 | `player.setDisplayName` | `{ "uuid": "<uuid>", "value": "<name>" }` | `true` |
 
+> `getDisplayName`/`setDisplayName` 是**平台显示名的抽象**：核心合同只保证 get/set 往返；具体落在「玩家列表显示名/聊天显示名」还是「实体自定义名（头顶名）」由平台实现决定，插件不要依赖其展示位置。该字段不解析 MiniMessage（原始字符串）。
+
 ---
 
 ## 交互

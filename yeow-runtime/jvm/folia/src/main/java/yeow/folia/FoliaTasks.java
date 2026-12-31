@@ -1164,7 +1164,8 @@ public class FoliaTasks {
             }
             case "world.setGameRule" -> {
                 var r = gameRule(p.get("rule").getAsString());
-                if (r != null) gameRuleWrite(world(p), r, p.get("value"));
+                if (r == null) yield false;
+                gameRuleWrite(world(p), r, p.get("value"));
                 yield true;
             }
             case "world.getBiome" -> { Object b = world(p).getBiome(p.get("x").getAsInt(), p.get("y").getAsInt(), p.get("z").getAsInt()); if (b instanceof org.bukkit.Keyed k) yield k.getKey().toString(); try { yield String.valueOf(b.getClass().getMethod("getKey").invoke(b)); } catch (ReflectiveOperationException e) { yield String.valueOf(b); } }
@@ -1265,7 +1266,13 @@ public class FoliaTasks {
                 yield true;
             }
             case "world.getEntities" -> world(p).getEntities().stream().map(e -> e.getUniqueId().toString()).toList();
-            case "world.getPlayers" -> world(p).getPlayers().stream().map(e -> e.getUniqueId().toString()).toList();
+            // 全局玩家表过滤（World#getPlayers 在 Folia 上是 region 范围的；Core 合同要求世界范围）
+            case "world.getPlayers" -> {
+                var w = world(p);
+                yield Bukkit.getOnlinePlayers().stream()
+                    .filter(pl -> { try { return w.equals(pl.getWorld()); } catch (Exception e) { return false; } })
+                    .map(pl -> pl.getUniqueId().toString()).toList();
+            }
             case "world.getNearbyEntities" -> {
                 var w = world(p);
                 var r = p.get("radius").getAsDouble();
@@ -1335,7 +1342,13 @@ public class FoliaTasks {
                 yield b.breakNaturally();
             }
             // ── Server / Event ───────────────────────────────────────
-            case "server.broadcast" -> { Bukkit.broadcast(FoliaTextUtil.parse(p.get("message"))); yield true; }
+            // Folia 的 Bukkit.broadcast 在 global 路由下只到控制台（不发给玩家）；逐玩家发送（含控制台）。
+            case "server.broadcast" -> {
+                var component = FoliaTextUtil.parse(p.get("message"));
+                for (var online : Bukkit.getOnlinePlayers()) online.sendMessage(component);
+                Bukkit.getConsoleSender().sendMessage(component);
+                yield true;
+            }
             case "server.getMotd" -> Bukkit.getMotd();
             case "server.getVersion" -> Bukkit.getVersion();
             case "server.getMaxPlayers" -> Bukkit.getMaxPlayers();
@@ -1599,10 +1612,23 @@ public class FoliaTasks {
         }
     }
 
-    /** 规则名 → GameRule（入参宽松：驼峰 keepInventory / UPPER_SNAKE KEEP_INVENTORY / 任意大小写与下划线）；未知规则返回 null。 */
+    /** 历史规则名 → 当前规范化名（26.x 改名；与 NeoForge 的 RULE_ALIASES 同表）。 */
+    private static final java.util.Map<String, String> GAME_RULE_ALIASES = java.util.Map.of(
+            "dodaylightcycle", "advancetime",
+            "doweathercycle", "advanceweather",
+            "dotiledrops", "blockdrops",
+            "doentitydrops", "entitydrops",
+            "domobloot", "entitydrops");
+
+    /** 规则名 → GameRule（入参宽松：驼峰 keepInventory / UPPER_SNAKE KEEP_INVENTORY / 任意大小写与下划线；兼容历史别名）；未知规则返回 null。 */
     @SuppressWarnings("rawtypes")
     private static org.bukkit.GameRule gameRule(String name) {
-        return name == null ? null : GAME_RULE_BY_NORM.get(name.replace("_", "").toLowerCase(java.util.Locale.ROOT));
+        if (name == null) return null;
+        var key = name.replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        var direct = GAME_RULE_BY_NORM.get(key);
+        if (direct != null) return direct;
+        var mapped = GAME_RULE_ALIASES.get(key);
+        return mapped != null ? GAME_RULE_BY_NORM.get(mapped) : null;
     }
 
     /** 方块状态值文本 → JSON 类型：`true`/`false` → 布尔；数字字面量 → 数字；否则字符串。 */
@@ -1663,8 +1689,9 @@ public class FoliaTasks {
         }
     }
 
-    /** UPPER_SNAKE → camelCase（如 DO_DAYLIGHT_CYCLE → doDaylightCycle）；R3 出参驼峰。 */
+    /** UPPER_SNAKE → camelCase（如 DO_DAYLIGHT_CYCLE → doDaylightCycle）；已是 camelCase 的名称原样返回（Folia 的 World#getGameRules 返回 camelCase）。 */
     private static String gameRuleCamel(String upper) {
+        if (upper == null || upper.indexOf('_') < 0) return upper;
         var parts = upper.toLowerCase(java.util.Locale.ROOT).split("_");
         var sb = new StringBuilder(parts[0]);
         for (int i = 1; i < parts.length; i++) {

@@ -74,8 +74,6 @@ import java.util.UUID;
 // LIMITATION(26.1): 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。
 // LIMITATION(26.1): player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。
 // LIMITATION(26.1): entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。
-// LIMITATION(26.1): world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。
-// LIMITATION(26.1): 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。
 // LIMITATION(26.1): 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。
 // LIMITATION(26.1): scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。
 // LIMITATION(26.1): 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。
@@ -100,7 +98,7 @@ final class V26McOps implements McOps {
     @Override public String motd() { return server().getMotd(); }
 
     @Override public boolean broadcast(String message) {
-        server().getPlayerList().broadcastSystemMessage(Component.literal(message == null ? "" : message), false);
+        server().getPlayerList().broadcastSystemMessage(richText(message == null ? "" : message), false);
         return true;
     }
 
@@ -743,7 +741,7 @@ final class V26McOps implements McOps {
     @Override public boolean playerSendResourcePack(UUID uuid, String url, String hash, String prompt, boolean force) {
         var pl = requirePlayer(uuid);
         java.util.Optional<Component> opt = prompt == null
-            ? java.util.Optional.empty() : java.util.Optional.of(Component.literal(prompt));
+            ? java.util.Optional.empty() : java.util.Optional.of(richText(prompt));
         pl.connection.send(new net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket(
             UUID.randomUUID(), url, hash == null ? "" : hash, force, opt));
         return true;
@@ -904,7 +902,7 @@ final class V26McOps implements McOps {
         var s = style == null || style.isEmpty() ? "SOLID" : style.toUpperCase(java.util.Locale.ROOT);
         var bar = new net.minecraft.server.level.ServerBossEvent(
             UUID.randomUUID(),
-            Component.literal(title == null ? "" : title),
+            richText(title == null ? "" : title),
             net.minecraft.world.BossEvent.BossBarColor.valueOf(c),
             overlay(s));
         bar.setProgress((float) Math.max(0.0, Math.min(1.0, progress)));
@@ -923,7 +921,7 @@ final class V26McOps implements McOps {
     }
 
     @Override public boolean bossbarSetTitle(String id, String title) {
-        bar(id).setName(Component.literal(title == null ? "" : title));
+        bar(id).setName(richText(title == null ? "" : title));
         return true;
     }
 
@@ -1198,7 +1196,7 @@ final class V26McOps implements McOps {
         var opened = pl.openMenu(new SimpleMenuProvider(
             (containerId, playerInv, p) -> new YeowMenu(containerId, playerInv, inv.container(), inv.id(), inv.title(),
                 inv.rows(), this::onMenuClick),
-            Component.literal(inv.title())));
+            richText(inv.title())));
         if (opened.isEmpty()) return false;
         inv.viewers().add(playerUuid);
         return true;
@@ -1446,7 +1444,7 @@ final class V26McOps implements McOps {
         var b = board(board);
         var crit = ObjectiveCriteria.byName(criteria == null || criteria.isEmpty() ? "dummy" : criteria).orElse(null);
         if (crit == null) throw new IllegalArgumentException("Unknown criteria: " + criteria);
-        var obj = b.addObjective(name, crit, Component.literal(displayName == null || displayName.isEmpty() ? name : displayName),
+        var obj = b.addObjective(name, crit, richText(displayName == null || displayName.isEmpty() ? name : displayName),
             ObjectiveCriteria.RenderType.INTEGER, false, null);
         return objectiveMap(b, obj);
     }
@@ -1521,17 +1519,17 @@ final class V26McOps implements McOps {
     }
 
     @Override public boolean setTeamDisplayName(String board, String name, String displayName) {
-        requireTeam(board, name).setDisplayName(Component.literal(displayName == null ? "" : displayName));
+        requireTeam(board, name).setDisplayName(richText(displayName == null ? "" : displayName));
         return true;
     }
 
     @Override public boolean setTeamPrefix(String board, String name, String prefix) {
-        requireTeam(board, name).setPlayerPrefix(Component.literal(prefix == null ? "" : prefix));
+        requireTeam(board, name).setPlayerPrefix(richText(prefix == null ? "" : prefix));
         return true;
     }
 
     @Override public boolean setTeamSuffix(String board, String name, String suffix) {
-        requireTeam(board, name).setPlayerSuffix(Component.literal(suffix == null ? "" : suffix));
+        requireTeam(board, name).setPlayerSuffix(richText(suffix == null ? "" : suffix));
         return true;
     }
 
@@ -2138,10 +2136,10 @@ final class V26McOps implements McOps {
         }
         var stack = new ItemStack(item, Math.max(1, amount));
         if (meta != null) {
-            if (meta.get("displayName") instanceof String s) stack.set(DataComponents.CUSTOM_NAME, Component.literal(s));
+            if (meta.get("displayName") instanceof String s) stack.set(DataComponents.CUSTOM_NAME, richText(s));
             if (meta.get("lore") instanceof List<?> lore) {
                 var lines = new ArrayList<Component>(lore.size());
-                for (var l : lore) lines.add(Component.literal(String.valueOf(l)));
+                for (var l : lore) lines.add(richText(String.valueOf(l)));
                 stack.set(DataComponents.LORE, new ItemLore(lines));
             }
             if (meta.get("damage") instanceof Number n) stack.set(DataComponents.DAMAGE, n.intValue());

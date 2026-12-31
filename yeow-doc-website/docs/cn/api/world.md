@@ -34,7 +34,7 @@ import { World } from 'yeow-api';
 world.getGameRule(rule)             // Promise<string | null>
 world.setGameRule(rule, value)      // Promise
 ```
-规则名为 **R3 原版命名（版本相关）**（值域附录）：1.20/1.21 为 camelCase（如 `keepInventory`、`doDaylightCycle`），26.x 为 snake_case 且部分规则改名（如 `advanceTime`）；入参大小写不敏感并兼容历史别名，出参为当前版本的规范规则名。
+规则名为 **R3 规范化 camelCase**（版本相关，见值域附录）：输出当前版本规则名的规范化 camelCase（如 `keepInventory`、`advanceTime`）；入参大小写/下划线不敏感并兼容历史别名（如 26.x 的 `doDaylightCycle` → `advanceTime`）。
 
 ### 世界信息与 WorldBorder
 

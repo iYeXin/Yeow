@@ -469,7 +469,7 @@ public class PluginThread implements Runnable, PluginEntity {
             return encodeResult(result);
         } else if ("timer".equals(channel)) {
             var denied = checkChannelPermission("timer", t);
-            if (denied != null) return gson.toJson(Map.of("err", denied));
+            if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
             var params = asObj(p);
             if ("clear".equals(t)) {
                 // clear 协议：JS 侧 clearTimeout/clearInterval 取消 Java 定时任务
@@ -497,16 +497,16 @@ public class PluginThread implements Runnable, PluginEntity {
             var params = asObj(p);
             var denied = checkChannelPermission("fs", t == null ? "" : t);
             if (denied != null) {
-                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied))); return null; }
-                return gson.toJson(Map.of("err", denied));
+                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied, "code", "permission-denied"))); return null; }
+                return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
             }
             return dispatchIo(params, pp -> handleFs(t, pp));
         } else if ("http".equals(channel)) {
             var params = asObj(p);
             var denied = checkChannelPermission("http", t == null ? "" : t);
             if (denied != null) {
-                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied))); return null; }
-                return gson.toJson(Map.of("err", denied));
+                if (params.has("cb")) { var cbId = params.get("cb").getAsString(); queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied, "code", "permission-denied"))); return null; }
+                return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
             }
             // `listen` 的异步形态：在 IO 线程起服务/回投结果（`requestAsync` 自带 cb 处理，
             // 不能套这一层——否则会先回投一个 null，把调用方的 Promise 打断）。
@@ -579,13 +579,13 @@ public class PluginThread implements Runnable, PluginEntity {
             return null;
         } else if ("env".equals(channel)) {
             var denied = checkChannelPermission("env", "");
-            if (denied != null) return gson.toJson(Map.of("err", denied));
+            if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
             return handleEnv();
         }
         else if ("service".equals(channel)) {
             var params = asObj(p);
             var denied = checkChannelPermission("service", t == null ? "" : t);
-            if (denied != null) return gson.toJson(Map.of("err", denied));
+            if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
             // 注册/查询类操作支持 cb：结果（serviceId / token / exists）经回调回投，
             // JS 侧因此不必从 `$send` 的返回值里取——整条链路只需"能发送、能收回调"。
             // 其余 op（request/subscribe/awaitReady/registerNativeTerminate）自带 cb 处理，不能套这层。
@@ -632,10 +632,10 @@ public class PluginThread implements Runnable, PluginEntity {
     private Object permissionDenied(JsonObject p, String denied) {
         if (p != null && p.has("cb") && !p.get("cb").getAsString().isEmpty()) {
             var cbId = p.get("cb").getAsString();
-            queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied)));
+            queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied, "code", "permission-denied")));
             return null;
         }
-        return gson.toJson(Map.of("err", denied));
+        return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
     }
 
     /**

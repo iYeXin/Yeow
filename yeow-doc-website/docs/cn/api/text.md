@@ -1,6 +1,6 @@
 # 文本与 MiniMessage
 
-Yeow 的所有面向玩家的文本（聊天消息、广播、标题、ActionBar、MOTD、自定义 Inventory 标题、物品名/lore 等）统一经 **MiniMessage** 解析——**MiniMessage 优先，回退 legacy § 格式**。
+Yeow 的**富文本入口**（聊天消息、ActionBar、标题、Tab 头/尾、广播、BossBar 标题、计分板显示名/前缀、自定义 Inventory 标题、物品显示名/lore、`serverPing` 的 motd 等）统一经 **MiniMessage** 解析——**MiniMessage 优先，回退 legacy § 格式**。\n\n> **纯文本字段**：`player.getDisplayName`/`setDisplayName`、`entity.getCustomName`/`setCustomName`、`player.kick` 的原因、`server.setMotd` 等以原始字符串传输的字段**不解析 MiniMessage**（按平台 legacy 语义处理）。这些字段不要塞 MiniMessage 标签；核心规范的富文本保证只覆盖上面列出的入口。
 
 > MiniMessage 是 Adventure（Paper 的文本库）的标记语言，支持颜色、装饰、点击/悬停事件等。语法参考：[Paper 官方 MiniMessage 文档](https://docs.papermc.io/adventure/minimessage/)。
 

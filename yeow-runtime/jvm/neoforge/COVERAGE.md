@@ -383,7 +383,7 @@
 | `serverCommand` | ✅ | ✓ |
 | `serverPing` | ⬜ | ✓ |
 
-## 已知限制（26 项 · 待统一处理）
+## 已知限制（24 项 · 待统一处理）
 
 > 来自源码里的 `// LIMITATION(26.1): …` 标记——**暂时不能完美实现**的映射现实。改实现时同步删标记。
 
@@ -402,19 +402,17 @@
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:74` | 物品 meta 只映射 displayName/lore/damage/unbreakable（不写 enchantments/customModelData）。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:75` | player.setLevel 走 giveExperienceLevels 触发事件，再强制写 experienceLevel。 |
 | `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:76` | entity.setTarget 的位置目标只在 PathfinderMob 上生效（取决于实体寻路能力）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:77` | world.getHighestBlockY 先加载区块（未加载区块的高度图会返回 minY）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:78` | 部分 gamerule 改名（doDaylightCycle→advanceTime、doWeatherCycle→advanceWeather、doTileDrops→blockDrops 等），已用别名兼容；未列出的旧名会返回 null。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:79` | 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:80` | scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:81` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:82` | 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:83` | 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:84` | BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:85` | 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:86` | world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:87` | player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:88` | player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。 |
-| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:89` | recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:77` | 自定义计分板（scoreboard.createBoard）只存在于内存注册表，重启即失效；不持久化。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:78` | scoreboard.setPlayerBoard 通过下发 objective/score/team/display 包实现（无服务端 per-player 计分板切换）；主计分板为默认状态。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:79` | 队伍颜色在 26.1 用 ChatFormatting、26.2+ 用 Optional<TeamColor>——由各版本目录的 ScoreboardHooks 分叉。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:80` | 世界级 PDC 用 `<gameDir>/yeow/pdc/<world>.json` 落盘（不是 MC 的 SavedData）；玩家/实体/方块实体用 `getPersistentData()` 的 `yeow_pdc` 子标签。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:81` | 方块 PDC 要求该坐标存在方块实体（箱子等）；普通方块明确报错（不静默写入）。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:82` | BossBar 用自建 `ServerBossEvent`（不进 `/bossbar` 命令的持久化列表，重启即失效）；JS GC 回收经 InstanceRegistry 释放。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:83` | 区块快照走 base64(short[] 小端序) 的 JSON 传输——完整区块约 200KB+，二进制传输启用前开销偏大。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:84` | world.getWorldType 无对应物（返回 null）；world.setSpawnLocation 走 RespawnData。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:85` | player.setPlayerListName 未实现——26.1 没有 setter，需写 ServerPlayer 的 tabListDisplayName（mixin/accessor）+ ClientboundPlayerInfoUpdatePacket。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:86` | player.setBorder 在规范中已移除（客户端边界），调用明确抛 UnsupportedOperationException；用 world.setBorderSize。 |
+| `versions/_family26/src/main/java/yeow/neoforge/v26/V26McOps.java:87` | recipe.add / recipe.remove 未实现——26.x 的 RecipeManager 由数据包驱动且不可在运行时增删；正确路径是写数据包 JSON + `/reload`（需要平台侧文件/重载钩子）。 |
 
 ## 未实现项的映射路径（原则：可以暂不做，但不能做不到）
 

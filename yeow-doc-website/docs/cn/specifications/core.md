@@ -3,13 +3,13 @@
 > 本页由 `yeow-doc-website/scripts/spec-tiers.mjs` 从 `spec-tiers.json` 生成，**请勿手改**；分档调整请编辑元数据后重新生成。
 > 核心档定义见 [三档规范](tiers.md)。
 
-## 核心任务 (110)
+## 核心任务 (108)
 
 | 模块 | 任务 |
 | --- | --- |
 | server | `server.broadcast`、`server.getMaxPlayers`、`server.getMotd`、`server.getVersion` |
 | player | `player.get`、`player.getAll`、`player.getDisplayName`、`player.getExp`、`player.getFood`、`player.getGamemode`、`player.getHealth`、`player.getItemInMainHand`、`player.getItemInOffHand`、`player.getLevel`、`player.getLocation`、`player.getPing`、`player.getWorld`、`player.hasPermission`、`player.isOnline`、`player.isSneaking`、`player.isSprinting`、`player.kick`、`player.performCommand`、`player.sendActionBar`、`player.sendMessage`、`player.sendTabHeader`、`player.sendTitle`、`player.setDisplayName`、`player.setExp`、`player.setFood`、`player.setGamemode`、`player.setHealth`、`player.setItemInMainHand`、`player.setItemInOffHand`、`player.setLevel`、`player.teleport` |
-| world | `world.dropItem`、`world.get`、`world.getAll`、`world.getBiome`、`world.getBlock`、`world.getBlockLightLevel`、`world.getDifficulty`、`world.getEntities`、`world.getEnvironment`、`world.getHighestBlockY`、`world.getNearbyEntities`、`world.getPlayers`、`world.getSeed`、`world.getSkyLightLevel`、`world.getSpawnLocation`、`world.getStorm`、`world.getThundering`、`world.getTime`、`world.setBlock`、`world.setDifficulty`、`world.setSpawnLocation`、`world.setStorm`、`world.setThundering`、`world.setTime`、`world.spawnEntity`、`world.spawnItem` |
+| world | `world.dropItem`、`world.get`、`world.getAll`、`world.getBiome`、`world.getBlock`、`world.getBlockLightLevel`、`world.getDifficulty`、`world.getEnvironment`、`world.getHighestBlockY`、`world.getPlayers`、`world.getSeed`、`world.getSkyLightLevel`、`world.getSpawnLocation`、`world.getStorm`、`world.getThundering`、`world.getTime`、`world.setBlock`、`world.setDifficulty`、`world.setSpawnLocation`、`world.setStorm`、`world.setThundering`、`world.setTime`、`world.spawnEntity`、`world.spawnItem` |
 | entity | `entity.damage`、`entity.get`、`entity.getCustomName`、`entity.getHealth`、`entity.getLocation`、`entity.getMaxHealth`、`entity.getName`、`entity.getType`、`entity.getVelocity`、`entity.getWorld`、`entity.isDead`、`entity.remove`、`entity.setCustomName`、`entity.setHealth`、`entity.setVelocity`、`entity.teleport` |
 | inventory | `inventory.addItem`、`inventory.clear`、`inventory.fill`、`inventory.getContents`、`inventory.getItem`、`inventory.getSize`、`inventory.getType`、`inventory.removeItem`、`inventory.setContents`、`inventory.setItem`、`inventory.setItems` |
 | pdc | `pdc.get`、`pdc.getAll`、`pdc.has`、`pdc.keys`、`pdc.remove`、`pdc.set` |

@@ -1,8 +1,8 @@
 # Task 模块规范
 
 <!-- spec-tiers:start -->
-> **档位摘要**：任务条目 233 条（含控制帧及参考实现独有条目）：核心 110 / 标准 114 / 扩展 9。各模块页顶部有「档位速查」；核心全量清单见 [core.md](../core.md)。
-> server 4/4/1 · player 32/19/3 · world 26/20/1 · entity 16/23/0 · inventory 11/6/0 · pdc 6/0/0 · command 4/0/0 · event 3/0/0 · permission 4/0/0 · block 1/0/0 · material 3/0/0 · scoreboard 0/24/0 · bossbar 0/12/0 · advancement 0/5/0 · recipe 0/1/2 · chunk 0/0/2
+> **档位摘要**：任务条目 233 条（含控制帧及参考实现独有条目）：核心 108 / 标准 116 / 扩展 9。各模块页顶部有「档位速查」；核心全量清单见 [core.md](../core.md)。
+> server 4/4/1 · player 32/19/3 · world 24/22/1 · entity 16/23/0 · inventory 11/6/0 · pdc 6/0/0 · command 4/0/0 · event 3/0/0 · permission 4/0/0 · block 1/0/0 · material 3/0/0 · scoreboard 0/24/0 · bossbar 0/12/0 · advancement 0/5/0 · recipe 0/1/2 · chunk 0/0/2
 <!-- spec-tiers:end -->
 
 ## 概述

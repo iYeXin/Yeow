@@ -12,6 +12,8 @@
 - **Core 一致性套件**：`node tests/run.mjs core`（默认 Paper，`--platform=folia|neoforge` 可切换；只跑 Core 档），接入 CI；Paper 24/24、Folia 24/24、NeoForge 23/23 通过（NeoForge 首跑暴露的 `player.setDisplayName` 往返缺口已修复）；`full` Paper 158 通过 / 1 失败（既有 `client-sneak-event`）。
 - **英文文档站冻结**：英文站顶部横幅与 README 声明「只读归档，不再常规更新」，中文文档站继续维护；三档规范生成脚本默认只处理中文，`consistency` 不再校验英文文档。
 - **插件开发者文档**：新增 [跨平台兼容与三档规范](https://cn.yexin.wiki/yeow/v1/api/compatibility)（cn/en，含按模块档位速查）；`api/text.md` 增加三档与降级表；`v1-pre` 更新已落地/剩余规划。详见仓库根 `changelog.md`。
+
+- **缺陷修复**：NeoForge 的 `broadcast`/BossBar/计分板/Inventory 标题/物品名与 lore 统一解析 MiniMessage；游戏规则 R3 统一为规范化 camelCase 并补齐三平台历史别名、未知规则写入返回 `false`；Folia `world.getPlayers` 改为世界范围，`world.getEntities`/`getNearbyEntities` 降为标准档并标 `approx`；权限拒绝与 debug 错误补 `code`；Core 套件增加文本渲染、规则别名与世界玩家断言（Paper 25/25、Folia 25/25、NeoForge 24/24）；e2e jar 稳定性阈值 60s→2s。详见仓库根 `changelog.md`。
 ## 2026-12-18
 
 > 规范三档化开端：新增「三档规范」定义页（Core/Standard/Extension）；重修值域附录（去 Paper 枚举、游戏规则版本化、方块状态清单收敛、值域分档）。

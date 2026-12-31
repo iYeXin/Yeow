@@ -8,9 +8,9 @@
 
 | 平台 | 核心任务 | 标准任务 | 扩展任务 | 核心事件 | 标准事件 | 扩展事件 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Paper | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
-| Folia | 110/110 | 114/114 | 7/9 | 21/21 | 13/13 | 7/7 |
-| NeoForge | 110/110 | 114/114 | 6/9 | 21/21 | 13/13 | 1/7 |
+| Paper | 108/108 | 116/116 | 7/9 | 21/21 | 13/13 | 7/7 |
+| Folia | 108/108 | 116/116 | 7/9 | 21/21 | 13/13 | 7/7 |
+| NeoForge | 108/108 | 116/116 | 6/9 | 21/21 | 13/13 | 1/7 |
 
 ## 任务
 
@@ -72,7 +72,7 @@
 | `player.setHealth` | 核心 | ✅ | ✅ | ✅ |
 | `player.setItemInMainHand` | 核心 | ✅ | ✅ | ✅ |
 | `player.setItemInOffHand` | 核心 | ✅ | ✅ | ✅ |
-| `player.setLevel` | 核心 | ✅ | ✅ | ✅ |
+| `player.setLevel` | 核心 | ✅ | ✅ | ≈ |
 | `player.setPlayerListName` | 扩展 | ✅ | ✅ | ⬜ |
 | `player.setWalkSpeed` | 标准 | ✅ | ✅ | ✅ |
 | `player.snap` | 标准 | ✅ | ✅ | ✅ |
@@ -89,12 +89,12 @@
 | `world.getBorder` | 标准 | ✅ | ✅ | ✅ |
 | `world.getChunkAt` | 标准 | ✅ | ✅ | ✅ |
 | `world.getDifficulty` | 核心 | ✅ | ✅ | ✅ |
-| `world.getEntities` | 核心 | ✅ | ✅ | ✅ |
+| `world.getEntities` | 标准 | ✅ | ≈ | ✅ |
 | `world.getEnvironment` | 核心 | ✅ | ✅ | ✅ |
-| `world.getGameRule` | 标准 | ✅ | ✅ | ≈ |
-| `world.getGameRules` | 标准 | ✅ | ✅ | ≈ |
+| `world.getGameRule` | 标准 | ✅ | ✅ | ✅ |
+| `world.getGameRules` | 标准 | ✅ | ✅ | ✅ |
 | `world.getHighestBlockY` | 核心 | ✅ | ✅ | ✅ |
-| `world.getNearbyEntities` | 核心 | ✅ | ✅ | ✅ |
+| `world.getNearbyEntities` | 标准 | ✅ | ≈ | ✅ |
 | `world.getPlayers` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSeed` | 核心 | ✅ | ✅ | ✅ |
 | `world.getSkyLightLevel` | 核心 | ✅ | ✅ | ✅ |
@@ -114,7 +114,7 @@
 | `world.setBorderSize` | 标准 | ✅ | ✅ | ✅ |
 | `world.setBorderWarning` | 标准 | ✅ | ✅ | ✅ |
 | `world.setDifficulty` | 核心 | ✅ | ✅ | ✅ |
-| `world.setGameRule` | 标准 | ✅ | ✅ | ≈ |
+| `world.setGameRule` | 标准 | ✅ | ✅ | ✅ |
 | `world.setSpawnLocation` | 核心 | ✅ | ✅ | ✅ |
 | `world.setStorm` | 核心 | ✅ | ✅ | ✅ |
 | `world.setThundering` | 核心 | ✅ | ✅ | ✅ |
@@ -189,7 +189,7 @@
 | `pdc.remove` | 核心 | ✅ | ✅ | ✅ |
 | `pdc.set` | 核心 | ✅ | ✅ | ✅ |
 | `command.dispatch` | 核心 | ✅ | ✅ | ✅ |
-| `command.register` | 核心 | ✅ | ✅ | ✅ |
+| `command.register` | 核心 | ✅ | ✅ | ≈ |
 | `command.tabComplete` | 核心 | ✅ | ✅ | ✅ |
 | `command.unregisterAll` | 核心 | ✅ | ✅ | ✅ |
 | `event.complete` | 核心 | ✅ | ✅ | ✅ |

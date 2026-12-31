@@ -65,7 +65,8 @@ public class WorldTasks {
     @SuppressWarnings({"unchecked","rawtypes"})
     public static Object setGameRule(JsonObject p) {
         var r = gameRuleOf(p.get("rule").getAsString());
-        if (r != null) gameRuleWrite(world(p), r, p.get("value"));
+        if (r == null) return false;
+        gameRuleWrite(world(p), r, p.get("value"));
         return true;
     }
     /** 读：按规则**声明类型**归一化（个别版本的类型化 getter 返回 String，需还原为 JSON 原生类型）。 */
@@ -134,8 +135,9 @@ public class WorldTasks {
         // R3 值域规范：出参严格为驼峰（doDaylightCycle）——做转换
         return java.util.Arrays.stream(world(p).getGameRules()).map(WorldTasks::gameRuleCamel).toList();
     }
-    /** UPPER_SNAKE → camelCase（如 DO_DAYLIGHT_CYCLE → doDaylightCycle）；R3 出参驼峰。 */
+    /** UPPER_SNAKE → camelCase（如 DO_DAYLIGHT_CYCLE → doDaylightCycle）；已是 camelCase 的名称原样返回。 */
     private static String gameRuleCamel(String upper) {
+        if (upper == null || upper.indexOf('_') < 0) return upper;
         var parts = upper.toLowerCase(java.util.Locale.ROOT).split("_");
         var sb = new StringBuilder(parts[0]);
         for (int i = 1; i < parts.length; i++) {
@@ -154,9 +156,23 @@ public class WorldTasks {
             try { GAME_RULE_BY_NORM.put(f.getName().replace("_", "").toLowerCase(java.util.Locale.ROOT), (GameRule) f.get(null)); } catch (Exception ignored) {}
         }
     }
+    /** 历史规则名 → 当前规范化名（26.x 改名；与 NeoForge 的 RULE_ALIASES 同表）。 */
+    private static final java.util.Map<String, String> GAME_RULE_ALIASES = java.util.Map.of(
+            "dodaylightcycle", "advancetime",
+            "doweathercycle", "advanceweather",
+            "dotiledrops", "blockdrops",
+            "doentitydrops", "entitydrops",
+            "domobloot", "entitydrops");
+
     @SuppressWarnings({"unchecked","rawtypes"})
     private static GameRule gameRuleOf(String name) {
-        return name == null ? null : GAME_RULE_BY_NORM.get(name.replace("_", "").toLowerCase(java.util.Locale.ROOT));
+        if (name == null) return null;
+        var key = name.replace("_", "").toLowerCase(java.util.Locale.ROOT);
+        // 先按当前版本规则名匹配；未命中再按历史别名映射一次（入参宽松：兼容改名前的旧名）。
+        var direct = GAME_RULE_BY_NORM.get(key);
+        if (direct != null) return direct;
+        var mapped = GAME_RULE_ALIASES.get(key);
+        return mapped != null ? GAME_RULE_BY_NORM.get(mapped) : null;
     }
     // ── WorldBorder（2026-08-13） ──
     public static Object getBorder(JsonObject p) {

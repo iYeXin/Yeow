@@ -118,6 +118,13 @@ export const coreSuite: Suite = {
       await w.setThundering(thundering);
       await w.setDifficulty(diff);
       await w.setSpawnLocation(spawn);
+      // 游戏规则：输出规范化 camelCase；入参兼容历史别名（doDaylightCycle 在所有受支持版本都应可解析）
+      const rules = await w.getGameRules();
+      if (!Array.isArray(rules) || !rules.includes('keepInventory')) throw new Error(`getGameRules missing keepInventory: ${JSON.stringify(rules?.slice(0, 5))}`);
+      const underscore = rules.find((r) => r.includes('_'));
+      if (underscore) throw new Error(`game rule output not camelCase: ${underscore}`);
+      const legacyRule = await w.getGameRule('doDaylightCycle');
+      if (legacyRule === null || legacyRule === undefined) throw new Error('historical game rule alias doDaylightCycle was not accepted');
       return `world=${w.name} env=${envName} diff=${diff} top=${top} light=${light}/${sky} biome=${biome}`;
     });
   },
@@ -162,6 +169,8 @@ export const coreSuite: Suite = {
       for (const perm of ['yeow.core.probe.permission', 'yeow.core.probe.other']) {
         if (typeof (await p.hasPermission(perm)) !== 'boolean') throw new Error(`hasPermission(${perm}) not boolean`);
       }
+      const players = await w.getPlayers();
+      if (!players.includes(p.uuid)) throw new Error(`world.getPlayers did not include the player (${JSON.stringify(players)})`);
       return `name=${name} ping=${ping} world=${world}`;
     });
 
@@ -333,6 +342,9 @@ export const coreSuite: Suite = {
       if (after && after.type !== 'minecraft:air') throw new Error(`breakNaturally left ${after.type}`);
       return 'block.breakNaturally ok';
     });
+
+    // ── 核心文本：MiniMessage 核心子集必须被解析（客户端协同断言不得收到原始标签）──
+    await broadcast('<bold>E2E-CORE-TEXT</bold> <#ff8800>color</#ff8800>');
 
     // ── playerChat（改写 + 取消）：客户端协同见 interactions.mjs（suite=core）────
     const chatSub = eventOn('playerChat', (e: PlayerChatEvent) => {

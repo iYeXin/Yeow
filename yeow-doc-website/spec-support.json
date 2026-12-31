@@ -10,7 +10,9 @@
         "server.getTps": "approx",
         "scoreboard.createBoard": "approx",
         "scoreboard.createObjective": "approx",
-        "scoreboard.createTeam": "approx"
+        "scoreboard.createTeam": "approx",
+        "world.getEntities": "approx",
+        "world.getNearbyEntities": "approx"
       },
       "events": {}
     },
@@ -19,9 +21,8 @@
         "player.setBorder": "none",
         "entity.setTarget": "approx",
         "world.getWorldType": "approx",
-        "world.getGameRules": "approx",
-        "world.getGameRule": "approx",
-        "world.setGameRule": "approx"
+        "player.setLevel": "approx",
+        "command.register": "approx"
       },
       "events": {
         "playerMove": "approx",

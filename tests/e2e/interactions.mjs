@@ -53,6 +53,20 @@ export const INTERACTIONS = [
     },
   },
 
+  // ── 核心文本：广播的核心 MiniMessage 标签必须被消费，不得把原始标签发给玩家 ──
+  {
+    id: 'core-text',
+    suite: 'core',
+    run: async ({ observe }) => {
+      const p = await observe(IN.systemChat, (x) => JSON.stringify(x).includes('E2E-CORE-TEXT'), 8000, 'no E2E-CORE-TEXT broadcast received');
+      const raw = JSON.stringify(p);
+      if (raw.includes('<bold>') || raw.includes('</bold>') || raw.includes('<#ff8800>')) {
+        throw new Error(`raw MiniMessage markup leaked to the client: ${raw.slice(0, 200)}`);
+      }
+      return 'core MiniMessage broadcast rendered (no raw tags)';
+    },
+  },
+
   // ── 核心聊天语义（Core 合同）：message 改写生效、cancelled 取消广播 ─────────
   {
     id: 'core-chat-rewrite',

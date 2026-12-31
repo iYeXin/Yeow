@@ -16,6 +16,17 @@
 - **文档**：新增 [跨平台兼容与三档规范](../yeow-doc-website/docs/cn/api/compatibility.md)（cn/en，含生成的按模块档位速查表）并登记到 API 索引、侧边栏、cn/en sitemap 与模板 sitemap；`api/text.md` 增加核心 MiniMessage 子集/标准/扩展降级表；`api/event.md`、`advanced/events.md`、`advanced/folia.md` 同步聊天语义；`v1-pre` 把能力元数据/错误语义/核心套件标为已落地并缩小剩余规划范围。
 - **英文文档站冻结**：英文站（`vp-roots/en` 顶部横幅 + `docs/en/README.md`）声明为**只读归档**，不再常规更新，中文文档站继续维护；`spec-tiers.mjs` / `spec-matrix.mjs` 默认只生成/校验中文（`--en` 显式解冻用），`consistency` 不再校验英文文档；`AGENTS.md` 同步说明。
 - **验证**：`node tests/run.mjs core`（Paper 26.1.2）**24/24 通过**（24.8s）；Folia 1.21.4 **24/24 通过**（40s）；`full` Paper 26.1.2 **158 通过 / 1 失败**（仅既有 `client-sneak-event` 假客户端 26.1 协议限制，非本次回归）；`tests/consistency.mjs` 全绿；`tsc`（yeow-api、e2e 测试插件）通过；文档 `build:cn` / `build:en` 通过；`mvn package/test`（core/paper/folia）通过。NeoForge Gradle 构建（`gradle :versions:26.1:compileJava`、`:versions:26.2:compileJava`、`:versions:26.3:compileJava`）全部通过；NeoForge 实机 core 套件 **23/23 通过**——其间暴露并修复了 `player.setDisplayName` 不往返的 Core 缺口（`playerDisplayName` 先读 custom name，快照同源）。
+
+### 缺陷修复：文本入口、游戏规则、Folia 世界查询、能力声明与错误码
+
+- **NeoForge 富文本统一**：`server.broadcast`、BossBar 标题、计分板 objective/队伍显示名/前缀/后缀、自定义 Inventory 标题、物品 meta displayName/lore 统一走 MiniMessage/legacy 解析（`richText`）；`entity.setCustomName`、`player.setDisplayName`、`kick` 等仍为纯文本字段，`api/text.md` 明确列出富文本入口与纯文本字段的边界。
+- **游戏规则 R3 修正**：规范统一为**规范化 camelCase 输出**（`keepInventory`、`advanceTime`），不再误写 26.x snake_case；Paper/Folia/NeoForge 对齐同一组历史别名（`doDaylightCycle`→`advanceTime`、`doWeatherCycle`→`advanceWeather`、`doTileDrops`→`blockDrops`、`doEntityDrops`/`doMobLoot`→`entityDrops`）；Paper/Folia 的 `world.setGameRule` 对未知规则返回 `false`（不再静默 `true`）；Folia 的 `gameRuleCamel` 不再把已是 camelCase 的规则名小写化。同步更新 `values.md`、`api/world.md`。
+- **Folia 世界查询**：`world.getPlayers` 改为全局在线玩家表按世界过滤（Core，世界范围）；`world.getEntities`/`world.getNearbyEntities` 在 Folia 上只能区域范围，降为 **标准档** 并标 `approx`（分档元数据、core.md、能力矩阵、文档同步；任务条目现为核心 108 / 标准 116 / 扩展 9）。`server.broadcast` 在 Folia 上改为逐在线玩家发送 + 控制台输出（`Bukkit.broadcast` 在 global 路由下只到控制台）。
+- **能力表与限制同步**：`spec-support.json` 新增 Folia `world.getEntities`/`world.getNearbyEntities`、NeoForge `player.setLevel`、`command.register` 的 `approx`；移除 NeoForge 游戏规则的 `approx`（别名已对齐）；删除 NeoForge 已过时的 `world.getHighestBlockY`、gamerule 改名限制标记（COVERAGE 标记 26→24）。
+- **错误码补全**：权限拒绝响应（`PluginThread`/`WorkerThread`）带 `code: permission-denied`，`PlatformHost.debugCommand` 默认错误带 `code: not-implemented`；任务错误语义不变。
+- **Core 套件增强**：新增 `client:core-text`（断言客户端收到的广播不含原始 MiniMessage 标签）、游戏规则输出 camelCase + `doDaylightCycle` 历史别名可解析、`world.getPlayers` 含当前玩家。结果：**Paper 25/25、Folia 25/25、NeoForge 24/24**。
+- **e2e 工具**：`awaitStableJar` 的 `minAgeMs` 60s→2s，避免构建后立刻运行 test 时悄悄回退到旧模板 runtime jar 造成假失败。
+- 注：英文文档站仍为只读归档，本次仅更新中文文档与根 `changelog.md`。
 ## 2026-12-18
 
 ### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录

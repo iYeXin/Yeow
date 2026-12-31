@@ -165,6 +165,10 @@ jobs:
       - name: core tier (Core conformance, Paper)
         run: node tests/run.mjs core --report=tests/e2e/.work/ci-core.md
 
+      # Core 档在 Folia 上的验收（Folia 无全局 TPS/记分板等差异已按标准档隔离）
+      - name: core tier (Core conformance, Folia)
+        run: node tests/run.mjs core --platform=folia --mc-version=1.21.4 --report=tests/e2e/.work/ci-core-folia.md
+
       - name: Upload the e2e report
         if: always()
         uses: actions/upload-artifact@v4
@@ -173,4 +177,5 @@ jobs:
           path: |
             tests/e2e/.work/ci-paper.md
             tests/e2e/.work/ci-core.md
+            tests/e2e/.work/ci-core-folia.md
           if-no-files-found: ignore

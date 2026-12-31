@@ -20,7 +20,7 @@ import https from 'node:https';
  * @returns {Promise<string>}
  */
 export async function awaitStableJar(path, o = {}) {
-  const { fallback = null, log = null, label = 'jar', minAgeMs = 60_000, maxWaitMs = 30_000, intervalMs = 1_000 } = o;
+  const { fallback = null, log = null, label = 'jar', minAgeMs = 2_000, maxWaitMs = 30_000, intervalMs = 1_000 } = o;
   const warn = (m) => { if (typeof log === 'function') log(`[e2e] ⚠ ${m}`); };
   if (!/[\\/]target[\\/][^\\/]+\.jar$/.test(path)) return path; // 非本地构建产物：不干预
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

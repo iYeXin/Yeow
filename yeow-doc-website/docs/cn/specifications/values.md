@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | **R1 注册键** | `namespace:path` 小写（如 `minecraft:zombie`） | 核心 | 方块/物品/材料、实体类型、生物群系、音效、粒子、附魔、药水效果、属性、伤害类型、进度键、配方键 |
 | **R2 小写规范串** | 小写（如 `survival`） | 核心 | 游戏模式、难度 |
-| **R3 原版命名（版本相关）** | 当前 MC 版本的官方规则标识；1.20/1.21 为 camelCase（如 `keepInventory`），26.x 为 snake_case 且部分改名（如 `advanceTime`） | 标准 | 游戏规则 |
+| **R3 原版命名（版本相关，规范化 camelCase）** | 输出当前版本规则标识的**规范化 camelCase**（如 `keepInventory`、`advanceTime`）；入参宽松（大小写/下划线不敏感，兼容历史别名） | 标准 | 游戏规则 |
 | **R4 翻译键** | 原版翻译键，小写点分（如 `death.attack.lava`） | 核心 | `Message.key` |
 | **R5 保留枚举** | 大写下划线（如 `CHEST`） | 核心 / 标准 / 扩展 | 见各档「固定枚举」清单 |
 
@@ -47,7 +47,7 @@
 | 属性（`meta.attributeModifiers[].attribute`） | R1 键（如 `minecraft:attack_damage`） | 标准 | R1 键 |
 | 进度键（`advancement.*` 的 `key`） | R1 键 | 标准 | —（仅入参） |
 | 配方键（`recipe.*` 的 `key`） | R1 键 | 标准 | R1 键 |
-| 游戏规则 | R3 原版命名（版本相关） | 标准 | R3 当前版本规范名 |
+| 游戏规则 | R3 规范化 camelCase（版本相关） | 标准 | R3 规范化 camelCase |
 | 玩家交互动作（`playerInteract.action`） | R5 大写 | 标准 | R5 大写 |
 | 计分板展示槽（`scoreboard.setObjectiveDisplay`） | R5 大写 | 标准 | R5 大写 |
 | 队伍颜色（`scoreboard.setTeamColor`） | R5 大写 | 标准 | R5 大写 |
@@ -101,7 +101,7 @@
 
 ### 游戏规则（`world.getGameRules` / `getGameRule` / `setGameRule`）
 
-- R3 原版命名，**版本相关**：1.20/1.21 为 camelCase（如 `keepInventory`、`doDaylightCycle`）；26.x 为 snake_case 且部分规则改名（如 `advanceTime`）。
+- R3 原版命名，**版本相关**：输出统一为当前版本规则名的**规范化 camelCase**（如 `keepInventory`、`advanceTime`；即使底层注册名是 `advance_time` 也按 camelCase 输出）。
 - 入参必须兼容常见历史别名（输入宽松）；出参为当前版本的规范规则标识。
 - 动态枚举：`world.getGameRules`。
 - 规则值统一以字符串表示（如 `"true"` / `"false"` / `"3"`）。
@@ -242,7 +242,7 @@ R1 键（如 `minecraft:iron_sword`）。动态来源：运行时所在版本的
 
 ### 游戏规则（标准）
 
-R3 原版命名，版本相关；入参兼容历史别名、输出当前版本规范名。动态枚举：`world.getGameRules`。
+R3 规范化 camelCase，版本相关；入参兼容大小写/下划线/历史别名，输出规范化 camelCase。动态枚举：`world.getGameRules`。
 
 ### 翻译键（核心）
 
@@ -252,7 +252,7 @@ R4 原版翻译键，小写点分（如 `death.attack.lava`、`item.minecraft.di
 
 ## 七、相对旧版值域附录的变化（迁移说明）
 
-1. **游戏规则（R3）不再固定为 camelCase**：它是版本相关值域，降为**标准档**；26.x 部分规则改名（如 `doDaylightCycle` → `advanceTime`），入参必须兼容旧别名。
+1. **游戏规则（R3）仍为规范化 camelCase 输出，但属版本相关标准域**：26.x 部分规则改名（如 `doDaylightCycle` → `advanceTime`），入参必须兼容历史别名与 snake_case（`advance_time`）。
 2. **音效**改为明确的 R1 注册键（`minecraft:block.note_block.pling`），不再把 Paper `Sound` 枚举名当作规范值。
 3. **`entityDamage.cause`** 改为 R1 伤害类型键；`playerTeleport.cause` / `entityRegainHealth.reason` 保持 R5 规范化枚举（平台可给 `CUSTOM` 等近似值）；旧 R5 伤害枚举清单不再维护（仅保留为兼容输入）。
 4. **`inventoryType`（规范化容器枚举）、环境、游戏模式、难度、颜色名**明确为**核心**固定枚举；计分板/BossBar/ItemFlag/交互动作等为**标准**固定枚举；`world.getWorldType`、`playerResourcePackStatus.status`、`ClickType` 为**扩展**枚举。

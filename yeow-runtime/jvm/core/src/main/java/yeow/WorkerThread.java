@@ -378,7 +378,7 @@ public class WorkerThread implements PluginEntity, Runnable {
                 }
                 if ("timer".equals(channel)) {
                     var denied = checkPermission("timer", t);
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
+                    if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
                     if ("clear".equals(t)) {
                         // clear 协议：JS 侧 clearTimeout/clearInterval 取消 Java 定时任务
                         var cbId = params.get("cb").getAsString();
@@ -428,7 +428,7 @@ public class WorkerThread implements PluginEntity, Runnable {
                 }
                 if ("service".equals(channel)) {
                     var denied = checkPermission("service", t == null ? "" : t);
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
+                    if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
                     return handleService(t, params);
                 }
                 if ("debug".equals(channel)) {
@@ -467,7 +467,7 @@ public class WorkerThread implements PluginEntity, Runnable {
                 }
                 if ("env".equals(channel)) {
                     var denied = checkPermission("env", "");
-                    if (denied != null) return gson.toJson(Map.of("err", denied));
+                    if (denied != null) return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
                     return main.handleEnvPublic();
                 }
                 return null;
@@ -498,10 +498,10 @@ public class WorkerThread implements PluginEntity, Runnable {
     private Object denyResult(JsonObject p, String denied) {
         if (p != null && p.has("cb") && !p.get("cb").getAsString().isEmpty()) {
             var cbId = p.get("cb").getAsString();
-            queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied)));
+            queue.sendJs(yeow.channel.DownMessage.cb(cbId, Map.of("err", denied, "code", "permission-denied")));
             return null;
         }
-        return gson.toJson(Map.of("err", denied));
+        return gson.toJson(Map.of("err", denied, "code", "permission-denied"));
     }
 
     /** service 通道（ownerPlugin = 本 worker 注册名，独立实体语义）。 */
