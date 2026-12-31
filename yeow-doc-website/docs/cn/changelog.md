@@ -10,6 +10,7 @@
 
 - **核心事件修复**：`playerChat` 在 Paper/Folia 改用 `AsyncChatEvent` 并同步派发（`message` 改写、`cancelled` 取消生效，`format` 废弃）；NeoForge `entityDamage` 改用 `LivingIncomingDamageEvent`（真取消），`cause`/`deathType` 统一 R1 伤害类型键；值域与事件页补充字段级档位与出生点 `yaw/pitch` 说明。
 - **Core 一致性套件**：`node tests/run.mjs core`（默认 Paper，`--platform=folia|neoforge` 可切换；只跑 Core 档），接入 CI；Paper 24/24、Folia 24/24 通过；`full` Paper 158 通过 / 1 失败（既有 `client-sneak-event`）。
+- **英文文档站冻结**：英文站顶部横幅与 README 声明「只读归档，不再常规更新」，中文文档站继续维护；三档规范生成脚本默认只处理中文，`consistency` 不再校验英文文档。
 - **插件开发者文档**：新增 [跨平台兼容与三档规范](https://cn.yexin.wiki/yeow/v1/api/compatibility)（cn/en，含按模块档位速查）；`api/text.md` 增加三档与降级表；`v1-pre` 更新已落地/剩余规划。详见仓库根 `changelog.md`。
 ## 2026-12-18
 

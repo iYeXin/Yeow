@@ -53,11 +53,11 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - 运行时的 JS 桥是 `yeow-runtime/jvm/core/src/main/resources/js/init.js`（打进 core jar）：定义 `$send`、`$hm`、`console`、定时器、`_registerCallback`；`$_send` 被闭包持有并从全局移除。
 - `PluginThread.inject()` 在 `evaluate(init.js)` **之前**注入 `__plugin`、`$dev`、`$binary`（= `BinaryCodec.ENABLED`，二进制传输默认停用）。`init.js` 读取 `globalThis.$binary` 决定 `$send` 走二进制还是 JSON。
 - `yeow-api` 依赖 init.js 注入的全局（`$send`、`_registerCallback`、`performance`、`$dev`…），声明在 `yeow-api/src/global.d.ts`。改 init.js 的全局契约必须同步 `global.d.ts` 与 API 实现。
-- **统一消息帧**：上行 `$_send(channel, t, p)`（channel 命名空间 + 操作/类型（可空）+ 参数对象 JSON）；处理器直接接收 `(t, p)`，无中间包装对象。下行 `$hm(t, p, r)`（桥层 `QuickJSContext.callHandleArgs` / 原生 `nativeCallHandleArgs` 多参投递，载体 `yeow.channel.DownMessage`）。改帧契约必须同步 init.js、`PluginThread`/`WorkerThread`/`RuntimeCore`、`yeow-api` 与消息规范文档（`yeow-doc-website/docs/{cn,en}/specifications/**`）。
+- **统一消息帧**：上行 `$_send(channel, t, p)`（channel 命名空间 + 操作/类型（可空）+ 参数对象 JSON）；处理器直接接收 `(t, p)`，无中间包装对象。下行 `$hm(t, p, r)`（桥层 `QuickJSContext.callHandleArgs` / 原生 `nativeCallHandleArgs` 多参投递，载体 `yeow.channel.DownMessage`）。改帧契约必须同步 init.js、`PluginThread`/`WorkerThread`/`RuntimeCore`、`yeow-api` 与消息规范文档（`yeow-doc-website/docs/cn/specifications/**`；英文站已冻结，不再更新）。
 - 事件键是 **camelCase**（`playerJoin`/`playerQuit`…），由 `EventBridge.EVENTS`、`FoliaEventBridge` 与 `yeow-api` 的 `EventMap` 三处共同定义，必须一致。
 - 事件注册三种：**监听**（`eventOn`，默认）与**手动**（`eventManual`）都会让运行时等待 `event.complete`（`yeow-api` 在 handler 返回／调用 `complete()` 时自动发；手写插件需自己发），否则事件桥阻塞至超时；**订阅**（`eventSubscribe`）只读、无需释放，运行时也不等待它。
 - 权限检查**不是事件**：独立的 `permission.subscribeCheck` / `permission.complete` 请求-响应（`yeow-api` 的 `onPermissionCheck`），与事件桥无关（`PermissionBridge` / `FoliaPermissionBridge`）。
-- **JS 侧上报**：`debug` 通道的 `report`（`type` = `jserror` | `warning`）是唯一入口；旧的 `reportError` 仍被接受（插件里自带的旧 `yeow-api` 副本）。运行时侧解析/开发转发/日志行集中在 `yeow/JSReport.java`；改载荷契约必须同步 `init.js`、`yeow-api/src/report.ts`、`create-yeow` 的 `dev-server.js`（`js-error` / `js-warning`）与 `docs/{cn,en}/specifications/message/debug.md`。
+- **JS 侧上报**：`debug` 通道的 `report`（`type` = `jserror` | `warning`）是唯一入口；旧的 `reportError` 仍被接受（插件里自带的旧 `yeow-api` 副本）。运行时侧解析/开发转发/日志行集中在 `yeow/JSReport.java`；改载荷契约必须同步 `init.js`、`yeow-api/src/report.ts`、`create-yeow` 的 `dev-server.js`（`js-error` / `js-warning`）与 `docs/cn/specifications/message/debug.md`（英文站冻结）。
 
 **调度器去 JSON 化**
 - `submitGameSync` 返回 `CompletableFuture<Object>`；平台调度器（`PaperScheduler`/`FoliaScheduler`）的 `finish`/`fail`/`purge*` **不得**做 `gson.toJson`——序列化收归通信层。新增平台实现时遵守此约定。
@@ -67,14 +67,14 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - `PermissionGate.DEFAULT_DENIED`：`fs:server.*`、`fs:outer.*`、`http:*`、`service:registerNative` 等默认拒绝；`task:*` 默认拥有；`worker`/`debug`/`lifecycle` 为内部通道。改默认策略会影响所有插件，需更新 `PermissionGateTest` 与相关文档。
 
 **文档站点**
-- `docs/cn/` 是源，`docs/en/` 是镜像；两侧都要改。
+- **英文文档站已冻结（只读归档，不再常规更新）**：英文站（`vp-roots/en` 顶部横幅 + `docs/en/README.md`）已声明只读；**常规改动只更新 `docs/cn/`（维护中的文档）**，不要更新 `docs/en/`、`docs/en/sitemap.md`、英文侧边栏或英文 changelog。需要显式解冻时再整体同步（脚本传 `--en`）。
 - **三档规范工具链（生成物，勿手改）**：
   - `yeow-doc-website/spec-tiers.json` 是分档的唯一事实源（tasks/events/values/text/formats）；`spec-support.json` 记录各平台已声明的 `approx`/`none` 覆盖。
-  - `node yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers`）生成各任务/事件页顶部的档位速查、`specifications/core.md`（核心清单）与 `api/compatibility.md` 里的档位速查表（`<!-- spec-tier-overview:start/end -->`）。`--check` 校验同步。
-  - `node yeow-doc-website/scripts/spec-matrix.mjs` 生成 `specifications/capability-matrix.md`（Paper/Folia/NeoForge × 档位，✅/≈/⬜）；`--check` 校验。
+  - `node yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers`）生成各任务/事件页顶部的档位速查、`specifications/core.md`（核心清单）与 `api/compatibility.md` 里的档位速查表（`<!-- spec-tier-overview:start/end -->`）。`--check` 校验同步。**默认只处理中文**（英文站冻结）；`--en` 显式解冻时用。
+  - `node yeow-doc-website/scripts/spec-matrix.mjs` 生成 `specifications/capability-matrix.md`（Paper/Folia/NeoForge × 档位，✅/≈/⬜）；`--check` 校验。默认只生成中文，`--en` 才会写英文。
   - `node yeow-runtime/spec-capabilities.mjs` 从同样的元数据 + 实现源码生成各运行时 `src/main/resources/yeow/spec-capabilities.json`（`getEnv().spec/capabilities` 的数据源）与 `yeow-api/src/spec-core.ts`（旧运行时 Core 兜底列表）。
-  - `tests/consistency.mjs` 依次 `--check` 以上三者并校验分档元数据/覆盖表；**改任务、事件、分档或实现后三处都要重新生成**（`--check` 会指出漂移）。
-- `sitemap.md`（`docs/cn/sitemap.md`、`docs/en/sitemap.md`）是**手工维护**的页面索引；`npm run build` 只把 `docs/cn/sitemap.md` 复制到 `create-yeow/templates/default/sitemap.md`，**不会生成行**。新增页面必须手改这两个 sitemap + 侧边栏 `vp-roots/<lang>/.vitepress/config.mts`。
+  - `tests/consistency.mjs` 依次 `--check` 以上（中文）生成物并校验分档元数据/覆盖表；**改任务、事件、分档或实现后三处都要重新生成**（`--check` 会指出漂移）。
+- `sitemap.md`（`docs/cn/sitemap.md`）是**手工维护**的页面索引；`npm run build` 只把 `docs/cn/sitemap.md` 复制到 `create-yeow/templates/default/sitemap.md`，**不会生成行**。新增页面必须手改 `docs/cn/sitemap.md` + `vp-roots/cn/.vitepress/config.mts`（英文站冻结，不再同步 `docs/en/sitemap.md` / 英文侧边栏）。
 - 文档内相对链接保留 `.md` 后缀（站点构建重写）；「上次修改」由 VitePress 读取 git 提交日期，勿手写。
 
 **`.gitignore` 的通用规则会误伤**
@@ -104,7 +104,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - **`/yeow` 与平台管理面**：管理命令的分派、用法文本、Tab 补全在 core 的 `AdminCommand`——平台只把 `CommandSender` 适配成 `AdminCommand.Sender` 并注册命令（Paper/Folia 各一处）。改子命令/权限/文案只改这一处；新增平台时实现 `PlatformHost` 后按同样方式注册即可。`PlatformHost.debugCommand` 是可选的开发基准入口（Paper 切主线程；Folia 按区块投递 region 线程）。
 - **Profile 插桩**：检测点通过 `ProfileSink` 判空短路调用（`if (s != null) …`），聚合/告警逻辑放在 `collector`/`warnings`，运行时组件不直接依赖 Profiler（见 `CONTRIBUTING.md`）。
 - **等待完成帧**：事件 / Tab 补全 / 权限检查等待 `pend`/`latch` 统一用 `yeow.util.AdaptiveWait`（100µs 自旋 ↔ 100µs park；排空到任务就重新计时，静默期让出 CPU）——**不要再写纯自旋循环**，新增等待点同时让 drain 返回"是否排到了任务"。`PaperScheduler.idleSpin` 是例外（等的是新任务，没有 unpark 钩子时 park 会给 `for await` 每轮加 100µs）。
-- **预警/告警**：检测器只负责"报告窗口内的事实"，**输出频率统一由 `WarningEngine` 按 (告警 code, 插件) 决定**——提醒窗口 `profile.warn-cooldown-seconds`（默认 30min）+ 每窗口输出上限 `profile.warn-max-prints`（默认 3）；超限只计数，下一个窗口的首次输出附带上一窗口合计（"xx 分钟内触发 xx 次"），连续一个窗口无触发即归零。新增检测器**不要**再自带冷却/级别判定（`WarningDetector` 只有 `code()` 与 `check()`）；改默认值需同步 `YeowConfig.defaults()`、`docs/{cn,en}/runtime-warning.md`（含 `operations.md` 的配置示例）与 `WarningEngineTest`。
+- **预警/告警**：检测器只负责"报告窗口内的事实"，**输出频率统一由 `WarningEngine` 按 (告警 code, 插件) 决定**——提醒窗口 `profile.warn-cooldown-seconds`（默认 30min）+ 每窗口输出上限 `profile.warn-max-prints`（默认 3）；超限只计数，下一个窗口的首次输出附带上一窗口合计（"xx 分钟内触发 xx 次"），连续一个窗口无触发即归零。新增检测器**不要**再自带冷却/级别判定（`WarningDetector` 只有 `code()` 与 `check()`）；改默认值需同步 `YeowConfig.defaults()`、`docs/cn/runtime-warning.md`（含 `operations.md` 的配置示例）与 `WarningEngineTest`（英文站冻结）。
 - **二进制传输**：`BinaryCodec.ENABLED = false`（默认纯 JSON）；代码隔离保留。若要重新启用，改该开关（注入 `$binary`），并跑 `full`。
 
 **NeoForge（开发预览，多 MC 行）**
@@ -218,7 +218,7 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 
 ## 6. 文档站点
 
-- 文档源：`yeow-doc-website/docs/cn/`（直接提交）；`docs/` 为多语言根（`cn` 中文、`en` 英文）。
+- 文档源：`yeow-doc-website/docs/cn/`（直接提交；维护中的文档）；`docs/en/` 为**只读归档**（英文站已冻结，不再常规更新，见 §2「文档站点」）。
 - 构建：`npm run build`（双语言；`vp-roots/<lang>/.vitepress/config.mts` 配置，侧边栏/导航在此）；产物在 `vp-roots/<lang>/.vitepress/dist`。
 - 发布：`npm run publish`（构建 + 按 `.env` 的 `CN_PATH`/`EN_PATH` 上传；配置不入库，模板见 `.env.example`）。
 - `docs/cn/sitemap.md` 在构建时同步到 `create-yeow/templates/default/sitemap.md`（仅复制，不生成内容）。

@@ -1,5 +1,7 @@
 # Yeow v0
 
+> **英文文档站已进入只读状态**：不再进行常规更新，内容可能落后于中文文档；以中文文档为准（英文站见 [yexin.wiki/yeow/v1](https://yexin.wiki/yeow/v1/)）。
+
 **用 JavaScript / TypeScript 编写 Minecraft Paper 插件。QuickJS 引擎。**
 
 Yeow 是一个面向 Minecraft Paper 服务器的插件开发框架：用现代前端工程化（TypeScript、npm、esbuild）编写插件逻辑，运行时为每个插件启动**独立的 QuickJS 线程**，通过消息桥与游戏主线程交互。插件代码不阻塞服务器主线程，一个插件崩溃不影响其他插件。

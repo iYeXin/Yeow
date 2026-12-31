@@ -133,7 +133,7 @@ const MODS_TABLE_MARKER = {
   cn: '**支持回写的字段**',
   en: '**Fields supporting writeback**',
 };
-for (const [label, rel] of [['cn', 'yeow-doc-website/docs/cn/api/event.md'], ['en', 'yeow-doc-website/docs/en/api/event.md']]) {
+for (const [label, rel] of [['cn', 'yeow-doc-website/docs/cn/api/event.md']]) {
   const docFields = docModFields(rel, MODS_TABLE_MARKER[label]);
   if (docFields == null) {
     bad(`可回写字段 Paper ↔ 文档(${label})`, `文档中找不到可回写字段表（表头应为 ${MODS_TABLE_MARKER[label]}）：${rel}`);
@@ -274,8 +274,9 @@ for (const f of e2ePluginFiles) {
 sameSet('e2e 插件的同步调用只能减少', 'plugins', uniq(e2eSyncNames), '白名单', E2E_SYNC_ALLOW);
 
 // API 文档不得再教同步用法（`xxxSync(`）；`sync-api-removal.md` 记录历史、changelog 记录变更，二者豁免。
+// 英文文档站已冻结（只读归档），不再纳入常规一致性校验；只校验中文（维护中的）文档。
 const docOffenders = [];
-for (const lang of ['cn', 'en']) {
+for (const lang of ['cn']) {
   const dir = join(ROOT, 'yeow-doc-website', 'docs', lang, 'api');
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.md')) continue;
@@ -286,7 +287,7 @@ for (const lang of ['cn', 'en']) {
   }
 }
 if (docOffenders.length) bad('API 文档不再出现同步调用', docOffenders.join(', '));
-else ok('API 文档不再出现同步调用（cn + en）');
+else ok('API 文档不再出现同步调用（cn）');
 
 // ─────────────────────────────────────────────────────────────────────
 console.log('\n\u25b8 consistency · spec tiers');

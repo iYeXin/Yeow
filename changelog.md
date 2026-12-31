@@ -14,6 +14,7 @@
 - **能力快照**：重新生成 `spec-capabilities.json`（Paper/Folia 事件 41 全 full；NeoForge 事件 25 full / 10 approx；`spec-support.json` 去掉已修好的 `playerChat`、`entityDamage` 等近似）。
 - **Core 一致性套件**：`e2e-tests` 新增 `core` 套件（只使用 Core 档任务/事件/文本子集：server/material/text/log/world/player/inventory/pdc/entity/block + `entityDamage` 取消 / `entityDeath` / `playerChat` 改写与取消），新增客户端协同 `core-chat-rewrite` / `core-chat-cancel`；新增 `node tests/run.mjs core`（默认 Paper；`--platform=folia|neoforge` 可切换），接入 CI（`e2e-paper` job 追加 core 步骤）；`tests/README.md` 补充 core 档说明。
 - **文档**：新增 [跨平台兼容与三档规范](../yeow-doc-website/docs/cn/api/compatibility.md)（cn/en，含生成的按模块档位速查表）并登记到 API 索引、侧边栏、cn/en sitemap 与模板 sitemap；`api/text.md` 增加核心 MiniMessage 子集/标准/扩展降级表；`api/event.md`、`advanced/events.md`、`advanced/folia.md` 同步聊天语义；`v1-pre` 把能力元数据/错误语义/核心套件标为已落地并缩小剩余规划范围。
+- **英文文档站冻结**：英文站（`vp-roots/en` 顶部横幅 + `docs/en/README.md`）声明为**只读归档**，不再常规更新，中文文档站继续维护；`spec-tiers.mjs` / `spec-matrix.mjs` 默认只生成/校验中文（`--en` 显式解冻用），`consistency` 不再校验英文文档；`AGENTS.md` 同步说明。
 - **验证**：`node tests/run.mjs core`（Paper 26.1.2）**24/24 通过**（24.8s）；Folia 1.21.4 **24/24 通过**（40s）；`full` Paper 26.1.2 **158 通过 / 1 失败**（仅既有 `client-sneak-event` 假客户端 26.1 协议限制，非本次回归）；`tests/consistency.mjs` 全绿；`tsc`（yeow-api、e2e 测试插件）通过；文档 `build:cn` / `build:en` 通过；`mvn package/test`（core/paper/folia）通过。NeoForge Gradle 构建因 `jst-cli-bundle` 依赖下载缓慢未在本轮完成（改动类已按 26.1 补丁 MC + NeoForge API 做过 javac 校验，26.2/26.3 的 `ResourceKey#identifier` 已核对）；NeoForge 实机 core 套件待后续重试。
 ## 2026-12-18
 

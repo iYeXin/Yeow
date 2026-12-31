@@ -7,8 +7,9 @@
 //   - specifications/core.md (cn + en): the full Core conformance checklist
 //
 // Usage:
-//   node yeow-doc-website/scripts/spec-tiers.mjs          # write generated blocks/pages
-//   node yeow-doc-website/scripts/spec-tiers.mjs --check  # verify generated content is in sync
+//   node yeow-doc-website/scripts/spec-tiers.mjs                # write generated Chinese blocks/pages
+//   node yeow-doc-website/scripts/spec-tiers.mjs --check        # verify generated Chinese content is in sync
+//   node yeow-doc-website/scripts/spec-tiers.mjs --en [--check] # also generate/check English (site is frozen; opt-in only)
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -194,6 +195,10 @@ function countTiers() {
 
 const targets = new Map(); // path -> expected content
 
+// 英文文档站已进入**只读冻结**状态（不再常规更新）：默认只生成/校验中文文档。
+// 仅在明确决定解冻并同步英文时传 `--en`（配合 `--check` 使用 `--en --check`）。
+const WITH_EN = process.argv.includes('--en');
+
 /** 核心运行时之外的兼容性说明页里的「三档速查」表（按模块计数 + 事件计数）。 */
 function overviewBlock(lang) {
   const head = lang.code === 'cn'
@@ -225,6 +230,7 @@ const OVERVIEW_START = '<!-- spec-tier-overview:start -->';
 const OVERVIEW_END = '<!-- spec-tier-overview:end -->';
 
 for (const lang of Object.values(L)) {
+  if (lang.code === 'en' && !WITH_EN) continue;
   const taskDir = join(lang.specDir, 'task');
   const eventDir = join(lang.specDir, 'event');
   const counts = countTiers();

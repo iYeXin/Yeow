@@ -69,6 +69,7 @@ function totals(kind) {
 
 const L = {
   cn: {
+    code: 'cn',
     file: 'yeow-doc-website/docs/cn/specifications/capability-matrix.md',
     title: '能力矩阵（参考运行时）',
     note:
@@ -84,6 +85,7 @@ const L = {
     tier: { core: '核心', standard: '标准', extension: '扩展' },
   },
   en: {
+    code: 'en',
     file: 'yeow-doc-website/docs/en/specifications/capability-matrix.md',
     title: 'Capability Matrix (Reference Runtimes)',
     note:
@@ -140,10 +142,14 @@ function render(lang) {
   return out.join('\n');
 }
 
+// Generation is Chinese-only by default: the English docs site is a **read-only archive**
+// (no regular updates). Pass `--en` only when explicitly thawing/syncing English.
+const WITH_EN = process.argv.includes('--en');
 let failed = false;
 if (process.argv.includes('--check')) {
   const drifted = [];
   for (const lang of Object.values(L)) {
+    if (lang.code === 'en' && !WITH_EN) continue;
     const p = join(ROOT, lang.file);
     const expected = render(lang).replace(/\r\n/g, '\n');
     let actual = '';
@@ -157,8 +163,11 @@ if (process.argv.includes('--check')) {
     console.error('run: node yeow-doc-website/scripts/spec-matrix.mjs');
   } else console.log('spec-matrix: up to date');
 } else {
-  for (const lang of Object.values(L)) writeFileSync(join(ROOT, lang.file), render(lang).replace(/\r\n/g, '\n'));
-  console.log('spec-matrix: wrote capability-matrix.md (cn + en)');
+  for (const lang of Object.values(L)) {
+    if (lang.code === 'en' && !WITH_EN) continue;
+    writeFileSync(join(ROOT, lang.file), render(lang).replace(/\r\n/g, '\n'));
+  }
+  console.log(`spec-matrix: wrote capability-matrix.md (${WITH_EN ? 'cn + en' : 'cn only'})`);
   for (const [name, p] of Object.entries(platforms)) {
     const tc = counts(name, 'tasks'); const ec = counts(name, 'events');
     console.log(`  ${name}: tasks ${tc.core}/${tc.standard}/${tc.extension} events ${ec.core}/${ec.standard}/${ec.extension}`);

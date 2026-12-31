@@ -1,5 +1,7 @@
 # Yeow v0
 
+> **Read-only archive.** This English documentation site is frozen and no longer regularly updated. For the current documentation, see the [Chinese documentation site](https://cn.yexin.wiki/yeow/v1/) (maintained).
+
 **Write Minecraft Paper plugins with JavaScript / TypeScript. QuickJS engine.**
 
 Yeow is a plugin development framework for Minecraft Paper servers: write plugin logic with modern frontend engineering (TypeScript, npm, esbuild), and the runtime starts an **independent QuickJS thread** for each plugin, communicating with the game main thread via a message bridge. Plugin code does not block the server main thread, and a crash in one plugin does not affect other plugins.
