@@ -27,6 +27,13 @@
 - **Core 套件增强**：新增 `client:core-text`（断言客户端收到的广播不含原始 MiniMessage 标签）、游戏规则输出 camelCase + `doDaylightCycle` 历史别名可解析、`world.getPlayers` 含当前玩家。结果：**Paper 25/25、Folia 25/25、NeoForge 24/24**。
 - **e2e 工具**：`awaitStableJar` 的 `minAgeMs` 60s→2s，避免构建后立刻运行 test 时悄悄回退到旧模板 runtime jar 造成假失败。
 - 注：英文文档站仍为只读归档，本次仅更新中文文档与根 `changelog.md`。
+
+### 能力模型扩展与通道错误码兜底
+
+- **能力模型覆盖五类**：`getEnv().capabilities` 现包含 `tasks` / `events` / `text` / `formats` / `values`；`supports()` 新增 `text:<key>`、`format:<key>`（或 `formats:`）、`value:<key>`（或 `values:`）查询，旧运行时按生成的 Core 列表兜底（`spec-core.ts` 新增 `CORE_TEXT` / `CORE_FORMATS` / `CORE_VALUES`）。`spec-support.json` 声明 NeoForge 的缺口：`text.message-key-localization: none`、`formats.item-meta-full: none`、`values.world-type: none`。
+- **`spec.level` 语义修正**：现在按全部五类综合计算「最高连续已实现（非 none）档位」——Paper/Folia 为 `standard`，NeoForge 因标准档文本/格式缺口（Message 本地化、完整 ItemStack.meta）诚实降为 `core`（Core 套件仍全绿；其能力表逐项可查）。
+- **通道错误码兜底**：新增 `yeow.ErrorEnvelope`，在 `PluginThread` 的 `$_send` 出口为遗留的「只有 `err` 字段」响应（fs/http/service 等通道及未分类异常）统一补 `code: error`；WorkerThread 自身的错误（`workers cannot create workers` / `Unknown service op` 等）补 `invalid-argument` / `error`；权限拒绝与 debug 默认值沿用已有 code。新增 `ErrorEnvelopeTest`。
+- **验证**：Paper/Folia/NeoForge core 套件仍为 25/25、25/25、24/24；`mvn install`/`mvn test`、`tsc`、`consistency`、文档 `build:cn` 通过。英文文档站保持冻结。
 ## 2026-12-18
 
 ### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录

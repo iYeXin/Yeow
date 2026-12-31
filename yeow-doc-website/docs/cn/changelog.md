@@ -14,6 +14,8 @@
 - **插件开发者文档**：新增 [跨平台兼容与三档规范](https://cn.yexin.wiki/yeow/v1/api/compatibility)（cn/en，含按模块档位速查）；`api/text.md` 增加三档与降级表；`v1-pre` 更新已落地/剩余规划。详见仓库根 `changelog.md`。
 
 - **缺陷修复**：NeoForge 的 `broadcast`/BossBar/计分板/Inventory 标题/物品名与 lore 统一解析 MiniMessage；游戏规则 R3 统一为规范化 camelCase 并补齐三平台历史别名、未知规则写入返回 `false`；Folia `world.getPlayers` 改为世界范围，`world.getEntities`/`getNearbyEntities` 降为标准档并标 `approx`；权限拒绝与 debug 错误补 `code`；Core 套件增加文本渲染、规则别名与世界玩家断言（Paper 25/25、Folia 25/25、NeoForge 24/24）；e2e jar 稳定性阈值 60s→2s。详见仓库根 `changelog.md`。
+
+- **能力模型扩展**：`supports()` 新增 `text:` / `format:` / `value:` 查询（`getEnv().capabilities` 覆盖 tasks/events/text/formats/values）；`spec.level` 按五类综合后 NeoForge 诚实降为 `core`（标准档文本/格式缺口）；`spec-support.json` 声明 NeoForge 的 `message-key-localization`、`item-meta-full`、`world-type` 缺口。**错误码兜底**：新增 `ErrorEnvelope` 为仅含 `err` 的通道错误补 `code: error`，WorkerThread 错误补码。Core 套件三平台仍全过（25/25、25/25、24/24）。
 ## 2026-12-18
 
 > 规范三档化开端：新增「三档规范」定义页（Core/Standard/Extension）；重修值域附录（去 Paper 枚举、游戏规则版本化、方块状态清单收敛、值域分档）。

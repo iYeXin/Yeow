@@ -431,10 +431,10 @@ public class PluginThread implements Runnable, PluginEntity {
                     var pj = (args.length > 2 && args[2] != null) ? String.valueOf(args[2]) : null;
                     if (pj != null && !pj.isEmpty() && !"null".equals(pj)) { p = JsonParser.parseString(pj); rawJson = pj; }
                 }
-                return dispatchChannel(channel, t, p, binary, rawJson);
+                return ErrorEnvelope.decorate(dispatchChannel(channel, t, p, binary, rawJson));
             } catch (Exception ex) {
                 log.warning("[" + name + "] $_send err: " + ex.getMessage());
-                return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString()));
+                return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString(), "code", "error"));
             }
         });
     }

@@ -38,7 +38,7 @@ Yeow 要接入多个平台（Paper / Folia / NeoForge，以及未来更多 MC �
 | `approx` | 已实现但存在文档化的近似（仅标准/扩展允许） |
 | `none` | 未实现（Core 不允许；标准/扩展需在能力表中声明） |
 
-能力通过 `getEnv()` 暴露（`spec.level` 与逐项 `capabilities`），插件可通过 `supports('task:<type>')` / `supports('event:<key>')` 查询。`spec.level` 是运行时宣示的最高连续**已实现**档位（条目支持度不是 `none`）；逐项 `full`/`approx`/`none` 以 `capabilities` 为准。Core 条目出现 `approx` 表示尚未达到严格的核心一致性（对齐平台限制文档）；旧运行时未注入能力字段时，`supports()` 按 Core-only 兜底。
+能力通过 `getEnv()` 暴露（`spec.level` 与逐项 `capabilities`：`tasks` / `events` / `text` / `formats` / `values`），插件可通过 `supports('task:<type>')` / `supports('event:<key>')` / `supports('text:<key>')` / `supports('format:<key>')` / `supports('value:<key>')` 查询。`spec.level` 是运行时宣示的最高连续**已实现**档位（条目支持度不是 `none`）；逐项 `full`/`approx`/`none` 以 `capabilities` 为准。Core 条目出现 `approx` 表示尚未达到严格的核心一致性（对齐平台限制文档）；旧运行时未注入能力字段时，`supports()` 按 Core-only 兜底。
 
 ---
 

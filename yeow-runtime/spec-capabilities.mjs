@@ -42,36 +42,44 @@ const platforms = {
   neoforge: { tasks: nfTasks, events: nfEvents, file: 'yeow-runtime/jvm/neoforge/common/src/main/resources/yeow/spec-capabilities.json' },
 };
 
+const ALL_SECTIONS = ['tasks', 'events', 'text', 'formats', 'values'];
 const taskTier = (id) => meta.tasks[id];
 const eventTier = (id) => meta.events[id].tier;
+const EXTRA_SECTIONS = ['text', 'formats', 'values'];
 
 function supportOf(name, kind, id) {
   const override = OVERRIDES[name]?.[kind]?.[id];
   if (override === 'none') return 'none';
-  if (!platforms[name][kind].has(id)) return 'none';
+  // tasks/events 还要求实现侧存在（case/注册）；text/formats/values 没有实现扫描，默认 full + 覆盖表声明缺口。
+  if ((kind === 'tasks' || kind === 'events') && !platforms[name][kind].has(id)) return 'none';
   return override === 'approx' ? 'approx' : 'full';
 }
 
+function tierOf(kind, id) {
+  if (kind === 'tasks') return taskTier(id);
+  if (kind === 'events') return eventTier(id);
+  return meta[kind][id];
+}
+
 function build(name) {
-  const tasks = {};
-  const events = {};
-  for (const id of Object.keys(meta.tasks)) {
-    const s = supportOf(name, 'tasks', id);
-    if (s !== 'none') tasks[id] = s;
+  const capabilities = {};
+  for (const kind of ALL_SECTIONS) {
+    const m = {};
+    for (const id of Object.keys(kind === 'tasks' || kind === 'events' ? meta[kind] : meta[kind])) {
+      const s = supportOf(name, kind, id);
+      if (s !== 'none') m[id] = s;
+    }
+    capabilities[kind] = m;
   }
-  for (const id of Object.keys(meta.events)) {
-    const s = supportOf(name, 'events', id);
-    if (s !== 'none') events[id] = s;
-  }
-  const all = (kind, tier) => Object.keys(kind === 'tasks' ? meta.tasks : meta.events)
-    .filter((id) => (kind === 'tasks' ? taskTier(id) : eventTier(id)) === tier)
+  const all = (kind, tier) => Object.keys(meta[kind])
+    .filter((id) => tierOf(kind, id) === tier)
     .every((id) => supportOf(name, kind, id) !== 'none');
   let level;
-  if (!all('tasks', 'core') || !all('events', 'core')) level = 'none';
-  else if (!all('tasks', 'standard') || !all('events', 'standard')) level = 'core';
-  else if (!all('tasks', 'extension') || !all('events', 'extension')) level = 'standard';
+  if (ALL_SECTIONS.some((k) => !all(k, 'core'))) level = 'none';
+  else if (ALL_SECTIONS.some((k) => !all(k, 'standard'))) level = 'core';
+  else if (ALL_SECTIONS.some((k) => !all(k, 'extension'))) level = 'standard';
   else level = 'extension';
-  return { level, capabilities: { tasks, events } };
+  return { level, capabilities };
 }
 
 const outputs = new Map();
@@ -80,10 +88,14 @@ for (const [name, p] of Object.entries(platforms)) {
 }
 const coreTasks = Object.keys(meta.tasks).filter((id) => taskTier(id) === 'core');
 const coreEvents = Object.keys(meta.events).filter((id) => eventTier(id) === 'core');
+const coreSection = (section) => Object.keys(meta[section]).filter((id) => meta[section][id] === 'core');
 const coreTs = `// 由 yeow-runtime/spec-capabilities.mjs 从 yeow-doc-website/spec-tiers.json 生成，请勿手改。
 // 供 yeow-api 的 supports() 在旧运行时（未注入 spec/capabilities）时按 Core-only 兜底。
 export const CORE_TASKS: readonly string[] = ${JSON.stringify(coreTasks)};
 export const CORE_EVENTS: readonly string[] = ${JSON.stringify(coreEvents)};
+export const CORE_TEXT: readonly string[] = ${JSON.stringify(coreSection('text'))};
+export const CORE_FORMATS: readonly string[] = ${JSON.stringify(coreSection('formats'))};
+export const CORE_VALUES: readonly string[] = ${JSON.stringify(coreSection('values'))};
 `;
 outputs.set('yeow-api/src/spec-core.ts', coreTs);
 
@@ -111,7 +123,7 @@ if (process.argv.includes('--check')) {
   for (const name of Object.keys(platforms)) {
     const b = build(name);
     const count = (m) => Object.values(m).reduce((a, s) => { a[s] = (a[s] || 0) + 1; return a; }, {});
-    console.log(`  ${name}: level=${b.level} tasks=${JSON.stringify(count(b.capabilities.tasks))} events=${JSON.stringify(count(b.capabilities.events))}`);
+    console.log(`  ${name}: level=${b.level} tasks=${JSON.stringify(count(b.capabilities.tasks))} events=${JSON.stringify(count(b.capabilities.events))} text=${JSON.stringify(count(b.capabilities.text))} formats=${JSON.stringify(count(b.capabilities.formats))} values=${JSON.stringify(count(b.capabilities.values))}`);
   }
 }
 process.exit(failed ? 1 : 0);

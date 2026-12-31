@@ -3,7 +3,10 @@
   "overrides": {
     "paper": {
       "tasks": {},
-      "events": {}
+      "events": {},
+      "text": {},
+      "formats": {},
+      "values": {}
     },
     "folia": {
       "tasks": {
@@ -14,7 +17,10 @@
         "world.getEntities": "approx",
         "world.getNearbyEntities": "approx"
       },
-      "events": {}
+      "events": {},
+      "text": {},
+      "formats": {},
+      "values": {}
     },
     "neoforge": {
       "tasks": {
@@ -35,6 +41,15 @@
         "blockGrow": "approx",
         "inventoryOpen": "approx",
         "inventoryClick": "approx"
+      },
+      "text": {
+        "message-key-localization": "none"
+      },
+      "formats": {
+        "item-meta-full": "none"
+      },
+      "values": {
+        "world-type": "none"
       }
     }
   }

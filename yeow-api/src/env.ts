@@ -1,4 +1,4 @@
-import { CORE_EVENTS, CORE_TASKS } from './spec-core.js';
+import { CORE_EVENTS, CORE_FORMATS, CORE_TASKS, CORE_TEXT, CORE_VALUES } from './spec-core.js';
 
 /** 规范档位：`none` 表示连 Core 都未完整实现；其余为最高连续「已实现」档位。 */
 export type SpecTier = 'none' | 'core' | 'standard' | 'extension';
@@ -6,10 +6,16 @@ export type SpecTier = 'none' | 'core' | 'standard' | 'extension';
 /** 条目支持度：`full` 完整实现；`approx` 已实现但存在已声明的近似；`none` 未实现。 */
 export type SupportLevel = 'full' | 'approx' | 'none';
 
-/** 逐项能力表：key 为任务类型 / 事件键，未出现的条目视为 `none`。 */
+/** 逐项能力表：key 为任务类型 / 事件键 / 文本标签能力 / 格式 / 值域 id，未出现的条目视为 `none`。 */
 export interface RuntimeCapabilities {
   tasks: Record<string, SupportLevel>;
   events: Record<string, SupportLevel>;
+  /** 文本能力（`spec-tiers.json` 的 text 分档：bold / gradient / message-key-localization …）。 */
+  text?: Record<string, SupportLevel>;
+  /** 格式能力（`spec-tiers.json` 的 formats 分档：item-meta-full / chunk-snapshot …）。 */
+  formats?: Record<string, SupportLevel>;
+  /** 值域能力（`spec-tiers.json` 的 values 分档：game-rules / sound …）。 */
+  values?: Record<string, SupportLevel>;
 }
 
 /** 运行时环境信息（`getEnv()` 的返回值）。 */
@@ -68,12 +74,17 @@ export function getEnv(): EnvInfo {
 }
 
 /**
- * 查询某个任务/事件在**当前运行时**的支持度。
+ * 查询某个任务/事件/文本特性/格式/值域在**当前运行时**的支持度。
  *
- * 用法：`supports('task:player.setPlayerListName')`、`supports('event:playerMove')`。
+ * 用法：
+ * - `supports('task:player.setPlayerListName')`
+ * - `supports('event:playerMove')`
+ * - `supports('text:gradient')` / `supports('text:message-key-localization')`
+ * - `supports('format:item-meta-full')` / `supports('format:chunk-snapshot')`
+ * - `supports('value:game-rules')` / `supports('value:sound')`
  *
  * - 运行时上报了 `capabilities`：返回逐项 `full` / `approx` / `none`（未列出的条目 = `none`）。
- * - 旧运行时（未注入 `capabilities`）：按 **Core-only** 兜底——仅 Core 档条目的任务/事件返回
+ * - 旧运行时（未注入 `capabilities`）：按 **Core-only** 兜底——仅 Core 档条目返回
  *   `full`，其余 `none`。因此插件可以始终用 `supports()` 做能力探测，无需自己判断运行时版本。
  */
 export function supports(id: string): SupportLevel {
@@ -86,10 +97,16 @@ export function supports(id: string): SupportLevel {
   if (caps) {
     if (kind === 'task') return caps.tasks?.[key] ?? 'none';
     if (kind === 'event') return caps.events?.[key] ?? 'none';
+    if (kind === 'text') return caps.text?.[key] ?? 'none';
+    if (kind === 'format' || kind === 'formats') return caps.formats?.[key] ?? 'none';
+    if (kind === 'value' || kind === 'values') return caps.values?.[key] ?? 'none';
     return 'none';
   }
   // 旧运行时：Core-only。
   if (kind === 'task') return CORE_TASKS.includes(key) ? 'full' : 'none';
   if (kind === 'event') return CORE_EVENTS.includes(key) ? 'full' : 'none';
+  if (kind === 'text') return CORE_TEXT.includes(key) ? 'full' : 'none';
+  if (kind === 'format' || kind === 'formats') return CORE_FORMATS.includes(key) ? 'full' : 'none';
+  if (kind === 'value' || kind === 'values') return CORE_VALUES.includes(key) ? 'full' : 'none';
   return 'none';
 }

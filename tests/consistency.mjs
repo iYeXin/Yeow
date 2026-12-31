@@ -347,11 +347,12 @@ else bad('能力矩阵生成物同步', ((matrixGen.stdout || '') + (matrixGen.s
 // 各平台「已声明近似/不可用」覆盖表（能力矩阵与运行时 env 能力快照共用）
 const supportMeta = JSON.parse(read('yeow-doc-website/spec-support.json'));
 const supportProblems = [];
+const SECTION_OF = { tasks: 'tasks', events: 'events', text: 'text', formats: 'formats', values: 'values' };
 for (const [platform, kinds] of Object.entries(supportMeta.overrides || {})) {
-  for (const kind of ['tasks', 'events']) {
+  for (const kind of Object.keys(SECTION_OF)) {
     const map = kinds[kind] || {};
     for (const [id, value] of Object.entries(map)) {
-      const universe = kind === 'tasks' ? tierMeta.tasks : tierMeta.events;
+      const universe = tierMeta[SECTION_OF[kind]];
       if (!(id in universe)) supportProblems.push(`${platform}.${kind}.${id}: 不在 spec-tiers 中`);
       if (value !== 'approx' && value !== 'none') supportProblems.push(`${platform}.${kind}.${id}: 支持度只能是 approx/none`);
     }

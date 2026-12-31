@@ -17,10 +17,13 @@ const env = getEnv();
 env.spec.level;                              // 'none' | 'core' | 'standard' | 'extension'
 supports('task:player.setPlayerListName');   // 'full' | 'approx' | 'none'
 supports('event:playerMove');                // 'full' | 'approx' | 'none'
+supports('text:gradient');                   // 文本能力（MiniMessage 渐变）；另有 format:/value: 两类
+supports('format:item-meta-full');           // 格式能力（完整 ItemStack.meta）
+supports('value:game-rules');                // 值域能力
 ```
 
-- `env.spec.level` 是运行时宣示的**最高连续已实现档位**；逐项支持度以 `supports()`（即 `env.capabilities`）为准。
-- 列表/替换/消息等所有任务与事件都覆盖：任务 id 就是规范里的 `player.get` 这种形式，事件名就是 `playerJoin` 这种 camelCase。
+- `env.spec.level` 是运行时宣示的**最高连续已实现档位**（综合 tasks/events/text/formats/values）；逐项支持度以 `supports()`（即 `env.capabilities`）为准。
+- 任务/事件/文本能力/格式/值域都可以查询：任务 id 就是规范里的 `player.get`，事件名就是 `playerJoin`，文本/格式/值域键见 [三档规范](../specifications/tiers.md) 与 `spec-tiers` 元数据。
 - **旧运行时**（没有注入 `capabilities`）下 `supports()` 按 **Core-only** 兜底：只有 Core 档条目返回 `full`，其余返回 `none`。因此探测代码不需要判断运行时版本。
 - `≈ approx` 表示「已实现但存在已声明限制」（例如某运行时无法真正取消某个事件、或字段是近似值），具体限制见各平台文档与 [能力矩阵](../specifications/capability-matrix.md)。
 

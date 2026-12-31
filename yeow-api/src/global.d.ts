@@ -101,6 +101,9 @@ declare global {
         capabilities?: {
           tasks: Record<string, 'full' | 'approx' | 'none'>;
           events: Record<string, 'full' | 'approx' | 'none'>;
+          text?: Record<string, 'full' | 'approx' | 'none'>;
+          formats?: Record<string, 'full' | 'approx' | 'none'>;
+          values?: Record<string, 'full' | 'approx' | 'none'>;
         };
       }
     | undefined;

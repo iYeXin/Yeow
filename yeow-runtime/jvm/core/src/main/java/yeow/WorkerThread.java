@@ -368,12 +368,12 @@ public class WorkerThread implements PluginEntity, Runnable {
                         main.postMessage(yeow.channel.DownMessage.cb(mainMessageCb(), gson.fromJson(msg.toString(), Object.class)));
                         return null;
                     }
-                    return gson.toJson(Map.of("err", "workers cannot create workers"));
+                    return gson.toJson(Map.of("err", "workers cannot create workers", "code", "invalid-argument"));
                 }
                 if ("task".equals(channel)) {
                     var denied = checkTaskPermission(t, params);
                     if (denied != null) return denyResult(params, denied);
-                    Object result = rt != null ? rt.submitTask(WorkerThread.this, t, params) : Map.of("err", "runtime unavailable");
+                    Object result = rt != null ? rt.submitTask(WorkerThread.this, t, params) : Map.of("err", "runtime unavailable", "code", "error");
                     return encodeResult(result);
                 }
                 if ("timer".equals(channel)) {
@@ -473,7 +473,7 @@ public class WorkerThread implements PluginEntity, Runnable {
                 return null;
             } catch (Exception ex) {
                 log.warning("[" + entityName + "] $_send err: " + ex.getMessage());
-                return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString()));
+                return gson.toJson(Map.of("err", ex.getMessage() != null ? ex.getMessage() : ex.toString(), "code", "error"));
             }
         });
     }
@@ -538,8 +538,8 @@ public class WorkerThread implements PluginEntity, Runnable {
                 case "subscribe" -> { var svcId = p.get("serviceId").getAsString(); var eventPath = p.get("eventPath").getAsString(); var cbId = p.get("cb").getAsString(); sm.subscribe(svcId, eventPath, cbId, entityName); yield "true"; }
                 case "unsubscribe" -> { var svcId = p.get("serviceId").getAsString(); var eventPath = p.get("eventPath").getAsString(); sm.unsubscribe(svcId, eventPath, entityName); yield "true"; }
                 case "publish" -> { var token = p.get("token").getAsString(); var eventPath = p.get("eventPath").getAsString(); var body = p.has("body") ? p.getAsJsonObject("body") : new JsonObject(); sm.publish(token, eventPath, body); yield "true"; }
-                default -> gson.toJson(Map.of("err", "Unknown service op: " + t));
+                default -> gson.toJson(Map.of("err", "Unknown service op: " + t, "code", "invalid-argument"));
             };
-        } catch (Exception e) { return gson.toJson(Map.of("err", e.getMessage() != null ? e.getMessage() : e.toString())); }
+        } catch (Exception e) { return gson.toJson(Map.of("err", e.getMessage() != null ? e.getMessage() : e.toString(), "code", "error")); }
     }
 }

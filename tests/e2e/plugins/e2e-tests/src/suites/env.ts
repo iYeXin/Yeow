@@ -24,7 +24,19 @@ export const envSuite: Suite = {
       if (taskSupport === 'none') throw new Error('supports(task:server.getVersion) = none');
       if (supports('task:definitely.not.a.task') !== 'none') throw new Error('supports(unknown task) should be none');
       if (supports('event:definitelyNotAnEvent') !== 'none') throw new Error('supports(unknown event) should be none');
-      return `mc=${e.minecraftVersion} yeow=${e.yeow.version} arch=${e.arch} dir=${e.pluginDir} spec=${e.spec.level} task=${taskSupport}`;
+      // 能力模型同样覆盖 text / formats / values（文本特性、格式、值域）
+      const extraSupports = {
+        text: supports('text:gradient'),
+        format: supports('format:item-meta-full'),
+        value: supports('value:game-rules'),
+      };
+      for (const [kind, v] of Object.entries(extraSupports)) {
+        if (!['full', 'approx', 'none'].includes(v)) throw new Error(`supports(${kind}) invalid: ${String(v)}`);
+      }
+      if (supports('text:definitely-not-a-text-feature') !== 'none') throw new Error('supports(unknown text) should be none');
+      if (supports('format:definitely-not-a-format') !== 'none') throw new Error('supports(unknown format) should be none');
+      if (supports('value:definitely-not-a-value') !== 'none') throw new Error('supports(unknown value) should be none');
+      return `mc=${e.minecraftVersion} yeow=${e.yeow.version} arch=${e.arch} dir=${e.pluginDir} spec=${e.spec.level} task=${taskSupport} text=${extraSupports.text} format=${extraSupports.format} value=${extraSupports.value}`;
     });
   },
 };
