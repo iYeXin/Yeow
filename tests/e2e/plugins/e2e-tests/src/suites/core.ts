@@ -1,6 +1,6 @@
 import {
-  Entity, LivingEntity, Location, Player, World, broadcast, eventOn, eventSubscribe, getEnv, getMaxPlayers, getMotd,
-  getVersion, material, supports,
+  Entity, LivingEntity, Location, Player, World, broadcast, dispatchCommand, eventOn, eventSubscribe, getEnv,
+  getMaxPlayers, getMotd, getVersion, material, onPermissionCheck, registerCommand, registerPermission, supports,
 } from 'yeow-api';
 import type { EntityDamageEvent, EntityDeathEvent, PlayerChatEvent } from 'yeow-api';
 import { state } from '../lib/state.js';
@@ -73,6 +73,26 @@ export const coreSuite: Suite = {
       return 'console.log accepted';
     });
 
+    // ── 控制帧（Core）：command.register + command.dispatch ─────────────────
+    await rec.checkAsync('core.command.control', async () => {
+      let seen: { label?: string; args?: string[]; sender?: string } | null = null;
+      await registerCommand('e2ecorecmd', {
+        description: 'core suite control-frame command',
+        usage: '/e2ecorecmd <arg>',
+        executor: (payload) => {
+          seen = { label: payload.label, args: payload.args as string[], sender: typeof payload.sender === 'string' ? payload.sender : 'PLAYER' };
+        },
+      });
+      const sent = await dispatchCommand('e2ecorecmd hello world');
+      if (sent !== true) throw new Error(`command.dispatch returned ${String(sent)}`);
+      const arrived = await waitFor(() => seen !== null, 3000);
+      if (!arrived || !seen) throw new Error('command executor was not called');
+      const s = seen as { label?: string; args?: string[]; sender?: string };
+      if (s.label !== 'e2ecorecmd') throw new Error(`label = ${String(s.label)}`);
+      if (s.args?.[0] !== 'hello' || s.args?.[1] !== 'world') throw new Error(`args = ${JSON.stringify(s.args)}`);
+      return `command.register + command.dispatch ok (sender=${s.sender})`;
+    });
+
     await rec.checkAsync('core.world', async () => {
       const worlds = await World.getAll();
       if (!worlds.length) throw new Error('world.getAll returned no worlds');
@@ -137,6 +157,23 @@ export const coreSuite: Suite = {
     if (!w) throw new Error(`player world not found: ${wName}`);
     const playerLoc = await p.getLocation();
     if (!playerLoc) throw new Error('player.getLocation returned null');
+
+    // ── 控制帧（Core）：permission.register + permission.subscribeCheck/complete ──
+    await rec.checkAsync('core.permission.control', async () => {
+      await registerPermission({ node: 'yeow.core.probe.permission', default: 'all' });
+      const sub = onPermissionCheck((check) => {
+        if (check.node === 'yeow.core.probe.allowed') return { allowed: true };
+        return undefined;
+      });
+      await sub.ready;
+      try {
+        const allowed = await p.hasPermission('yeow.core.probe.allowed');
+        if (allowed !== true) throw new Error(`permission check handler result not applied: ${String(allowed)}`);
+        return 'permission.register + onPermissionCheck(complete) ok';
+      } finally {
+        try { sub(); } catch { /* ignore */ }
+      }
+    });
 
     // ── 核心文本（定向消息）──────────────────────────────────────────
     await rec.checkAsync('core.text.message', async () => {
@@ -343,6 +380,14 @@ export const coreSuite: Suite = {
       return 'block.breakNaturally ok';
     });
 
+    // ── 核心事件：playerQuit（假客户端断开时触发）──────────────────────
+    const quitSub = eventSubscribe('playerQuit', () => {
+      if (state.observed.coreQuit) return;
+      state.observed.coreQuit = true;
+      rec.pass('core.player.quit', 'playerQuit delivered on disconnect');
+    });
+    await quitSub.ready;
+
     // ── 核心文本：MiniMessage 核心子集必须被解析（客户端协同断言不得收到原始标签）──
     await broadcast('<bold>E2E-CORE-TEXT</bold> <#ff8800>color</#ff8800>');
 
@@ -370,6 +415,7 @@ export const coreSuite: Suite = {
       if (!state.observed.coreChatCancel) throw new Error('playerChat cancel handler never ran (client core-chat-cancel did not reach the plugin)');
       return 'cancel marker handled';
     });
+    rec.requireRecorded('core.player.quit', 'playerQuit was not delivered when the fake client disconnected');
   },
 };
 
