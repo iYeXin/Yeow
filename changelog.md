@@ -35,6 +35,12 @@
 - **通道错误码兜底**：新增 `yeow.ErrorEnvelope`，在 `PluginThread` 的 `$_send` 出口为遗留的「只有 `err` 字段」响应（fs/http/service 等通道及未分类异常）统一补 `code: error`；WorkerThread 自身的错误（`workers cannot create workers` / `Unknown service op` 等）补 `invalid-argument` / `error`；权限拒绝与 debug 默认值沿用已有 code。新增 `ErrorEnvelopeTest`。
 - **规范措辞收窄（MiniMessage 未知标签）**：`tiers.md` / `values.md` / `api/text.md` / `api/compatibility.md` 不再承诺「任何未识别标签都被消费」——只保证**已识别的受支持标签**不把原始 `<...>` 显示给玩家；未识别的自定义标签按平台 MiniMessage 解析器处理（可能按字面输出），插件不应依赖其被消费。
 - **Core 套件扩展**：新增 `core.command.control`（`command.register` + `command.dispatch`）、`core.permission.control`（`permission.register` + `onPermissionCheck` 的 subscribeCheck/complete）、`core.player.quit`（断开时投递 `playerQuit`）。结果：**Paper 28/28、Folia 28/28、NeoForge 27/27**。`mvn install`/`mvn test`、`tsc`、`consistency`、文档 `build:cn` 通过；英文文档站保持冻结。
+
+### npm 受信发布（GitHub Actions OIDC）
+
+- 新增 `.github/workflows/publish-npm.yml`：通过 GitHub OIDC（npm Trusted Publishing，无 `NPM_TOKEN`）发布 `yeow-api` 与 `create-yeow`；支持 `workflow_dispatch` 与 `v*` 标签触发；已发布版本自动跳过；Node 24（npm ≥ 11.5.1）；权限 `id-token: write` + `contents: read`。
+- `yeow-api/package.json` 与 `create-yeow/package.json` 增加 `repository`（`https://github.com/iYeXin/Yeow`，满足受信发布/来源校验的仓库 URL 精确匹配要求）与 `homepage`。
+- `AGENTS.md` §4 记录 npm 受信发布所需字段：Organization/user `iYeXin`、Repository `Yeow`、Workflow filename `publish-npm.yml`、Environment name 留空、Allowed actions 勾选 `npm publish`。
 ## 2026-12-18
 
 ### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录

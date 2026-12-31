@@ -10,5 +10,11 @@
         "bin/",
         "templates/"
     ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/iYeXin/Yeow",
+        "directory": "create-yeow"
+    },
+    "homepage": "https://github.com/iYeXin/Yeow#readme",
     "license": "MIT"
 }

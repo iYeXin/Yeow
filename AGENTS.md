@@ -157,6 +157,14 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 
 然后由用户发布至 npm（`yeow-api`/`create-yeow`/`yeow-dev`）与 Hangar（运行时）。
 
+### npm 受信发布（Trusted Publishing，OIDC）
+
+- `.github/workflows/publish-npm.yml` 通过 GitHub OIDC 发布 `yeow-api` 与 `create-yeow`（`workflow_dispatch` 或 `v*` 标签触发；包含「版本已存在则跳过」的守卫；**不使用 `NPM_TOKEN` secret**）。
+- 需要 npm CLI ≥ 11.5.1 / Node ≥ 22.14（workflow 使用 Node 24），workflow 权限 `id-token: write` + `contents: read`。
+- 每个 npm 包的 Settings → Trusted Publisher 需分别配置：Provider `GitHub Actions`；Organization or user `iYeXin`；Repository `Yeow`；Workflow filename `publish-npm.yml`；Environment name **留空**；Allowed actions 勾选 **npm publish**（以及需要时的 npm dist-tag）。
+- 每个发布包的 `package.json` 必须带 `repository.url = https://github.com/iYeXin/Yeow`（大小写敏感；已为 `yeow-api` / `create-yeow` 添加）。
+- `yeow-dev` 暂不在该 workflow 中；其版本变化时再单独配置受信发布者或手动发布。
+
 ### 运行时发布到 Hangar
 
 脚本：`yeow-runtime/release.mjs`（Node.js，无第三方依赖）。凭证写在 `yeow-runtime/.env`

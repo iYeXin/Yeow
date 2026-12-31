@@ -17,6 +17,8 @@
 
 - **规范措辞收窄**：MiniMessage 的「不得暴露原始标签」承诺仅覆盖**已识别的受支持标签**；未识别的自定义标签按平台解析器处理（可能原样输出）。同步 `tiers/values/text/compatibility`（中文文档）。
 - **能力模型扩展**：`supports()` 新增 `text:` / `format:` / `value:` 查询（`getEnv().capabilities` 覆盖 tasks/events/text/formats/values）；`spec.level` 按五类综合后 NeoForge 诚实降为 `core`（标准档文本/格式缺口）；`spec-support.json` 声明 NeoForge 的 `message-key-localization`、`item-meta-full`、`world-type` 缺口。**错误码兜底**：新增 `ErrorEnvelope` 为仅含 `err` 的通道错误补 `code: error`，WorkerThread 错误补码。Core 套件扩展 command/permission 控制帧与 playerQuit 断言后三平台仍全过（Paper/Folia 28/28、NeoForge 27/27）。
+
+- **npm 受信发布**：新增 `.github/workflows/publish-npm.yml`（GitHub OIDC，无 `NPM_TOKEN`），为 `yeow-api`/`create-yeow` 补 `repository` 字段；npm Trusted Publisher 配置字段见 AGENTS.md。详见仓库根 `changelog.md`。
 ## 2026-12-18
 
 > 规范三档化开端：新增「三档规范」定义页（Core/Standard/Extension）；重修值域附录（去 Paper 枚举、游戏规则版本化、方块状态清单收敛、值域分档）。

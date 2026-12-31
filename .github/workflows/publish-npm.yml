@@ -1,0 +1,58 @@
+name: Publish npm
+
+# npm Trusted Publishing (GitHub OIDC). No NPM_TOKEN secret is used.
+# npm trusted publisher settings for BOTH packages (yeow-api, create-yeow):
+#   Organization or user : iYeXin
+#   Repository           : Yeow
+#   Workflow filename    : publish-npm.yml
+#   Environment name     : (leave empty)
+#   Allowed actions      : enable "npm publish" (and optionally "npm dist-tag")
+# Requires npm >= 11.5.1 / Node >= 22.14 (Node 24 here) and repository.url in each
+# package.json exactly matching https://github.com/iYeXin/Yeow.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify tag matches package versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node -e "const t=process.env.GITHUB_REF_NAME.replace(/^v/,''); for (const p of ['yeow-api','create-yeow']) { const v=require('./'+p+'/package.json').version; if (v!==t) { console.error(p+' version '+v+' does not match tag '+t); process.exit(1); } }"
+
+      - name: Publish yeow-api
+        working-directory: yeow-api
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "$PKG@$VER" version >/dev/null 2>&1; then
+            echo "$PKG@$VER already published; skipping"
+          else
+            npm publish --access public
+          fi
+
+      - name: Publish create-yeow
+        working-directory: create-yeow
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "$PKG@$VER" version >/dev/null 2>&1; then
+            echo "$PKG@$VER already published; skipping"
+          else
+            npm publish --access public
+          fi
