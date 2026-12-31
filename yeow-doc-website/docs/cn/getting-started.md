@@ -1,6 +1,6 @@
 # 快速开始
 
-> **Yeow Beta 已在 PaperMC Hangar 发布**：[https://hangar.papermc.io/iYeXin/Yeow/versions](https://hangar.papermc.io/iYeXin/Yeow/versions)
+> **Yeow Beta 已发布**：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · [Modrinth](https://modrinth.com/mod/yeow/versions)
 
 > [!TIP]
 > **AI 辅助编程**：本页为人工阅读版。若你正在使用 AI 编程助手（Codex、OpenCode、DSH 等 Harness 产品），建议先让 AI 阅读 [AI 辅助启动指南](/ai-agent)——在任何 Harness 产品中，**复制该链接或页面内容发送给 AI**，并描述你的需求（如"创建一个带 /back 命令的插件"），AI 将带领你完成项目创建、开发与调试。完整文档亦可打包下载（[docs.zip](/docs.zip)）喂给 AI。

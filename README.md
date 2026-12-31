@@ -13,7 +13,7 @@ npm run build                    # 产出标准 Paper JAR + 平台无关 .yeow.z
 ```
 
 - 文档（中文）：[yeow-doc-website/docs/cn](yeow-doc-website/docs/cn/) · [文档站点](https://github.com/iyexin/yeow/tree/main/yeow-doc-website/docs/cn)
-- 运行时下载：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions)
+- 运行时下载：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · [Modrinth](https://modrinth.com/mod/yeow/versions)
 - 开发与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
@@ -30,7 +30,7 @@ npm run build                    # 产出标准 Paper JAR + 平台无关 .yeow.z
 | [`yeow-dev`](yeow-dev/)                 | Node.js    | 构建期虚拟模块（空 npm 包）：`getAssetsPath` 的引入来源，构建时被 esbuild 拦截并按依赖项注入命名空间            |
 | [`yeow-tools`](yeow-tools/)             | Java 21    | 开发辅助工具：调度器/队列基准（Bench）、Base64 编解码诊断                                                         |
 | [`yeow-doc-website`](yeow-doc-website/) | Markdown + VitePress | 仓库内文档目录 + 文档站点工程：`docs/` 为多语言文档根（中文在 `docs/cn/`，**直接提交**），`npm run build` 产出 `/v1/` 站点 |
-| [`packages`](packages/)                 | TypeScript | 独立发布的关联 npm 包：`yeow-command`（命令框架）、`yeow-server`（HTTP 静态服务）、`yeow-fflate`（ZIP/压缩）、`yeow-docs`（离线文档压缩包） |
+| [`packages`](https://github.com/iYeXin/yeow-packages) | TypeScript | 独立发布仓库 **`iYeXin/yeow-packages`** 的本地工作副本：`yeow-command`（命令框架）、`yeow-server`（HTTP 静态服务）、`yeow-fflate`（ZIP/压缩）、`yeow-docs`（离线文档压缩包） |
 
 ### 运行链路
 

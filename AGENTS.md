@@ -155,7 +155,15 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 2. 修改 `create-yeow/templates/default/package.json` 中 `yeow-api` 的版本号（依赖范围）
 3. 更新 `create-yeow/package.json` 中的版本号
 
-然后由用户发布至 npm（`yeow-api`/`create-yeow`/`yeow-dev`）与 Hangar（运行时）。
+然后由用户发布至 npm（`yeow-api`/`create-yeow`/`yeow-dev`）与 Hangar / Modrinth（运行时）。
+
+### 关联包（`packages/` → github.com/iYeXin/yeow-packages）
+
+- `packages/` 在本仓库被忽略，实际是独立仓库 **`iYeXin/yeow-packages`**（`packages/` 目录本身是它的工作副本，`git remote` 指向该仓库）。
+- 包含 `yeow-command`、`yeow-server`、`yeow-fflate`、`yeow-docs`；适配 0.9.0 后 peerDependency 为 `yeow-api ^0.9.0`（命令 0.3.1 / server 0.3.1 / fflate 0.4.1 / docs 0.1.2）。
+- 发布：`.github/workflows/publish.yml` 一个工作流覆盖四个包（npm Trusted Publishing / OIDC，无 `NPM_TOKEN`）。支持 `v*` 标签（`yeow-command-v<v>` 等）或手动 `workflow_dispatch` 的 `package` 参数（`all | yeow-command | yeow-server | yeow-fflate | yeow-docs`）。`yeow-fflate` 会先 `npm ci` 再通过 `prepublishOnly` verify+build。
+- 四个 npm 包的 Trusted Publisher 字段相同：Organization or user `iYeXin`、Repository `yeow-packages`、Workflow filename `publish.yml`、Environment name 留空、Allowed actions 勾选 `npm publish`。`package.json` 的 `repository.url` 指向 `git+https://github.com/iYeXin/yeow-packages.git`（含各自 `directory`）。
+- `yeow-docs/docs.zip` 由 `yeow-doc-website/scripts/build-docs-zip.mjs` 从中文文档刷新后提交到该仓库。
 
 ### npm 受信发布（Trusted Publishing，OIDC）
 
@@ -165,31 +173,32 @@ create-yeow\templates\default\.yeow\assets\yeow-template-<v>.jar        ← yeow
 - 每个发布包的 `package.json` 必须带指向该 GitHub 仓库的 `repository.url`（npm 会规范化为 `git+https://github.com/iYeXin/Yeow.git`；已为 `yeow-api` / `create-yeow` 添加）。
 - `yeow-dev` 暂不在该 workflow 中；其版本变化时再单独配置受信发布者或手动发布。
 
-### 运行时发布到 Hangar
+### 运行时发布到 Hangar / Modrinth
 
 脚本：`yeow-runtime/release.mjs`（Node.js，无第三方依赖）。凭证写在 `yeow-runtime/.env`
-（`HANGAR_API_KEY`，已 ignore；模板见 `yeow-runtime/.env.example`）。
+（`HANGAR_API_KEY`、`MODRINTH_API_KEY`，已 ignore；模板见 `yeow-runtime/.env.example`，也可用同名环境变量；`MODRINTH_PROJECT` 默认 `yeow`）。
 
 ```
-node yeow-runtime/release.mjs --check    # 鉴权 + 打印发布计划（不上传）
-node yeow-runtime/release.mjs --dry-run  # 校验产物与载荷，不发网络请求
-node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Paper 平台，Beta 通道）
+node yeow-runtime/release.mjs --check    # Hangar 鉴权 + 两边计划（不上传）
+node yeow-runtime/release.mjs --dry-run  # 校验产物与 Hangar/Modrinth 载荷，不发网络请求
+node yeow-runtime/release.mjs             # 发布 paper-<v>、folia-<v> 到 Hangar 与 Modrinth
+node yeow-runtime/release.mjs --sync-page-only --modrinth-page-file=yeow-runtime/modrinth/main-page.md
+node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/hangar/main-page.md
 ```
 
-- 一次发布两个版本，均挂在 **Paper** 平台：`paper-<v>`（Paper jar）、`folia-<v>`（Folia jar）。
+- Hangar：一次发布两个版本，均挂在 **Paper** 平台：`paper-<v>`（Paper jar）、`folia-<v>`（Folia jar）。
+- Modrinth：配置了 `MODRINTH_API_KEY` 且未传 `--no-modrinth` 时自动发布；Paper → `version_number = <v>-paper`、loaders `paper/purpur/bukkit`，Folia → `<v>-folia`、loaders `folia`；`game_versions` 取 Hangar 平台版本与 Modrinth `/tag/game_version` 的交集；`version_type` 默认取 Hangar 通道小写（Beta→beta），可用 `--modrinth-version-type` 覆盖。版本已存在时跳过。注意项目级 PAT 可能没有 `USER_READ`（`/user` 会 401）但仍可写入项目/上传版本，所以脚本不调用 `/user` 做鉴权探测。
 - 版本号默认读 `yeow-runtime/jvm/pom.xml`；上传前校验 jar 内 `plugin.yml` 的 `version` 与 `main`
   （Paper：`yeow.paper.YeowRuntime`，Folia：`yeow.folia.FoliaRuntime`）。
 - 平台版本列表默认**沿用项目最新版本**的 `platformDependencies.PAPER`；
   需要指定时用 `--platform-versions=1.18.2,1.19.4,…` 或 `HANGAR_PLATFORM_VERSIONS`。
-- 同名版本已存在时跳过（`--require-new` 改为报错）。
+- 同名版本已存在时跳过（`--require-new` 改为报错；仅对 Hangar 生效）。
 - **Pin**：发布后自动 **Pin 新版本、取消旧版本的 Pin**（`--no-pin` / `--no-unpin` 关闭）。
   Pin 走 Hangar 内部端点（公开 API 无替代）；失败只告警，不影响发布结果。
 - **版本说明**：默认按平台生成；可用 `--description=`（共用）、`--description-paper=` /
   `--description-folia=`、或 `--description-file=<json|txt>`（JSON 形如 `{"paper": "...", "folia": "..."}`）。
 - 核验 Pin 状态用**单版本接口** `/projects/{slug}/versions/{name}`——列表接口有缓存，会读到旧值。
-- **项目主页**：源文件为 `yeow-runtime/hangar/main-page.md`（版本相关文案随之更新）。发布时
-  `--main-page-file=yeow-runtime/hangar/main-page.md` 会一并 PATCH 主页；只想改主页用
-  `--sync-page-only --main-page-file=…`。短描述（tagline）走 Hangar 站点设置，不在脚本内。
+- **项目主页**：Hangar 源文件 `yeow-runtime/hangar/main-page.md`（`--main-page-file`）；Modrinth 源文件 `yeow-runtime/modrinth/main-page.md`（`--modrinth-page-file`，PATCH `/project/{id|slug}` 的 `body` 并同步 `wiki_url`）。`--sync-page-only` 支持只更新其中之一。短描述（tagline）走各平台站点设置，不在脚本内。
 
 ---
 

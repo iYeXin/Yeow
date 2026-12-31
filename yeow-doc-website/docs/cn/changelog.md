@@ -6,6 +6,11 @@
 
 ## 2026-12-31
 
+> Modrinth 发布接入 + 关联包仓库整合。
+
+- **Modrinth**：`release.mjs` 支持 Hangar + Modrinth 双发（`MODRINTH_API_KEY`）；已发布 `0.9.0-paper` / `0.9.0-folia`，项目主页更新（含 wiki_url 修正）。支持 `--modrinth-page-file` / `--sync-page-only`。
+- **关联包**：统一到独立仓库 `iYeXin/yeow-packages`；`yeow-command 0.3.1` / `yeow-server 0.3.1` / `yeow-fflate 0.4.1` / `yeow-docs 0.1.2` 适配 `yeow-api ^0.9.0`；单一 `publish.yml` 按 `package` 参数（或 `yeow-<name>-v*` 标签）按需发布，npm 受信发布字段 `iYeXin` / `yeow-packages` / `publish.yml` / 空环境 / `npm publish`。详见根 `changelog.md`。
+
 > 核心规范缺口修复 + Core 一致性套件 + 插件开发者兼容性文档。
 
 - **核心事件修复**：`playerChat` 在 Paper/Folia 改用 `AsyncChatEvent` 并同步派发（`message` 改写、`cancelled` 取消生效，`format` 废弃）；NeoForge `entityDamage` 改用 `LivingIncomingDamageEvent`（真取消），`cause`/`deathType` 统一 R1 伤害类型键；值域与事件页补充字段级档位与出生点 `yaw/pitch` 说明。

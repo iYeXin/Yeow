@@ -6,6 +6,14 @@
 
 ## 2026-12-31
 
+### Modrinth 发布接入 + 关联包仓库整合
+
+- **Modrinth 发布**：`yeow-runtime/release.mjs` 扩展为 Hangar + Modrinth 双平台发布。配置 `MODRINTH_API_KEY` 时自动上传：Paper → `version_number = <v>-paper`（loaders `paper/purpur/bukkit`），Folia → `<v>-folia`（loaders `folia`）；`game_versions` 取 Hangar 平台版本与 Modrinth `/tag/game_version` 的交集；`version_type` 默认取通道小写（Beta→beta）；已存在的版本自动跳过。新增 `--no-modrinth`、`--modrinth-project`、`--modrinth-page-file`、`--modrinth-version-type`；`--sync-page-only` 可分别同步 Hangar / Modrinth 主页。注意项目级 PAT 可能没有 `USER_READ`（`/user` 返回 401）但仍可写项目/上传版本，脚本因此不调用 `/user` 做鉴权探测；同时改为自然退出（`await run()`）修复 Node 24 Windows 上 `fetch` 后 `process.exit` 触发的 libuv 断言。
+- **0.9.0 已发布到 Modrinth**：`0.9.0-paper`（https://modrinth.com/mod/yeow/version/kib6mzN3）与 `0.9.0-folia`（https://modrinth.com/mod/yeow/version/KwOyZjZx）；项目 loaders 现为 `bukkit,folia,paper,purpur`，`game_versions` 31 项。项目主页更新为 0.9.0 内容（[yeow-runtime/modrinth/main-page.md](../yeow-runtime/modrinth/main-page.md)），`wiki_url` 修正为 `https://cn.yexin.wiki/yeow/v1/`。
+- **关联包仓库整合**：`packages/` 现在作为独立仓库 **`iYeXin/yeow-packages`** 的工作副本（原 `iYeXin/yeow-fflate` 仓库待删除）。适配 0.9.0：`yeow-command 0.3.1` / `yeow-server 0.3.1`（peer `yeow-api ^0.9.0`）、`yeow-fflate 0.4.1`（peer `^0.9.0`、README + lockfile 更新）、`yeow-docs 0.1.2`（刷新 docs.zip 为 0.9.0 文档）；四个包统一 `repository.url = git+https://github.com/iYeXin/yeow-packages.git`。
+- **关联包发布工作流**：单一 `.github/workflows/publish.yml` 覆盖四个包，`workflow_dispatch` 的 `package` 参数可取 `all | yeow-command | yeow-server | yeow-fflate | yeow-docs`，或推送 `yeow-<name>-v<version>` 标签。`yeow-fflate` 先 `npm ci` 再经 `prepublishOnly` verify+build。npm 受信发布字段：`iYeXin` / `yeow-packages` / `publish.yml` / 环境留空 / 勾选 `npm publish`（四个包各自配置一次）。
+- **文档**：README 运行时下载增加 Modrinth、`packages` 链接改为独立仓库地址；中文快速开始提示同步增加 Modrinth 链接。
+
 ### 核心规范缺口修复 + Core 一致性套件 + 插件开发者兼容性文档
 
 - **playerChat（Core 合同生效）**：Paper/Folia 桥接从 legacy `AsyncPlayerChatEvent` 迁移到 Adventure `AsyncChatEvent`；事件在触发线程上**同步派发**（Paper 不再 hop 主线程、Folia 对 `playerChat` 不再 hop region）——`e.message` 改写与 `e.cancelled` 取消在广播之前生效。NeoForge `ServerChatEvent` 现在应用 `cancelled`。`format` 字段废弃（不再出现在载荷中，写入被忽略）。
