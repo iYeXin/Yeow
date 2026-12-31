@@ -68,6 +68,12 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 
 **文档站点**
 - `docs/cn/` 是源，`docs/en/` 是镜像；两侧都要改。
+- **三档规范工具链（生成物，勿手改）**：
+  - `yeow-doc-website/spec-tiers.json` 是分档的唯一事实源（tasks/events/values/text/formats）；`spec-support.json` 记录各平台已声明的 `approx`/`none` 覆盖。
+  - `node yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers`）生成各任务/事件页顶部的档位速查、`specifications/core.md`（核心清单）与 `api/compatibility.md` 里的档位速查表（`<!-- spec-tier-overview:start/end -->`）。`--check` 校验同步。
+  - `node yeow-doc-website/scripts/spec-matrix.mjs` 生成 `specifications/capability-matrix.md`（Paper/Folia/NeoForge × 档位，✅/≈/⬜）；`--check` 校验。
+  - `node yeow-runtime/spec-capabilities.mjs` 从同样的元数据 + 实现源码生成各运行时 `src/main/resources/yeow/spec-capabilities.json`（`getEnv().spec/capabilities` 的数据源）与 `yeow-api/src/spec-core.ts`（旧运行时 Core 兜底列表）。
+  - `tests/consistency.mjs` 依次 `--check` 以上三者并校验分档元数据/覆盖表；**改任务、事件、分档或实现后三处都要重新生成**（`--check` 会指出漂移）。
 - `sitemap.md`（`docs/cn/sitemap.md`、`docs/en/sitemap.md`）是**手工维护**的页面索引；`npm run build` 只把 `docs/cn/sitemap.md` 复制到 `create-yeow/templates/default/sitemap.md`，**不会生成行**。新增页面必须手改这两个 sitemap + 侧边栏 `vp-roots/<lang>/.vitepress/config.mts`。
 - 文档内相对链接保留 `.md` 后缀（站点构建重写）；「上次修改」由 VitePress 读取 git 提交日期，勿手写。
 
@@ -187,6 +193,7 @@ node yeow-runtime/release.mjs             # 发布 paper-<v> 与 folia-<v>（Pap
 - `full`：实机 Paper（缓存 jar），构建 `tests/e2e/plugins/*` 测试插件、驱动假客户端协同并校验断言（含通信层基准、方块基准）。需要 `cd tests && npm install`；运行时 jar 取自本地最新构建（见 §2）。服务器输出默认不打印（`--server-log` 可实时查看）；世界数据每次运行重建（`--keep-world` 保留）。
 - `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
 - `full-neoforge`：NeoForge（开发预览），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败，**不以通过率为目标**（当前 132/6；进度以 `neoforge/COVERAGE.md` 为准）。
+- `core`：**核心规范一致性套件**（Core 档，默认 Paper；`--platform=folia|neoforge` 切换）——只跑 `--suite=env,core`（含客户端协同 `core-chat-rewrite`/`core-chat-cancel`），是「新平台接入 = 通过 core」的验收面。改动 Core 语义（任务/事件/文本/错误对象/环境能力）必须同步 `tests/e2e/plugins/e2e-tests/src/suites/core.ts` 与 `tests/e2e/interactions.mjs`。
 
 **CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
 
