@@ -6,15 +6,8 @@ import { sleep } from '../lib/wait.js';
 import type { Suite } from '../lib/suite.js';
 
 /**
- * 1.19–1.20.4 的 serverbound `chat_command` 要求**已签名的聊天会话**：
- * 假客户端无法提供（服务端要么静默丢弃，要么以 "Chat message validation failure" 踢人）。
- * 该判定现由**协议能力**（套件经 /config 下发的 `caps.chatSignature`）给出，不再写版本正则。
- */
-
-/**
  * **客户端驱动**的游戏操作（假客户端真实发包，插件侧断言事件载荷）：
- * 潜行切换（entity_action）→ 丢弃物品（player_action 3）→ 挖掘脚下方块（player_action 0/2，创造模式）
- * → 关闭窗口（close_window）→ 发送 `/` 命令（PlayerCommandPreprocessEvent + 派发）。
+ * 潜行切换、丢弃物品、挖掘脚下方块（创造模式）、关闭窗口、发送 `/` 命令（PlayerCommandPreprocessEvent + 派发）。
  * 客户端侧的对应断言见 tests/e2e/client-script.mjs（同一行为两侧各验一次）。
  */
 export const clientExtraSuite: Suite = {
@@ -86,8 +79,7 @@ export const clientExtraSuite: Suite = {
         state.observed.interact = { action: (e as unknown as { action?: string }).action ?? null, item: (e as unknown as { item?: { type?: string } }).item?.type ?? null };
       }
       // 进食的**服务端侧前置**（幂等）：观测到客户端右键空挥后把手持物换成食物，
-      // 客户端随后只需发 use_item。不再依赖客户端执行 `/e2ecmd eat`
-      //（1.19–1.20.4 的 chat_command 需要已签名会话，假客户端无法驱动）。
+      // 客户端随后只需发 use_item，无需依赖客户端额外执行命令。
       if (!state.observed.foodPrepared) {
         state.observed.foodPrepared = true;
         void state.player?.setItemInMainHand({ type: 'minecraft:cooked_beef' }).catch(() => {});
@@ -157,7 +149,7 @@ export const clientExtraSuite: Suite = {
 
     rec.check('client-sneak-event', () => {
       const seen = state.observed.sneak as Array<{ sneaking: boolean }> | undefined;
-      if (!seen || seen.length === 0) throw new Error('PlayerToggleSneakEvent not observed (client entity_action did not reach the server)');
+      if (!seen || seen.length === 0) throw new Error('PlayerToggleSneakEvent not observed (client sneak did not reach the server)');
       if (!seen.some((s) => s.sneaking === true)) throw new Error(`no sneaking=true among ${JSON.stringify(seen)}`);
       return `${seen.length} toggles: ${seen.map((s) => s.sneaking).join(' → ')}`;
     });
@@ -169,20 +161,6 @@ export const clientExtraSuite: Suite = {
     });
 
     rec.check('client-player-command', () => {
-      // 如实标注**该版本不可测**（不是放宽断言）：1.19–1.20.4 的 serverbound `chat_command`
-      // 必须携带已签名聊天会话；假客户端做不到 ⇒ 服务端静默丢弃（带签名时则
-      // "Chat message validation failure" 踢人）。字节码证据：Spigot 映射的 `PlayerConnection`
-      // 中 `a(ServerboundChatCommandPacket)` 必经 `performChatCommand` + `CommandSigningContext`，
-      // 且 `Optional<LastSeenMessages> a(...)` 返回空时直接 return（解释了"无任何痕迹"）。
-      // 如实标注**该版本不可测**（不是放宽断言）：由协议能力推导（chat_command 需已签名会话）。
-      if (cfg.caps?.chatSignature === 'required') {
-        throw new Error(
-          `PlayerCommandPreprocessEvent not observed — not testable on ${cfg.mcVersion}` +
-            ` (protocol ${cfg.caps.protocol ?? cfg.protocol ?? '?'}): ` +
-            'client chat_command requires a signed chat session and the fake client cannot provide one. ' +
-            'Chat-sent commands are asserted on 1.18.x (legacy chat with "/") and 1.21.4+/26.1.2 (chat_command without signatures).',
-        );
-      }
       const ev = state.observed.playerCommand as { message?: string } | undefined;
       if (!ev) throw new Error('PlayerCommandPreprocessEvent not observed (client command did not fire it)');
       if (!String(ev.message).includes('e2ecmd')) throw new Error(`event message = ${JSON.stringify(ev.message)}`);

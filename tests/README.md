@@ -60,7 +60,7 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | 26.1.2 | 通过 142 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
 | 26.3 | 通过 162 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；客户端版本 26.3，协议数据经 `@wp2508` fork） | — |
 
-> 本表为 **0.9.0 + tick 插桩** 后的实测（每行都含新增的 `profile:window-data` 探针：Paper 26–32 窗口、Folia 34–40 窗口）。
+> 本表为 **0.9.0 时期**的历史矩阵记录；`@yeow/test-client 0.1.3` 已修复 1.19–1.20.4 命令与 1.21.8+/26.x 潜行限制，当前结果以最新运行报告为准。矩阵含 `profile:window-data` 探针，记录窗口来自 `onTick` 驱动。
 > Folia 1.19.4 / 1.20.4 此前的 6–7 项未通过现已收敛到 1 项（`/yeow` 相关探针与 `reload`/`http` 清扫全部转绿）。
 
 > **矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`，本机 20 核 / 47 GB ⇒ 6）。构建集中在一次串行
@@ -111,9 +111,8 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
 失败项归类：
 
 1. **平台能力缺失（记为 skipped，不计通过/失败）**：`scoreboard`（Folia 不允许创建全局目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）——上游确实不具备的能力，原因随报告展示。
-2. **不可测（协议限制，如实标注）**：`client-player-command`（1.19–1.20.4 需已签名聊天会话；测试为离线、无 profile key ⇒ 未签名、被服务端拒绝），由 `caps.chatSignature === 'required'` 判定，不写版本正则。
-3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2 / 26.3；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）。
-4. **版本性失败（偶发）**：`entity-target-event`（1.19.4 / 1.20.4 偶发红，取决于僵尸自主锁定的时序；固定种子下多数运行通过）。
+2. **已修复（@yeow/test-client 0.1.3）**：`client-player-command` 在 1.19–1.20.4 上通过 `chat_command` 的 last-seen ack 字段发送，离线无签名会话也可执行；`client-sneak-event` 在 1.21.8+ 上通过 `player_input` bitflags 发送，1.21.4 及更早走 `entity_action`。
+3. **版本性失败（偶发）**：`entity-target-event`（1.19.4 / 1.20.4 偶发红，取决于僵尸自主锁定的时序；固定种子下多数运行通过）。
 5. **地形相关抖动（已由「确定性世界」消除）**：实体族曾因随机种子 + 复杂地形（海洋/冰面/树冠）偶发"生成后查不到"。现在适配器**默认固定种子 + 关闭结构生成**，且所有实体生成点统一走 `safeStand`（含 `entityTarget` 的铁傀儡/僵尸）；仅 `E2E_RANDOM_SEED=1` 时可能复现。
 6. **已根治（确定性）**：`command-completer`/`client:tab-complete`（命令建议树同步，Paper ≤1.20.4）、实体生成择地、事件列表上限挤占（目标实体不受上限约束）。
 7. **已根治（0.9.0）**：Folia 缺 `/yeow` 管理命令——命令分派提炼到 core 的 `AdminCommand`，两平台共用；四个依赖它的探针已转绿。
@@ -228,7 +227,7 @@ node tests/run.mjs full --server-log --timeout=300
   `POST /event` 上报该事件；`strict` 步骤超时即失败（把"服务端没应用"就地定位），`advisory` 步骤仅作
   **时序栅栏**（等它到再走下一步，避免旧"固定 sleep"造成的级联抖动）。需要服务端→客户端可观测前置的
   步骤（进食/丢弃）仍先等 `set_slot`（如已装备食物/可丢物品）。
-- **不可测如实跳过**：`skip(caps)` 由协议能力判定（如 1.19–1.20.4 的命令需已签名会话），
+- **跳过由协议能力判定**：`skip(caps)` 可依据 `caps.commandAck` / `caps.sneakVia` 等协议能力跳过不适用步骤，
   记为 skipped 而非失败或静默通过；插件侧继续以显式"not testable"呈现。
 - **用例隔离 + 主进程驱动**：客户端执行以**测试主进程为核心**——主进程持有用例顺序（`interactions.mjs`
   的 `CLIENT_CASE_ORDER`）与假客户端，插件经 `POST /client-next` **逐用例请求**。每个用例（= 一个能力
@@ -304,20 +303,11 @@ node tests/run.mjs full --server-log --timeout=300
      `[EventValidity] Dropped projectileLaunch dispatch …` 告警与一次无效派发。现两个桥都在**监听器入口**
      按注册类型静默丢弃不匹配的事件（`c.isInstance(ev)` / 家族守卫）。
 
-### 1.19–1.20.4：客户端命令需要已签名聊天会话（假客户端不可执行）
+### 1.19–1.20.4：离线命令使用 last-seen ack（0.1.3 已支持）
 
-命令与聊天**走同一条库路径**：`client.chat('/…')`（minecraft-protocol 的 `_signedChat`）封装了签名/会话
-（`chat_command` vs `chat_command_signed`、时间戳 / 盐 / `argumentSignatures` / `messageCount` /
-`acknowledged` / `checksum`，并维护 `_lastSeenMessages`）。测试用 `auth:'offline'`（无 `profileKeys` /
-`_session`），故 `client.chat` 发出的是**未签名**消息；1.19–1.20.4 的服务端在 `performChatCommand` 里用
-`CommandSigningContext` **校验签名**（Paper 1.19.4 实测：`E2EPlayer lost connection: Chat message validation
-failure`；未签名命令亦可能被静默丢弃）⇒ 该版本**不可用假客户端测试**（`caps.chatSignature === 'required'`，
-由协议数据推导，不写版本正则；客户端侧该步骤**跳过**、不伪造成通过）。1.18.x（`client.chat` → legacy `chat`
-带 `/` 前缀）与 1.21.4+/26.1.2（`chat_command`，服务端不要求签名）正常断言。
+1.19.4 / 1.20.4 的 `chat_command` 包含 `timestamp`、`salt`、`argumentSignatures`、`messageCount` 与 `acknowledged`。离线客户端在未收到已签名聊天时发送 `messageCount=0`、3 字节全零 `acknowledged`、空 `argumentSignatures`，服务端可通过 last-seen 校验并执行命令（参数签名按未签名消息处理）。此前误用全局递增 `messageCount` 导致 `Chat message validation failure`；该问题已在 `@yeow/test-client 0.1.3` 修复。
 
-> 说明：`serverbound chat_command` 的签名字段**并非只存在于旧版**——现代协议同样带 `timestamp/salt/
-> argumentSignatures`（由库填充），区别在于**服务端是否强制校验签名**。因此判据是"该协议是否要求签名会话"，
-> 而不是"包名 / 字段形态"。
+> 若服务器存在已签名聊天，真实客户端需维护 20 项 last-seen 窗口；当前离线测试环境固定使用无签名状态。
 
 **客户端动作的前置一律服务端侧准备**（不依赖客户端执行插件命令）：
 - 进食：插件在 `playerInteract`（客户端右键空挥）后把手持物换成 `cooked_beef`，客户端等 `set_slot` 出现该

@@ -260,7 +260,6 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
      * 发送命令：载荷由协议层按该版本**真实声明的字段**构造（`lib/protocol.mjs` 的 `payloadsFor`）。
      * 不再调用库的 `client.chat()`——当前 minecraft-protocol 版本没有该 API（实测 `client.chat is not
      * a function`），且它本来也不是"版本差异的单一事实来源"。
-     * 1.19–1.20.4 的服务端要求已签名会话 ⇒ 这些版本仍不可测（见 `caps.chatSignature`，由套件跳过）。
      */
     command: (cmd) => {
       state.commands = (state.commands || 0) + 1;
@@ -268,15 +267,13 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     },
     /**
      * 行为封装：潜行开关（避免脚本里出现包名字面量）。
-     * 1.21.2+ 起服务端从 **`player_input`**（字段 `inputs`，bit5 = 潜行）推导潜行状态，
-     * 旧的 `entity_action`（PRESS/RELEASE_SHIFT_KEY）在新版被忽略 ⇒ 1.21.8/26.x 上
-     * `PlayerToggleSneakEvent` 收不到。这里在支持 `player_input` 的版本上**同时**发两者：
-     * 任一被采纳都只产生一次状态变化 ⇒ 事件恰发一次（1.21.4 上仍是 entity_action 生效）。
+     * 1.21.8+ 使用 `player_input` 的 `shift` bitflag；更早版本使用
+     * `entity_action` 的 press/release shift。
      */
     sneak: (on) => {
       state.sneaks = (state.sneaks || 0) + 1;
-      client.write(P.entityAction, PL.entityAction(state.entityId, on ? 0 : 1));
-      if (caps.hasPlayerInput) client.write(P.playerInput, PL.playerInput(on));
+      if (caps.sneakVia === 'player_input') client.write(P.playerInput, PL.playerInput(on));
+      else client.write(P.entityAction, PL.entityAction(state.entityId, on ? 0 : 1));
     },
     /** 死亡后请求重生（client_command actionId 0）。 */
     respawn: () => { client.write(P.clientCommand, PL.clientCommand(0)); },

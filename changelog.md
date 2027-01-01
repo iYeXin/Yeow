@@ -11,7 +11,7 @@
 - **运行时 0.9.1**：新增默认关闭的本地测试桥、插件测试钩子（`test.ready` / `test.emit` / `test.handle`）；Paper 与 Folia 均提供 `/yeow` 管理命令。
 - **发布**：运行时 0.9.1 已发布到 Hangar（`paper-0.9.1` / `folia-0.9.1`）与 Modrinth（`0.9.1-paper` / `0.9.1-folia`）；平台版本包含 Minecraft 26.3。
 - **API 与脚手架**：`yeow-api 0.9.1` 导出测试 API；`yeow-template 0.9.1`；`create-yeow 0.9.1` 的模板新增 `npm test`，并同步 0.9.1 运行时与模板资产。QuickJS 桥按同一源码对齐为 0.9.1。
-- **`@yeow/test-client 0.1.2`**：增加测试桥客户端（`events` / `waitForEvent` / `ready` / `probe`）、Folia 服务器夹具、空闲端口分配与 `waitForLog`。
+- **`@yeow/test-client 0.1.3`**：支持 ActionBar / BossBar / Scoreboard / 按窗口 Inventory / Recipe / Advancement 状态观察与等待辅助；修复 1.19.4–1.20.4 离线命令（last-seen ack）与 1.21.8+ 潜行（`player_input` bitflags），并修正 1.21.4 潜行路由。
 
 ### Paper 26.3 支持
 
@@ -22,7 +22,7 @@
 
 - 新增基于 Minecraft 真实协议的虚拟客户端，提供 TypeScript SDK、本地 daemon/CLI 与原始协议访问，支持 1.18.2–26.3。
 - 提供 Paper/Folia 服务器夹具、运行时测试桥与插件测试钩子，可用于独立测试或 Yeow 插件测试。
-- 版本限制：1.19–1.20.4 的离线命令不可用；1.21.8 / 26.1.2 / 26.3 的潜行状态为近似实现。
+- 支持离线命令与潜行；具体版本与能力可通过 `GET /v1/versions` 或 `client.capabilities` 查询。
 
 ## 2026-12-31
 

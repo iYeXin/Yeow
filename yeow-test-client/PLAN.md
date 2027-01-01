@@ -51,8 +51,8 @@ Protocol Profile / Driver（protocol.js + versions.js）
 
 每条能力带可选 `reason`。当前已知限制：
 
-- `1.19–1.20.4`：离线客户端无签名会话，`command = none`。
-- `1.21.8 / 26.1.2 / 26.3`：`sneak = approx`，客户端会发 `player_input`（并附带 `tick_end`），但 e2e 里 `PlayerToggleSneakEvent` 仍未稳定出现，待继续查。
+- `1.19–1.20.4`：离线客户端已支持命令（`chat_command` 携带 last-seen ack 字段）。
+- `1.21.8 / 26.1.2 / 26.3`：潜行已支持（`player_input` 使用 bitflags 对象）；1.21.4 及更早走 `entity_action`。
 
 ## 分阶段路线
 
@@ -100,7 +100,7 @@ Protocol Profile / Driver（protocol.js + versions.js）
 ### Phase 4：能力补齐与发布
 
 - 调查并修复现代版本 `sneak` 判定；必要时把 26.x 能力声明从 `approx` 提升。
-- 在线认证/聊天签名（1.19–1.20.4 命令能力）。
+- 在线认证/聊天签名（可选，用于需要真实签名会话的测试；离线命令已支持）。
 - 现代协议 driver 收敛：把 26.2+ 的协议数据/客户端补丁转为自有/内置实现，移除对第三方 fork 的 `overrides`/解析 shim 依赖；跟踪上游 PR，上游合并后可删除。
 - 更多玩家行为：放置方块、攻击/交互、实体/世界快照、简易步进移动等；继续明确非目标（完整物理/寻路/AI/渲染）。
 - npm 发布流程（Trusted Publishing）：已添加 `.github/workflows/publish-test-client.yml`（`test-client-v*` 标签或 `workflow_dispatch`，先跑 `npm ci`/typecheck/unit，再跳过已存在版本）。`0.1.0` 由维护者首次手动 `npm publish --access public` 后，在 npm 包设置里配置该 workflow 的 Trusted Publisher；后续由该 workflow 自动发布。

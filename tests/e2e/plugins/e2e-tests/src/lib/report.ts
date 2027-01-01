@@ -35,8 +35,10 @@ export interface ProtocolCaps {
   protocol?: number | null;
   /** 命令上行包形态：<1.19 为 `chat`（带 `/` 前缀），否则 `chat_command`。 */
   chatKind?: 'chat' | 'chat_command';
-  /** `required` = 命令需已签名会话（假客户端无法提供）⇒ 命令类步骤不可测。 */
+  /** 命令包是否携带签名字段；1.19–1.20.4 通过 last-seen ack 字段发送离线命令。 */
   chatSignature?: 'none' | 'required';
+  commandAck?: 'lastSeen' | 'none';
+  sneakVia?: 'entity_action' | 'player_input' | 'none';
   positionField?: 'onGround' | 'flags';
   hasPlayerInput?: boolean;
   hasPlayerLoaded?: boolean;

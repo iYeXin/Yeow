@@ -5,19 +5,19 @@
 //
 //   node tests/e2e/protocol-selftest.mjs
 //
-// 期望值是**语义事实**（如"1.19.4 的命令需要已签名会话"），不是协议号硬编码；
+// 期望值是**语义事实**（如"1.19.4 的命令包携带 last-seen ack 字段"），不是协议号硬编码；
 // minecraft-data 缺某版本协议数据时跳过该版本（如实报告，不伪造通过）。
 import { resolveProtocol, capabilitiesFor, protocolDataFor, CAPS_SCHEMA } from '../lib/protocol.mjs';
 
 const CASES = [
-  { client: '1.18.2', expect: { chatKind: 'chat', chatSignature: 'none' } },
-  { client: '1.19.4', expect: { chatKind: 'chat_command', chatSignature: 'required' } },
-  { client: '1.20.4', expect: { chatKind: 'chat_command', chatSignature: 'required' } },
+  { client: '1.18.2', expect: { chatKind: 'chat', chatSignature: 'none', commandAck: 'none' } },
+  { client: '1.19.4', expect: { chatKind: 'chat_command', chatSignature: 'required', commandAck: 'lastSeen' } },
+  { client: '1.20.4', expect: { chatKind: 'chat_command', chatSignature: 'required', commandAck: 'lastSeen' } },
   { client: '1.21.1', expect: { chatKind: 'chat_command', chatSignature: 'none', hasPlayerInput: false } },
-  { client: '1.21.4', expect: { chatKind: 'chat_command', chatSignature: 'none', positionField: 'flags', hasPlayerInput: true, hasPlayerLoaded: true } },
-  { client: '1.21.8', expect: { emptyItem: null } },
-  { client: '26.1', expect: { emptyItem: null, hasPlayerInput: true } },
-  { client: '26.3', expect: { emptyItem: null, hasPlayerInput: true, hasPlayerLoaded: true } },
+  { client: '1.21.4', expect: { chatKind: 'chat_command', chatSignature: 'none', positionField: 'flags', hasPlayerInput: true, hasPlayerLoaded: true, sneakVia: 'entity_action' } },
+  { client: '1.21.8', expect: { emptyItem: null, sneakVia: 'player_input' } },
+  { client: '26.1', expect: { emptyItem: null, hasPlayerInput: true, sneakVia: 'player_input' } },
+  { client: '26.3', expect: { emptyItem: null, hasPlayerInput: true, hasPlayerLoaded: true, sneakVia: 'player_input' } },
 ];
 
 let failed = 0;

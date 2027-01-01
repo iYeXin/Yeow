@@ -219,14 +219,11 @@ export const INTERACTIONS = [
     },
   },
 
-  // 命令：1.19–1.20.4 的 serverbound chat_command 要求**已签名聊天会话**，假客户端无法提供
-  // ⇒ 该版本不可测（由协议能力 chatSignature 推导，不写版本正则）。
+  // 命令：1.19–1.20.4 的 chat_command 由协议层携带 last-seen ack 字段，
+  // 离线客户端也可发送命令（协议差异由 lib/protocol.mjs 处理）。
   {
     id: 'command-sent',
     suite: 'client-extra',
-    skip: (caps) => (caps.chatSignature === 'required'
-      ? `not testable on protocol ${caps.protocol} (${caps.clientVersion}): chat_command requires a signed chat session`
-      : null),
     run: async ({ client, ack, sleep }) => {
       const a = ack(ACK.command, (d) => JSON.stringify(d).includes('e2ecmd'), 6000, 'strict');
       client.command('e2ecmd hello from client');
@@ -285,13 +282,9 @@ export const INTERACTIONS = [
   },
 
   // 最后：请插件用控制台 `tp` 传送玩家 → 确定性触发 PlayerTeleportEvent。
-  // 命令类步骤在需签名会话的协议上不可测（同上）；否则走闭合回路等待服务端事件。
   {
     id: 'tp-sent',
     suite: 'client-extra',
-    skip: (caps) => (caps.chatSignature === 'required'
-      ? `not testable on protocol ${caps.protocol} (${caps.clientVersion}): console tp is driven via chat_command (requires signed chat)`
-      : null),
     run: async ({ client, ack, sleep }) => {
       const a = ack(ACK.teleport, undefined, 4000, 'advisory');
       client.command('e2ecmd tpme');

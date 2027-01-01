@@ -87,10 +87,10 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - `tests/e2e/plugins/minimal/` 为轻量冒烟插件（`env`/`version`/`maxPlayers` + `fetch` 帧回归，不发起协同时序），重量级场景在 `e2e-tests`（多模块：`src/suites/<capability>.ts`，注册表 `src/suites/index.ts`）。
 - `full`（Paper）运行时 jar 解析顺序：`--runtime` → `$YEOW_RUNTIME_JAR` → **本地最新构建 `yeow-runtime/jvm/paper/target/yeow-runtime-*.jar`** → 模板资产；`full-folia` 对应 `folia/target/yeow-runtime-folia-*.jar`（`$YEOW_RUNTIME_FOLIA_JAR`）。因此验证运行时源码改动前必须 `mvn install`，否则会跑到旧 jar。服务器 jar 由 PaperMC **Fill API v3**（`fill.papermc.io/v3`，v2 已 sunset）解析/缓存到 `tests/e2e/.paper/` / `.folia/`。
 - `tests/` 需要 `npm install`（`minecraft-protocol`/`systeminformation`/`esbuild`/`adm-zip`）。
-- **测试工具链**：`tests/lib/protocol.mjs` 已改为转出 `@yeow/test-client/protocol`（tests 固定依赖 `@yeow/test-client@0.1.2`），`tests/lib/mc.mjs` 仍是测试专用假客户端；下一步把 mc/服务器适配器迁移到 `VirtualClient` / `launchYeowServer` + 测试桥。`create-yeow` 模板已加入 `npm test`（`tests/smoke.test.mjs`，依赖 `@yeow/test-client`），已随 `create-yeow 0.9.1` 分发。
+- **测试工具链**：`tests/lib/protocol.mjs` 已改为转出 `@yeow/test-client/protocol`（tests 固定依赖 `@yeow/test-client@0.1.3`），`tests/lib/mc.mjs` 仍是测试专用假客户端；下一步把 mc/服务器适配器迁移到 `VirtualClient` / `launchYeowServer` + 测试桥。`create-yeow` 模板已加入 `npm test`（`tests/smoke.test.mjs`，依赖 `@yeow/test-client`），已随 `create-yeow 0.9.1` 分发。
 - **`@yeow/test-client`（开发者虚拟客户端，Phase 1 + Phase 2 基础）**：主仓库顶层 `yeow-test-client/`（npm 名 `@yeow/test-client`，Node >= 22），独立于 Yeow 运行时；可连任意 Java 服务器。主要文件：`src/versions.js`（声明版本/能力）、`src/protocol.js`（协议数据/包名/payload）、`src/client.js`（`VirtualClient` 高层行为 + raw）、`src/daemon.js` + `src/cli.js`（HTTP/SSE/CLI）、`src/server.js`（Paper/Folia 服务器夹具 `launchServer`/`launchYeowServer`，Folia 需 Folia 运行时 jar）、`src/bridge.js`（运行时测试桥客户端）、`types/index.d.ts` 等类型。测试：`cd yeow-test-client && npm install && npm test`；真实服务器冒烟设 `YEOW_TEST_SMOKE_SERVER=host:port`，夹具/桥冒烟设 `YEOW_TEST_SERVER_JAR` / `YEOW_TEST_RUNTIME_JAR` / `YEOW_TEST_JAVA_HOME`。依赖中 `protodef` 必须保留官方 `1.19.0` 直接依赖（否则 npm 会把 fork 的 protodef 提升到根并污染上游，1.21.4 配置阶段编解码会报错）；`src/protocol.js` 有仅作用于 `@wp2508` 包的 `minecraft-data` 解析 shim，后续计划改为自有/内置现代 driver。
 - **运行时测试桥**：`yeow-runtime/jvm/core/.../TestBridge.java` + `YeowConfig.test.{enabled,port}`；默认关闭，`test.enabled: true` 时只监听 127.0.0.1 随机端口，token 写 `plugins/Yeow/test-endpoint.json`；提供 status/plugins/console（Paper/Folia）/load/reload/unload/logs 与插件测试钩子（`yeow-api` 的 `test.ready/emit/handle` → `test` 通道 → `/v1/events`、探针 `/v1/plugins/:name/probes/:probe`；Node `TestBridgeClient` 的 `ready/waitForEvent/probe`）。`yeow-api` 0.9.1 已随 npm 发布；NeoForge 控制台尚未实现。模板 jar 改动后务必按 §1/§4 同步模板 assets。
-- 当前已知限制：1.19–1.20.4 离线 `command=none`；1.21.8/26.1.2/26.3 `sneak=approx`。现有 e2e 尚未迁移；实施路线见 `yeow-test-client/PLAN.md`（e2e 迁移、模板 `npm test`、插件探针、现代 driver、发布后续）。
+- 当前已知限制：现有 e2e 客户端/服务器夹具尚未迁移到 `@yeow/test-client`；1.19–1.20.4 离线命令与 1.21.8+/26.x 潜行已由 `@yeow/test-client 0.1.3` 修复。实施路线见 `yeow-test-client/PLAN.md`（e2e 迁移、模板 `npm test`、插件探针、现代 driver、发布后续）。
 
 ---
 
@@ -245,6 +245,19 @@ node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/han
 - 构建：`npm run build`（双语言；`vp-roots/<lang>/.vitepress/config.mts` 配置，侧边栏/导航在此）；产物在 `vp-roots/<lang>/.vitepress/dist`。
 - 发布：`npm run publish`（构建 + 按 `.env` 的 `CN_PATH`/`EN_PATH` 上传；配置不入库，模板见 `.env.example`）。
 - `docs/cn/sitemap.md` 在构建时同步到 `create-yeow/templates/default/sitemap.md`（仅复制，不生成内容）。
+
+### 文档语气规范
+
+中文文档面向插件开发者、服主与运行时实现者，采用正式、简洁的技术文档语气。新增或修改内容时遵循以下规则：
+
+- **直接陈述**：使用短句，先说结论或行为，再给必要示例；避免营销化、口语化和情绪化表达（如“强大”“极致”“一键”“开箱即用”“无缝”“大胆”“喂给”“享受”“强烈建议”“必须重视”）。
+- **不写无关内部信息**：用户文档不记录 CI、e2e、测试套件、断言、运行 ID、提交/发布流程、开发阶段或内部类/方法实现细节；架构、规范等主题确需说明实现细节时仅保留必要部分。变更过程记录在 changelog，开发流程说明放在开发工具文档。
+- **不堆砌数量**：不列出非必要的条目总数、通过数、窗口数或清单长度；保留版本、超时、阈值、API 枚举等必要技术数值。
+- **减少防御性内容**：不做重复的自我辩护或 reassurance；必要的兼容性、安全性、权限、已知限制仍须明确说明。
+- **FAQ 保持简短**：问题与答案都直接对应行为或处理方式，避免背景铺陈。
+- **生成物与冻结范围**：不手改生成文件或 `spec-tiers` / `spec-tier-overview` 生成块；英文站为只读归档，常规改动只更新 `docs/cn/`。
+- **changelog**：站点与仓库根 changelog 以简洁发布说明为主，不写测试数量、CI/发布 run ID、内部实现过程；只保留版本、兼容性、API 与行为变更。
+- **引用与同步**：新增文档或开发流程引用时，同步更新对应侧边栏、`docs/cn/sitemap.md`、模板镜像与相关开发流程页面（如快速开始、AI 辅助启动指南）。
 
 
 
