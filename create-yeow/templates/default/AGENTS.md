@@ -18,6 +18,7 @@
 - **API**：`yeow-api`（运行时 API：Player/World/Event/Command/Worker/fs/http…）——打包进产物
 - **运行时**：`yeow-runtime`（Java 17，Paper 插件）——仓库 `yeow-runtime/`；本模板 `.yeow/assets/` 内置其 jar
 - **Worker（虚拟插件）**：`createWorker` 提供独立线程；配置见 `yeow.config.json` 的 `dev.worker`
+- **测试**：`@yeow/test-client`（真实协议无头虚拟客户端 + Paper 服务器夹具）；`npm test` 需要 Node.js **22+** 与可用 JDK（可用 `YEOW_TEST_JAVA_HOME` 指定）
 
 > [!IMPORTANT]
 > **强烈建议优先选用 TypeScript**——尤其对于 AI 辅助编程：`yeow-api` 提供完整类型推断（命令参数、事件 payload、API 返回值），AI/编辑器获得完善类型支持，杜绝静态错误与"模型幻觉"（编造不存在的 API/字段/类型）。新建项目用 `npm create yeow@latest -- -y --ts`。
@@ -63,6 +64,7 @@
 ```
 src/index.ts        ← 插件入口（onLoad/onInit/onUnload、命令、事件）
 assets/             ← 打包资源（图片/配置/原生程序/Worker 产物），经 getAssetsPath 访问
+tests/              ← 基于 @yeow/test-client 的无头端到端测试（npm test）
 yeow.config.json    ← 插件配置：name/version/permissions/dev（端口、Paper 版本、worker）
 .yeow/              ← 构建脚本、dev-server、打包的运行时/模板 jar
 sitemap.md          ← 站点地图（本文档站索引）
@@ -75,3 +77,4 @@ sitemap.md          ← 站点地图（本文档站索引）
 3. 需要理解协议/权限/消息格式：平台规范（`/v1/specifications/`）
 4. 架构、线程模型、调度器：进阶知识（`/v1/advanced`）
 5. 调试：`npm run dev`（错误经 source-map 定位到源码）；运行时警告见 `/v1/runtime-warning`
+6. 测试：`npm test`（构建后启动离线 Paper + 本插件，由虚拟客户端执行真实协议断言；默认 `1.21.4`，可用 `YEOW_TEST_MC_VERSION` / `YEOW_TEST_PORT` / `YEOW_TEST_JAVA_HOME` 覆盖）

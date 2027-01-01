@@ -5,12 +5,14 @@
     "scripts": {
         "build": "node .yeow/build.js",
         "dev": "node .yeow/dev-server.js",
-        "permissions": "node .yeow/permissions.js"
+        "permissions": "node .yeow/permissions.js",
+        "test": "node .yeow/build.js && node --test tests/*.test.mjs"
     },
     "dependencies": {
         "yeow-api": "^0.9.0"
     },
     "devDependencies": {
+        "@yeow/test-client": "^0.1.0",
         "esbuild": "^0.25.0",
         "adm-zip": "^0.6.0",
         "source-map": "^0.7.4",

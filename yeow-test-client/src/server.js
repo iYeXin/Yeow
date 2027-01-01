@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFi
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { VirtualClient } from './client.js';
 import { createTestBridgeClient, waitForTestEndpoint, testEndpointFile } from './bridge.js';
 
@@ -18,6 +19,18 @@ function escapeRe(s) {
 
 function defaultCacheDir() {
   return join(homedir(), '.yeow', 'test-client', 'servers');
+}
+
+async function findFreePort(host = '127.0.0.1') {
+  return new Promise((resolvePort, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once('error', reject);
+    srv.listen(0, host, () => {
+      const p = srv.address().port;
+      srv.close(() => resolvePort(p));
+    });
+  });
 }
 
 function findCachedServerJar(cacheDir, project, version) {
@@ -126,8 +139,9 @@ function readPluginPackages(pluginPackages = []) {
 export async function launchServer(options = {}) {
   const mcVersion = options.mcVersion || options.version || '1.21.4';
   const dir = resolve(options.dir || mkdtempSync(join(tmpdir(), 'yeow-test-server-')));
-  const port = Number(options.port ?? 25565);
   const host = options.host || '127.0.0.1';
+  let port = Number(options.port ?? 25565);
+  if (port === 0) port = await findFreePort(host === '0.0.0.0' ? '127.0.0.1' : host);
   const memory = options.memory || '2G';
   const javaHome = options.javaHome || null;
   const java = options.java || (javaHome

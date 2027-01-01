@@ -28,6 +28,7 @@ export class TestBridgeClient {
   console(command: string): Promise<boolean>;
   command(command: string): Promise<boolean>;
   logs(options?: { since?: number; limit?: number }): Promise<{ logs: BridgeLogEntry[]; next: number }>;
+  waitForLog(pattern: string | RegExp, options?: { timeout?: number; since?: number; interval?: number }): Promise<BridgeLogEntry>;
   reload(plugin: string): Promise<{ ok: boolean; plugin: string }>;
   unload(plugin: string): Promise<{ ok: boolean; plugin: string }>;
   load(path: string): Promise<{ ok: boolean; path: string }>;

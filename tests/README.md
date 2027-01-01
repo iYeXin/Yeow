@@ -220,7 +220,7 @@ node tests/run.mjs full --server-log --timeout=300
 
 **协同模型：版本能力 + 事件驱动闭环**（2026-09-27 重写）：
 
-- **版本差异 = 协议能力**（`tests/lib/protocol.mjs`，单一事实来源）。一次 `resolveProtocol({serverVersion, clientVersion})`
+- **版本差异 = 协议能力**（`tests/lib/protocol.mjs`，现为 `@yeow/test-client/protocol` 的转出口，单一事实来源）。一次 `resolveProtocol({serverVersion, clientVersion})`
   给出包名表与语义 `caps`（`chatKind` / `chatSignature` / `positionField` / `hasPlayerInput` / `hasPlayerLoaded` /
   `emptyItem` …），由**协议数据推导**（不写版本号）。三处消费同一份结果：客户端编码、客户端脚本的 `skip`、
   插件（经 `/config` 下发 caps）——不再各自维护版本正则/字段探测。
@@ -512,9 +512,9 @@ adapter = {
 ```
 tests/
   run.mjs                      # 统一入口（先打印测试平台信息；含协议能力自检）
-  package.json                 # 测试依赖（minecraft-protocol / minecraft-data / systeminformation / esbuild / adm-zip）
+  package.json                 # 测试依赖（@yeow/test-client / minecraft-protocol / minecraft-data / systeminformation / esbuild / adm-zip）
   lib/
-    protocol.mjs               # 协议能力层（版本差异**单一事实来源**：包名/载荷/语义 caps）
+    protocol.mjs               # 协议能力层（re-export @yeow/test-client/protocol；版本差异单一事实来源）
     mc.mjs                     # 假玩家客户端（观测缓冲 + 行为封装；版本差异委托 protocol.mjs）
     {proc,serverjar,systeminfo,report,theme}.mjs
   quickjs/

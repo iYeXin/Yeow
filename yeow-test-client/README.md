@@ -134,7 +134,8 @@ await server.stop();
 ```
 
 - `launchServer({...})` 不传 `runtimeJar` 时就是普通离线 Paper 服务器，可独立配合 `VirtualClient` 使用。
-- 自动下载 Paper 构建到缓存目录（默认 `~/.yeow/test-client/servers`）；也可用 `serverJar` 指定本地 jar。
+- 自动下载 Paper 构建到缓存目录（默认 `~/.yeow/test-client/servers`）；也可用 `serverJar` 指定本地 jar。`port: 0` 自动选择空闲端口；未指定 `dir` 时使用独立临时目录。
+- `bridge.waitForLog(pattern, options)` 可等待插件日志（如 Ready 标记）；`bridge.status()` / `plugins()` 可检查插件是否运行。
 - 服务器夹具会强制 `white-list=false`、`online-mode=false`、固定种子、关闭结构生成；`keepWorld: true` 可保留世界加速调试。
 - `pluginPackages` 会复制到 `plugins/Yeow/`；`runtimeJar` 会复制为 `plugins/yeow-runtime.jar` 并写入测试运行时配置。
 - **运行时测试桥默认关闭**；`test.enabled: true` 时只监听 `127.0.0.1` 的随机端口，token 写入 `plugins/Yeow/test-endpoint.json`，服务端不会向外部暴露测试控制面。当前支持状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload 与日志环；插件探针与 NeoForge 控制台命令留待后续。
@@ -178,4 +179,5 @@ $env:YEOW_TEST_RUNTIME_JAR='.../yeow-runtime-0.9.0.jar'; npm test
 
 ## 后续路线
 
-见 [PLAN.md](./PLAN.md)：现有 e2e 迁移到本包的协议/客户端层、`create-yeow` 模板的 `npm test`、运行时插件探针 API、现代协议 driver 收敛与 npm 发布。
+- `create-yeow` 模板已内置 `npm test` 示例（构建 + Paper 服务器夹具 + 测试桥 + `/ping` 真实协议断言）；需要下一次 `create-yeow` 发布后随脚手架分发。
+- 现有 e2e 的协议层已复用本包（`tests/lib/protocol.mjs` 转出 `@yeow/test-client/protocol`）；客户端/服务器夹具迁移与插件探针 API 见 [PLAN.md](./PLAN.md)。

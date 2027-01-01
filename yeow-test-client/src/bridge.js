@@ -56,6 +56,21 @@ export class TestBridgeClient {
     const q = new URLSearchParams({ since: String(since), limit: String(limit) });
     return this.request('GET', `/v1/logs?${q}`);
   }
+  async waitForLog(pattern, { timeout = 15000, since = 0, interval = 100 } = {}) {
+    const re = pattern instanceof RegExp ? pattern : new RegExp(String(pattern));
+    let cursor = since;
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const out = await this.logs({ since: cursor, limit: 1000 });
+      for (const entry of out.logs ?? []) {
+        cursor = Math.max(cursor, entry.seq ?? cursor);
+        if (re.test(entry.message ?? '')) return entry;
+      }
+      if (out.next !== undefined) cursor = Math.max(cursor, out.next);
+      if (Date.now() >= deadline) throw new Error(`timeout waiting for server log: ${pattern}`);
+      await new Promise((r) => setTimeout(r, interval));
+    }
+  }
   reload(plugin) { return this.request('POST', `/v1/plugins/${encodeURIComponent(plugin)}/reload`); }
   unload(plugin) { return this.request('POST', `/v1/plugins/${encodeURIComponent(plugin)}/unload`); }
   load(path) { return this.request('POST', '/v1/plugins/load', { path }); }

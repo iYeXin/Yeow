@@ -96,7 +96,7 @@ step('Copying template'); cpSync(tpl, dir, { recursive: true }); ok('done');
 // .gitignore：模板里若有同名文件则以它为基础**补齐**缺失条目，绝不整体覆盖
 // （此前无条件 writeFileSync，模板一旦带上 .gitignore，模板内容会被直接丢弃）。
 const giPath = resolve(dir, '.gitignore');
-const giEntries = ['node_modules/', 'dist/', '.yeow/dev/', '*.log'];
+const giEntries = ['node_modules/', 'dist/', '.yeow/dev/', '.yeow/test-server/', '*.log'];
 const giBase = existsSync(giPath) ? readFileSync(giPath, 'utf-8') : '';
 const giLines = new Set(giBase.split(/\r?\n/).map(l => l.trim()));
 const giMissing = giEntries.filter(e => !giLines.has(e));
