@@ -13,6 +13,7 @@ export function cmpVersion(a: string, b: string): -1 | 0 | 1;
 export function packetFields(version: string, packetName: string): string[];
 export function supportsPacket(version: string, name: string): boolean;
 export function itemIdFor(version: string, name: string): number | null;
+export function itemNameFor(version: string, id: number): string | null;
 export function packetsFor(version: string): Record<string, string>;
 export function emptyItemFor(version: string): unknown;
 export function fieldTypeOf(version: string, packetName: string, field: string): string;

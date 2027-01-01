@@ -56,10 +56,27 @@ await alice.close();
 - 世界/交互：`world.dig`、`world.useItem`
 - 背包：`inventory.click`、`inventory.dropHeld`、`inventory.close`、`inventory.heldItem`
 - 观察：`on('message' | 'title' | 'actionBar' | 'health' | 'inventory' | 'packet' | ...)`、`waitFor`、`messages.history()`
+- 界面与数据观察：`state.actionBar`、`state.bossBars`、`state.scoreboard`、`state.window` / `state.windows`、`state.recipes`、`state.recipeBook`、`state.advancements`、`state.advancementProgress`
+- 对应辅助：`actionBar`、`bossBars`、`scoreboard`、`inventory`、`recipes`、`advancements` 提供查询、`waitFor` 与历史读取
 - 底层逃生舱：`client.raw.send`、`client.raw.waitFor`、`client.raw.history`、`client.raw.protocol`、`client.raw.client`
 - 能力声明：`client.capabilities`、`client.supports(action)`；不支持的调用抛 `UnsupportedBehaviorError`，不会静默丢包
 
-底层包名和字段可以从 `client.protocol.packets` / `client.protocol.packetFields(name)` 查询；高层行为不需要写版本正则。
+底层包名和字段可以从 `client.protocol.packets` / `client.protocol.packetFields(name)` 查询；高层行为不需要写版本正则。协议数据还提供 `client.protocol.itemId(name)` / `client.protocol.itemName(id)` 用于物品 id 与名称互查。
+
+状态观察示例：
+
+```ts
+const bar = await alice.waitForBossBar((event) => event.title?.includes('Boss'));
+const score = await alice.waitForScoreboard((event) => event.kind === 'score' && event.objective === 'coins');
+const window = await alice.waitForInventory((event) => event.windowId === 7);
+const recipe = await alice.waitForRecipe((event) => event.recipes?.some((r) => r.name === 'test:apple'));
+const advancement = await alice.waitForAdvancement((event) => event.advancements?.['test:root']);
+
+console.log(alice.state.scoreboard.scores.coins);
+console.log(alice.inventory.items(7));
+console.log(alice.recipes.get('test:apple'));
+console.log(alice.advancements.progress('test:root'));
+```
 
 ## CLI
 

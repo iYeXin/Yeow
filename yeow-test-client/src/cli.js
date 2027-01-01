@@ -248,6 +248,7 @@ Player behaviors:
   yeow-test-client close <id>              # disconnect client
   yeow-test-client events <id> [--raw]     # stream SSE events
   yeow-test-client wait <id> --event=message --contains=foo [--timeout=5000]
+  --event 可选 message / title / subtitle / actionBar / bossBar / inventory / scoreboard / recipe / recipeBook / advancement
   --json                                    # machine-readable output
 `;
 }

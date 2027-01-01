@@ -134,6 +134,15 @@ export function itemIdFor(mcVersion, name) {
   } catch { return null; }
 }
 
+/** 数字物品 id → 该版本的物品名（不含命名空间；未知时返回 null）。 */
+export function itemNameFor(mcVersion, id) {
+  try {
+    const data = clientLibraryFor(mcVersion)?.data;
+    const item = data?.items?.[Number(id)] ?? null;
+    return item && typeof item.name === 'string' ? item.name : null;
+  } catch { return null; }
+}
+
 // ── 出站包名表（默认表 + 版本差异覆盖）────────────────────────────────
 
 /**

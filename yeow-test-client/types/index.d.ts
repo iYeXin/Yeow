@@ -75,7 +75,17 @@ export interface ClientState {
   experience: { level: number; progress: number; total: number };
   gameMode: number | null;
   entityId: number | null;
-  window: { windowId: number; stateId: number; inventoryType?: number | null; title?: string | null };
+  actionBar: { text: string; time: number };
+  bossBars: Record<string, BossBarState>;
+  scoreboard: ScoreboardState;
+  recipes: Record<string, RecipeSummary>;
+  recipeBook: unknown[];
+  recipeBookSettings?: unknown;
+  advancements: Record<string, AdvancementSummary>;
+  advancementProgress: Record<string, Record<string, boolean>>;
+  advancementOrder: string[];
+  window: InventoryWindow;
+  windows: Record<number, InventoryWindow>;
   windowState: Record<number, number>;
   selectedSlot: number;
   tabTransactionId: number;
@@ -95,6 +105,75 @@ export interface ChatMessage {
 export interface TextEvent {
   text: string;
   raw: unknown;
+  time?: number;
+}
+
+export interface BossBarState {
+  uuid: string;
+  title: string;
+  health: number;
+  color: number | null;
+  dividers: number | null;
+  flags: number | null;
+}
+
+export interface BossBarEvent extends Partial<BossBarState> {
+  uuid: string;
+  action: number;
+  removed?: boolean;
+  raw: unknown;
+}
+
+export interface ScoreboardState {
+  objectives: Record<string, { name: string; displayText?: string; type?: number; numberFormat?: unknown; styling?: unknown }>;
+  scores: Record<string, Record<string, number>>;
+  displays: Record<string, string>;
+  teams: Record<string, { team: string; name?: string; prefix?: string; suffix?: string; players: string[]; [key: string]: unknown }>;
+}
+
+export interface ScoreboardEvent {
+  kind: 'objective' | 'score' | 'reset-score' | 'display' | 'team';
+  [key: string]: unknown;
+}
+
+export interface RecipeSummary {
+  name: string;
+  type: string | null;
+  items: number[];
+  itemNames: string[];
+}
+
+export interface AdvancementSummary {
+  id: string;
+  parentId?: string | null;
+  title?: string;
+  description?: string;
+  frameType?: number;
+  flags?: unknown;
+  x?: number;
+  y?: number;
+  backgroundTexture?: string;
+  requirements?: unknown;
+}
+
+export interface InventoryWindow {
+  windowId: number;
+  stateId: number;
+  inventoryType?: number | string | null;
+  title?: string | null;
+  items: unknown[];
+  carriedItem: unknown;
+}
+
+export interface InventoryEvent {
+  windowId: number;
+  stateId: number;
+  items?: unknown[];
+  carriedItem?: unknown;
+  slot?: number;
+  item?: unknown;
+  window?: InventoryWindow;
+  raw?: unknown;
 }
 
 export interface PacketRecord {
@@ -138,6 +217,7 @@ export interface ProtocolHelpers {
   packetFields(name: string): string[];
   supportsPacket(name: string): boolean;
   itemId(name: string): number | null;
+  itemName(id: number): string | null;
   payloads(): Record<string, (...args: any[]) => any>;
 }
 
@@ -175,6 +255,44 @@ export class VirtualClient extends EventEmitter {
     dropHeld(hotbarSlot?: number): void;
     close(windowId?: number): void;
     heldItem(slot?: number): void;
+    items(windowId?: number): unknown[];
+    slot(slot: number, windowId?: number): unknown;
+    find(predicate: (item: unknown) => boolean, windowId?: number): { slot: number; item: unknown } | null;
+    waitFor(predicate?: (event: InventoryEvent) => boolean, options?: WaitOptions): Promise<InventoryEvent>;
+    history(): InventoryEvent[];
+  };
+  readonly actionBar: {
+    waitFor(predicate?: (event: TextEvent) => boolean, options?: WaitOptions): Promise<TextEvent>;
+    history(): TextEvent[];
+  };
+  readonly bossBars: {
+    all(): Record<string, BossBarState>;
+    get(uuid: string): BossBarState | null;
+    waitFor(predicate?: (event: BossBarEvent) => boolean, options?: WaitOptions): Promise<BossBarEvent>;
+    history(): BossBarEvent[];
+  };
+  readonly scoreboard: {
+    objectives(): ScoreboardState['objectives'];
+    scores(objective?: string): ScoreboardState['scores'] | ScoreboardState['scores'][string];
+    displays(): ScoreboardState['displays'];
+    teams(): ScoreboardState['teams'];
+    snapshot(): ScoreboardState;
+    waitFor(predicate?: (event: ScoreboardEvent) => boolean, options?: WaitOptions): Promise<ScoreboardEvent>;
+    history(): ScoreboardEvent[];
+  };
+  readonly recipes: {
+    all(): Record<string, RecipeSummary>;
+    get(name: string): RecipeSummary | null;
+    book(): unknown[];
+    waitFor(predicate?: (event: any) => boolean, options?: WaitOptions): Promise<any>;
+    history(): any[];
+  };
+  readonly advancements: {
+    all(): Record<string, AdvancementSummary>;
+    get(id: string): AdvancementSummary | null;
+    progress(id?: string): Record<string, Record<string, boolean>> | Record<string, boolean> | null;
+    waitFor(predicate?: (event: any) => boolean, options?: WaitOptions): Promise<any>;
+    history(): any[];
   };
   readonly state: ClientState;
   readonly connected: boolean;
@@ -185,6 +303,12 @@ export class VirtualClient extends EventEmitter {
   history(event: string, limit?: number): unknown[];
   waitFor<T = any>(event: string, predicate?: (value: T) => boolean, options?: WaitOptions): Promise<T>;
   waitForMessage(predicate?: (message: ChatMessage) => boolean, options?: WaitOptions): Promise<ChatMessage>;
+  waitForActionBar(predicate?: (event: TextEvent) => boolean, options?: WaitOptions): Promise<TextEvent>;
+  waitForBossBar(predicate?: (event: BossBarEvent) => boolean, options?: WaitOptions): Promise<BossBarEvent>;
+  waitForScoreboard(predicate?: (event: ScoreboardEvent) => boolean, options?: WaitOptions): Promise<ScoreboardEvent>;
+  waitForInventory(predicate?: (event: InventoryEvent) => boolean, options?: WaitOptions): Promise<InventoryEvent>;
+  waitForRecipe(predicate?: (event: any) => boolean, options?: WaitOptions): Promise<any>;
+  waitForAdvancement(predicate?: (event: any) => boolean, options?: WaitOptions): Promise<any>;
 
   chat(text: string): void;
   command(command: string): void;
@@ -208,6 +332,10 @@ export class VirtualClient extends EventEmitter {
 
   on(event: 'message', listener: (message: ChatMessage) => void): this;
   on(event: 'title' | 'subtitle' | 'actionBar', listener: (event: TextEvent) => void): this;
+  on(event: 'bossBar', listener: (event: BossBarEvent) => void): this;
+  on(event: 'inventory', listener: (event: InventoryEvent) => void): this;
+  on(event: 'scoreboard', listener: (event: ScoreboardEvent) => void): this;
+  on(event: 'recipe' | 'recipeBook' | 'advancement', listener: (event: any) => void): this;
   on(event: 'packet', listener: (record: PacketRecord) => void): this;
   on(event: 'state', listener: (state: ClientState) => void): this;
   on(event: 'disconnect' | 'kick' | 'end' | 'error', listener: (payload: any) => void): this;

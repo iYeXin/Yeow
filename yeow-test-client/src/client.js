@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import {
-  clientLibraryFor, packetFields, supportsPacket, itemIdFor,
+  clientLibraryFor, packetFields, supportsPacket, itemIdFor, itemNameFor,
   payloadsFor, packetsFor,
 } from './protocol.js';
 import { resolveProfile, resolveProfileFromPing } from './versions.js';
@@ -112,6 +112,71 @@ function withTimeout(promise, ms, message) {
   return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
+function cloneJson(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function uuidKey(value) {
+  return value == null ? '' : String(value);
+}
+
+function teamModeOf(mode) {
+  if (typeof mode === 'number') return ['add', 'remove', 'change', 'join', 'leave'][mode] ?? String(mode);
+  return String(mode ?? '').toLowerCase();
+}
+
+function normalizeRecipe(recipe, clientVersion) {
+  if (!recipe || typeof recipe !== 'object') return null;
+  const name = String(recipe.name ?? recipe.recipeId ?? recipe.id ?? '');
+  if (!name) return null;
+  const type = recipe.type ?? null;
+  const items = [];
+  if (Array.isArray(recipe.items)) {
+    for (const item of recipe.items) {
+      if (typeof item === 'number' && Number.isFinite(item)) items.push(item);
+    }
+  } else if (recipe.data && recipe.data.result && typeof recipe.data.result === 'object') {
+    const result = recipe.data.result;
+    if (typeof result.itemId === 'number') items.push(result.itemId);
+  }
+  return {
+    name,
+    type,
+    items,
+    itemNames: items.map((id) => itemNameFor(clientVersion, id)).filter(Boolean),
+  };
+}
+
+function normalizeAdvancement(key, value) {
+  const out = { id: String(key), parentId: value?.parentId ?? null };
+  const display = value?.displayData;
+  if (display && typeof display === 'object') {
+    out.title = extractText(display.title);
+    out.description = extractText(display.description);
+    if (display.frameType !== undefined) out.frameType = display.frameType;
+    if (display.flags !== undefined) out.flags = display.flags;
+    if (display.xCord !== undefined) out.x = display.xCord;
+    if (display.yCord !== undefined) out.y = display.yCord;
+    if (display.backgroundTexture !== undefined) out.backgroundTexture = display.backgroundTexture;
+  }
+  const requirements = value?.requirements ?? value?.criteria;
+  if (requirements !== undefined) out.requirements = cloneJson(requirements);
+  return out;
+}
+
+function normalizeAdvancementProgress(value) {
+  const out = {};
+  if (!Array.isArray(value)) return out;
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const criterion = String(item.criterionIdentifier ?? item.key ?? item.criterion ?? '');
+    if (!criterion) continue;
+    const progress = item.criterionProgress;
+    out[criterion] = progress !== undefined && progress !== null;
+  }
+  return out;
+}
+
 export class VirtualClient extends EventEmitter {
   constructor(profile, options) {
     super();
@@ -148,7 +213,17 @@ export class VirtualClient extends EventEmitter {
       experience: { level: 0, progress: 0, total: 0 },
       gameMode: null,
       entityId: null,
-      window: { windowId: 0, stateId: 0, inventoryType: null, title: null },
+      actionBar: { text: '', time: 0 },
+      bossBars: {},
+      scoreboard: { objectives: {}, scores: {}, displays: {}, teams: {} },
+      recipes: {},
+      recipeBook: [],
+      recipeBookSettings: null,
+      advancements: {},
+      advancementProgress: {},
+      advancementOrder: [],
+      window: { windowId: 0, stateId: 0, inventoryType: null, title: null, items: [], carriedItem: null },
+      windows: { 0: { windowId: 0, stateId: 0, inventoryType: null, title: null, items: [], carriedItem: null } },
       windowState: { 0: 0 },
       selectedSlot: 0,
       tabTransactionId: 0,
@@ -167,6 +242,7 @@ export class VirtualClient extends EventEmitter {
       packetFields: (name) => packetFields(profile.clientVersion, name),
       supportsPacket: (name) => supportsPacket(profile.clientVersion, name),
       itemId: (name) => itemIdFor(profile.clientVersion, name),
+      itemName: (id) => itemNameFor(profile.clientVersion, id),
       payloads: () => payloadsFor(profile.clientVersion),
     };
 
@@ -202,6 +278,48 @@ export class VirtualClient extends EventEmitter {
       dropHeld: (hotbarSlot) => this.dropHeld(hotbarSlot),
       close: (windowId) => this.closeWindow(windowId),
       heldItem: (slot) => this.heldItem(slot),
+      items: (windowId) => cloneJson(this._inventoryWindow(windowId)?.items ?? []),
+      slot: (slot, windowId) => cloneJson(this._inventoryWindow(windowId)?.items?.[slot] ?? null),
+      find: (predicate, windowId) => {
+        const items = this._inventoryWindow(windowId)?.items ?? [];
+        const index = items.findIndex((item) => predicate(item));
+        return index >= 0 ? { slot: index, item: cloneJson(items[index]) } : null;
+      },
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('inventory', predicate, opts),
+      history: () => (this._history.get('inventory') ?? []).slice(),
+    };
+    this.actionBar = {
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('actionBar', predicate, opts),
+      history: () => (this._history.get('actionBar') ?? []).slice(),
+    };
+    this.bossBars = {
+      all: () => cloneJson(this._state.bossBars ?? {}),
+      get: (uuid) => cloneJson(this._state.bossBars?.[uuidKey(uuid)] ?? null),
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('bossBar', predicate, opts),
+      history: () => (this._history.get('bossBar') ?? []).slice(),
+    };
+    this.scoreboard = {
+      objectives: () => cloneJson(this._state.scoreboard?.objectives ?? {}),
+      scores: (objective) => cloneJson(objective === undefined ? (this._state.scoreboard?.scores ?? {}) : (this._state.scoreboard?.scores?.[objective] ?? {})),
+      displays: () => cloneJson(this._state.scoreboard?.displays ?? {}),
+      teams: () => cloneJson(this._state.scoreboard?.teams ?? {}),
+      snapshot: () => cloneJson(this._state.scoreboard ?? {}),
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('scoreboard', predicate, opts),
+      history: () => (this._history.get('scoreboard') ?? []).slice(),
+    };
+    this.recipes = {
+      all: () => cloneJson(this._state.recipes ?? {}),
+      get: (name) => cloneJson(this._state.recipes?.[name] ?? null),
+      book: () => cloneJson(this._state.recipeBook ?? []),
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('recipe', predicate, opts),
+      history: () => (this._history.get('recipe') ?? []).slice(),
+    };
+    this.advancements = {
+      all: () => cloneJson(this._state.advancements ?? {}),
+      get: (id) => cloneJson(this._state.advancements?.[id] ?? null),
+      progress: (id) => cloneJson(id === undefined ? (this._state.advancementProgress ?? {}) : (this._state.advancementProgress?.[id] ?? null)),
+      waitFor: (predicate = () => true, opts = {}) => this.waitFor('advancement', predicate, opts),
+      history: () => (this._history.get('advancement') ?? []).slice(),
     };
   }
 
@@ -256,6 +374,25 @@ export class VirtualClient extends EventEmitter {
   _snapshotState() {
     // state 只含普通 JSON 值；测试/事件中的状态使用副本，避免后续变化影响已触发事件。
     return JSON.parse(JSON.stringify(this._state));
+  }
+
+  _inventoryWindow(windowId) {
+    const id = windowId ?? this._state.window?.windowId ?? 0;
+    return this._state.windows?.[id] ?? (id === 0 ? this._state.window : null);
+  }
+
+  _setCurrentWindow(windowId) {
+    const fallback = { windowId: 0, stateId: this._state.windowState?.[0] ?? 0, inventoryType: null, title: null, items: [], carriedItem: null };
+    this._state.window = cloneJson(this._state.windows?.[windowId] ?? fallback);
+  }
+
+  _ensureWindow(windowId, patch = {}) {
+    const id = windowId ?? 0;
+    const current = this._state.windows?.[id] ?? { windowId: id, stateId: 0, inventoryType: null, title: null, items: [], carriedItem: null };
+    const next = { ...current, ...patch, windowId: id };
+    this._state.windows = { ...(this._state.windows ?? {}), [id]: next };
+    if (this._state.window?.windowId === id) this._state.window = cloneJson(next);
+    return next;
   }
 
   _emitEvent(event, payload) {
@@ -437,11 +574,16 @@ export class VirtualClient extends EventEmitter {
           this._emitEvent('subtitle', { text: extractText(data?.text), raw: data });
           break;
         case 'action_bar':
-        case 'set_action_bar_text':
-          this._emitEvent('actionBar', { text: extractText(data?.text), raw: data });
+        case 'set_action_bar_text': {
+          const text = extractText(data?.text);
+          const time = Date.now();
+          this._state.actionBar = { text, time };
+          this._updateState();
+          this._emitEvent('actionBar', { text, time, raw: data });
           break;
+        }
         case 'boss_bar':
-          this._emitEvent('bossBar', data);
+          this._handleBossBar(data);
           break;
         case 'update_health':
           if (data) {
@@ -464,37 +606,92 @@ export class VirtualClient extends EventEmitter {
           break;
         case 'window_items':
           if (data) {
-            this._state.window = { windowId: data.windowId, stateId: data.stateId };
+            const win = this._ensureWindow(data.windowId, {
+              stateId: data.stateId,
+              items: Array.isArray(data.items) ? cloneJson(data.items) : [],
+              carriedItem: cloneJson(data.carriedItem ?? null),
+            });
             this._state.windowState = { ...(this._state.windowState ?? {}), [data.windowId]: data.stateId };
             this._updateState();
-            this._emitEvent('inventory', { windowId: data.windowId, stateId: data.stateId, items: data.items, raw: data });
+            this._emitEvent('inventory', {
+              windowId: data.windowId, stateId: data.stateId, items: cloneJson(win.items),
+              carriedItem: cloneJson(win.carriedItem), window: cloneJson(win), raw: data,
+            });
           }
           break;
         case 'open_window':
           if (data) {
-            this._state.window = {
-              windowId: data.windowId,
-              stateId: this._state.window?.windowId === data.windowId ? this._state.window.stateId : 0,
+            const win = this._ensureWindow(data.windowId, {
+              stateId: 0,
               inventoryType: data.inventoryType,
               title: extractText(data.windowTitle),
-            };
+              items: [],
+              carriedItem: null,
+            });
+            this._state.window = cloneJson(win);
             this._updateState();
-            this._emitEvent('window', { ...this._state.window, raw: data });
+            this._emitEvent('window', { ...cloneJson(win), raw: data });
           }
           break;
         case 'set_slot':
           if (data) {
+            const win = this._inventoryWindow(data.windowId) ?? this._ensureWindow(data.windowId);
+            if (Array.isArray(win.items)) win.items[data.slot] = cloneJson(data.item);
             this._state.windowState = { ...(this._state.windowState ?? {}), [data.windowId]: data.stateId };
+            this._ensureWindow(data.windowId, { stateId: data.stateId, items: win.items });
             this._updateState();
-            this._emitEvent('inventory', { windowId: data.windowId, stateId: data.stateId, slot: data.slot, item: data.item, raw: data });
+            this._emitEvent('inventory', {
+              windowId: data.windowId, stateId: data.stateId, slot: data.slot, item: cloneJson(data.item),
+              window: cloneJson(win), raw: data,
+            });
           }
           break;
         case 'close_window':
           if (data) {
-            this._state.window = { windowId: 0, stateId: this._state.windowState?.[0] ?? 0, inventoryType: null, title: null };
+            if (data.windowId !== 0) {
+              const windows = { ...(this._state.windows ?? {}) };
+              delete windows[data.windowId];
+              this._state.windows = windows;
+            }
+            this._setCurrentWindow(0);
             this._updateState();
             this._emitEvent('window', { closed: data.windowId, raw: data });
           }
+          break;
+        case 'scoreboard_objective':
+          this._handleScoreboardObjective(data);
+          break;
+        case 'scoreboard_score':
+          this._handleScoreboardScore(data);
+          break;
+        case 'reset_score':
+          this._handleResetScore(data);
+          break;
+        case 'scoreboard_display_objective':
+          this._handleScoreboardDisplay(data);
+          break;
+        case 'teams':
+          this._handleScoreboardTeam(data);
+          break;
+        case 'declare_recipes':
+          this._handleDeclareRecipes(data);
+          break;
+        case 'unlock_recipes':
+          this._handleUnlockRecipes(data);
+          break;
+        case 'recipe_book_add':
+          this._handleRecipeBookAdd(data);
+          break;
+        case 'recipe_book_remove':
+          this._handleRecipeBookRemove(data);
+          break;
+        case 'recipe_book_settings':
+          this._state.recipeBookSettings = cloneJson(data);
+          this._updateState();
+          this._emitEvent('recipeBook', { kind: 'settings', settings: cloneJson(data), raw: data });
+          break;
+        case 'advancements':
+          this._handleAdvancements(data);
           break;
         case 'game_state_change':
           if (data && (data.reason === 3 || data.reason === 'change_game_mode') && typeof data.gameMode === 'number') {
@@ -553,6 +750,247 @@ export class VirtualClient extends EventEmitter {
   _onMessage(type, data) {
     const payload = { type, text: messageText(data), raw: data, time: Date.now() };
     this._emitEvent('message', payload);
+  }
+
+  _handleBossBar(data) {
+    if (!data) return;
+    const uuid = uuidKey(data.entityUUID ?? data.uuid);
+    const action = Number(data.action ?? 0);
+    const bars = { ...(this._state.bossBars ?? {}) };
+    if (action === 1) {
+      delete bars[uuid];
+      this._state.bossBars = bars;
+      this._updateState();
+      this._emitEvent('bossBar', { uuid, action, removed: true, raw: data });
+      return;
+    }
+    const prev = bars[uuid] ?? { uuid, title: '', health: 0, color: null, dividers: null, flags: null };
+    const bar = { ...prev };
+    if (data.title !== undefined) bar.title = extractText(data.title);
+    if (data.health !== undefined) bar.health = Number(data.health);
+    if (data.color !== undefined) bar.color = data.color;
+    if (data.dividers !== undefined) bar.dividers = data.dividers;
+    if (data.flags !== undefined) bar.flags = data.flags;
+    bars[uuid] = bar;
+    this._state.bossBars = bars;
+    this._updateState();
+    this._emitEvent('bossBar', { ...cloneJson(bar), action, raw: data });
+  }
+
+  _handleScoreboardObjective(data) {
+    if (!data) return;
+    const action = Number(data.action ?? 0);
+    const name = String(data.name ?? '');
+    if (!name) return;
+    const sb = { ...(this._state.scoreboard ?? { objectives: {}, scores: {}, displays: {}, teams: {} }) };
+    sb.objectives = { ...(sb.objectives ?? {}) };
+    sb.scores = { ...(sb.scores ?? {}) };
+    if (action === 1) {
+      delete sb.objectives[name];
+      delete sb.scores[name];
+    } else {
+      const prev = sb.objectives[name] ?? { name };
+      const next = { ...prev, name };
+      if (data.displayText !== undefined) next.displayText = extractText(data.displayText);
+      if (data.type !== undefined) next.type = data.type;
+      if (data.number_format !== undefined) next.numberFormat = data.number_format;
+      if (data.styling !== undefined) next.styling = cloneJson(data.styling);
+      sb.objectives[name] = next;
+    }
+    this._state.scoreboard = sb;
+    this._updateState();
+    this._emitEvent('scoreboard', {
+      kind: 'objective', action, name, objective: cloneJson(sb.objectives[name] ?? null), raw: data,
+    });
+  }
+
+  _handleScoreboardScore(data) {
+    if (!data) return;
+    const action = data.action !== undefined ? Number(data.action) : 1;
+    const objective = String(data.scoreName ?? '');
+    const entity = String(data.itemName ?? '');
+    if (!objective || !entity) return;
+    const sb = { ...(this._state.scoreboard ?? { objectives: {}, scores: {}, displays: {}, teams: {} }) };
+    sb.scores = { ...(sb.scores ?? {}) };
+    const scores = { ...(sb.scores[objective] ?? {}) };
+    if (action === 0) delete scores[entity];
+    else scores[entity] = Number(data.value ?? 0);
+    if (Object.keys(scores).length) sb.scores[objective] = scores;
+    else delete sb.scores[objective];
+    this._state.scoreboard = sb;
+    this._updateState();
+    this._emitEvent('scoreboard', {
+      kind: 'score', action, objective, entity, value: action === 0 ? null : Number(data.value ?? 0), raw: data,
+    });
+  }
+
+  _handleResetScore(data) {
+    if (!data) return;
+    const entity = String(data.entity_name ?? data.entityName ?? data.itemName ?? '');
+    const objectiveName = data.objective_name ?? data.objectiveName ?? null;
+    const sb = { ...(this._state.scoreboard ?? { objectives: {}, scores: {}, displays: {}, teams: {} }) };
+    sb.scores = { ...(sb.scores ?? {}) };
+    if (objectiveName === null || objectiveName === undefined || objectiveName === '') {
+      for (const [objective, scores] of Object.entries(sb.scores)) {
+        const next = { ...scores };
+        delete next[entity];
+        if (Object.keys(next).length) sb.scores[objective] = next;
+        else delete sb.scores[objective];
+      }
+    } else {
+      const objective = String(objectiveName);
+      const next = { ...(sb.scores[objective] ?? {}) };
+      delete next[entity];
+      if (Object.keys(next).length) sb.scores[objective] = next;
+      else delete sb.scores[objective];
+    }
+    this._state.scoreboard = sb;
+    this._updateState();
+    this._emitEvent('scoreboard', { kind: 'reset-score', entity, objective: objectiveName ?? null, raw: data });
+  }
+
+  _handleScoreboardDisplay(data) {
+    if (!data) return;
+    const position = data.position;
+    const name = String(data.name ?? '');
+    const sb = { ...(this._state.scoreboard ?? { objectives: {}, scores: {}, displays: {}, teams: {} }) };
+    sb.displays = { ...(sb.displays ?? {}) };
+    if (!name) delete sb.displays[position];
+    else sb.displays[position] = name;
+    this._state.scoreboard = sb;
+    this._updateState();
+    this._emitEvent('scoreboard', {
+      kind: 'display', position, objective: name || null, raw: data,
+    });
+  }
+
+  _handleScoreboardTeam(data) {
+    if (!data) return;
+    const team = String(data.team ?? '');
+    if (!team) return;
+    const mode = teamModeOf(data.mode);
+    const sb = { ...(this._state.scoreboard ?? { objectives: {}, scores: {}, displays: {}, teams: {} }) };
+    sb.teams = { ...(sb.teams ?? {}) };
+    const patch = {};
+    if (data.name !== undefined) patch.name = extractText(data.name);
+    if (data.prefix !== undefined) patch.prefix = extractText(data.prefix);
+    if (data.suffix !== undefined) patch.suffix = extractText(data.suffix);
+    if (data.friendlyFire !== undefined) patch.friendlyFire = data.friendlyFire;
+    if (data.flags !== undefined) patch.flags = cloneJson(data.flags);
+    if (data.nameTagVisibility !== undefined) patch.nameTagVisibility = data.nameTagVisibility;
+    if (data.collisionRule !== undefined) patch.collisionRule = data.collisionRule;
+    if (data.formatting !== undefined) patch.formatting = data.formatting;
+    if (data.players !== undefined) patch.players = Array.isArray(data.players) ? data.players.slice() : [];
+    if (mode === 'add') {
+      sb.teams[team] = { team, ...patch, players: patch.players ?? [] };
+    } else if (mode === 'remove') {
+      delete sb.teams[team];
+    } else if (mode === 'join' || mode === 'leave') {
+      const current = sb.teams[team] ?? { team, players: [] };
+      const members = new Set(current.players ?? []);
+      for (const player of patch.players ?? []) {
+        if (mode === 'join') members.add(player);
+        else members.delete(player);
+      }
+      sb.teams[team] = { ...current, ...patch, players: [...members] };
+    } else {
+      sb.teams[team] = { ...(sb.teams[team] ?? { team, players: [] }), ...patch };
+    }
+    this._state.scoreboard = sb;
+    this._updateState();
+    this._emitEvent('scoreboard', {
+      kind: 'team', mode, team, teamState: cloneJson(sb.teams[team] ?? null), raw: data,
+    });
+  }
+
+  _handleDeclareRecipes(data) {
+    if (!data) return;
+    const recipes = { ...(this._state.recipes ?? {}) };
+    const changed = [];
+    for (const raw of Array.isArray(data.recipes) ? data.recipes : []) {
+      const normalized = normalizeRecipe(raw, this.clientVersion);
+      if (!normalized) continue;
+      recipes[normalized.name] = normalized;
+      changed.push(normalized);
+    }
+    this._state.recipes = recipes;
+    this._updateState();
+    this._emitEvent('recipe', { kind: 'declare', recipes: cloneJson(changed), raw: data });
+  }
+
+  _handleUnlockRecipes(data) {
+    if (!data) return;
+    const action = Number(data.action ?? 0);
+    const ids = [
+      ...(Array.isArray(data.recipes1) ? data.recipes1 : []),
+      ...(Array.isArray(data.recipes2) ? data.recipes2 : []),
+    ];
+    let book = [...(this._state.recipeBook ?? [])];
+    if (action === 0) {
+      book = [...new Set(ids)];
+    } else if (action === 1) {
+      const set = new Set(book);
+      for (const id of ids) set.add(id);
+      book = [...set];
+    } else if (action === 2) {
+      const remove = new Set(ids);
+      book = book.filter((id) => !remove.has(id));
+    }
+    this._state.recipeBook = book;
+    this._updateState();
+    this._emitEvent('recipeBook', {
+      kind: action === 0 ? 'init' : action === 1 ? 'add' : 'remove', recipes: cloneJson(ids), raw: data,
+    });
+  }
+
+  _handleRecipeBookAdd(data) {
+    if (!data) return;
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const ids = entries
+      .map((entry) => entry?.recipe?.displayId ?? entry?.displayId ?? entry?.recipe?.name ?? entry?.name)
+      .filter((id) => id !== undefined && id !== null);
+    let book = data.replace ? [] : [...(this._state.recipeBook ?? [])];
+    const set = new Set(book);
+    for (const id of ids) set.add(id);
+    book = [...set];
+    this._state.recipeBook = book;
+    this._updateState();
+    this._emitEvent('recipeBook', {
+      kind: 'add', replace: !!data.replace, recipes: cloneJson(ids), raw: data,
+    });
+  }
+
+  _handleRecipeBookRemove(data) {
+    if (!data) return;
+    const ids = Array.isArray(data.recipeIds) ? data.recipeIds : [];
+    const remove = new Set(ids);
+    this._state.recipeBook = (this._state.recipeBook ?? []).filter((id) => !remove.has(id));
+    this._updateState();
+    this._emitEvent('recipeBook', { kind: 'remove', recipes: cloneJson(ids), raw: data });
+  }
+
+  _handleAdvancements(data) {
+    if (!data) return;
+    const reset = !!data.reset;
+    const definitions = reset ? {} : { ...(this._state.advancements ?? {}) };
+    const progress = reset ? {} : { ...(this._state.advancementProgress ?? {}) };
+    let order = reset ? [] : [...(this._state.advancementOrder ?? [])];
+    for (const entry of Array.isArray(data.advancementMapping) ? data.advancementMapping : []) {
+      if (!entry || entry.key === undefined) continue;
+      definitions[String(entry.key)] = normalizeAdvancement(entry.key, entry.value);
+    }
+    if (Array.isArray(data.identifiers)) order = data.identifiers.map(String);
+    for (const entry of Array.isArray(data.progressMapping) ? data.progressMapping : []) {
+      if (!entry || entry.key === undefined) continue;
+      progress[String(entry.key)] = normalizeAdvancementProgress(entry.value);
+    }
+    this._state.advancements = definitions;
+    this._state.advancementProgress = progress;
+    this._state.advancementOrder = order;
+    this._updateState();
+    this._emitEvent('advancement', {
+      kind: 'sync', reset, keys: order, advancements: cloneJson(definitions), progress: cloneJson(progress), raw: data,
+    });
   }
 
   _onDisconnect(kind, data) {
@@ -639,6 +1077,30 @@ export class VirtualClient extends EventEmitter {
 
   waitForMessage(predicate = () => true, options = {}) {
     return this.messages.waitFor(predicate, options);
+  }
+
+  waitForActionBar(predicate = () => true, options = {}) {
+    return this.waitFor('actionBar', predicate, options);
+  }
+
+  waitForBossBar(predicate = () => true, options = {}) {
+    return this.waitFor('bossBar', predicate, options);
+  }
+
+  waitForScoreboard(predicate = () => true, options = {}) {
+    return this.waitFor('scoreboard', predicate, options);
+  }
+
+  waitForInventory(predicate = () => true, options = {}) {
+    return this.waitFor('inventory', predicate, options);
+  }
+
+  waitForRecipe(predicate = () => true, options = {}) {
+    return this.waitFor('recipe', predicate, options);
+  }
+
+  waitForAdvancement(predicate = () => true, options = {}) {
+    return this.waitFor('advancement', predicate, options);
   }
 
   /** 发送聊天消息。 */

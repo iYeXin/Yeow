@@ -5,7 +5,10 @@ import { VirtualClient } from './client.js';
 import { describeSupportedVersions } from './versions.js';
 import { TestClientError, TimeoutError, UnsupportedBehaviorError, InvalidStateError, ConnectionClosedError } from './errors.js';
 
-const SSE_EVENTS = ['message', 'title', 'subtitle', 'actionBar', 'bossBar', 'health', 'inventory', 'window', 'disconnect', 'kick', 'error', 'end'];
+const SSE_EVENTS = [
+  'message', 'title', 'subtitle', 'actionBar', 'bossBar', 'health', 'inventory', 'window',
+  'scoreboard', 'recipe', 'recipeBook', 'advancement', 'disconnect', 'kick', 'error', 'end',
+];
 
 const ACTIONS = {
   chat: (c, p) => c.chat(p.text ?? p.message ?? ''),

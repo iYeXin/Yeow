@@ -93,6 +93,19 @@ GET    /v1/actions                      可用行为
 
 请求需携带 `Authorization: Bearer <token>`（SSE 可使用 `?token=`）。token 由 `serve` 启动时生成并写入本地状态文件。
 
+## 状态观察
+
+虚拟客户端会根据服务端协议包维护可查询的界面与数据状态：
+
+- `actionBar`：最近一次 ActionBar 文本与时间
+- `bossBars`：按 UUID 索引的 BossBar 标题、血量、颜色、分段与标志
+- `scoreboard`：目标、分数、显示槽位与队伍
+- `window` / `windows` 与 `inventory`：当前及按窗口保存的物品栏、光标物品；`inventory.items()`、`slot()`、`find()` 可直接查询
+- `recipes` / `recipeBook`：服务端声明的配方与配方书条目
+- `advancements` / `advancementProgress`：进度定义、条件完成状态与显示顺序
+
+SDK 提供 `waitForActionBar`、`waitForBossBar`、`waitForScoreboard`、`waitForInventory`、`waitForRecipe`、`waitForAdvancement` 以及对应的 `actionBar`、`bossBars`、`scoreboard`、`inventory`、`recipes`、`advancements` 辅助对象。CLI 的 `wait --event=<name>` 与 HTTP API 的 SSE 事件流也覆盖这些事件。
+
 ## 插件测试钩子与测试桥
 
 Yeow 运行时提供本地测试桥，用于测试脚本查询状态、管理插件和调用插件内测试钩子。测试桥默认关闭，开启后仅监听回环地址，访问信息写入 `plugins/Yeow/test-endpoint.json`：
