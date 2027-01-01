@@ -1,19 +1,43 @@
 <script setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import LanguageSwitcher from './components/LanguageSwitcher.vue'
 
 const { Layout } = DefaultTheme
+const banner = ref(null)
+let observer
+
+// VitePress fixed nav/sidebar/content use --vp-layout-top-height for the
+// #layout-top slot. The notice wraps on narrow screens, so keep the value in
+// sync with its real rendered height instead of assuming a fixed height.
+function syncBannerHeight() {
+  const height = banner.value?.offsetHeight ?? 0
+  document.documentElement.style.setProperty('--vp-layout-top-height', `${height}px`)
+}
+
+onMounted(() => {
+  syncBannerHeight()
+  observer = new ResizeObserver(syncBannerHeight)
+  if (banner.value) observer.observe(banner.value)
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  document.documentElement.style.removeProperty('--vp-layout-top-height')
+})
 </script>
 
 <template>
-  <div class="en-archive-banner" role="note">
-    <strong>Read-only archive.</strong>
-    This English documentation site is frozen and no longer regularly updated.
-    For the current documentation, see the
-    <a href="https://cn.yexin.wiki/yeow/v1/" target="_blank" rel="noopener">Chinese documentation site</a>
-    (maintained).
-  </div>
   <Layout>
+    <template #layout-top>
+      <div ref="banner" class="en-archive-banner" role="note">
+        <strong>Read-only archive.</strong>
+        This English documentation site is frozen and no longer regularly updated.
+        For the current documentation, see the
+        <a href="https://cn.yexin.wiki/yeow/v1/" target="_blank" rel="noopener">Chinese documentation site</a>
+        (maintained).
+      </div>
+    </template>
     <template #nav-bar-content-after>
       <LanguageSwitcher />
     </template>
