@@ -6,433 +6,62 @@
 
 ## 2027-01-01
 
-### 0.9.1 补丁发布（运行时 / yeow-api / create-yeow / @yeow/test-client 0.1.2）
+### 0.9.1 补丁发布
 
-- **运行时 0.9.1**：包含默认关闭的本地测试桥（状态/插件/控制台/load/reload/unload/日志）、插件测试钩子（`test.ready/emit/handle`）与 Paper/Folia 控制台适配；已发布到 Hangar（`paper-0.9.1` / `folia-0.9.1`）与 Modrinth（`0.9.1-paper` / `0.9.1-folia`）。发布平台版本 32 项，包含 26.3。
-- **API 与脚手架**：`yeow-api 0.9.1` 增加 `test` 开发/测试导出；`yeow-template 0.9.1`；`create-yeow 0.9.1` 内置模板 `npm test`、`yeow-api ^0.9.1` 与 0.9.1 runtime/template 资产；quickjs 桥按同源码重建为 0.9.1。npm 受信发布已成功（run `53102061994`）。
-- **`@yeow/test-client 0.1.2`**：增加测试桥 `events` / `waitForEvent` / `ready` / `probe`、Folia 服务器夹具、`port: 0` 与 `waitForLog`；已通过 Trusted Publishing 发布（run `53102061934`）。
-- 版本同构、模板资产、运行时/Modrinth/Hangar 页面与文档已同步到 0.9.1。
+- **运行时 0.9.1**：新增默认关闭的本地测试桥、插件测试钩子（`test.ready` / `test.emit` / `test.handle`）；Paper 与 Folia 均提供 `/yeow` 管理命令。
+- **发布**：运行时 0.9.1 已发布到 Hangar（`paper-0.9.1` / `folia-0.9.1`）与 Modrinth（`0.9.1-paper` / `0.9.1-folia`）；平台版本包含 Minecraft 26.3。
+- **API 与脚手架**：`yeow-api 0.9.1` 导出测试 API；`yeow-template 0.9.1`；`create-yeow 0.9.1` 的模板新增 `npm test`，并同步 0.9.1 运行时与模板资产。QuickJS 桥按同一源码对齐为 0.9.1。
+- **`@yeow/test-client 0.1.2`**：增加测试桥客户端（`events` / `waitForEvent` / `ready` / `probe`）、Folia 服务器夹具、空闲端口分配与 `waitForLog`。
 
-### @yeow/test-client：开发者虚拟客户端 Phase 1
+### Paper 26.3 支持
 
-- **新包 `@yeow/test-client`**（主仓库顶层 `yeow-test-client/`）：面向 Yeow 开发者的无头虚拟客户端，基于真实 Minecraft 协议，可独立连接 Paper/Folia/NeoForge/原版服务器，不依赖 Yeow 运行时。
-- **能力**：TS SDK（`VirtualClient`）提供连接/聊天/命令/Tab 补全/移动/视角/潜行/挖掘/使用/背包操作/重生，以及状态、消息事件、`waitFor` 和底层 `raw.send/waitFor/history` 逃生舱；不支持的版本/行为通过 `capabilities` 与 `UnsupportedBehaviorError` 显式声明。CLI 与本地 HTTP/SSE daemon 共用同一套行为表。
-- **版本**：声明 1.18.2 / 1.19.4 / 1.20.4 / 1.21.1 / 1.21.4 / 1.21.8 / 26.1.2 / 26.3；自动探测优先使用 Server List Ping 的 protocol 号，协议/包/payload/能力由协议数据派生。已用 Paper 26.3、1.21.4、1.19.4 做真实连接与动作冒烟。
-- **依赖与约束**：官方 `minecraft-protocol`/`minecraft-data` 优先、26.2+ 使用 `@wp2508` fork；`protodef` 固定官方 `1.19.0`（防止 npm 提升 fork 的 protodef 污染上游，已在 1.21.4 上复现）；`src/protocol.js` 含范围很窄的 fork 内部 `minecraft-data` 解析 shim，后续改为自有/内置现代 driver。`1.19–1.20.4` 离线 `command` 声明 `none`（签名会话缺失）；`1.21.8/26.1.2/26.3` 的 `sneak` 目前 `approx`（`player_input` 仍未能稳定触发 `PlayerToggleSneakEvent`）。
-- **Phase 2 基础**：新增 Paper 服务器夹具 `launchServer`/`launchYeowServer`（`@yeow/test-client/server`：Fill API 下载缓存、属性/种子/白名单、运行时 jar 与 `.yeow.zip` 部署、控制台、日志、客户端连接）；新增 Yeow 运行时测试桥 `TestBridge`（`test.enabled` 默认关闭，回环随机端口 + `test-endpoint.json` token，提供状态/插件列表、控制台、插件 load/reload/unload、日志环）及 Node 客户端 `@yeow/test-client/bridge`。已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志。运行时 jar 已同步模板 assets。
-- **模板与 e2e 复用**：`create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → 测试桥等待 Ready → 虚拟玩家 `/ping` 断言；生成器忽略 `.yeow/test-server/`），已在临时生成项目中用已发布的 `@yeow/test-client@0.1.0` 验证通过，随下一次 `create-yeow` 发布分发。`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`（tests 固定依赖 0.1.0），e2e 回归 1.21.4 全绿、26.3 162 passed + 既有 `client-sneak-event` 失败。
-- **夹具增强**：`launchServer` 支持 `server: 'paper' | 'folia'`（Fill API 自动下载/缓存）、`port: 0` 自动选空闲端口、默认独立临时目录；`TestBridgeClient.waitForLog` 等待插件日志。Folia 1.21.4 已用 Folia 运行时 jar 验证测试桥/客户端连接。当前这些改动已随 `@yeow/test-client 0.1.2` 发布。
-- **发布准备（0.1.0）**：`minecraft-protocol` 固定 `1.68.0`；新增 `.github/workflows/publish-test-client.yml`（`test-client-v*` 或 `workflow_dispatch`，OIDC，先 typecheck/unit 再发布，已存在版本跳过）。首次由维护者手动 `npm publish --access public`，随后在 npm 包设置配置 workflow `publish-test-client.yml` 的 Trusted Publisher。
-- **插件测试钩子**：`yeow-api` 新增 `test.ready(data)` / `test.emit(name, data)` / `test.handle(name, fn)`（dev/test 扩展，非 Core 合同）；运行时 `test` 通道转发到 `TestBridge`，新增 `/v1/events` 与 `/v1/plugins/:name/probes/:probe`；`@yeow/test-client` 的 `TestBridgeClient` 增加 `events` / `waitForEvent` / `ready` / `probe`。已用修改后的 minimal 插件验证 ready/探针（`ping` → `pong`）。`yeow-api` 的该导出与 `@yeow/test-client` 的新 bridge 方法已随 0.9.1 / 0.1.2 发布。
-- **0.1.1 已通过 Trusted Publishing 发布**：推送 `test-client-v0.1.1` 后 workflow 自动发布成功（run `53094794398`，含 provenance）；tests 依赖升级到 0.1.1。CI 修复同步完成：CI YAML 中以 `@` 开头的 job name 加引号、typescript job 安装 e2e 插件依赖、Folia permission 订阅重试/onJoin 超时、Folia core 在 2 核 GitHub runner 上标为 advisory；最新 CI run `53094787559` 成功。
-- **未完成/后续**：现有 e2e 客户端迁移（协议层已复用）、插件测试探针（`test.ready/emit/handle`）、NeoForge 控制台与 NeoForge 服务器夹具；详见 `yeow-test-client/PLAN.md`。
+- 运行时文本组件兼容 Adventure 4.20 与 Adventure 5.2；协议与测试矩阵支持 Paper 26.3（JDK 25、协议 777）。
+- 26.2+ 客户端协议使用 `@wp2508/minecraft-protocol` 与 `@wp2508/minecraft-data`；协议层处理 `teleport_confirm` 坐标、`tick_end` 与 `white-list=false`。
 
-### Paper 26.3 适配（运行时 + 测试矩阵）
+### @yeow/test-client
 
-- **运行时文本兼容（Adventure 5）**：Paper/Folia 的 `parseMessage` 不再调用 `TranslatableComponent.args(...)`（Adventure 4.20 已改名、Adventure 5 已移除），改用 builder 的 `arguments(...)`；builder 的 `build()` 在 Adventure 4/5 的返回类型描述符不同，统一改用 `ComponentLike.asComponent()`（两种 Adventure 都存在且描述符稳定）。同时兼容 Paper 1.21.4（Adventure 4.20）与 Paper 26.3（Adventure 5.2）。已用 Paper API `26.3.build.278-stable` 编译通过并跑通单元测试；默认 1.21.4 API 构建/单测亦通过。
-- **测试矩阵新增 Paper 26.3**：`tests/e2e/versions.mjs` 增加 `26.3`（protocol 777，JDK 25，Paper build 278）；上游 `minecraft-protocol@1.68.0` / `minecraft-data` 尚无 26.2+ 协议数据，`tests/lib/protocol.mjs` 按版本选择：上游优先，缺失时回退到精确固定的 `@wp2508/minecraft-protocol@1.69.10` + `@wp2508/minecraft-data@3.111.9`（`tests/package.json` 的 `overrides` 把 fork 的 `minecraft-data` 隔离到 fork 内部，旧版本仍用上游数据）。新增 26.3 代号支持的假客户端适配：`teleport_confirm` 发送解析后的 x/y/z/yaw/pitch、每次带位置包后发送 `tick_end`（否则 26.3 以 `multiplayer.disconnect.invalid_player_movement` 踢人）、Paper 适配器强制 `white-list=false`（26.3 新服默认 true）；`protocol-selftest` 增加 26.3 用例。
-- **验证**：Paper 26.3 full **162 passed / 1 failed**（仅既有 `client-sneak-event`；不跑 block-bench 的矩阵口径；直接 full 含 block-bench 为 163/1）；回归矩阵 `1.21.4 paper/folia` 全绿、`26.1.2 paper` 162/1（同样的 sneak 既有失败）；`npm ci` + `protocol-selftest` 通过。**26.2 暂未列入矩阵**（同一 fork 可后续加入）；NeoForge e2e 仍以 26.1.2 为验证版本。
-- Modrinth 项目页要求更新为 Paper 1.18–26.3 并已同步；README/test docs 与 AGENTS 记录 26.3 的测试/协议约束。
+- 新增基于 Minecraft 真实协议的虚拟客户端，提供 TypeScript SDK、本地 daemon/CLI 与原始协议访问，支持 1.18.2–26.3。
+- 提供 Paper/Folia 服务器夹具、运行时测试桥与插件测试钩子，可用于独立测试或 Yeow 插件测试。
+- 版本限制：1.19–1.20.4 的离线命令不可用；1.21.8 / 26.1.2 / 26.3 的潜行状态为近似实现。
+
 ## 2026-12-31
 
-### Modrinth 发布接入 + 关联包仓库整合
+### 0.9.0 发布与核心语义修复
 
-- **Modrinth 发布**：`yeow-runtime/release.mjs` 扩展为 Hangar + Modrinth 双平台发布。配置 `MODRINTH_API_KEY` 时自动上传：Paper → `version_number = <v>-paper`（loaders `paper/purpur/bukkit`），Folia → `<v>-folia`（loaders `folia`）；`game_versions` 取 Hangar 平台版本与 Modrinth `/tag/game_version` 的交集；`version_type` 默认取通道小写（Beta→beta）；已存在的版本自动跳过。新增 `--no-modrinth`、`--modrinth-project`、`--modrinth-page-file`、`--modrinth-version-type`；`--sync-page-only` 可分别同步 Hangar / Modrinth 主页。注意项目级 PAT 可能没有 `USER_READ`（`/user` 返回 401）但仍可写项目/上传版本，脚本因此不调用 `/user` 做鉴权探测；同时改为自然退出（`await run()`）修复 Node 24 Windows 上 `fetch` 后 `process.exit` 触发的 libuv 断言。
-- **0.9.0 已发布到 Modrinth**：`0.9.0-paper`（https://modrinth.com/mod/yeow/version/kib6mzN3）与 `0.9.0-folia`（https://modrinth.com/mod/yeow/version/KwOyZjZx）；项目 loaders 现为 `bukkit,folia,paper,purpur`，`game_versions` 31 项。项目主页更新为 0.9.0 内容（[yeow-runtime/modrinth/main-page.md](../yeow-runtime/modrinth/main-page.md)），`wiki_url` 修正为 `https://cn.yexin.wiki/yeow/v1/`。
-- **关联包仓库整合**：`packages/` 现在作为独立仓库 **`iYeXin/yeow-packages`** 的工作副本（原 `iYeXin/yeow-fflate` 仓库待删除）。适配 0.9.0：`yeow-command 0.3.1` / `yeow-server 0.3.1`（peer `yeow-api ^0.9.0`）、`yeow-fflate 0.4.1`（peer `^0.9.0`、README + lockfile 更新）、`yeow-docs 0.1.2`（刷新 docs.zip 为 0.9.0 文档）；四个包统一 `repository.url = git+https://github.com/iYeXin/yeow-packages.git`。
-- **关联包发布工作流**：单一 `.github/workflows/publish.yml` 覆盖四个包，`workflow_dispatch` 的 `package` 参数可取 `all | yeow-command | yeow-server | yeow-fflate | yeow-docs`，或推送 `yeow-<name>-v<version>` 标签。`yeow-fflate` 先 `npm ci` 再经 `prepublishOnly` verify+build。npm 受信发布字段：`iYeXin` / `yeow-packages` / `publish.yml` / 环境留空 / 勾选 `npm publish`（四个包各自配置一次）。
-- **文档**：README 运行时下载增加 Modrinth、`packages` 链接改为独立仓库地址；中文快速开始提示同步增加 Modrinth 链接。
+- **发布**：0.9.0 运行时发布到 Hangar 与 Modrinth（`0.9.0-paper` / `0.9.0-folia`）；发布脚本支持 Hangar 与 Modrinth 双平台。
+- **核心事件**：`playerChat` 改写与取消在 Paper/Folia 的 `AsyncChatEvent` 与 NeoForge 的 `ServerChatEvent` 上生效，`format` 字段废弃；`entityDamage` 取消与伤害类型统一。
+- **值域与平台行为**：游戏规则输出统一为规范化 camelCase，输入兼容历史别名；Folia 的 `world.getPlayers` 改为世界范围；`world.getEntities` / `getNearbyEntities` 在 Folia 上声明为近似实现。
+- **文本与错误**：NeoForge 富文本入口统一走 MiniMessage/legacy 解析；未实现任务与权限拒绝等错误补充 `code`。
+- **能力模型**：`supports()` 支持 `task:` / `event:` / `text:` / `format:` / `value:` 查询；`getEnv().capabilities` 覆盖五类能力。
+- **文档与关联包**：新增跨平台兼容与三档规范文档；关联包迁移至独立仓库 `iYeXin/yeow-packages`。
 
-### 核心规范缺口修复 + Core 一致性套件 + 插件开发者兼容性文档
-
-- **playerChat（Core 合同生效）**：Paper/Folia 桥接从 legacy `AsyncPlayerChatEvent` 迁移到 Adventure `AsyncChatEvent`；事件在触发线程上**同步派发**（Paper 不再 hop 主线程、Folia 对 `playerChat` 不再 hop region）——`e.message` 改写与 `e.cancelled` 取消在广播之前生效。NeoForge `ServerChatEvent` 现在应用 `cancelled`。`format` 字段废弃（不再出现在载荷中，写入被忽略）。
-- **entityDamage（统一取消与原因值域）**：NeoForge 改用 `LivingIncomingDamageEvent`（`ICancellableEvent`：取消即不结算；`setAmount` 改写伤害）；`cause` / `deathType` 平台侧统一为 **R1 伤害类型键**（Paper/Folia 取 `DamageSource#getDamageType` 的 key，NeoForge 取 `DamageSource#typeHolder().unwrapKey().identifier()`）；移除 `entityDamage.cancelled` / `entityDamage.cause` / `entity.damage` 的旧限制标记。
-- **值域与事件字段档位**：`entityDamage.cause` 明确为 R1 键；`playerTeleport.cause` / `entityRegainHealth.reason` 保持 R5 规范化枚举；补充玩家/世界出生点与床点 `yaw/pitch` 恒为 0 的说明；事件页标注「标准字段」（`joinMessage`/`quitMessage`、`playerDeath.deathMessage` 回写、`playerRespawn.respawnLocation` 回写、`playerTeleport.cause`、`entityRegainHealth.reason`、`entityDamage.cause`），`playerChat.format` 标为废弃。
-- **能力快照**：重新生成 `spec-capabilities.json`（Paper/Folia 事件 41 全 full；NeoForge 事件 25 full / 10 approx；`spec-support.json` 去掉已修好的 `playerChat`、`entityDamage` 等近似）。
-- **Core 一致性套件**：`e2e-tests` 新增 `core` 套件（只使用 Core 档任务/事件/文本子集：server/material/text/log/world/player/inventory/pdc/entity/block + `entityDamage` 取消 / `entityDeath` / `playerChat` 改写与取消），新增客户端协同 `core-chat-rewrite` / `core-chat-cancel`；新增 `node tests/run.mjs core`（默认 Paper；`--platform=folia|neoforge` 可切换），接入 CI（`e2e-paper` job 追加 core 步骤）；`tests/README.md` 补充 core 档说明。
-- **文档**：新增 [跨平台兼容与三档规范](../yeow-doc-website/docs/cn/api/compatibility.md)（cn/en，含生成的按模块档位速查表）并登记到 API 索引、侧边栏、cn/en sitemap 与模板 sitemap；`api/text.md` 增加核心 MiniMessage 子集/标准/扩展降级表；`api/event.md`、`advanced/events.md`、`advanced/folia.md` 同步聊天语义；`v1-pre` 把能力元数据/错误语义/核心套件标为已落地并缩小剩余规划范围。
-- **英文文档站冻结**：英文站（`vp-roots/en` 顶部横幅 + `docs/en/README.md`）声明为**只读归档**，不再常规更新，中文文档站继续维护；`spec-tiers.mjs` / `spec-matrix.mjs` 默认只生成/校验中文（`--en` 显式解冻用），`consistency` 不再校验英文文档；`AGENTS.md` 同步说明。
-- **验证**：`node tests/run.mjs core`（Paper 26.1.2）**24/24 通过**（24.8s）；Folia 1.21.4 **24/24 通过**（40s）；`full` Paper 26.1.2 **158 通过 / 1 失败**（仅既有 `client-sneak-event` 假客户端 26.1 协议限制，非本次回归）；`tests/consistency.mjs` 全绿；`tsc`（yeow-api、e2e 测试插件）通过；文档 `build:cn` / `build:en` 通过；`mvn package/test`（core/paper/folia）通过。NeoForge Gradle 构建（`gradle :versions:26.1:compileJava`、`:versions:26.2:compileJava`、`:versions:26.3:compileJava`）全部通过；NeoForge 实机 core 套件 **23/23 通过**——其间暴露并修复了 `player.setDisplayName` 不往返的 Core 缺口（`playerDisplayName` 先读 custom name，快照同源）。
-
-### 缺陷修复：文本入口、游戏规则、Folia 世界查询、能力声明与错误码
-
-- **NeoForge 富文本统一**：`server.broadcast`、BossBar 标题、计分板 objective/队伍显示名/前缀/后缀、自定义 Inventory 标题、物品 meta displayName/lore 统一走 MiniMessage/legacy 解析（`richText`）；`entity.setCustomName`、`player.setDisplayName`、`kick` 等仍为纯文本字段，`api/text.md` 明确列出富文本入口与纯文本字段的边界。
-- **游戏规则 R3 修正**：规范统一为**规范化 camelCase 输出**（`keepInventory`、`advanceTime`），不再误写 26.x snake_case；Paper/Folia/NeoForge 对齐同一组历史别名（`doDaylightCycle`→`advanceTime`、`doWeatherCycle`→`advanceWeather`、`doTileDrops`→`blockDrops`、`doEntityDrops`/`doMobLoot`→`entityDrops`）；Paper/Folia 的 `world.setGameRule` 对未知规则返回 `false`（不再静默 `true`）；Folia 的 `gameRuleCamel` 不再把已是 camelCase 的规则名小写化。同步更新 `values.md`、`api/world.md`。
-- **Folia 世界查询**：`world.getPlayers` 改为全局在线玩家表按世界过滤（Core，世界范围）；`world.getEntities`/`world.getNearbyEntities` 在 Folia 上只能区域范围，降为 **标准档** 并标 `approx`（分档元数据、core.md、能力矩阵、文档同步；任务条目现为核心 108 / 标准 116 / 扩展 9）。`server.broadcast` 在 Folia 上改为逐在线玩家发送 + 控制台输出（`Bukkit.broadcast` 在 global 路由下只到控制台）。
-- **能力表与限制同步**：`spec-support.json` 新增 Folia `world.getEntities`/`world.getNearbyEntities`、NeoForge `player.setLevel`、`command.register` 的 `approx`；移除 NeoForge 游戏规则的 `approx`（别名已对齐）；删除 NeoForge 已过时的 `world.getHighestBlockY`、gamerule 改名限制标记（COVERAGE 标记 26→24）。
-- **错误码补全**：权限拒绝响应（`PluginThread`/`WorkerThread`）带 `code: permission-denied`，`PlatformHost.debugCommand` 默认错误带 `code: not-implemented`；任务错误语义不变。
-- **Core 套件增强**：新增 `client:core-text`（断言客户端收到的广播不含原始 MiniMessage 标签）、游戏规则输出 camelCase + `doDaylightCycle` 历史别名可解析、`world.getPlayers` 含当前玩家。结果：**Paper 25/25、Folia 25/25、NeoForge 24/24**。
-- **e2e 工具**：`awaitStableJar` 的 `minAgeMs` 60s→2s，避免构建后立刻运行 test 时悄悄回退到旧模板 runtime jar 造成假失败。
-- 注：英文文档站仍为只读归档，本次仅更新中文文档与根 `changelog.md`。
-
-### 能力模型扩展与通道错误码兜底
-
-- **能力模型覆盖五类**：`getEnv().capabilities` 现包含 `tasks` / `events` / `text` / `formats` / `values`；`supports()` 新增 `text:<key>`、`format:<key>`（或 `formats:`）、`value:<key>`（或 `values:`）查询，旧运行时按生成的 Core 列表兜底（`spec-core.ts` 新增 `CORE_TEXT` / `CORE_FORMATS` / `CORE_VALUES`）。`spec-support.json` 声明 NeoForge 的缺口：`text.message-key-localization: none`、`formats.item-meta-full: none`、`values.world-type: none`。
-- **`spec.level` 语义修正**：现在按全部五类综合计算「最高连续已实现（非 none）档位」——Paper/Folia 为 `standard`，NeoForge 因标准档文本/格式缺口（Message 本地化、完整 ItemStack.meta）诚实降为 `core`（Core 套件仍全绿；其能力表逐项可查）。
-- **通道错误码兜底**：新增 `yeow.ErrorEnvelope`，在 `PluginThread` 的 `$_send` 出口为遗留的「只有 `err` 字段」响应（fs/http/service 等通道及未分类异常）统一补 `code: error`；WorkerThread 自身的错误（`workers cannot create workers` / `Unknown service op` 等）补 `invalid-argument` / `error`；权限拒绝与 debug 默认值沿用已有 code。新增 `ErrorEnvelopeTest`。
-- **规范措辞收窄（MiniMessage 未知标签）**：`tiers.md` / `values.md` / `api/text.md` / `api/compatibility.md` 不再承诺「任何未识别标签都被消费」——只保证**已识别的受支持标签**不把原始 `<...>` 显示给玩家；未识别的自定义标签按平台 MiniMessage 解析器处理（可能按字面输出），插件不应依赖其被消费。
-- **Core 套件扩展**：新增 `core.command.control`（`command.register` + `command.dispatch`）、`core.permission.control`（`permission.register` + `onPermissionCheck` 的 subscribeCheck/complete）、`core.player.quit`（断开时投递 `playerQuit`）。结果：**Paper 28/28、Folia 28/28、NeoForge 27/27**。`mvn install`/`mvn test`、`tsc`、`consistency`、文档 `build:cn` 通过；英文文档站保持冻结。
-
-### npm 受信发布（GitHub Actions OIDC）
-
-- 新增 `.github/workflows/publish-npm.yml`：通过 GitHub OIDC（npm Trusted Publishing，无 `NPM_TOKEN`）发布 `yeow-api` 与 `create-yeow`；支持 `workflow_dispatch` 与 `v*` 标签触发；已发布版本自动跳过；Node 24（npm ≥ 11.5.1）；权限 `id-token: write` + `contents: read`。
-- `yeow-api/package.json` 与 `create-yeow/package.json` 增加 `repository`（`https://github.com/iYeXin/Yeow`，满足受信发布/来源校验的仓库 URL 精确匹配要求）与 `homepage`。
-- `AGENTS.md` §4 记录 npm 受信发布所需字段：Organization/user `iYeXin`、Repository `Yeow`、Workflow filename `publish-npm.yml`、Environment name 留空、Allowed actions 勾选 `npm publish`。
 ## 2026-12-18
 
-### 规范三档化开端：新增「三档规范」定义页 + 重修值域附录
+### 三档规范
 
-- **三档规范**：新增 `specifications/tiers.md`（cn/en）——定义**核心（Core，MUST）/ 标准（Standard，SHOULD）/ 扩展（Extension，MAY）**、判定标准、支持度（`full` / `approx` / `none`）、硬规则（一项一档、字段级分档；Core 不得含只能近似/状态对比/mixin 的能力；Core 值域中立；文本降级不得暴露原始标签；协议层整体 Core，`service.registerNative` 属 Extension；档位只能升级、Standard→Core 需所有参考运行时 full 并通过核心套件）与首版分档摘要（任务 110/114/9、事件 21/13/7）。同步 cn/en sitemap、VitePress 侧边栏与模板 sitemap。
-- **值域附录重修（三档化）**：
-  - 分档：核心 = R1 注册键、R2 小写规范串、R4 翻译键、游戏模式/难度/环境/物品栏类型/文本颜色、`Message.key`、方块状态、`playerDeath.deathType`；标准 = 游戏规则（R3，版本相关）、音效/粒子/附魔/药水/属性/进度/配方键、玩家交互动作、计分板（展示槽/队伍颜色/队伍选项）、BossBar、ItemFlag、事件 `cause`/`reason`（推荐 R1 键）；扩展 = 世界类型、资源包状态、`ClickType`。
-  - **去 Paper 值域耦合**：删除 Paper 专有 enum 清单（`DamageCause`/`TeleportCause`/`RegainReason` 不再维护，推荐 R1 键，旧 R5 仅兼容输入）；`Sound` 明确为 R1 键（`minecraft:block.note_block.pling`），修正任务/API 文档中「Paper 系 Sound 枚举名」的表述。
-  - **游戏规则 R3 修正**：版本相关（1.20/1.21 camelCase；26.x snake_case 且 `doDaylightCycle`→`advanceTime` 等改名），入参必须兼容历史别名，出参为当前版本规范名。
-  - **方块状态**：移除写死的完整键清单（版本无底洞），保留「常用键值规范 + 运行时/游戏百科为准」。
-  - **其他**：伤害类型无法判定由 `UNKNOWN` 改为 `minecraft:generic`；`api/world.md` 游戏规则说明、`api/player.md` 等文档同步；`values.md` 锚点引用全部迁移；新增迁移说明章节。
-- **验证**：`docs: build:cn` / `build:en` 通过（tiers/values 页面已生成）；`tests/consistency.mjs` 通过。
-- **后续（按方案逐步落地）**：spec-tiers 元数据与全量标注 → core 清单/能力矩阵生成 → 运行时能力声明与统一错误码 → 参考运行时 Core 缺口修复 → core 一致性套件与插件开发者文档。
-
-### 三档元数据与核心清单（`spec-tiers.json`）
-
-- 新增 `yeow-doc-website/spec-tiers.json`（分档唯一事实源）：tasks 233（核心 110 / 标准 114 / 扩展 9）、events 41（21 / 13 / 7）、values 29（9 / 17 / 3）、text 26（11 / 11 / 4）、formats 15（12 / 1 / 2）。
-- 新增 `yeow-doc-website/scripts/spec-tiers.mjs`（`npm run spec-tiers` / `spec-tiers:check`）：从元数据生成每个任务/事件模块页顶部的「档位速查」、`task/index.md` / `event/index.md` 的档位摘要，以及 `specifications/core.md`（cn/en，核心规范全量清单：核心任务/事件/值域/文本/格式）。
-- 分档标注：全部任务模块页与事件模块页生成档位块；`core.md` 加入规范 README、cn/en sitemap、VitePress 侧边栏与模板 sitemap。
-- `tests/consistency.mjs` 新增「spec tiers」校验：元数据合法性、任务/事件覆盖（与规范页 + Paper/NeoForge 实现 + EventMap 对齐）、生成物同步；`node tests/consistency.mjs` 通过；文档站点 cn/en 构建通过。
-- 新增能力矩阵 `specifications/capability-matrix.md`（cn/en，生成物）：`scripts/spec-matrix.mjs` 从 Paper / Folia / NeoForge 的实现生成任务与事件覆盖（按档位汇总 + 逐项 ✅/⬜）；当前覆盖 Paper/Folia 任务 110/114/7、事件 21/13/7；NeoForge 任务 110/115/5、事件 21/13/1（差距即已记录的扩展项：6 个无上游事件、`setPlayerListName`、`recipe.add/remove` 等）。接入 `spec-matrix:check` 与 `consistency`。
-
-### 运行时能力声明与统一错误语义
-
-- `getEnv()` 增补 `spec.level` 与 `capabilities.tasks/events`；新增 `supports('task:<type>')` / `supports('event:<key>')`（运行时未上报能力时按 Core-only 兜底）；`yeow-api/src/spec-core.ts` 为生成的 Core 列表。
-- 新增 `yeow-runtime/spec-capabilities.mjs`：从 `spec-tiers.json` + `spec-support.json` + 三平台实现生成 `yeow/spec-capabilities.json`（Paper/Folia 资源目录、NeoForge common 资源），由 `PlatformHost#specCapabilities()` 默认从 classpath 读取并在 `PluginThread.envStatic()` 注入 `__env`（Worker 继承）；`spec-support.json` 记录已声明的 `approx`/`none`（能力矩阵显示 ✅ / ≈ / ⬜）。
-- 统一任务错误：新增 `yeow.NotImplementedException` / `yeow.TaskErrors`；Paper/Folia/NeoForge 任务表 default 统一抛 `NotImplementedException`；错误对象新增 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），`err` 统一为 `Not implemented: <type>`；`yeow-api` 在 Error 上附加 `code`；e2e `task-error-shape` / `env` 场景、`AGENTS.md`、NeoForge README 同步。
-- 文档：`api/env.md`（`spec`/`capabilities`/`supports()`）、`specifications/message/task.md`（错误对象 + `code`）、`specifications/tiers.md`（level/support 语义）、`tests/consistency.mjs` 校验 support/capability 生成物。
-- 验证：`mvn package`（core/paper/folia）与 core/paper/folia JUnit 通过；`tsc`（yeow-api 与 e2e 测试插件）通过；文档构建 cn/en、`tests/consistency.mjs` 通过。
+- 引入 Core / Standard / Extension 三档规范，重修值域附录；核心值域不再包含平台专有枚举名。
+- 新增分档元数据、核心条目清单与能力矩阵；各任务/事件页增加档位速查。
+- 运行时新增 `getEnv().spec` 与 `supports()`；未实现任务返回 `Not implemented: <type>`，并开始统一错误对象的 `code`。
 
 ## 2026-10-23 ~ 2026-10-24
 
-### 0.9.0：事件注册重塑、命名空间统一、预警与上报增强（破坏性）
+### 0.9.0（破坏性）
 
-> **破坏性**：`eventWatch` / `eventIntercept` 移除，`eventOn` 语义回到"监听并等待"；`Material` / `Gzip` 改名。
-
-**事件 API：三种注册，收束到 `event` 命名空间**
-
-- **默认监听** `event.on(eventType, handler)`（顶层 `eventOn`）：运行时**等待** handler 处理完再继续派发，
-  handler 写入的字段（`e.cancelled = true`、`e.deathMessage = …`）或 `return { ... }` 在事件完成时被应用
-  ——同名字段以**直接赋值**为准。**handler 返回 Promise 时事件立即结束**：同步段写入照常生效，
-  `await` 之后的工作在后台继续（此后对事件对象的赋值不再生效）。
-- **手动结束** `event.manual(eventType, handler)`（顶层 `eventManual`）：handler 收到 `(event, complete)`，
-  由插件调用 `complete(result?)` 决定何时归还事件；`complete` 的参数与字段赋值**合并**回写
-  （0.8.1 未发布的那处修复并入本版）。
-- **只读订阅** `event.subscribe(eventType, handler)`（顶层 `eventSubscribe`）：即旧的 `eventWatch`——
-  只读、运行时**完全不等待**、不应用任何回写；async handler 的 rejection 现在会进入 `reportError`（此前静默）。
-- `event.off`（顶层 `eventOff`）退订；三种注册都返回带 `ready` 的订阅句柄。
-- 移除 `eventWatch` / `eventIntercept` 与 `InterceptHandler` 类型；类型改名为 `OnHandler`（`event.on`）/
-  `ManualHandler`（`event.manual`）/ `SubscribeHandler`（`event.subscribe`）。
-- **协议未变**：`event.subscribe` 的 `mode: "watch"` 仍表示只读订阅，其余走等待路径；
-  `manualComplete` 只是 JS 侧登记表字段，用于区分"何时发 `event.complete`"。
-
-**命令**
-
-- 新增 `command` 命名空间：`command.register(...)`（与顶层 `registerCommand` 同物）。
-- `ManualCompleter` 的标志由 `manualRelease` 改名为 **`manualComplete`**。
-- 自动模式 completer 返回 `Promise` 时，dev 模式每个命令**告警一次**（此前完全静默：
-  补全被当作空列表释放，作者只能看到"Tab 没反应"）。
-
-**命名空间统一为小驼峰**
-
-- `Material` → **`material`**、`Gzip` → **`gzip`**（类是构造器，保持大驼峰：`Player` / `World` / `BossBar`…）。
-- 新增 `event` 命名空间（`event.on` / `event.manual` / `event.subscribe` / `event.off`）；
-  所有命名空间成员都保留等价的顶层导出。
-
-**JS 侧上报：`debug.report`（类型化）**
-
-- `debug.reportError` → **`debug.report`**：载荷新增 `type`（`jserror` 默认 | `warning`），
-  `warning` 可带稳定 `code` 与结构化 `details`；**旧名 `reportError` 仍被运行时接受**——
-  插件里自带的旧 `yeow-api` 副本无需改动。
-- 运行时侧抽出 `JSReport`（解析 / 开发转发载荷 / 控制台日志行三合一）：桥层未捕获异常
-  （`QuickJSException`）与 JS 主动上报走**同一条出口**，删掉两份重复的格式化代码；
-  控制台行：错误 `[插件] JS Error: …`、告警 `[插件] JS Warning: … [code]`（worker 标 `[插件:worker]`）。
-- dev-server 识别 `js-error` / `js-warning`：告警用黄色头部并展示 `code` / `details`，同样走 source-map 定位。
-- **yeow-api 自动检测**（`warning` 的首个使用者）：
-  · `event.on` / `event.manual`——事件归还之后的写入（`await` 之后再赋值、async handler
-    `return { … }`、`complete()` 之后再改、重复 `complete()`）上报 `event.write-after-release`
-    （含事件类型、被丢弃的字段、触发途径）；
-  · `event.subscribe`——只读订阅里的任何字段写入上报 `event.write-readonly`；
-  · 每个 handler 每种 code 只报一次；dev-server 按 source-map 定位到 **handler 注册点**（注册时捕获调用栈）。
-- 新增公开 API `reportWarning(code, message, details?)`（与 `logError` 同一通道），插件/库作者可上报自己的用法告警。
-- 测试：core 新增 `JSReportTest`；e2e 套件新增"JS 上报日志行核验"（`rec.expectJsReport(code)`），
-  `client-extra` 故意写坏两处（只读订阅写字段、事件归还后写字段）并断言两条 code 出现在服务器日志。
-
-**预警引擎（三次提醒 + 计数）**
-
-- **提醒策略重做**：统计与节流粒度改为 **(告警 code, 插件)**——此前用的是**检测器**的 code，
-  于是 `event.slow`/`event.timeout`、`tab.slow`/`tab.timeout`、`budget.congested`/`budget.restored`
-  三对告警共用一个节流键、互相顶掉提醒。现在每个**提醒窗口**（`profile.warn-cooldown-seconds`，默认 30 分钟）
-  内最多输出 `profile.warn-max-prints` 次（默认 **3**），每次附带累计触发次数；超出上限只计数、不再输出，
-  **下一个窗口的首次输出附带上一窗口合计**（"30 分钟内触发 N 次（其中 M 次未输出）"）；连续一个窗口没有
-  再次触发即计数归零；持续高频触发时窗口也会按自身时长滚动（否则超限后的合计永远看不到）。
-- 同一窗口内同一 key 的多条告警（如同一插件的多个事件类型）合并为**一次触发**，只在统计里体现条数
-  （`本窗口同类告警 N 条`），不会一个窗口烧光提醒额度；全局告警（积压/饱和）按 `*` 伪插件计数。
-- **遗留修复**：插件卸载时清理其提醒计数（此前按插件累积且从不释放）；`warn-cooldown-seconds` 的代码默认值
-  60 → **1800**（与生成的 config.yml / 文档一致）；`profile.enabled` 代码默认值 true → **false**
-  （与"默认关闭逐任务采集"一致）；删除从未被读取的 `latency-degraded-multiplier` 配置键；
-  `WarningDetector` 去掉无人使用的 `level()` / `cooldownMs()`（输出频率统一归引擎）；
-  窗口判定改用单调时钟（`nanoTime`），不受系统时间跳变影响。
-- **文案对齐 0.9.0 事件模型**：`event.slow` / `event.timeout` 的建议改为"只观察用 `event.subscribe`、
-  必须改事件就只做同步段工作、异步决定用 `event.manual`"；心跳告警去掉"分片执行"等旧说法。
-- **测试**：新增 `WarningEngineTest`（假时钟 + 日志捕获）覆盖三次提醒、超限只计数、跨窗口合计、
-  安静归零、按 code / 插件独立计数、同窗口合并、卸载清理、窗口按时长滚动。
-
-**Folia 遗留问题补齐**
-
-- **`/yeow` 管理命令**：分派逻辑从 `paper/YeowRuntime` 提炼到 core 的 `AdminCommand`（含用法文本、Tab 补全、
-  `Sender` 适配），Folia 用 `BukkitCommand` 注册**同一份实现**——`load / install / update / unload / uninstall /
-  reload / profile / track` 在 Folia 上可用（`reload` / `unload` 相关 e2e 探针通过）。
-- **Folia 插桩装配**：`FoliaEventBridge.setSink` / `FoliaCommandBridge.setProfileSink` 接入 Profiler，与 Paper 对齐（超时同样记录样本、按插件分别上报耗时）：`event.slow` / `event.timeout` /
-  `tab.slow` / `tab.timeout` 在 Folia 上可触发，`/yeow profile` 带事件/补全数据。
-- **预警/自恢复时间源接通（tick 插桩）**：`FoliaScheduler` 在每个 tick 边界向 Profiler 上报
-  「本 tick 跨区域任务执行时间合计 + 三级队列深度」（`noteTaskTime` / `tickInstrumentation`，
-  把原有"每 tick 全局任务"扩为职责四合一），与 Paper 同口径（心跳 ping、告警检测、挂起自恢复与
-  `/yeow profile` 环形数据都由每 tick 窗口驱动）。
-  单测 `FoliaSchedulerInstrumentationTest`（5 例：累加 / 每 tick 清零 / 负数忽略 / 无 sink / 插桩抛错不影响调度）。
-- **`scheduler.saturated` 按平台分流（指标口径）**：该判定的分母 `tickDurationSumNs` 在 Paper 上是
-  pump 的**墙钟**（tick 预算占用，HIGH+NORMAL 耗时为子集 ⇒ 比值 ≤100% 有明确含义），在 Folia 上是
-  **跨区域任务执行时间合计**（并行重叠重复计入、含 LOW，可远超 20ms）⇒ 比值退化为"实时任务占总任务
-  时间比"，纯实时负载即使每秒只跑几毫秒也会接近 100%——误报并掩盖真实积压。因此 Folia 上停用该检测器
-  （饱和信号交由与平台无关的 `budget.congested` 承担），其"自动扩容 tick 预算"的建议在 Folia 上改为
-  **固定预算、无动态扩容**（Folia 没有 `BudgetScaler`，`profile.scaler.*` 在 Folia 上不生效）。
-  `TickMetric` / `WindowMetrics` / `ProfileConfig` 补平台口径说明；`DetectorTest` 新增 2 例守住分流。
-- **e2e 新增 profiler 探针**（`profile:window-data`）：`/yeow profile` 必须报告 ≥5 个 1s 窗口
-  （适配器写入 `profile.enabled: true`）。窗口只能由每 tick 的 `onTick` 驱动，因此这是
-  「插桩已接线」的端到端证据。
-- **`debug` 通道 command 节点（fill 基准）**：Folia 按区块把 fill 投递到各自的 region 线程执行，
-  与 Paper 同口径返回 `{count, elapsedMs, blocksPerSec}`。
-- **停用阶段资源清理**：`FoliaRuntime.onGameThread` 在插件已停用（关服/重载）时就地执行清理，
-  不再因 `IllegalPluginAccessException` 把事件订阅 / 命令表 / BossBar 留在原地；`purgePlatformResources`
-  同时退订**权限检查**回调（否则重载后 `permission.subscribeCheck` 会与旧回调串线）。
-- **e2e 平台差异显式化**：新增 `rec.skip()` 与套件侧 `skipped` 统计（不计通过也不计失败，原因随报告展示，
-  终端为灰色 `−`、Markdown 为 ⏭）；Folia 的两项**上游能力缺失**（全局记分板目标创建、`PlayerTeleportEvent`
-  不派发）改为 skipped；`/yeow` 探针通过。
-- 实测：`full-folia` **141 passed / 0 failed / 2 skipped**（`profile:window-data` 探针通过，34 个 1s 窗口），
-  Paper `full` **143 passed / 0 failed**（26 个窗口）；`quickjs` 4/4。
-
-**等待策略：100µs 自旋 ↔ 100µs park（`yeow.util.AdaptiveWait`）**
-
-- 事件、Tab 补全、权限检查等待完成帧统一改为混合等待：
-  100µs 自旋窗口内一旦排空到任务就**重新计时**；窗口内没有任务则 `parkNanos(100µs)`，醒来先排空——
-  排到任务就回到自旋，否则继续 park，直到超时。100µs 内到达的 `event.complete` 仍走低延迟快路径，
-  静默期把 CPU 让出来。
-- 落点：Paper（`EventBridge` 两个等待点、`CommandBridge` Tab、`PermissionBridge`）、
-  Folia（`SpinPump`：事件 + 补全 + 权限检查共用）、NeoForge（`EventDispatcher` / `PermissionModel` /
-  `CommandBridge`）。`drainDuringWait` / `drainForPlugins` 返回执行任务数，供"是否排到活"判断。
-- `PaperScheduler.idleSpin` **保持原样**：它等的是"新任务"而不是完成信号，没有 unpark 钩子时贸然 park
-  会让 `for await` 热循环每轮多等 100µs（注释里已写明该权衡）。
-- 验证：`mvn test`（含 `AdaptiveWaitTest`）通过；Paper `full` **143/0**、Folia `full-folia` **141/0**；
-  NeoForge 26.1 冒烟 **16/16**（含 `playerJoin`/`playerQuit` 与权限检查全链路）。
-
-**NeoForge 开发预览（新平台，0.9.0，不发布）**
-
-- **形态与分层**：独立 Gradle 工程（ModDevGradle `2.0.148`），不进 Maven reactor；一个 MC 行一个模组
-  （`yeow-neoforge-<mc>-<v>.jar`，`mods.toml` 的 `versionRange` 锁行），当前 **26.1 / 26.2 / 26.3**。
-  `common/`（平台中立：调度器 / 事件等待 / 权限 / 命令注册表 / 任务 switch，**不 import MC**）+
-  `versions/_family26/`（`@Mod` 入口与 4 个 SPI 实现）+ `versions/<mc>/`（`build.gradle` + `mods.toml`）。
-  插件仍是单一 `.yeow.zip`，放 `<gameDir>/yeow/`；数据根与 `runtime/config.yml` 同目录。
-- **运行环境**：纯客户端（无集成服务端）**不初始化运行时、不扫描/加载插件**——运行时延迟到服务端生命周期事件
-  （`RegisterCommandsEvent` / `ServerStartedEvent`）才创建；单人 / 局域网随集成服务端正常加载；退出世界 / 关服时
-  关闭并丢弃运行时，重进重建。- **规范覆盖**：任务 **215/218（99%）**、控制帧 **11/11**、事件 **35/41**；余下 `recipe.add` / `recipe.remove`
-  （需数据包 + `/reload`）与 `player.setPlayerListName`（26.1 无 setter）。已实现面覆盖
-  `server` / `player` / `world` / `entity` / `scoreboard` / `pdc` / `inventory` / `bossbar` / `advancement` /
-  `chunk` / `material` / `block` 与 `recipe.getForItem`。逐条对照见 `neoforge/COVERAGE.md`（生成器
-  `coverage.mjs`，`--check` 防漂移）；源码里的 `// LIMITATION(26.1): …` 汇总为 **30 项**已知限制。
-- **事件**：玩家 19 + 实体 7 + 方块 2 + 库存 2 + 服务器 1；可回写字段按事件能力映射
-  （`message` / `to` / `damage` / `amount` / `target` / `newFoodLevel` 等）。移动 / 潜行 / 飞行 / 饥饿用
-  `PlayerTickEvent` 状态对比产生；不可取消的事件用等价手段（伤害归零、清空爆炸方块、关闭容器）并注明；
-  `inventoryClick` 仅自定义 Inventory（原版容器点击无上游钩子）。余下 6 个无上游事件（`blockFade` /
-  `blockSpread` / `blockExplode` / `serverPing` / `projectileLaunch` / `playerResourcePackStatus`）
-  订阅时明确告警，需要 mixin。
-- **文本**：`player.sendMessage` / `sendActionBar` / `sendTitle` / `sendTabHeader` 同时支持 **MiniMessage**
-  （Adventure 的 `adventure-text-minimessage` + `adventure-text-serializer-gson` 随模组打包）与
-  **旧式 `§` / `&`**；含 `<` 走 MiniMessage，否则走 `§`，解析失败自动回退。
-- **版本分叉**：`EntityHooks`（26.3 `setPermanentlyInvulnerable`）、`ScoreboardHooks`（26.2+ 队伍颜色
-  `Optional<TeamColor>`）、`RecipeHooks`（26.3 `SlotDisplay` 返回 `Holder<Item>`）——单点差异写成小 hook
-  放版本目录（必要时 `_family26/src/compat/java`），**不要**用 `sourceSets.exclude`。
-- **打包策略**：不打包 gson（MC / NeoForge 自带，避免 module path 上的 split package）；打包 snakeyaml
-  与 Adventure（MC 均不自带）。
-- **26.1 API 迁移**：`ResourceLocation` → `Identifier`、`Registry#get` 返回 `Optional<Holder>`、
-  `CommandSourceStack.permissions()`、`BreakBlockEvent` 换包、世界时间改 WorldClock、gamerule 改名
-  （`doDaylightCycle` → `advanceTime` 等，已别名兼容）、`performPrefixedCommand` 返回 void（改走 dispatcher）。
-- **权限**：统一走 Yeow 模型（`{node, default}` 注册表 + `onPermissionCheck` → 默认值 `all` / `op` / `none`，
-  控制台恒允许），不依赖 NeoForge 权限。
-- **验证**：三个 MC 行共用同一份家族源码（仅 3 处小分叉）编译通过，产物无 `net/minecraft` / `net/neoforged`
-  泄漏；26.1 冒烟 **16/16**；`full-neoforge` e2e **132 passed / 6 failed**（剩余为：`setPlayerListName` 未实现、
-  2 个无上游事件、假客户端 `player_input` 未被 26.1 采纳、1 项偶发、无控制台通道导致 reload 探针跳过）。
-  e2e 适配器使用 Gradle 开发服务器（无独立 server jar），**不转发 stdin ⇒ 无控制台通道**，`/yeow` 探针跳过。
-- **示例插件 `test/practical-tools`**：`/rtp`、`/back`、`/sethome`、`/home`、`/delhome`、`/homes`、`/heal`
-  与连锁挖矿；`yeow-api` 指向源码（`file:` + esbuild alias）。单人游戏实测通过，服务端正确性另由 e2e 覆盖。
-
-**脚手架（create-yeow）**
-
-- 支持位置参数指定项目名（`npm create yeow my-plugin`）；横幅打印真实版本；
-  `.gitignore` 改为补齐缺失条目而非整体覆盖；dev-server 启动前清理 `plugins/` 中**其他版本**的
-  `yeow-runtime-*.jar`（旧 jar 会被 Paper 一并加载）。
-
-**文档（cn 源 + en 镜像）**
-
-- `api/event.md` 按新模型重写（三种注册、对比表、回写三方式与约束、选择指南）；
-  `advanced/events.md`、`specifications/event/index.md`、`specifications/task/event-system.md`、
-  `specifications/runtime/index.md` 同步改写；
-- `api/command.md` 改 `manualComplete` 并补 `command` 命名空间；全站 `Material.` / `Gzip.` →
-  `material.` / `gzip.`；sitemap 与 Hangar 主页同步；
-- `specifications/message/debug.md` 按 `report` 重写（类型表、兼容说明、dev 转发类型），`worker.md` /
-  `specifications/README.md` / `advanced/channels.md` / `advanced/architecture.md` / `cli.md` 同步；
-- 规范新增 **v1-pre（V1 前规划）** 模块：只记录 V1 冻结前的候选池（取消语义分层、载荷中立化、候补事件/任务、
-  能力矩阵元数据），**明确不实现**、不新增 task/event 条目；cn/en 站点导航、sitemap 与模板 sitemap 同步。- `runtime-warning.md` 新增「提醒与计数机制（三次提醒）」+ 配置项 `warn-max-prints`，并指向 JS 侧上报；
-  `api/event.md`、`advanced/events.md` 补自动检测说明；
-- 顺带修正：事件示例的"载荷含玩家名"与"同步操作加 `Sync` 后缀"等残留说法、`api/fs.md` 的
-  `exists`/`mkdir` 语义、方块事件的 `world` 字段（规范漏写）。
-
-**测试**
-
-- `full` 新增 `event-manual-merge` 用例（`event.manual` 里写 `e.damage = 0` 后用**无参** `complete()` 归还，
-  探针实体生命值必须不变）——旧实现会丢掉字段赋值；e2e 测试插件全部迁移到新 API。
-
-**版本**
-
-- 版本同构 **16 处**升到 **0.9.0**；桥源码未变，构件按同一源码重建为 `wiki.yexin:yeow-quickjs:0.9.0`；
-  模板资产改名为 `yeow-runtime-0.9.0.jar` / `yeow-runtime-folia-0.9.0.jar` / `yeow-template-0.9.0.jar`。
-
-
----
+- **事件**：事件注册改为 `event.on`（默认，运行时等待）、`event.manual`（异步结束）、`event.subscribe`（只读）；移除 `eventWatch` / `eventIntercept`；新增 `event` 与 `command` 命名空间。
+- **API 命名**：`Material` / `Gzip` 改为小驼峰；命令补全选项 `manualRelease` 改为 `manualComplete`。
+- **上报与告警**：`debug.reportError` 改为 `debug.report`（`jserror` / `warning`）；新增 `reportWarning()`；检测事件释放后的字段写入。告警改为按 `(code, 插件)` 在 30 分钟窗口内最多输出 3 次并附带计数。
+- **Folia**：补齐 `/yeow` 管理命令；接入事件、补全与预警数据；`scheduler.saturated` 在 Folia 上停用。
+- **NeoForge**：新增开发预览实现，支持 Minecraft 26.1 / 26.2 / 26.3；运行时以 NeoForge 模组形式加载，插件仅支持 `.yeow.zip`。
+- **脚手架与版本**：脚手架支持位置参数项目名、`.gitignore` 合并与旧运行时清理；版本统一为 0.9.0。
 
 ## 2026-10-17
 
-### 0.8.0：移除同步 API（破坏性）
+### 0.8.0（破坏性）
 
-**API**
-
-- 删除全部同步入口：127 个 `*Sync` 名字 / 140 处声明、81 个同步属性访问器（仅保留 `Player.inventory`、
-  `BossBar.handle` 两个本地 getter）、`callBatch` 与 `call` 导出，以及 65 段 `@yeow-sync-warning` 注释。
-- 字段访问统一为方法：`await player.getHealth()` / `await player.setHealth(20)`；新增 `Player.getName()`；
-  `isOp()`、`isOnline()`、`isFlying()`、`isSneaking()`、`isSprinting()`、`isGlowing()`、`isInvulnerable()`、
-  `isSilent()`、`hasGravity()`、`isOnGround()`、`isDead()` 去掉 `Async` 后缀。
-- `world` 补充 `getTime`/`setTime`、`getStorm`/`setStorm`、`getThundering`/`setThundering`、
-  `getDifficulty`/`setDifficulty`、`getSpawnLocation`/`setSpawnLocation`。
-- 新增只读快照 `player.snap()` / `entity.snap()` / `world.snap()`：一次往返取回常用字段，返回冻结对象
-  （`PlayerSnapshot extends EntitySnapshot`），并提供 `isAlive`、`isLiving`、`distanceTo`、`isWithin`、
-  `gameRule`、`isRaining`、`toObject`、`toJSON` 等本地方法。
-- `registerCommand` / `registerPermission` 返回 `Promise`；`http.listen` 返回 `Promise<HttpResult>`。
-- `getEnv()` 不再包含 `timestamp`（环境信息为静态快照；需要时间用 `Date.now()` / `performance.now()`），
-  `env` 通道与 `__env` 注入同步调整。
-
-**事件**
-
-- `eventOn` 更名为 `eventWatch`（订阅），新增 `eventIntercept`（拦截，支持 `{ manualRelease: true }`）。
-  订阅拿到只读事件（`Readonly<Event>`），运行时投递后不等待；拦截可修改事件并等待 `event.complete`。
-  协议上 `event.subscribe` 增加 `mode: "watch"`，事件桥分别维护观察者与拦截者两张订阅表。
-- 订阅句柄带 `ready`：同一段代码内"订阅后立即触发"需 `await sub.ready`（Folia 上订阅与游戏操作不在同一
-  调度队列，没有先后保证）。
-- 权限检查从事件体系移出：改用 `onPermissionCheck(handler)`，协议为 `permission.subscribeCheck` /
-  `permission.complete`（`_checkId` 关联请求与回答）。handler 可返回 `true` / `false` / `{ allowed }`
-  或对应 Promise；返回 `undefined` 回退 Bukkit。该接口面向权限管理插件。
-- 运行时新增 `PermissionBridge`（Paper）/ `FoliaPermissionBridge`；`EventBridge` / `FoliaEventBridge`
-  不再包含权限逻辑。
-
-**运行时**
-
-- `event.complete` / `command.tabComplete` 改用 task 帧内部字段 `noReply`：事件结束时不再阻塞 JS 线程
-  等待一次往返（空 `cb` 仍是同步语义，由 JUnit 覆盖）。
-- `service` 的 `register` / `registerNative` / `info` / `unregister` 改为回调返回。
-- `util.toB64` 与流式 UTF-8 编解码改用本地 `TextEncoder` / `TextDecoder`，异步路径不再夹带同步往返。
-- 公开 API 不再读取 `$send` 的返回值；`consistency` 增加静态检查：`$send` 只能作为语句出现。
-
-**测试与文档**
-
-- e2e 75 处同步调用迁移为异步；新增 `permission` 套件与 `watch-does-not-modify` 用例。
-- `quickjs` 4/4；Paper `full` 139 通过 / 0 失败；Folia `full-folia` 133 通过 / 6 失败（见「已知项」）。
-- 12 行矩阵（`--no-block-bench`）：Paper 1.18.2 / 1.21.1 / 1.21.4 `138/0`，1.19.4 / 1.20.4 `135/1`，
-  1.21.8 / 26.1.2 `137/1`；Folia 1.21.4 `132/6`，1.19.4 / 1.20.4 `129/7`，1.21.8 `131/7`。
-- 文档 cn/en 全面改写（事件两种注册、快照、异步 API、权限检查独立）；文档站已发布。
-
-**已知项**
-
-- Folia 缺少 `/yeow` 管理命令：`reload:re-ready`（×2）、`cmd:shared-survives-unload`、
-  `http:sweep-after-reload` 四个探针在 Folia 上失败，Paper 全部通过。
-- 平台差异：`scoreboard`（Folia 不支持创建目标）、`player-teleport-event`（`teleportAsync` 不派发）。
-- 版本与协议：`entity-target-event`（1.19.4 偶发）、`client-sneak-event`（1.21.8 / 26.1.2）、
-  `client-player-command`（1.19–1.20.4 的 `chat_command` 需已签名会话，假客户端无法驱动）。
-
-### 测试套件（矩阵并行 + 假客户端）
-
-- **多版本矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`）逐 (平台, 版本) 行并行；构建集中在一次串行
-  `--build-only`，各行以 `--no-build` 与独立端口启动，运行锁按 (平台, 版本) 粒度。12 行耗时约 2 分钟。
-- **适配器始终写入 `server-port`**：矩阵各行使用预留端口，缓存世界目录不再滞留在旧端口。
-- **聊天 / 命令载荷按版本协议构造**（`tests/lib/protocol.mjs`）：该库不提供 `client.chat`；
-  `chat_message.acknowledged` 为 3 字节 buffer（类型不符会导致序列化失败并中断收发循环）。
-
-### 审计修复：运行时缺陷（P0/P1）
-
-> 对代码 / 构建链 / 测试 / 文档做了一次系统性审计后分批修复。
-
-- **Worker 的 `lifecycle:gc-collect` 不再误杀 Worker**：该通道语义此前在两个执行单元里**分叉**——Worker 把**所有** lifecycle 帧当卸载信号，于是 `init.js` 每次消息分发后自动发送的句柄回收帧会静默终止其消息循环（Worker 中任意 JS 句柄被 GC 即失效，且无任何日志）。新增 `yeow.channel.LifecycleFrame` 作为**唯一**语义实现（`gc-collect` = 释放 id 后继续运行；其余才是卸载信号），`PluginThread` / `WorkerThread` 共用；顺带把原先 `p.getAsJsonArray("ids")` 的裸取（缺字段抛 NPE）改为容错读取。
-- **热重载后 HTTP 挂起清扫恢复生效**：清扫任务此前用一次性 `AtomicBoolean` 守卫"首次 listen 注册一次"，而 `cleanupResources()` 取消任务却不重置守卫 → 重载后 JS 侧从不 `respond` 的请求**永不超时**（`httpPending` 无界增长、客户端连接永久挂起）。改为在 `run()` 里与 timer 执行器**同生命周期**注册，二者同建同销。
-- **卸载插件不再误删其它插件的同名命令**：`unregisterAll` 此前按 `cmd.getName()` 匹配注册表的**值**，而 Bukkit 的 `SimpleCommandMap` 让同名命令并存（第二个注册者落到 `fallbackPrefix:name` 键下）→ 卸载一个插件会连带摘掉别人的同名命令，并随即 `syncCommands()` 把它从客户端补全列表里抹掉。改为按命令**实例身份**移除（新增 `yeow.util.OwnedEntries`）。
-- **Tab 补全请求 id 化**：等待键此前是"每条命令一个"的持久 `compCbId`，并发 Tab 请求互相覆盖 → 先到者自旋满 1s 超时并回退宿主默认补全、后到者拿到先到者的结果。运行时为每次请求生成 `tab:<cmd>#<seq>` 并随载荷下发 `_reqId`，`yeow-api` 原样回传（未下发时回退旧行为）。
-- **重载路径主线程化**：宿主结构（命令表 `HashMap`、玩家视图、BossBar）此前会被 dev WebSocket 线程 / 挂起恢复线程直接调用。新增 `PlatformHost.onGameThreadAndWait(r, timeoutMs, what)`，平台侧 `purgePlatformResources` / `syncCommands` 一律经它派发；并把**事件退订**提前到破坏性清理之前（否则 `closeInventory` 会在主线程上为待卸载插件空等事件超时）。
-- **调度泵顶层保护**：`mainTickPump` 此前没有顶层 try/catch——profiler / 告警 / 收集器任一处抛异常都会逃进宿主调度器，使**全部游戏任务停摆**。现在 tick 插桩与预算缩放在独立 try/catch 内；`WindowCollector` 的窗口通知改到**锁外**（此前监听器在持有累加器监视器时被同步调用）。
-- 清理：`inject()` 里那条 `console.log = function(){}` 是**死语句**（在 `init.js` 之前执行、且 `init.js` 随后整体替换 `console` 对象；桥也未编译 `quickjs-libc.c`），已删除——它是一处陷阱：一旦有人调整顺序，全部 `console.log` 会无声消失。
-
-### 测试体系：跨语言一致性 + 仓库级 CI + 新探针
-
-- **跨语言一致性校验**（`tests/consistency.mjs`，纯 Node 零依赖，挂在 `quickjs` 层）：事件键三方（Paper `EventBridge.EVENTS` ↔ Folia 注册 switch ↔ `yeow-api` `EventMap`）、任务类型三方 + API 引用是否都已实现、可回写字段（Paper / Folia / 文档 cn+en）、**版本同构 16 处**、模板资产 jar 集合、**模板 `sitemap.md` 与 `docs/cn/sitemap.md` 一致**。白名单须精确匹配（条目消失时也会报错），避免掩盖后续漂移。
-- **仓库级 CI**（`.github/workflows/ci.yml`）：此前根仓库**没有任何 workflow**，`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。
-- **新增 e2e 探针**：① **控制台指令通道**（适配器 `command()` → 套件 `POST /console`，顺带解开文档中"`serverCommand` 未覆盖"的盲区）；② **重载探针**（报告到齐后 `/yeow reload <plugin>`，要求插件重新执行入口）；③ **HTTP 清扫探针**（永不应答路径必须在 `http.pending-timeout-ms` 后收到 503；该值与 `http.sweep-interval-ms` 进运行时配置）；④ **跨插件同名命令注销探针**（两插件同名注册 → `/yeow unload` 其一 → 以完全限定名复核另一份仍可解析）。
-- **`console.*` 与 `log.*` 两条路径分别核验**：`console` 由引导脚本 `init.js` 注入、与 `yeow-api` 的 `log.*` 是两个不同入口，此前只有后者有测试覆盖。
-- **运行时 jar 解析收紧**：模板 assets 与 `target/` 的匹配式改为**锚定**（排除空骨架 `yeow-template-*.jar` 与 shade 前的 `original-*.jar`），`newestJar` 改按 mtime 排序，显式 `--runtime` / 环境变量指向缺失文件时**直接报错**而非静默换构件。实测：此前"回退模板 assets"这条路径拿到的其实是 **2968 字节的骨架 jar**，即重建运行时后 60s 内跑 e2e 加载的不是运行时。
-- 每条新增探针都做了反向验证：把缺陷改回去，确认断言确实失败；据此纠正了两处判断（e2e 清扫探针抓不到 `reloadInternal` 路径；`CommandBridge` 的 `syncCommands()` 并非缺陷）。。
-
-### 工具链（脚手架 / dev-server / 下载）
-
-- `serverjar.mjs` 下载健壮化：临时文件 + 校验后原子 `rename`、响应流错误处理、截断检测、超时；Fill API 调用补 `r.ok` / 超时 / 重试（此前一次 IPv6 抖动就以 `fetch failed` 中止整轮）。
-- 套件超时**前置**到 `adapter.start` 之前（下载/启动阶段此前没有时限，最容易挂住的阶段反而无保护）；停止兜底（20s 宽限后 `kill`，杜绝孤儿 JVM 占端口、锁插件包）。
-- `create-yeow` 模板 `build.js` 的类型检查改用**本地** typescript（原先无条件 `npx -p typescript`：忽略已声明的依赖、需要联网、版本可能不一致）。
-- dev-server：headless/交互退出码如实（非计划退出不再一律 `exit(0)`，服务端崩溃不再看起来像成功）；Paper 自动下载迁到 **Fill API v3**（v2 已 sunset，实测 410 Gone）；JDK 解析排除 **JBR**（Android Studio 自带 JVM 会让服务端以 `0xC0000409` 崩溃）；`dev.memory` 与 `java` 这两个此前**没人读**的配置项落地（内存参数化 + 最低 JDK 主版本前置校验）。
-
-### 文档口径与漂移
-
-- **Java 版本口径统一**：`yeow-runtime` / `yeow-template` 为编译目标 **17**（class 61，旧版 Paper 的重映射器才能加载），`yeow-tools` 为 21，服务端本体另按版本要求；`README` / `CONTRIBUTING` 此前写作 "Java 21" / "JDK 21+"，与 pom 的 `<release>17</release>` 矛盾。
-- `changelog.md` 2026-10-17 的「矩阵结果」与「矩阵实测」**整段重复**已合并；`numPlayers` 的平台说明改为"要求派发的事件实例是 Paper 的 `PaperServerListPingEvent`"（Folia 派生自 Paper，实际通常也生效）；`.gitignore` 注释编码损坏修复。
-- `yeow-api` 事件接口把**运行时不会应用的字段**标注 `readonly`（此前 `e.newLevel = 5` 能通过类型检查却被静默忽略；可写集的唯一来源是 `applyMods`，已由一致性校验与文档表交叉守住）。
-- `YeowConfig` 的孤儿 javadoc、`versions.mjs` 的重复 javadoc 清理。
-
-### 已知未完成（如实记录）
-
-- **并发 Tab 补全的集成用例**未落地：插件侧能收到两个并发请求（实测 2/2 且 token 正确），但**新加入的辅助假客户端收不到任何 `tab_complete` 响应包**（`E2E_CLIENT_TRACE` 亦无入站包），疑似测试夹具的客户端就绪度问题而非运行时缺陷。需要先让辅助客户端"热"起来（或在客户端阶段内用已就绪的客户端发起）才能建立判定点。
-- **Folia 没有 `/yeow` 管理命令**：已确认并**如实写入文档**（`operations.md` 的"平台范围"、`advanced/folia.md` 的"已知差异"、cn + en 双语），移植列为后续特性（`FoliaRuntime` 需补 `registerYeowCommand`：8 个子命令 + Tab 补全 + 权限，约 200 行）。
-- 实测记录（Paper 1.21.4）：两个插件注册同名命令时，**裸名**从控制台派发不到任何一个，只有 `<plugin>:<name>` 完全限定名可用——属 Bukkit 命令表行为，供后续判断。
-
-### 协议细节修正（`http:listen` 字段契约）
-
-- `pluginName` 是**协议遗留字段**：运行时不读取（`serverId` 用插件自身名字构造）——Java 侧不再裸取（缺失曾 NPE 成 `Cannot invoke "…getAsString()" because … is null`），规范（cn + en）改为"接受但忽略/可选"。
-- `callbackId` **确认为必需**（它就是请求回调的投递目标），缺失时返回明确的 `{ "err": "listen requires callbackId" }` 而不是 NPE 文案；新增 JUnit `PluginThreadReloadTest#httpListenFieldContract` 覆盖这两种情形（已负向验证）。
-- 顺带修正一处**由本批修复引入的文档漂移**：规格里"`listen` 首次调用时启动周期清扫"已过时——清扫现与插件执行单元**同生命周期**注册，因此热重载后依然生效。
-
-### 文档：为什么移除同步 API（决定与缘由）
-
-- 新增[进阶 · 为什么移除同步 API](yeow-doc-website/docs/cn/advanced/sync-api-removal.md)（cn 源 + en 镜像）：**决定**（API 层面移除全部同步入口——`*Sync` 方法、同步属性读写、`callBatch`；底层机制暂留；逃生门为手写 `$send`）、**按难度展开的等待环**、**试过的缓解手段与边界**、**第二类缘由**（封死运行时演进空间）、代价、逃生门与证据索引。同时登记进 cn/en sitemap（含模板镜像）与两侧侧边栏、进阶索引。
-- **关键结论（更正了一处早期判断）**："自旋执行任务"**不是同步 API 的兜底**，而是"在事件处理过程中操作游戏"这件事本身的**前提**——事件派发发生在游戏线程上，此刻它不再运行每 tick 泵，因此若自旋期间不执行任务，handler 里发出的**任何**游戏操作（**包括纯异步 `await`**）都会互等。它带来的第二个收益才是兜住**交错死锁**：Paper 排空的是**全局三级池**，所以被阻塞插件"仍在池中"的任务会被自旋线程就地执行。
-- **Folia 的 L 方案**（任务回收：把该插件"已投递、尚未开始执行"的任务抢回来自己执行，`PENDING → RUNNING` / `PENDING → RECLAIMED` 原子裁决）：只回收**本事件相关插件**的任务——收益是空间局部性、按插件名过滤成本低、保住并发；代价是**交错死锁回归**，而放弃 L 换不来解决，只会同时丢掉并发、多付一轮 `ownedHere` 过滤，且跨区域候选任务仍无法就地执行。
-- **推论（写入文档）**：**交错死锁是"同步专属"现象**——全异步之后没有 JS 线程阻塞等待游戏任务，需要"就地执行"的只剩框架自身的控制帧（`event.complete` / `command.tabComplete`），而它们必然来自当前事件/补全的插件集合，**恰好落在 L 方案覆盖范围内**。因此移除同步 API 之后 L 方案重新够用，那张"平台权衡表"随之基本失去存在必要。
-- 消除文档自相矛盾：`advanced/scheduler.md`（cn+en）的"少量调用同步 API 不会有问题""如果必须使用同步 API 就分片"已标注**不再成立**并指向新文档，「手动分片」示例改为异步 `await` + `postBatch`。顺带修正该文件两处事实错误：**同步任务默认 `normal`** 而非高优先级（`RuntimeCore.parsePriority(null)`）；事件字段赋值（`e.cancelled = true` 等）**没有**跨线程往返，异步模型下原样成立。
-
-### 版本 0.7.0 → 0.8.0（开发线）
-
-- 版本同构 **16 处**整体升到 **0.8.0**（由 `tests/consistency.mjs` 校验）：runtime parent / core / paper / folia 的 pom（含 `<quickjs.version>`）、`yeow-template`（自身版本 + `yeow-runtime` 依赖）、`yeow-api` 与 `create-yeow` 的 `package.json`、模板的 `yeow-api` 依赖范围、`quickjs-wrapper/CHANGELOG.md`、`build.js` / `dev-server.js` 的 jar 引用、模板资产三个 jar 的文件名。
-- **桥 0.8.0**：桥源码在本线**未变**（无 API / 行为变更），构件按同一源码重新构建并重装到本地 m2（`wiki.yexin:yeow-quickjs:0.8.0`）；条目在 `quickjs-wrapper/CHANGELOG.md` 中如实记录。
-- 模板资产重命名为 `yeow-runtime-0.8.0.jar` / `yeow-runtime-folia-0.8.0.jar` / `yeow-template-0.8.0.jar`，旧的 0.7.0 三个已删除——`consistency.mjs` 的"资产 jar 集合必须**恰好**等于三个版本一致的 jar"即守此约束（防止陈旧 jar 被提交）。
-- 文档中的具体 jar 名同步（`README` / `CONTRIBUTING` / `getting-started` / `folia`，cn + en）、`AGENTS.md` 的"当前版本"同步。
-
----
-
+- **异步 API**：移除同步 API、同步属性访问器与 `callBatch`；字段读写统一为 `await getXxx()` / `await setXxx()`。保留 `Player.inventory`、`BossBar.handle` 等本地状态访问。
+- **事件与权限**：事件注册拆分为订阅（`eventWatch`）与拦截（`eventIntercept`）；权限检查从事件体系移出为 `onPermissionCheck()`。
+- **控制面**：`registerCommand` / `registerPermission` 返回 `Promise`；`event.complete` 与补全响应使用无回复帧。
+- **其他**：新增 `player.snap()` / `entity.snap()` / `world.snap()` 只读快照；`getEnv()` 移除 `timestamp` 字段。
 ## 2026-09-24 ~ 2026-09-27
 
 > 0.7.0 破坏性开发（暂不发布）：消息协议统一 + 运行时跨版本兼容 + 测试套件多版本矩阵。
