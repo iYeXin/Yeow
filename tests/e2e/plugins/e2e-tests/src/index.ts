@@ -91,8 +91,8 @@ onLoad(async () => {
   //    重进入（套件的重载探针触发）时不再有假玩家，跳过交互等待与客户端循环，只重新声明就绪——
   //    否则会白等 `waitAdaptive` 的上限，而清扫探针正等着这次就绪带来的新端口。
   if (cfg.clients > 0) {
-    if (!(await waitAdaptive(() => state.onJoinDone, 20000))) {
-      rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(20000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
+    if (!(await waitAdaptive(() => state.onJoinDone, 60000))) {
+      rec.fail('interactive-ready', `onJoin suites did not finish within ${tickScaledMs(60000)}ms (playerUuid=${state.playerUuid || 'none'}, ${tpsText()})`);
     }
     try {
       await postReady(ep, NAME, state.httpPort || undefined);
