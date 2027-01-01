@@ -58,7 +58,7 @@ jobs:
 
   # ── 2.5 @yeow/test-client：类型 + 单元测试（不连真实服务器）────────────────
   test-client:
-    name: @yeow/test-client (unit + types)
+    name: "@yeow/test-client (unit + types)"
     runs-on: ubuntu-latest
     defaults:
       run:
