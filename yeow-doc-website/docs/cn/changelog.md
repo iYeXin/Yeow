@@ -6,7 +6,15 @@
 
 ## 2027-01-01
 
-> @yeow/test-client 初始实现（开发者虚拟客户端）+ Paper 26.3 适配（运行时 + 测试矩阵）。
+### 0.9.1 补丁发布
+
+> 运行时 / API / 脚手架 / @yeow/test-client 补丁发布。
+
+- **运行时 0.9.1**：本地测试桥、插件测试钩子（`test.ready/emit/handle`）、Paper/Folia 控制台；已发布 Hangar + Modrinth（平台版本含 26.3）。
+- **yeow-api 0.9.1 / create-yeow 0.9.1**：测试 API 导出；模板 `npm test`、`yeow-api ^0.9.1`、0.9.1 资产。
+- **@yeow/test-client 0.1.2**：bridge `ready/waitForEvent/probe`、Folia 夹具、`port: 0`、`waitForLog`。
+
+### @yeow/test-client 初始实现（开发者虚拟客户端）+ Paper 26.3 适配
 
 - **@yeow/test-client**：主仓库顶层新包，基于真实协议的虚拟客户端；提供 TS SDK（连接/聊天/命令/Tab/移动/视角/潜行/挖掘/使用/背包/重生/状态/事件/raw）、本地 daemon HTTP/SSE API、CLI；声明 1.18.2–26.3 共 8 个版本；已对 Paper 26.3、1.21.4、1.19.4 冒烟。详见包内 `PLAN.md`。
 - **已知限制**：1.19–1.20.4 离线 `command` 不可用（signed chat）；1.21.8/26.1.2/26.3 `sneak` 暂为 `approx`。e2e 迁移、模板 `npm test`、插件探针与 NeoForge 控制台后续进行。

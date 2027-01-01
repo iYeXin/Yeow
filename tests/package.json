@@ -6,7 +6,7 @@
   "description": "Yeow test suite (not published)",
   "license": "MIT",
   "devDependencies": {
-    "@yeow/test-client": "0.1.1",
+    "@yeow/test-client": "0.1.2",
     "@wp2508/minecraft-data": "3.111.9",
     "@wp2508/minecraft-protocol": "1.69.10",
     "adm-zip": "^0.6.1",

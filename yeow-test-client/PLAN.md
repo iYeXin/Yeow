@@ -78,13 +78,13 @@ Protocol Profile / Driver（protocol.js + versions.js）
   - 默认关闭；`test.enabled: true` 时只绑定 127.0.0.1 随机端口，随机 token 写 `plugins/Yeow/test-endpoint.json`；
   - API：`GET /v1/health|status`、`GET /v1/plugins`、`POST /v1/console`（Paper/Folia）、`POST /v1/plugins/load`、`POST /v1/plugins/:name/reload|unload`、`GET /v1/logs?since=&limit=`；
   - Node 客户端：`src/bridge.js`（`TestBridgeClient`、`waitForTestEndpoint`、`createTestBridgeClient`），服务器夹具 `server.bridge()` 自动发现 endpoint；
-  - 与虚拟客户端集成：已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志；未实现插件探针（test.handle/emit），NeoForge 控制台命令暂返回未实现。
+  - 与虚拟客户端集成：已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志与插件 ready/probe 钩子；NeoForge 控制台命令暂返回未实现。
 - **已落地（继续推进）**：
-  - `create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → `bridge` 等待 Ready → 虚拟玩家执行 `/ping` → 断言 `Ping: Nms`）；已在临时生成项目中用 `@yeow/test-client@0.1.0` 验证通过；需下一次发布 `create-yeow` 才会随 npm 脚手架分发。
-  - 现有 e2e **协议层**已复用：`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`，`tests` 固定依赖 `@yeow/test-client@0.1.1`；回归 `full`（1.21.4 全绿 / 26.3 162 passed + 既有 sneak 失败）通过。
+  - `create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → `bridge` 等待 Ready → 虚拟玩家执行 `/ping` → 断言 `Ping: Nms`）；已在临时生成项目中验证通过，并随 `create-yeow 0.9.1` 分发。
+  - 现有 e2e **协议层**已复用：`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`，`tests` 固定依赖 `@yeow/test-client@0.1.2`；回归 `full`（1.21.4 全绿 / 26.3 162 passed + 既有 sneak 失败）通过。
 - **仍待完成**：
   - 现有 e2e 客户端/服务器夹具迁移：把 `tests/lib/mc.mjs` 迁移到 `VirtualClient`、tests 服务器适配器迁移到 `launchYeowServer`/测试桥（协议层已完成）；
-  - 插件测试探针 API（`test.ready` / `test.emit` / `test.handle`）与更完整的 bridge（事件/NeoForge 控制台）；
+  - 更完整的 bridge（NeoForge 控制台、探针参数 schema/超时观测等）；插件测试钩子基础已实现并在 0.9.1 发布；
   - Folia 服务器夹具已支持（`server: 'folia'` + Folia 运行时 jar；已用 1.21.4 验证测试桥/连接）；NeoForge 可通过已运行 Gradle 开发服务器连接；产品化 Gradle 夹具待后续。
 
 ### Phase 3：Yeow 运行时开发/测试桥（基础已在 Phase 2 提前实现）

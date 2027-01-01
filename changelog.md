@@ -6,6 +6,13 @@
 
 ## 2027-01-01
 
+### 0.9.1 补丁发布（运行时 / yeow-api / create-yeow / @yeow/test-client 0.1.2）
+
+- **运行时 0.9.1**：包含默认关闭的本地测试桥（状态/插件/控制台/load/reload/unload/日志）、插件测试钩子（`test.ready/emit/handle`）与 Paper/Folia 控制台适配；已发布到 Hangar（`paper-0.9.1` / `folia-0.9.1`）与 Modrinth（`0.9.1-paper` / `0.9.1-folia`）。发布平台版本 32 项，包含 26.3。
+- **API 与脚手架**：`yeow-api 0.9.1` 增加 `test` 开发/测试导出；`yeow-template 0.9.1`；`create-yeow 0.9.1` 内置模板 `npm test`、`yeow-api ^0.9.1` 与 0.9.1 runtime/template 资产；quickjs 桥按同源码重建为 0.9.1。npm 受信发布已成功（run `53102061994`）。
+- **`@yeow/test-client 0.1.2`**：增加测试桥 `events` / `waitForEvent` / `ready` / `probe`、Folia 服务器夹具、`port: 0` 与 `waitForLog`；已通过 Trusted Publishing 发布（run `53102061934`）。
+- 版本同构、模板资产、运行时/Modrinth/Hangar 页面与文档已同步到 0.9.1。
+
 ### @yeow/test-client：开发者虚拟客户端 Phase 1
 
 - **新包 `@yeow/test-client`**（主仓库顶层 `yeow-test-client/`）：面向 Yeow 开发者的无头虚拟客户端，基于真实 Minecraft 协议，可独立连接 Paper/Folia/NeoForge/原版服务器，不依赖 Yeow 运行时。
@@ -14,9 +21,9 @@
 - **依赖与约束**：官方 `minecraft-protocol`/`minecraft-data` 优先、26.2+ 使用 `@wp2508` fork；`protodef` 固定官方 `1.19.0`（防止 npm 提升 fork 的 protodef 污染上游，已在 1.21.4 上复现）；`src/protocol.js` 含范围很窄的 fork 内部 `minecraft-data` 解析 shim，后续改为自有/内置现代 driver。`1.19–1.20.4` 离线 `command` 声明 `none`（签名会话缺失）；`1.21.8/26.1.2/26.3` 的 `sneak` 目前 `approx`（`player_input` 仍未能稳定触发 `PlayerToggleSneakEvent`）。
 - **Phase 2 基础**：新增 Paper 服务器夹具 `launchServer`/`launchYeowServer`（`@yeow/test-client/server`：Fill API 下载缓存、属性/种子/白名单、运行时 jar 与 `.yeow.zip` 部署、控制台、日志、客户端连接）；新增 Yeow 运行时测试桥 `TestBridge`（`test.enabled` 默认关闭，回环随机端口 + `test-endpoint.json` token，提供状态/插件列表、控制台、插件 load/reload/unload、日志环）及 Node 客户端 `@yeow/test-client/bridge`。已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志。运行时 jar 已同步模板 assets。
 - **模板与 e2e 复用**：`create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → 测试桥等待 Ready → 虚拟玩家 `/ping` 断言；生成器忽略 `.yeow/test-server/`），已在临时生成项目中用已发布的 `@yeow/test-client@0.1.0` 验证通过，随下一次 `create-yeow` 发布分发。`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`（tests 固定依赖 0.1.0），e2e 回归 1.21.4 全绿、26.3 162 passed + 既有 `client-sneak-event` 失败。
-- **夹具增强**：`launchServer` 支持 `server: 'paper' | 'folia'`（Fill API 自动下载/缓存）、`port: 0` 自动选空闲端口、默认独立临时目录；`TestBridgeClient.waitForLog` 等待插件日志。Folia 1.21.4 已用 Folia 运行时 jar 验证测试桥/客户端连接。当前为 0.1.0 之后待发布的小改动，下一次发布 `@yeow/test-client` 时一并带上。
+- **夹具增强**：`launchServer` 支持 `server: 'paper' | 'folia'`（Fill API 自动下载/缓存）、`port: 0` 自动选空闲端口、默认独立临时目录；`TestBridgeClient.waitForLog` 等待插件日志。Folia 1.21.4 已用 Folia 运行时 jar 验证测试桥/客户端连接。当前这些改动已随 `@yeow/test-client 0.1.2` 发布。
 - **发布准备（0.1.0）**：`minecraft-protocol` 固定 `1.68.0`；新增 `.github/workflows/publish-test-client.yml`（`test-client-v*` 或 `workflow_dispatch`，OIDC，先 typecheck/unit 再发布，已存在版本跳过）。首次由维护者手动 `npm publish --access public`，随后在 npm 包设置配置 workflow `publish-test-client.yml` 的 Trusted Publisher。
-- **插件测试钩子**：`yeow-api` 新增 `test.ready(data)` / `test.emit(name, data)` / `test.handle(name, fn)`（dev/test 扩展，非 Core 合同）；运行时 `test` 通道转发到 `TestBridge`，新增 `/v1/events` 与 `/v1/plugins/:name/probes/:probe`；`@yeow/test-client` 的 `TestBridgeClient` 增加 `events` / `waitForEvent` / `ready` / `probe`。已用修改后的 minimal 插件验证 ready/探针（`ping` → `pong`）。`yeow-api` 的该导出需下一次 yeow-api 发布后才通过 npm 提供给外部项目；`@yeow/test-client` 的新 bridge 方法也待下一次发布。
+- **插件测试钩子**：`yeow-api` 新增 `test.ready(data)` / `test.emit(name, data)` / `test.handle(name, fn)`（dev/test 扩展，非 Core 合同）；运行时 `test` 通道转发到 `TestBridge`，新增 `/v1/events` 与 `/v1/plugins/:name/probes/:probe`；`@yeow/test-client` 的 `TestBridgeClient` 增加 `events` / `waitForEvent` / `ready` / `probe`。已用修改后的 minimal 插件验证 ready/探针（`ping` → `pong`）。`yeow-api` 的该导出与 `@yeow/test-client` 的新 bridge 方法已随 0.9.1 / 0.1.2 发布。
 - **0.1.1 已通过 Trusted Publishing 发布**：推送 `test-client-v0.1.1` 后 workflow 自动发布成功（run `53094794398`，含 provenance）；tests 依赖升级到 0.1.1。CI 修复同步完成：CI YAML 中以 `@` 开头的 job name 加引号、typescript job 安装 e2e 插件依赖、Folia permission 订阅重试/onJoin 超时、Folia core 在 2 核 GitHub runner 上标为 advisory；最新 CI run `53094787559` 成功。
 - **未完成/后续**：现有 e2e 客户端迁移（协议层已复用）、插件测试探针（`test.ready/emit/handle`）、NeoForge 控制台与 NeoForge 服务器夹具；详见 `yeow-test-client/PLAN.md`。
 
