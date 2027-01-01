@@ -41,6 +41,7 @@ public class RuntimeCore {
     private final String initCode;
     private final boolean devMode;
     private WebSocket devWs;
+    private TestBridge testBridge;
 
     public RuntimeCore(PlatformHost host, YeowConfig config, TaskScheduler scheduler) {
         this.host = host;
@@ -153,7 +154,14 @@ public class RuntimeCore {
     public void start() {
         try { serviceManager.start(); } catch (Exception e) { LOG.warning("Failed to start native service TCP: " + e.getMessage()); }
         scheduler.start();
+        if (config.testEnabled() && testBridge == null) {
+            testBridge = new TestBridge(this);
+            testBridge.start();
+        }
     }
+
+    /** 测试桥（未启用时为 null）。 */
+    public TestBridge testBridge() { return testBridge; }
 
     /** 扫描数据目录 *.yeow.zip 自动加载。 */
     public void scanPluginDirectory() {
@@ -176,6 +184,7 @@ public class RuntimeCore {
 
     /** 关闭：WS、profile、插件、调度器、服务。 */
     public void shutdown() {
+        if (testBridge != null) { testBridge.stop(); testBridge = null; }
         if (devWs != null) try { devWs.sendClose(1000, "shutdown"); } catch (Exception ignored) {}
         if (profiler != null) profiler.close();
         instances.clear();

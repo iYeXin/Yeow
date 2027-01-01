@@ -116,6 +116,14 @@ public interface PlatformHost {
     }
 
     /**
+     * 测试桥用的控制台命令入口（可选能力；默认不支持）。实现方负责把命令投递到合适的宿主线程。
+     * 返回 false 表示未执行/命令无效，调用方自行区分；生产路径不依赖此方法。
+     */
+    default boolean supportsConsoleCommands() { return false; }
+
+    default boolean dispatchConsoleCommand(String command) { return false; }
+
+    /**
      * debug 通道 `command` 节点（运行时内部测试，如性能基准）。
      * **可选接口**：默认不实现（返回 not implemented），平台按需覆写；
      * core 只转发结果，不关心具体逻辑——指令解析、执行线程等均由平台实现负责

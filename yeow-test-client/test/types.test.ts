@@ -1,7 +1,9 @@
 import {
-  VirtualClient, createDaemon, protocol,
+  VirtualClient, createDaemon, protocol, launchServer,
   type ChatMessage, type ClientState, type ConnectOptions, type PacketRecord,
 } from '@yeow/test-client';
+import type { ServerHandle } from '@yeow/test-client/server';
+import { TestBridgeClient } from '@yeow/test-client/bridge';
 
 async function typecheck(): Promise<void> {
   const options: ConnectOptions = {
@@ -49,4 +51,19 @@ async function typecheck(): Promise<void> {
   await daemon.close();
 }
 
+async function serverTypecheck(): Promise<void> {
+  const server: ServerHandle = await launchServer({ mcVersion: '1.21.4', dir: '.work/typecheck' });
+  const client = await server.connectClient({ username: 'TypecheckBot' });
+  await client.close();
+  const bridge: TestBridgeClient = await server.bridge();
+  const status = await bridge.status();
+  const logs = await bridge.logs({ since: 0, limit: 10 });
+  await bridge.reload('demo');
+  await bridge.console('version');
+  void status;
+  void logs;
+  await server.stop();
+}
+
 void typecheck;
+void serverTypecheck;

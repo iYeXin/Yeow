@@ -79,6 +79,10 @@ profile:
     expansion-factor: 1.3        # 每次扩容倍数
     max-multiplier: 3.0          # 最大扩容上限
 
+test:
+  enabled: false                 # 开发/测试桥，默认关闭；开启后仅监听 127.0.0.1 随机端口
+  port: 0                        # 0 = 系统分配；实际地址/token 写入 plugins/Yeow/test-endpoint.json
+
 folia:
   tick-budget-ms: 20             # 每 50ms 窗口内调度器活跃的物理时间上限（ms）
   max-inflight: 100              # 同时投递未完成任务上限
@@ -89,6 +93,8 @@ folia:
 > **运行时配置目录写保护**：`plugins/Yeow/runtime/` 目录（含 `config.yml`）受 fs 写保护——插件无法通过 fs API 修改其中的文件。
 
 > **配置平滑升级**：运行时加载时若发现已有配置缺失字段，会自动与默认配置合并后写回（用户原有值保留），新版本新增配置项无需手动补写。
+
+> **测试桥（`test.enabled`）**：仅供开发/测试使用，生产应保持关闭。启用后运行时只监听 `127.0.0.1` 的随机端口，随机 token 写入 `plugins/Yeow/test-endpoint.json`；提供状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload、日志环。虚拟客户端仍按真实协议连接，不是服务端作弊通道。Node 侧可用 `@yeow/test-client` 的服务器夹具与 `TestBridgeClient` 自动发现 endpoint。
 
 ## 告警与性能分析
 

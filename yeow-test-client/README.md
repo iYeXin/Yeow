@@ -4,7 +4,7 @@ Yeow 开发者套件的**无头虚拟客户端**：通过真实 Minecraft 协议
 
 它不依赖 Yeow 运行时，也不要求目标服务器装任何测试插件；可以直接单独使用。Yeow 插件测试的服务器夹具、运行时测试桥与 `create-yeow` 集成在后续阶段（见 [PLAN.md](./PLAN.md)）。
 
-> 当前为 Phase 1 初始实现，版本 `0.1.0`。包先放在主仓库顶层 `yeow-test-client/`，发布到 npm 时的包名为 `@yeow/test-client`。
+> 当前为 `0.1.0` 初始版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
 
 ## 安装与要求
 
@@ -105,6 +105,41 @@ GET    /v1/actions
 
 鉴权：`Authorization: Bearer <token>`（或 `x-yeow-token`；SSE 可用 `?token=`）。`serve` 启动时会打印 token，并写入状态文件。
 
+## 服务器夹具与 Yeow 测试桥
+
+除了单独的虚拟客户端，包还提供 Paper 启动夹具（`@yeow/test-client/server`）与 Yeow 运行时测试桥客户端（`@yeow/test-client/bridge`）。它可以直接启动 Paper、部署 Yeow 运行时和 `.yeow.zip` 插件，再创建虚拟客户端进行测试：
+
+```ts
+import { launchYeowServer } from '@yeow/test-client';
+
+const server = await launchYeowServer({
+  mcVersion: '26.3',
+  dir: '.yeow/test-server',
+  runtimeJar: '.yeow/assets/yeow-runtime-0.9.0.jar',
+  pluginPackages: ['./dist/my-plugin.yeow.zip'],
+  port: 25565,
+  javaHome: 'C:\\Program Files\\Java\\jdk-25.0.3',
+});
+
+const bridge = await server.bridge();       // 读取 plugins/Yeow/test-endpoint.json
+const alice = await server.connectClient({ username: 'Alice' });
+
+console.log(await bridge.status());
+await bridge.console('version');
+await alice.command('/...');
+const { logs } = await bridge.logs({ since: 0 });
+await bridge.reload('my-plugin');
+await alice.close();
+await server.stop();
+```
+
+- `launchServer({...})` 不传 `runtimeJar` 时就是普通离线 Paper 服务器，可独立配合 `VirtualClient` 使用。
+- 自动下载 Paper 构建到缓存目录（默认 `~/.yeow/test-client/servers`）；也可用 `serverJar` 指定本地 jar。
+- 服务器夹具会强制 `white-list=false`、`online-mode=false`、固定种子、关闭结构生成；`keepWorld: true` 可保留世界加速调试。
+- `pluginPackages` 会复制到 `plugins/Yeow/`；`runtimeJar` 会复制为 `plugins/yeow-runtime.jar` 并写入测试运行时配置。
+- **运行时测试桥默认关闭**；`test.enabled: true` 时只监听 `127.0.0.1` 的随机端口，token 写入 `plugins/Yeow/test-endpoint.json`，服务端不会向外部暴露测试控制面。当前支持状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload 与日志环；插件探针与 NeoForge 控制台命令留待后续。
+- 当前服务器下载脚手架面向 Paper；Folia/NeoForge 可通过已运行的服务器继续使用 `VirtualClient`。
+
 ## 版本支持与已知限制
 
 声明的服务端版本（与 Yeow e2e 矩阵一致）：
@@ -133,6 +168,14 @@ npm install
 npm test
 # 可选真实服务器冒烟（需先启动一个离线 Paper/Folia/NeoForge）：
 $env:YEOW_TEST_SMOKE_SERVER='127.0.0.1:25570'; npm test
+# 可选服务器夹具冒烟：
+$env:YEOW_TEST_SERVER_JAR='.../paper-26.3-278.jar'; $env:YEOW_TEST_JAVA_HOME='C:/Program Files/Java/jdk-25.0.3'; npm test
+# 可选 Yeow 测试桥冒烟（再加上运行时 jar）：
+$env:YEOW_TEST_RUNTIME_JAR='.../yeow-runtime-0.9.0.jar'; npm test
 ```
 
-当前已用 Paper 26.3、1.21.4、1.19.4 做过连接与基础行为冒烟；e2e 迁移将在下一阶段进行。
+当前已用 Paper 26.3、1.21.4、1.19.4 做过连接与基础行为冒烟；服务器夹具 + 运行时测试桥已用 Paper 26.3 + minimal 插件验证（状态、控制台、插件 reload/unload、日志）。
+
+## 后续路线
+
+见 [PLAN.md](./PLAN.md)：现有 e2e 迁移到本包的协议/客户端层、`create-yeow` 模板的 `npm test`、运行时插件探针 API、现代协议 driver 收敛与 npm 发布。

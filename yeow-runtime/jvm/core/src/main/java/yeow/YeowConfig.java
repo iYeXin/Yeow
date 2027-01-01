@@ -140,6 +140,10 @@ public class YeowConfig {
      */
     public long httpSweepIntervalMs() { return getInt("http.sweep-interval-ms", 10_000); }
 
+    /** 测试桥：默认关闭；启用后只监听 127.0.0.1，token 写入 plugins/Yeow/test-endpoint.json。 */
+    public boolean testEnabled() { return getBool("test.enabled", false); }
+    public int testPort() { return getInt("test.port", 0); }
+
     /** util 通道单次输入上限（原始字节，默认 256 MiB）。 */
     public int utilMaxInputBytes() { return getInt("util.max-input-bytes", 256 * 1024 * 1024); }
     /** util 通道 gzip 解压输出上限（原始字节，默认 256 MiB）。 */
@@ -226,6 +230,10 @@ public class YeowConfig {
         http.put("pending-timeout-ms", 30_000);   // 从未 respond 的 http 请求：超时后 503 关闭
         http.put("sweep-interval-ms", 10_000);    // 挂起请求的清扫间隔
         m.put("http", http);
+        var test = new LinkedHashMap<String, Object>();
+        test.put("enabled", false);              // dev/test loopback bridge，生产默认关闭
+        test.put("port", 0);                     // 0 = 系统分配回环端口；实际地址见 plugins/Yeow/test-endpoint.json
+        m.put("test", test);
         var util = new LinkedHashMap<String, Object>();
         util.put("max-input-bytes", 256 * 1024 * 1024);   // util 通道单次输入上限（原始字节）
         util.put("max-output-bytes", 256 * 1024 * 1024);  // gzip 解压输出上限（防压缩炸弹）

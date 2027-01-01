@@ -68,26 +68,32 @@ Protocol Profile / Driver（protocol.js + versions.js）
 - `test/`：版本/能力/payload/地址解析/daemon 单元测试 + 可选真实服务器冒烟。
 - 验收：`npm test` 通过；已对 Paper 26.3、1.21.4、1.19.4 做过自动识别、连接、聊天/命令/移动/视角冒烟。
 
-### Phase 2：Yeow 测试夹具（下一步）
+### Phase 2：Yeow 测试夹具与运行时测试桥（基础已完成，继续补齐）
 
-- 新增 `yeow-test`（或集成进 `create-yeow` dev 工具）：
-  - 下载/缓存/启动 Paper/Folia、JDK 选择、server.properties（离线、白名单关闭、种子）、插件部署；
-  - 提供 `startServer()` / `withServer()` 与多客户端辅助；
-  - 复用 `tests/e2e/adapters/minecraft.mjs` 与 `create-yeow/.yeow/dev-server.js` 的服务器启动逻辑，消除重复。
-- 模板接入：`create-yeow` 项目增加 `npm test` 示例与测试目录，测试用虚拟客户端驱动插件。
-- 运行时适配（见下节）。
-- 现有 e2e 迁移：`tests/lib/protocol.mjs`/`mc.mjs` 的通用部分改为导入 `@yeow/test-client`；测试专用 ACK/插件端点保留；版本矩阵从包导入，避免漂移。
+- **Paper 服务器夹具（已实现）**：`src/server.js`（导出 `@yeow/test-client/server`）
+  - `launchServer` / `launchYeowServer`：Paper 下载缓存（Fill API v3）、离线/白名单/种子属性、运行时 jar 与 `.yeow.zip` 部署、任意插件 jar、控制台、就绪等待、日志、客户端连接便捷方法；
+  - `keepWorld`、`serverJar`、`javaHome`、`port`、`runtimeConfig`、`pluginPackages` 等选项；
+  - 用例：`test/server.test.js`（可选 `YEOW_TEST_SERVER_JAR` / `YEOW_TEST_RUNTIME_JAR` 真实服务器冒烟）。
+- **Yeow 运行时测试桥（基础已实现）**：`yeow/TestBridge.java` + `YeowConfig.test.{enabled,port}`
+  - 默认关闭；`test.enabled: true` 时只绑定 127.0.0.1 随机端口，随机 token 写 `plugins/Yeow/test-endpoint.json`；
+  - API：`GET /v1/health|status`、`GET /v1/plugins`、`POST /v1/console`（Paper/Folia）、`POST /v1/plugins/load`、`POST /v1/plugins/:name/reload|unload`、`GET /v1/logs?since=&limit=`；
+  - Node 客户端：`src/bridge.js`（`TestBridgeClient`、`waitForTestEndpoint`、`createTestBridgeClient`），服务器夹具 `server.bridge()` 自动发现 endpoint；
+  - 与虚拟客户端集成：已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志；未实现插件探针（test.handle/emit），NeoForge 控制台命令暂返回未实现。
+- **仍待完成**：
+  - `create-yeow` 模板 `npm test` 示例（取决于 `@yeow/test-client` 发布或本地链接策略）；
+  - 现有 e2e 迁移：把 `tests/lib/protocol.mjs`/`mc.mjs` 的通用部分替换为该包，版本矩阵从包导入；保留测试专用 ACK/插件端点；
+  - 插件测试探针 API（`test.ready` / `test.emit` / `test.handle`）与更完整的 bridge（日志/事件/NeoForge 控制台）；
+  - Folia/NeoForge 服务器夹具（当前 Paper 优先；Folia/NeoForge 已运行服务器可直接连 VirtualClient）。
 
-### Phase 3：Yeow 运行时开发/测试桥
+### Phase 3：Yeow 运行时开发/测试桥（基础已在 Phase 2 提前实现）
 
-在 `yeow-runtime` 增加默认关闭的 dev/test loopback HTTP bridge（启用后写 endpoint 状态文件）：
+已落地：状态/插件列表、Paper/Folia 控制台、插件 load/reload/unload、日志环与 endpoint 自动发现。继续补齐：
 
-- `GET /v1/status`：平台/MC/运行时/已加载插件；
-- `POST /v1/console`：程序化执行控制台命令（解决 NeoForge Gradle 无 stdin 的问题）；
-- 插件生命周期与日志流；
-- 可选插件测试钩子：`test.ready()`、`test.emit()`、`test.handle()`，由 Node 测试通过探针调用。
+- 插件测试钩子：`test.ready()`、`test.emit()`、`test.handle()`（dev/test 扩展，不进入 Core 生产合同；最终放在 `yeow-api` dev 子路径还是独立测试包由实现时评估）；
+- NeoForge 控制台/生命周期适配（PlatformHost 的 console 能力默认不支持，需在版本层实现）；
+- 更完整的日志/事件/探针观测。
 
-约束：生产默认关闭；仅回环 + token；不改变游戏协议/玩家语义，测试客户端始终是普通玩家。插件测试 API 是 dev/test 扩展，不进入 Core 生产合同；最终放在 `yeow-api` dev 子路径还是独立测试包由实现时评估。
+约束：生产默认关闭；仅回环 + token；不改变游戏协议/玩家语义，测试客户端始终是普通玩家。
 
 ### Phase 4：能力补齐与发布
 
@@ -95,7 +101,7 @@ Protocol Profile / Driver（protocol.js + versions.js）
 - 在线认证/聊天签名（1.19–1.20.4 命令能力）。
 - 现代协议 driver 收敛：把 26.2+ 的协议数据/客户端补丁转为自有/内置实现，移除对第三方 fork 的 `overrides`/解析 shim 依赖；跟踪上游 PR，上游合并后可删除。
 - 更多玩家行为：放置方块、攻击/交互、实体/世界快照、简易步进移动等；继续明确非目标（完整物理/寻路/AI/渲染）。
-- npm 发布流程（Trusted Publishing）与版本号策略。
+- npm 发布流程（Trusted Publishing）：已添加 `.github/workflows/publish-test-client.yml`（`test-client-v*` 标签或 `workflow_dispatch`，先跑 `npm ci`/typecheck/unit，再跳过已存在版本）。`0.1.0` 由维护者首次手动 `npm publish --access public` 后，在 npm 包设置里配置该 workflow 的 Trusted Publisher；后续由该 workflow 自动发布。
 
 ## 验收标准
 
@@ -131,5 +137,7 @@ Phase 2/3 验收（待实现）：
 - `src/ping.js`：Server List Ping
 - `src/daemon.js`：HTTP/SSE daemon
 - `src/cli.js`、`bin/yeow-test-client.js`：CLI
-- `types/index.d.ts`：TS 类型
+- `src/server.js`：Paper 服务器夹具；`src/bridge.js`：运行时测试桥客户端
+- `yeow-runtime/jvm/core/src/main/java/yeow/TestBridge.java`：运行时测试桥
+- `types/index.d.ts`、`types/server.d.ts`、`types/bridge.d.ts`：TS 类型
 - `test/`：Node 测试

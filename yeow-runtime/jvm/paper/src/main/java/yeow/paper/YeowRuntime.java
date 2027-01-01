@@ -71,6 +71,22 @@ public class YeowRuntime extends JavaPlugin implements PlatformHost {
         onGameThreadAndWait(commandBridge::syncCommands, HOST_HOP_TIMEOUT_MS, "sync command tree");
     }
 
+    // 测试桥（默认关闭）：控制台命令必须在主线程执行；未启用测试桥时不会被调用。
+    @Override public boolean supportsConsoleCommands() { return true; }
+
+    @Override public boolean dispatchConsoleCommand(String command) {
+        final boolean[] result = new boolean[1];
+        Runnable task = () -> {
+            try {
+                result[0] = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            } catch (Throwable t) {
+                LOG.warning("[Yeow] test bridge console command failed: " + t);
+            }
+        };
+        if (isGameThread()) task.run(); else onGameThreadAndWait(task, HOST_HOP_TIMEOUT_MS, "test bridge console command");
+        return result[0];
+    }
+
     /** 宿主线程 hop 的等待上限：需长于事件自旋的最坏情况（事件超时默认 5s），避免误判为失败。 */
     private static final long HOST_HOP_TIMEOUT_MS = 10_000;
 

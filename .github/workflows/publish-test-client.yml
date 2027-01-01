@@ -1,0 +1,59 @@
+name: Publish @yeow/test-client
+
+# npm Trusted Publishing (GitHub OIDC). No NPM_TOKEN secret is used.
+# Trusted publisher settings for @yeow/test-client (set in the package's npm Settings):
+#   Provider             : GitHub Actions
+#   Organization or user : iYeXin
+#   Repository           : Yeow
+#   Workflow filename    : publish-test-client.yml
+#   Environment name     : (leave empty)
+#   Allowed actions      : enable "npm publish" (and optionally "npm dist-tag")
+# Requires npm >= 11.5.1 / Node >= 22.14 (Node 24 here) and repository.url in
+# yeow-test-client/package.json matching https://github.com/iYeXin/Yeow.
+on:
+  push:
+    tags:
+      - 'test-client-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yeow-test-client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/test-client-v')
+        run: |
+          TAG="${GITHUB_REF_NAME#test-client-v}"
+          VER=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "$VER" ]; then
+            echo "tag $GITHUB_REF_NAME does not match @yeow/test-client@$VER"
+            exit 1
+          fi
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Publish @yeow/test-client
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          VER=$(node -p "require('./package.json').version")
+          if npm view "$PKG@$VER" version >/dev/null 2>&1; then
+            echo "$PKG@$VER already published; skipping"
+          else
+            npm publish --access public
+          fi

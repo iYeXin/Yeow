@@ -17,6 +17,14 @@
       "types": "./types/protocol.d.ts",
       "import": "./src/protocol.js"
     },
+    "./server": {
+      "types": "./types/server.d.ts",
+      "import": "./src/server.js"
+    },
+    "./bridge": {
+      "types": "./types/bridge.d.ts",
+      "import": "./src/bridge.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,7 +46,7 @@
     "@wp2508/minecraft-data": "3.111.9",
     "@wp2508/minecraft-protocol": "1.69.10",
     "minecraft-data": "3.116.0",
-    "minecraft-protocol": "^1.68.0",
+    "minecraft-protocol": "1.68.0",
     "protodef": "1.19.0"
   },
   "devDependencies": {

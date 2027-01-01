@@ -282,3 +282,6 @@ export declare namespace protocol {
   function capabilitiesFor(version: string): RawCapabilities;
   function tickEndSupported(version: string): boolean;
 }
+
+export * from './server.js';
+export * from './bridge.js';

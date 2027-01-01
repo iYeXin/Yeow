@@ -32,6 +32,20 @@ class YeowConfigTest {
         // http 通道挂起清扫：从未 respond 的请求 30s 后 503 关闭，10s 扫一次
         assertEquals(30_000L, cfg.httpPendingTimeoutMs());
         assertEquals(10_000L, cfg.httpSweepIntervalMs());
+        // 测试桥默认关闭；端口 0 = 系统分配
+        assertFalse(cfg.testEnabled());
+        assertEquals(0, cfg.testPort());
+    }
+
+    @Test
+    void testBridgeCanBeEnabledInConfig() throws Exception {
+        var dir = tmp.resolve("testbridge").toFile();
+        var runtime = new File(dir, "runtime");
+        runtime.mkdirs();
+        Files.writeString(new File(runtime, "config.yml").toPath(), "test:\n  enabled: true\n  port: 25599\n");
+        var cfg = new YeowConfig(dir, false);
+        assertTrue(cfg.testEnabled());
+        assertEquals(25599, cfg.testPort());
     }
 
     /** 清扫时限可配置（e2e 靠它把 40s 级的等待压到几秒，从而覆盖"清扫是否生效"这条路径）。 */

@@ -8,4 +8,6 @@ export {
   TestClientError, UnsupportedBehaviorError, TimeoutError, ConnectionClosedError, InvalidStateError,
 } from './errors.js';
 export { pingServer, parseServerAddress } from './ping.js';
+export { ensurePaperJar, patchServerProperties, launchServer, launchYeowServer } from './server.js';
+export { TestBridgeClient, createTestBridgeClient, waitForTestEndpoint, testEndpointFile } from './bridge.js';
 export * as protocol from './protocol.js';
