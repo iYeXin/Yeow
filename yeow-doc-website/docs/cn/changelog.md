@@ -14,6 +14,7 @@
 - **模板与 e2e**：`create-yeow` 模板加入 `npm test`（构建 + Paper 夹具 + 测试桥 + `/ping` 断言，已用 0.1.0 验证）；`tests/lib/protocol.mjs` 改为复用 `@yeow/test-client/protocol`，e2e 回归正常（26.3 仅既有 sneak 失败）。
 - **夹具增强**：服务器夹具支持 Paper/Folia 自动下载与测试桥，`port: 0` 空闲端口、`waitForLog`；Folia 1.21.4 已验证。
 - **发布准备**：`@yeow/test-client@0.1.0` 依赖固定，新增 `publish-test-client.yml`（OIDC；`test-client-v*`/dispatch）；首次手动发布后配置 Trusted Publisher，之后由 workflow 发布。
+- **0.1.1 发布与 CI**：`@yeow/test-client@0.1.1` 已由 Trusted Publishing workflow 自动发布；CI 修复 YAML、e2e 类型检查依赖与 Folia 时序波动（Folia core 在 2 核 runner 上标为 advisory），最新 CI 通过。
 
 - **运行时**：Adventure 5 文本兼容——`parseMessage` 改用 builder `arguments(...)` + `ComponentLike.asComponent()`，同时支持 Paper 1.21.4（Adventure 4.20）与 26.3（Adventure 5.2）；用 Paper API 26.3.build.278-stable 编译及单测通过。
 - **测试矩阵**：新增 Paper 26.3（JDK 25、protocol 777、build 278）；假客户端对 26.2+ 回退 `@wp2508/minecraft-protocol@1.69.10` / `@wp2508/minecraft-data@3.111.9`（精确固定，`overrides` 隔离）；新增 `teleport_confirm` 坐标、`tick_end`（避免 26.3 invalid_player_movement 踢人）、`white-list=false` 适配；`protocol-selftest` 增 26.3。

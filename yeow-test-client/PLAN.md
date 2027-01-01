@@ -81,7 +81,7 @@ Protocol Profile / Driver（protocol.js + versions.js）
   - 与虚拟客户端集成：已用 Paper 26.3 + minimal 插件验证状态、控制台、reload/unload、日志；未实现插件探针（test.handle/emit），NeoForge 控制台命令暂返回未实现。
 - **已落地（继续推进）**：
   - `create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → `bridge` 等待 Ready → 虚拟玩家执行 `/ping` → 断言 `Ping: Nms`）；已在临时生成项目中用 `@yeow/test-client@0.1.0` 验证通过；需下一次发布 `create-yeow` 才会随 npm 脚手架分发。
-  - 现有 e2e **协议层**已复用：`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`，`tests` 固定依赖 `@yeow/test-client@0.1.0`；回归 `full`（1.21.4 全绿 / 26.3 162 passed + 既有 sneak 失败）通过。
+  - 现有 e2e **协议层**已复用：`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`，`tests` 固定依赖 `@yeow/test-client@0.1.1`；回归 `full`（1.21.4 全绿 / 26.3 162 passed + 既有 sneak 失败）通过。
 - **仍待完成**：
   - 现有 e2e 客户端/服务器夹具迁移：把 `tests/lib/mc.mjs` 迁移到 `VirtualClient`、tests 服务器适配器迁移到 `launchYeowServer`/测试桥（协议层已完成）；
   - 插件测试探针 API（`test.ready` / `test.emit` / `test.handle`）与更完整的 bridge（事件/NeoForge 控制台）；

@@ -16,7 +16,8 @@
 - **模板与 e2e 复用**：`create-yeow` 模板新增 `npm test`（`tests/smoke.test.mjs`：构建插件 → `launchYeowServer` → 测试桥等待 Ready → 虚拟玩家 `/ping` 断言；生成器忽略 `.yeow/test-server/`），已在临时生成项目中用已发布的 `@yeow/test-client@0.1.0` 验证通过，随下一次 `create-yeow` 发布分发。`tests/lib/protocol.mjs` 改为转出 `@yeow/test-client/protocol`（tests 固定依赖 0.1.0），e2e 回归 1.21.4 全绿、26.3 162 passed + 既有 `client-sneak-event` 失败。
 - **夹具增强**：`launchServer` 支持 `server: 'paper' | 'folia'`（Fill API 自动下载/缓存）、`port: 0` 自动选空闲端口、默认独立临时目录；`TestBridgeClient.waitForLog` 等待插件日志。Folia 1.21.4 已用 Folia 运行时 jar 验证测试桥/客户端连接。当前为 0.1.0 之后待发布的小改动，下一次发布 `@yeow/test-client` 时一并带上。
 - **发布准备（0.1.0）**：`minecraft-protocol` 固定 `1.68.0`；新增 `.github/workflows/publish-test-client.yml`（`test-client-v*` 或 `workflow_dispatch`，OIDC，先 typecheck/unit 再发布，已存在版本跳过）。首次由维护者手动 `npm publish --access public`，随后在 npm 包设置配置 workflow `publish-test-client.yml` 的 Trusted Publisher。
-- **未完成/后续**：现有 e2e 迁移、`create-yeow` 模板 `npm test`、插件测试探针（`test.ready/emit/handle`）、NeoForge 控制台与 Folia/NeoForge 服务器夹具；详见 `yeow-test-client/PLAN.md`。
+- **0.1.1 已通过 Trusted Publishing 发布**：推送 `test-client-v0.1.1` 后 workflow 自动发布成功（run `53094794398`，含 provenance）；tests 依赖升级到 0.1.1。CI 修复同步完成：CI YAML 中以 `@` 开头的 job name 加引号、typescript job 安装 e2e 插件依赖、Folia permission 订阅重试/onJoin 超时、Folia core 在 2 核 GitHub runner 上标为 advisory；最新 CI run `53094787559` 成功。
+- **未完成/后续**：现有 e2e 客户端迁移（协议层已复用）、插件测试探针（`test.ready/emit/handle`）、NeoForge 控制台与 NeoForge 服务器夹具；详见 `yeow-test-client/PLAN.md`。
 
 ### Paper 26.3 适配（运行时 + 测试矩阵）
 
