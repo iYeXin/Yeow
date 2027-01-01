@@ -73,6 +73,7 @@ Yeow-Docs/zh/public/docs.zip
 # ── 测试产物（不追踪）────────────────────────
 tests/quickjs/out/
 tests/e2e/.work/
+yeow-test-client/.work/
 tests/e2e/.paper/
 tests/e2e/.folia/
 tests/e2e/plugins/*/.yeow/

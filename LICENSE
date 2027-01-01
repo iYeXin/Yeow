@@ -1,7 +1,7 @@
 # Yeow — License Notice
 
 本仓库采用 **MIT License**（见下）：`yeow-runtime` / `yeow-api` / `create-yeow` /
-`yeow-template` / `yeow-dev` / `yeow-tools` / `quickjs-wrapper` / `yeow-doc-website`
+`yeow-template` / `yeow-dev` / `yeow-tools` / `yeow-test-client` / `quickjs-wrapper` / `yeow-doc-website`
 （含 `docs/cn/` 文档）均为 MIT。
 
 `quickjs-wrapper/native/quickjs`（QuickJS 引擎，git submodule）亦为 MIT

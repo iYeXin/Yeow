@@ -6,6 +6,14 @@
 
 ## 2027-01-01
 
+### @yeow/test-client：开发者虚拟客户端 Phase 1
+
+- **新包 `@yeow/test-client`**（主仓库顶层 `yeow-test-client/`）：面向 Yeow 开发者的无头虚拟客户端，基于真实 Minecraft 协议，可独立连接 Paper/Folia/NeoForge/原版服务器，不依赖 Yeow 运行时。
+- **能力**：TS SDK（`VirtualClient`）提供连接/聊天/命令/Tab 补全/移动/视角/潜行/挖掘/使用/背包操作/重生，以及状态、消息事件、`waitFor` 和底层 `raw.send/waitFor/history` 逃生舱；不支持的版本/行为通过 `capabilities` 与 `UnsupportedBehaviorError` 显式声明。CLI 与本地 HTTP/SSE daemon 共用同一套行为表。
+- **版本**：声明 1.18.2 / 1.19.4 / 1.20.4 / 1.21.1 / 1.21.4 / 1.21.8 / 26.1.2 / 26.3；自动探测优先使用 Server List Ping 的 protocol 号，协议/包/payload/能力由协议数据派生。已用 Paper 26.3、1.21.4、1.19.4 做真实连接与动作冒烟。
+- **依赖与约束**：官方 `minecraft-protocol`/`minecraft-data` 优先、26.2+ 使用 `@wp2508` fork；`protodef` 固定官方 `1.19.0`（防止 npm 提升 fork 的 protodef 污染上游，已在 1.21.4 上复现）；`src/protocol.js` 含范围很窄的 fork 内部 `minecraft-data` 解析 shim，后续改为自有/内置现代 driver。`1.19–1.20.4` 离线 `command` 声明 `none`（签名会话缺失）；`1.21.8/26.1.2/26.3` 的 `sneak` 目前 `approx`（`player_input` 仍未能稳定触发 `PlayerToggleSneakEvent`）。
+- **未完成/后续**：`yeow-test` 服务器夹具、Yeow 运行时 dev/test 回环桥与插件测试钩子、`create-yeow` 模板 `npm test`、现有 e2e 迁移到该包、npm 发布流程；详见 `yeow-test-client/PLAN.md`。
+
 ### Paper 26.3 适配（运行时 + 测试矩阵）
 
 - **运行时文本兼容（Adventure 5）**：Paper/Folia 的 `parseMessage` 不再调用 `TranslatableComponent.args(...)`（Adventure 4.20 已改名、Adventure 5 已移除），改用 builder 的 `arguments(...)`；builder 的 `build()` 在 Adventure 4/5 的返回类型描述符不同，统一改用 `ComponentLike.asComponent()`（两种 Adventure 都存在且描述符稳定）。同时兼容 Paper 1.21.4（Adventure 4.20）与 Paper 26.3（Adventure 5.2）。已用 Paper API `26.3.build.278-stable` 编译通过并跑通单元测试；默认 1.21.4 API 构建/单测亦通过。

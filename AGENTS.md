@@ -79,7 +79,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 
 **`.gitignore` 的通用规则会误伤**
 - `plugins/` 规则会命中 `tests/e2e/plugins/`，因此有反选 `!tests/e2e/plugins/`；`*.jar` 规则命中模板资产，因此有 `!create-yeow/templates/default/.yeow/assets/*.jar`。新增同类目录/资产时要检查是否需要反选。
-- 生成物已忽略：`quickjs-wrapper/native/polyfill/js.generated.h`、`tests/quickjs/out/`、`tests/e2e/.work/`、`tests/e2e/.paper/`、`tests/e2e/.folia/`、`tests/e2e/plugins/*/.yeow/`、`tests/e2e/plugins/*/dist/`。
+- 生成物已忽略：`quickjs-wrapper/native/polyfill/js.generated.h`、`tests/quickjs/out/`、`tests/e2e/.work/`、`tests/e2e/.paper/`、`tests/e2e/.folia/`、`tests/e2e/plugins/*/.yeow/`、`tests/e2e/plugins/*/dist/`、`yeow-test-client/.work/`。
 
 **测试工具链**
 - `tests/e2e/plugins/*` 是**标准 Yeow 项目**（TS，`yeow-api` 以相对路径 `file:` 依赖）。`tests/e2e/build-plugin.mjs` 会把模板 `.yeow` 工具链复制进项目、把 `yeow-api` 链接到 `node_modules`，再运行 `build.js`——所以模板 `build.js`/`yeow-assets.mjs` 的改动会直接影响 e2e 构建。
@@ -87,6 +87,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - `tests/e2e/plugins/minimal/` 为轻量冒烟插件（`env`/`version`/`maxPlayers` + `fetch` 帧回归，不发起协同时序），重量级场景在 `e2e-tests`（多模块：`src/suites/<capability>.ts`，注册表 `src/suites/index.ts`）。
 - `full`（Paper）运行时 jar 解析顺序：`--runtime` → `$YEOW_RUNTIME_JAR` → **本地最新构建 `yeow-runtime/jvm/paper/target/yeow-runtime-*.jar`** → 模板资产；`full-folia` 对应 `folia/target/yeow-runtime-folia-*.jar`（`$YEOW_RUNTIME_FOLIA_JAR`）。因此验证运行时源码改动前必须 `mvn install`，否则会跑到旧 jar。服务器 jar 由 PaperMC **Fill API v3**（`fill.papermc.io/v3`，v2 已 sunset）解析/缓存到 `tests/e2e/.paper/` / `.folia/`。
 - `tests/` 需要 `npm install`（`minecraft-protocol`/`systeminformation`/`esbuild`/`adm-zip`）。
+- **`@yeow/test-client`（开发者虚拟客户端，Phase 1）**：主仓库顶层 `yeow-test-client/`（npm 名 `@yeow/test-client`，Node >= 22），独立于 Yeow 运行时；可连任意 Java 服务器。主要文件：`src/versions.js`（声明版本/能力）、`src/protocol.js`（协议数据/包名/payload）、`src/client.js`（`VirtualClient` 高层行为 + raw）、`src/daemon.js` + `src/cli.js`（HTTP/SSE/CLI）、`types/index.d.ts`。测试：`cd yeow-test-client && npm install && npm test`；真实服务器冒烟设 `YEOW_TEST_SMOKE_SERVER=host:port`。依赖中 `protodef` 必须保留官方 `1.19.0` 直接依赖（否则 npm 会把 fork 的 protodef 提升到根并污染上游，1.21.4 配置阶段编解码会报错）；`src/protocol.js` 有仅作用于 `@wp2508` 包的 `minecraft-data` 解析 shim，后续计划改为自有/内置现代 driver。当前已知限制：1.19–1.20.4 离线 `command=none`；1.21.8/26.1.2/26.3 `sneak=approx`。现有 e2e 尚未迁移；实施路线见 `yeow-test-client/PLAN.md`（服务器夹具、运行时 dev/test 桥、模板 `npm test`、e2e 复用后续）。
 
 ---
 
@@ -213,7 +214,7 @@ node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/han
 - `core`：**核心规范一致性套件**（Core 档，默认 Paper；`--platform=folia|neoforge` 切换）——只跑 `--suite=env,core`（含客户端协同 `core-chat-rewrite`/`core-chat-cancel`），是「新平台接入 = 通过 core」的验收面。改动 Core 语义（任务/事件/文本/错误对象/环境能力）必须同步 `tests/e2e/plugins/e2e-tests/src/suites/core.ts` 与 `tests/e2e/interactions.mjs`。
 - **测试矩阵**：`tests/e2e/versions.mjs` 的 `MATRIX` 是版本/JDK 的单一事实来源（目前含 Paper 26.3，需 JDK 25）。上游 `minecraft-protocol` / `minecraft-data` 尚无 26.2+ 协议数据，`tests/lib/protocol.mjs` 按版本选择：上游优先、缺失时回退到精确固定的 `@wp2508/minecraft-protocol@1.69.10` + `@wp2508/minecraft-data@3.111.9`（`tests/package.json` 用 `overrides` 隔离 fork 的 `minecraft-data`）。26.3 的 `teleport_confirm` 带解析后坐标，`tick_end` 必须在每个带位置包之后发送，否则 Paper 26.3 会以 `invalid_player_movement` 踢人；Paper 26.3 新服默认 `white-list=true`，Paper 适配器强制改为 false。
 
-**CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测；随后跑 Paper/Folia core，并用 JDK 25 追加 **Paper 26.3 core**（CI Node 统一为 24，满足 `@wp2508` 协议 fork 的 engines）。
+**CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `test-client` / `java`（桥 + 单测）/ `e2e-paper` 五个 job。`test-client` 在 `yeow-test-client/` 跑 `npm ci` + `npm run typecheck` + `npm test`（不连真实服务器）。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测；随后跑 Paper/Folia core，并用 JDK 25 追加 **Paper 26.3 core**（CI Node 统一为 24，满足 `@wp2508` 协议 fork 的 engines）。
 
 新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。新增能力断言：在 `e2e-tests` 的 `src/suites/` 加模块并登记到 `src/suites/index.ts`；需客户端配合时同步扩展 `tests/e2e/client-script.mjs`（同一行为两侧各断言一次）。
 

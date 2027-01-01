@@ -1,0 +1,63 @@
+{
+  "name": "@yeow/test-client",
+  "version": "0.1.0",
+  "description": "Headless Minecraft protocol test client for Yeow: virtual players, CLI, HTTP API and typed SDK",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "bin": {
+    "yeow-test-client": "./bin/yeow-test-client.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./protocol": {
+      "types": "./types/protocol.d.ts",
+      "import": "./src/protocol.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "bin/",
+    "types/",
+    "README.md",
+    "PLAN.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@wp2508/minecraft-data": "3.111.9",
+    "@wp2508/minecraft-protocol": "1.69.10",
+    "minecraft-data": "3.116.0",
+    "minecraft-protocol": "^1.68.0",
+    "protodef": "1.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0"
+  },
+  "keywords": [
+    "yeow",
+    "minecraft",
+    "test",
+    "headless",
+    "minecraft-protocol",
+    "virtual-client"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iYeXin/Yeow.git",
+    "directory": "yeow-test-client"
+  },
+  "homepage": "https://github.com/iYeXin/Yeow/tree/main/yeow-test-client#readme"
+}

@@ -6,7 +6,10 @@
 
 ## 2027-01-01
 
-> Paper 26.3 适配（运行时 + 测试矩阵）。
+> @yeow/test-client 初始实现（开发者虚拟客户端）+ Paper 26.3 适配（运行时 + 测试矩阵）。
+
+- **@yeow/test-client**：主仓库顶层新包，基于真实协议的虚拟客户端；提供 TS SDK（连接/聊天/命令/Tab/移动/视角/潜行/挖掘/使用/背包/重生/状态/事件/raw）、本地 daemon HTTP/SSE API、CLI；声明 1.18.2–26.3 共 8 个版本；已对 Paper 26.3、1.21.4、1.19.4 冒烟。详见包内 `PLAN.md`。
+- **已知限制**：1.19–1.20.4 离线 `command` 不可用（signed chat）；1.21.8/26.1.2/26.3 `sneak` 暂为 `approx`。服务器夹具、运行时测试桥与 e2e 迁移后续进行。
 
 - **运行时**：Adventure 5 文本兼容——`parseMessage` 改用 builder `arguments(...)` + `ComponentLike.asComponent()`，同时支持 Paper 1.21.4（Adventure 4.20）与 26.3（Adventure 5.2）；用 Paper API 26.3.build.278-stable 编译及单测通过。
 - **测试矩阵**：新增 Paper 26.3（JDK 25、protocol 777、build 278）；假客户端对 26.2+ 回退 `@wp2508/minecraft-protocol@1.69.10` / `@wp2508/minecraft-data@3.111.9`（精确固定，`overrides` 隔离）；新增 `teleport_confirm` 坐标、`tick_end`（避免 26.3 invalid_player_movement 踢人）、`white-list=false` 适配；`protocol-selftest` 增 26.3。

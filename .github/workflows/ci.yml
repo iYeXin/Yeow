@@ -4,7 +4,7 @@ name: CI
 # 事件键/任务类型的三处一致、模板工具链改动、运行时行为全都没有自动校验，只能靠人记。
 # 这里把「提交前至少要跑什么」固化下来。完整分层与选项见 tests/README.md。
 #
-# 四个 job 的取舍：consistency / types 不需要 JDK（秒级，最先给反馈）；
+# 五个 job 的取舍：consistency / types 不需要 JDK（秒级，最先给反馈）；
 # java 跑桥 + 单元测试；e2e-paper 按 AGENTS.md §4 的发布流程先**同步模板资产**再跑实机 e2e
 # （否则 e2e 会拿仓库里已提交的旧 jar 去测，源码改动被静默跳过）。
 
@@ -55,6 +55,24 @@ jobs:
       # e2e 插件的 yeow.config.json 是 typecheck:false（避免构建走网络），此处显式补上类型检查
       - name: e2e test plugin
         run: npx --yes --package=typescript@7 tsc --noEmit -p tests/e2e/plugins/e2e-tests
+
+  # ── 2.5 @yeow/test-client：类型 + 单元测试（不连真实服务器）────────────────
+  test-client:
+    name: @yeow/test-client (unit + types)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yeow-test-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: yeow-test-client/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
 
   # ── 3. Java：QuickJS 桥 + core/paper/folia 单元测试 ───────────────────────
   java:
