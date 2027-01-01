@@ -10,6 +10,7 @@
 
 - 运行时：新增默认关闭的本地测试桥与插件测试钩子（`test.ready` / `test.emit` / `test.handle`）；Paper 与 Folia 均提供 `/yeow` 管理命令。
 - `yeow-api 0.9.1` 与 `create-yeow 0.9.1`：导出测试 API；模板新增 `npm test`，并同步 0.9.1 运行时与模板资产。
+- `create-yeow 0.9.2`：模板开发服务器简化为前台运行（生命周期跟随终端）与后台运行（`--start` / `--stop` / `--list` / `--log`）两种模式；移除旧 headless 参数，后台模式隐藏 Windows 控制台窗口。
 - `@yeow/test-client 0.1.3`：支持 ActionBar / BossBar / Scoreboard / 按窗口 Inventory / Recipe / Advancement 状态观察与等待辅助；修复 1.19.4–1.20.4 离线命令（last-seen ack）与 1.21.8+ 潜行（`player_input` bitflags），并修正 1.21.4 潜行路由。
 - 运行时 0.9.1 已发布至 Hangar 与 Modrinth，支持 Minecraft 26.3。
 
