@@ -32,6 +32,16 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 - 调试方式：1. 引导用户进入测试服务器进行真实测试；2. 启动 http-server，通过外部请求调试；3. 编辑源代码后终止进程并重启开发服务器（headless 无热重载）
 - **加载成功后看日志**（`--outfile` 或控制台输出）；不需要服务器时按输出的 `Server PID` 杀死进程（`kill <pid>`）
 
+## 测试与验证（AI 代理）
+
+自动化测试见[测试工具](testing.md)。三种接入方式适用于不同阶段：
+
+- **命令行工具**：适合手动模拟玩家与快速反馈，可用 `--json` 读取结果。
+- **TypeScript SDK**：适合编写断言、覆盖多客户端场景并接入 `node:test` / Vitest 等测试框架。
+- **HTTP API**：适合外部代理、其他语言或长驻测试服务通过 REST / SSE 控制虚拟客户端。
+
+修改插件后应运行 `npm test` 或补充测试验证；真实协议执行与结构化输出可减少仅凭文档推断行为。
+
 ## 下一步
 
 1. 编辑 `src/index.ts`——注册命令、事件、Worker 等（示例见 [快速开始](getting-started.md)）
@@ -45,6 +55,7 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 | **站点地图**（全部页面标题 + 摘要 + URL）      | https://cn.yexin.wiki/yeow/v1/sitemap         |
 | **文档压缩包**（全量 Markdown）                | https://cn.yexin.wiki/yeow/v1/docs.zip        |
 | 快速开始                                       | https://cn.yexin.wiki/yeow/v1/getting-started |
+| 测试工具                                       | https://cn.yexin.wiki/yeow/v1/testing         |
 | API 参考（索引）                               | https://cn.yexin.wiki/yeow/v1/api/            |
 | 进阶（架构/线程/调度器）                       | https://cn.yexin.wiki/yeow/v1/advanced        |
 | 平台规范（协议层）                             | https://cn.yexin.wiki/yeow/v1/specifications/ |

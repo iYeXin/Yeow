@@ -34,6 +34,8 @@ npm run dev                    # 启动 Paper 服务器 + 热重载
 
 ![dev-server 错误定位](assets/error-show.png)
 
+需要自动化验证时，参见[测试工具](testing.md)。新建项目包含 `npm test` 示例，可构建插件、启动离线 Paper 并执行真实协议测试。
+
 ## 构建与部署
 
 ```bash

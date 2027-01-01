@@ -52,6 +52,7 @@ npm run build                    # 产出 Paper JAR 与 .yeow.zip
 | 文档                                 | 说明                                           |
 | ------------------------------------ | ---------------------------------------------- |
 | [快速开始](getting-started.md)       | 创建项目 → 开发 → 构建 → 部署                  |
+| [测试工具](testing.md)               | CLI、SDK、HTTP API、服务器夹具与测试桥         |
 | [构建与分发](distribution.md)        | JAR / `.yeow.zip` 两种格式与安装               |
 | [权限与原生服务可信性](permissions.md) | 敏感权限声明、SHA-256 可信性、原生服务不可信开关    |
 | [运行时运维](operations.md)          | `/yeow` 管理命令、运行时配置（config.yml）     |

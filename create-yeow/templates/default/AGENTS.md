@@ -21,7 +21,7 @@
 - **测试**：`@yeow/test-client`（真实协议无头虚拟客户端 + Paper 服务器夹具）；`npm test` 需要 Node.js **22+** 与可用 JDK（可用 `YEOW_TEST_JAVA_HOME` 指定）
 
 > [!IMPORTANT]
-> **强烈建议优先选用 TypeScript**——尤其对于 AI 辅助编程：`yeow-api` 提供完整类型推断（命令参数、事件 payload、API 返回值），AI/编辑器获得完善类型支持，杜绝静态错误与"模型幻觉"（编造不存在的 API/字段/类型）。新建项目用 `npm create yeow@latest -- -y --ts`。
+> 建议使用 TypeScript。`yeow-api` 提供命令参数、事件载荷与 API 返回值的类型定义，可减少接口误用与臆测。新建项目使用 `npm create yeow@latest -- -y --ts`。
 
 ### 将 JS 项目改造为 TS 项目
 
@@ -55,6 +55,7 @@
 | 站点地图（全部页面索引） | https://cn.yexin.wiki/yeow/v1/sitemap |
 | 文档压缩包（全量 Markdown，离线/AI 用） | https://cn.yexin.wiki/yeow/v1/docs.zip |
 | 快速开始 | https://cn.yexin.wiki/yeow/v1/getting-started |
+| 测试工具（CLI / SDK / HTTP API） | https://cn.yexin.wiki/yeow/v1/testing |
 | API 索引 | https://cn.yexin.wiki/yeow/v1/api/ |
 | 进阶（架构/线程/调度器） | https://cn.yexin.wiki/yeow/v1/advanced |
 | 平台规范（协议层） | https://cn.yexin.wiki/yeow/v1/specifications/ |
@@ -77,4 +78,4 @@ sitemap.md          ← 站点地图（本文档站索引）
 3. 需要理解协议/权限/消息格式：平台规范（`/v1/specifications/`）
 4. 架构、线程模型、调度器：进阶知识（`/v1/advanced`）
 5. 调试：`npm run dev`（错误经 source-map 定位到源码）；运行时警告见 `/v1/runtime-warning`
-6. 测试：`npm test`（构建后启动离线 Paper + 本插件，由虚拟客户端执行真实协议断言；默认 `1.21.4`，可用 `YEOW_TEST_MC_VERSION` / `YEOW_TEST_PORT` / `YEOW_TEST_JAVA_HOME` 覆盖）
+6. 测试：见[测试工具](https://cn.yexin.wiki/yeow/v1/testing)。CLI 适合手动模拟与快速反馈，SDK 适合编写自动化断言，HTTP API 便于外部工具或 AI 代理接入；修改插件后运行 `npm test` 或补充测试验证（构建后启动离线 Paper + 本插件，由虚拟客户端执行真实协议断言；默认 `1.21.4`，可用 `YEOW_TEST_MC_VERSION` / `YEOW_TEST_PORT` / `YEOW_TEST_JAVA_HOME` 覆盖）

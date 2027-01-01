@@ -91,6 +91,7 @@ node tests/run.mjs full-folia   # 全量层（Folia）：复用同一套件核�
 | 文档                         | 位置                                                                  |
 | ---------------------------- | --------------------------------------------------------------------- |
 | 快速开始 / API 参考 / 进阶   | [yeow-doc-website/docs/cn](yeow-doc-website/docs/cn/README.md)        |
+| 测试工具（CLI / SDK / HTTP API） | [yeow-doc-website/docs/cn/testing.md](yeow-doc-website/docs/cn/testing.md) |
 | 构建与分发（Modrinth 等）    | [yeow-doc-website/docs/cn/distribution.md](yeow-doc-website/docs/cn/distribution.md) |
 | 平台规范（协议层）           | [yeow-doc-website/docs/cn/specifications/](yeow-doc-website/docs/cn/specifications/README.md) |
 | 运行时警告（告警 code/阈值） | [yeow-doc-website/docs/cn/runtime-warning.md](yeow-doc-website/docs/cn/runtime-warning.md) |

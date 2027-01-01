@@ -12,6 +12,7 @@
 | 快速开始                | `https://cn.yexin.wiki/yeow/v1/getting-started`       | 从零开始：`npm create yeow` 建项目 → `npm run dev` 开发（热重载）→ `npm run build` 构建 → 部署方式。含插件示例（/back 传送）、异步/同步约定         |
 | 环境能力                | `https://cn.yexin.wiki/yeow/v1/environment`           | 运行时环境速览：全局能力（$send/fetch/TextEncoder/TextDecoder/performance/定时器）、线程与异步模型、与浏览器/Node 环境的差异、性能建议                          |
 | CLI 参考                | `https://cn.yexin.wiki/yeow/v1/cli`                   | create-yeow 脚手架与 dev-server 的命令行用法：交互式/非交互创建、开发服务器参数（-y/--stop）、构建脚本、调试体验（source-map 错误定位与异步调用链） |
+| 测试工具                | `https://cn.yexin.wiki/yeow/v1/testing`               | 测试工具与流程：CLI（手动模拟与快速反馈）、SDK（程序化测试代码）、HTTP API（外部接入）；服务器夹具、运行时测试桥、插件测试钩子与 AI 辅助开发 |
 | 构建与分发              | `https://cn.yexin.wiki/yeow/v1/distribution`          | 两种产物：标准 Paper JAR（plugins/）与平台无关 .yeow.zip（plugins/Yeow/ 自动扫描或 /yeow install）；分发建议与 Modrinth 发布                        |
 | 权限与原生服务可信性    | `https://cn.yexin.wiki/yeow/v1/permissions`           | 统一门控的敏感权限声明（默认拒绝表/通配规则/computedPermissions）、原生服务强制 SHA-256 声明（构建/加载/注册三层）与不可信警告开关                                              |
 | 运行时运维              | `https://cn.yexin.wiki/yeow/v1/operations`            | 服主视角：/yeow 管理命令全集、运行时配置（config.yml 含 Folia 节）、部署形态速查                                                                    |

@@ -46,6 +46,7 @@ export default defineConfig({
                     { text: '环境能力', link: '/environment' },
                     { text: 'AI 启动指南', link: '/ai-agent' },
                     { text: 'CLI 参考', link: '/cli' },
+                    { text: '测试工具', link: '/testing' },
                     { text: '构建与分发', link: '/distribution' },
                     { text: '权限与原生服务可信性', link: '/permissions' },
                     { text: '运行时运维', link: '/operations' },
