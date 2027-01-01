@@ -77,5 +77,5 @@ sitemap.md          ← 站点地图（本文档站索引）
 2. 日常 API 用法：在线 API 索引（`/v1/api/`）按模块查（Player/World/Event/Command/Worker…）
 3. 需要理解协议/权限/消息格式：平台规范（`/v1/specifications/`）
 4. 架构、线程模型、调度器：进阶知识（`/v1/advanced`）
-5. 调试：`npm run dev -- -y`（错误经 source-map 定位到源码）；AI 代理可将前台命令作为后台任务启动并查询输出，或使用 `npm run dev -- --start -y` / `--list` / `--log` / `--stop` 管理后台开发服务器；运行时警告见 `/v1/runtime-warning`
+5. 调试：`npm run dev -- -y`（错误经 source-map 定位到源码）；AI 代理可将前台命令作为后台任务启动并查询输出，或使用 `npm run dev -- --start -y` / `--list` / `--log` / `--stop` 管理后台开发服务器。**前台模式不会自动结束**（除非服务器崩溃），完成后必须主动停止该后台任务；运行时警告见 `/v1/runtime-warning`
 6. 测试：见[测试工具](https://cn.yexin.wiki/yeow/v1/testing)。CLI 适合手动模拟与快速反馈，SDK 适合编写自动化断言，HTTP API 便于外部工具或 AI 代理接入；修改插件后运行 `npm test` 或补充测试验证（构建后启动离线 Paper + 本插件，由虚拟客户端执行真实协议断言；默认 `1.21.4`，可用 `YEOW_TEST_MC_VERSION` / `YEOW_TEST_PORT` / `YEOW_TEST_JAVA_HOME` 覆盖）
