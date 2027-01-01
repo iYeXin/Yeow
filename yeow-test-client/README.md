@@ -129,6 +129,8 @@ await bridge.console('version');
 await alice.command('/...');
 const { logs } = await bridge.logs({ since: 0 });
 await bridge.reload('my-plugin');
+await bridge.ready('my-plugin');            // 等待插件 test.ready()
+const pong = await bridge.probe('my-plugin', 'ping'); // 调用插件 test.handle('ping', ...)
 await alice.close();
 await server.stop();
 ```
@@ -138,7 +140,7 @@ await server.stop();
 - `bridge.waitForLog(pattern, options)` 可等待插件日志（如 Ready 标记）；`bridge.status()` / `plugins()` 可检查插件是否运行。
 - 服务器夹具会强制 `white-list=false`、`online-mode=false`、固定种子、关闭结构生成；`keepWorld: true` 可保留世界加速调试。
 - `pluginPackages` 会复制到 `plugins/Yeow/`；`runtimeJar` 会复制为 `plugins/yeow-runtime.jar` 并写入测试运行时配置。
-- **运行时测试桥默认关闭**；`test.enabled: true` 时只监听 `127.0.0.1` 的随机端口，token 写入 `plugins/Yeow/test-endpoint.json`，服务端不会向外部暴露测试控制面。当前支持状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload 与日志环；插件探针与 NeoForge 控制台命令留待后续。
+- **运行时测试桥默认关闭**；`test.enabled: true` 时只监听 `127.0.0.1` 的随机端口，token 写入 `plugins/Yeow/test-endpoint.json`，服务端不会向外部暴露测试控制面。当前支持状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload、日志环，以及插件侧测试钩子（`test.ready` / `test.emit` / `test.handle`；Node 侧 `bridge.ready()` / `bridge.waitForEvent()` / `bridge.probe()`）。NeoForge 控制台命令留待后续。
 - 当前服务器夹具面向 Paper/Folia（`server` 选项；Folia 需提供 Folia 运行时 jar）；NeoForge 可通过已运行的 Gradle 开发服务器继续使用 `VirtualClient`（插件探针/NeoForge 控制台待后续）。
 
 ## 版本支持与已知限制

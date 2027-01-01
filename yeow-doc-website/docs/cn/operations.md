@@ -94,7 +94,7 @@ folia:
 
 > **配置平滑升级**：运行时加载时若发现已有配置缺失字段，会自动与默认配置合并后写回（用户原有值保留），新版本新增配置项无需手动补写。
 
-> **测试桥（`test.enabled`）**：仅供开发/测试使用，生产应保持关闭。启用后运行时只监听 `127.0.0.1` 的随机端口，随机 token 写入 `plugins/Yeow/test-endpoint.json`；提供状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload、日志环。虚拟客户端仍按真实协议连接，不是服务端作弊通道。Node 侧可用 `@yeow/test-client` 的服务器夹具与 `TestBridgeClient` 自动发现 endpoint。
+> **测试桥（`test.enabled`）**：仅供开发/测试使用，生产应保持关闭。启用后运行时只监听 `127.0.0.1` 的随机端口，随机 token 写入 `plugins/Yeow/test-endpoint.json`；提供状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload、日志环，以及插件侧测试钩子（`yeow-api` 的 `test.ready(data)`、`test.emit`、`test.handle`，由测试脚本通过探针反向调用）。虚拟客户端仍按真实协议连接，不是服务端作弊通道。Node 侧可用 `@yeow/test-client` 的服务器夹具与 `TestBridgeClient` 自动发现 endpoint。
 
 ## 告警与性能分析
 

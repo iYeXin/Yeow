@@ -17,6 +17,15 @@ export interface BridgeLogEntry {
   message: string;
 }
 
+export interface BridgeEvent {
+  seq: number;
+  time: number;
+  plugin: string;
+  type: 'ready' | 'emit' | string;
+  name?: string;
+  data: unknown;
+}
+
 export class TestBridgeClient {
   constructor(endpoint: TestEndpoint | { url: string; token: string });
   readonly endpoint: TestEndpoint | { url: string; token: string };
@@ -29,6 +38,10 @@ export class TestBridgeClient {
   command(command: string): Promise<boolean>;
   logs(options?: { since?: number; limit?: number }): Promise<{ logs: BridgeLogEntry[]; next: number }>;
   waitForLog(pattern: string | RegExp, options?: { timeout?: number; since?: number; interval?: number }): Promise<BridgeLogEntry>;
+  events(options?: { since?: number; limit?: number; plugin?: string }): Promise<{ events: BridgeEvent[]; next: number }>;
+  waitForEvent(type: string, options?: { plugin?: string; name?: string; since?: number; timeout?: number; interval?: number }): Promise<BridgeEvent>;
+  ready(plugin: string, options?: { since?: number; timeout?: number; interval?: number }): Promise<BridgeEvent>;
+  probe<T = unknown>(plugin: string, probe: string, args?: unknown, options?: { timeout?: number }): Promise<T>;
   reload(plugin: string): Promise<{ ok: boolean; plugin: string }>;
   unload(plugin: string): Promise<{ ok: boolean; plugin: string }>;
   load(path: string): Promise<{ ok: boolean; path: string }>;

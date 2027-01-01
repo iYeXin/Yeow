@@ -94,6 +94,8 @@ export type {
     Permission, PermissionOptions, PermissionDefault,
     PermissionCheck, PermissionCheckHandler, PermissionCheckResult, PermissionCheckSubscription,
 } from './permission.js';
+export { test } from './test.js';
+export type { TestProbeHandler } from './test.js';
 export { createWorker, Worker, onMessage, postMessage } from './worker.js';
 export type { WorkerOptions } from './worker.js';
 export {

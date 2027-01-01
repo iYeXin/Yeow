@@ -91,9 +91,9 @@ Protocol Profile / Driver（protocol.js + versions.js）
 
 已落地：状态/插件列表、Paper/Folia 控制台、插件 load/reload/unload、日志环与 endpoint 自动发现。继续补齐：
 
-- 插件测试钩子：`test.ready()`、`test.emit()`、`test.handle()`（dev/test 扩展，不进入 Core 生产合同；最终放在 `yeow-api` dev 子路径还是独立测试包由实现时评估）；
+- 插件测试钩子已实现基础：`yeow-api` 的 `test.ready(data)` / `test.emit(name, data)` / `test.handle(name, fn)`，运行时 `test` 通道 + `TestBridge` 事件环与反向探针（`/v1/events`、`/v1/plugins/:name/probes/:probe`），Node `TestBridgeClient` 提供 `ready`/`waitForEvent`/`probe`；已用 minimal 插件验证 ready/probe。`yeow-api` 的 `test` 导出需下一次 `yeow-api` 发布后才通过 npm 提供给外部项目（当前 e2e 使用本地 API 源）。
 - NeoForge 控制台/生命周期适配（PlatformHost 的 console 能力默认不支持，需在版本层实现）；
-- 更完整的日志/事件/探针观测。
+- 更完整的日志/事件/探针观测（如探针列表/参数 schema 校验）。
 
 约束：生产默认关闭；仅回环 + token；不改变游戏协议/玩家语义，测试客户端始终是普通玩家。
 

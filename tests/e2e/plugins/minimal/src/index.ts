@@ -1,8 +1,12 @@
 // 极简 e2e 冒烟插件：只做轻量检查（+ 一条 fetch 帧回归），验证运行时能加载并执行插件、
 // 经**套件 HTTP 端点**回传报告（日志不再承载结果）。不依赖假玩家。
-import { onLoad, onUnload, registerCommand, log, getEnv, getVersion, getMaxPlayers, readFile, exists, request } from 'yeow-api';
+import { onLoad, onUnload, registerCommand, log, getEnv, getVersion, getMaxPlayers, readFile, exists, request, test } from 'yeow-api';
 
 const NAME = 'minimal';
+// 插件侧测试钩子（未启用运行时测试桥时 no-op；供 @yeow/test-client 的 TestBridgeClient 使用）。
+test.handle('ping', () => 'pong');
+test.handle('env', () => getEnv());
+test.ready({ plugin: NAME });
 interface Result { name: string; ok: boolean; detail?: string; info?: string }
 const results: Result[] = [];
 

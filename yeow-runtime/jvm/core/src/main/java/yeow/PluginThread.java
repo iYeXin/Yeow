@@ -531,6 +531,11 @@ public class PluginThread implements Runnable, PluginEntity {
             var denied = checkChannelPermission("util", t == null ? "" : t);
             if (denied != null) return permissionDenied(params, denied);
             return dispatchIo(params, pp -> handleUtil(t, pp));
+        } else if ("test".equals(channel)) {
+            // 开发/测试扩展：仅在运行时测试桥启用时生效（未启用时无副作用）。
+            var bridge = core.testBridge();
+            if (bridge != null) bridge.pluginMessage(name(), t, asObj(p));
+            return null;
         } else if ("debug".equals(channel)) {
             // `report`：统一的 JS 侧上报（type = jserror | warning）。
             // `reportError` 为旧名——插件里自带的**旧 yeow-api 副本**仍会发它（载荷无 type ⇒ jserror）。

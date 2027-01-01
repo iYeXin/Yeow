@@ -71,6 +71,36 @@ export class TestBridgeClient {
       await new Promise((r) => setTimeout(r, interval));
     }
   }
+  async events({ since = 0, limit = 200, plugin } = {}) {
+    const q = new URLSearchParams({ since: String(since), limit: String(limit) });
+    if (plugin) q.set('plugin', plugin);
+    return this.request('GET', `/v1/events?${q}`);
+  }
+  async waitForEvent(type, { plugin, name, since = 0, timeout = 15000, interval = 100 } = {}) {
+    let cursor = since;
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const out = await this.events({ since: cursor, limit: 1000, plugin });
+      for (const event of out.events ?? []) {
+        cursor = Math.max(cursor, event.seq ?? cursor);
+        if (event.type !== type) continue;
+        if (name !== undefined && event.name !== name) continue;
+        return event;
+      }
+      if (out.next !== undefined) cursor = Math.max(cursor, out.next);
+      if (Date.now() >= deadline) throw new Error(`timeout waiting for test event: ${type}${name ? '/' + name : ''}`);
+      await new Promise((r) => setTimeout(r, interval));
+    }
+  }
+  ready(plugin, options = {}) {
+    return this.waitForEvent('ready', { ...options, plugin });
+  }
+  async probe(plugin, probe, args = {}, { timeout = 10000 } = {}) {
+    const out = await this.request('POST',
+      `/v1/plugins/${encodeURIComponent(plugin)}/probes/${encodeURIComponent(probe)}?timeout=${encodeURIComponent(timeout)}`,
+      { args });
+    return out?.result ?? null;
+  }
   reload(plugin) { return this.request('POST', `/v1/plugins/${encodeURIComponent(plugin)}/reload`); }
   unload(plugin) { return this.request('POST', `/v1/plugins/${encodeURIComponent(plugin)}/unload`); }
   load(path) { return this.request('POST', '/v1/plugins/load', { path }); }

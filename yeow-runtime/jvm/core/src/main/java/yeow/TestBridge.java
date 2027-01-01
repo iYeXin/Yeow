@@ -20,7 +20,9 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -54,6 +56,14 @@ public final class TestBridge {
 
     private final ArrayDeque<LogEntry> logs = new ArrayDeque<>();
     private long nextLogSeq = 0;
+
+    // 插件测试钩子（test.* channel）：ready / emit 事件环 + 探针回调表。
+    private final ArrayDeque<TestEvent> events = new ArrayDeque<>();
+    private long nextEventSeq = 0;
+    private final ConcurrentHashMap<String, String> probeCallbacks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JsonElement> readyData = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, JsonElement> probeNames = new ConcurrentHashMap<>();
+    private final AtomicLong probeSeq = new AtomicLong();
 
     public TestBridge(RuntimeCore core) {
         this.core = core;
@@ -192,6 +202,11 @@ public final class TestBridge {
                     handleLogs(ex);
                     return;
                 }
+                case "events" -> {
+                    if (!"GET".equals(method)) { methodNotAllowed(ex); return; }
+                    handleEvents(ex);
+                    return;
+                }
                 default -> {
                     respond(ex, 404, error("not-found", "unknown route"));
                     return;
@@ -246,6 +261,8 @@ public final class TestBridge {
             o.addProperty("running", p.isRunning());
             o.addProperty("virtual", p.isVirtual());
             o.addProperty("source", p.source());
+            o.addProperty("ready", readyData.containsKey(entity));
+            if (probeNames.containsKey(entity)) o.add("probes", probeNames.get(entity));
             if (p instanceof PluginThread pt) {
                 o.addProperty("version", pt.version());
                 o.addProperty("author", pt.author());
@@ -265,6 +282,14 @@ public final class TestBridge {
         if (seg.length == 3) {
             if (!"GET".equals(method)) { methodNotAllowed(ex); return; }
             respond(ex, 200, pluginsJson());
+            return;
+        }
+        // /v1/plugins/:name/probes/:probe
+        if (seg.length == 6 && "probes".equals(seg[4])) {
+            if (!"POST".equals(method)) { methodNotAllowed(ex); return; }
+            String name = URLDecoder.decode(seg[3], StandardCharsets.UTF_8);
+            String probe = URLDecoder.decode(seg[5], StandardCharsets.UTF_8);
+            handleProbe(ex, name, probe);
             return;
         }
         // /v1/plugins/load
@@ -314,6 +339,142 @@ public final class TestBridge {
             return;
         }
         respond(ex, 404, error("not-found", "unknown route"));
+    }
+
+    /** 插件侧 test.* 通道消息（PluginThread 转发；只在测试桥开启时会有实际效果）。 */
+    public void pluginMessage(String plugin, String type, JsonObject params) {
+        if (!running || plugin == null || type == null) return;
+        switch (type) {
+            case "register" -> {
+                String cb = string(params, "callbackId");
+                if (cb != null && !cb.isBlank()) probeCallbacks.put(plugin, cb);
+            }
+            case "probes" -> {
+                JsonElement names = params == null ? null : params.get("names");
+                if (names != null) probeNames.put(plugin, names);
+            }
+            case "ready" -> {
+                JsonElement data = params == null ? null : params.get("data");
+                readyData.put(plugin, data == null ? com.google.gson.JsonNull.INSTANCE : data);
+                addEvent(plugin, "ready", null, data);
+            }
+            case "emit" -> {
+                String name = string(params, "name");
+                JsonElement data = params == null ? null : params.get("data");
+                addEvent(plugin, "emit", name, data);
+            }
+            case "complete" -> {
+                String probeId = string(params, "probeId");
+                if (probeId != null) yeow.channel.SyncCallbackHelper.complete(probeId, params);
+            }
+            default -> { }
+        }
+    }
+
+    private void addEvent(String plugin, String type, String name, JsonElement data) {
+        synchronized (events) {
+            long seq = ++nextEventSeq;
+            events.addLast(new TestEvent(seq, System.currentTimeMillis(), plugin, type, name,
+                data == null ? com.google.gson.JsonNull.INSTANCE : data.deepCopy()));
+            while (events.size() > 1000) events.removeFirst();
+        }
+    }
+
+    private void handleEvents(HttpExchange ex) throws IOException {
+        long since = 0;
+        int limit = 200;
+        String plugin = null;
+        String query = ex.getRequestURI().getQuery();
+        if (query != null) {
+            for (String part : query.split("&")) {
+                int eq = part.indexOf('=');
+                if (eq <= 0) continue;
+                String k = part.substring(0, eq);
+                String v = URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
+                try {
+                    if ("since".equals(k)) since = Long.parseLong(v);
+                    else if ("limit".equals(k)) limit = Math.max(1, Math.min(1000, Integer.parseInt(v)));
+                    else if ("plugin".equals(k)) plugin = v;
+                } catch (Exception ignored) { }
+            }
+        }
+        var arr = new com.google.gson.JsonArray();
+        long next = since;
+        synchronized (events) {
+            for (TestEvent e : events) {
+                if (e.seq <= since) continue;
+                if (plugin != null && !plugin.equals(e.plugin)) continue;
+                var o = new JsonObject();
+                o.addProperty("seq", e.seq);
+                o.addProperty("time", e.time);
+                o.addProperty("plugin", e.plugin);
+                o.addProperty("type", e.type);
+                if (e.name != null) o.addProperty("name", e.name);
+                o.add("data", e.data);
+                arr.add(o);
+                next = Math.max(next, e.seq);
+                if (arr.size() >= limit) break;
+            }
+        }
+        var out = new JsonObject();
+        out.add("events", arr);
+        out.addProperty("next", next);
+        respond(ex, 200, out);
+    }
+
+    private void handleProbe(HttpExchange ex, String plugin, String probe) throws IOException {
+        JsonObject body = readJson(ex);
+        JsonElement args = body.has("args") ? body.get("args") : body;
+        String callbackId = probeCallbacks.get(plugin);
+        if (callbackId == null) {
+            respond(ex, 404, error("probe-unavailable", "plugin has not registered a test probe callback: " + plugin));
+            return;
+        }
+        var entity = core.getPlugin(plugin);
+        if (!(entity instanceof PluginThread pt)) {
+            respond(ex, 404, error("not-found", "plugin not found: " + plugin));
+            return;
+        }
+        String probeId = "probe#" + probeSeq.incrementAndGet();
+        var pending = yeow.channel.SyncCallbackHelper.register(probeId);
+        var data = new JsonObject();
+        data.addProperty("_probeId", probeId);
+        data.addProperty("name", probe);
+        data.add("args", args == null ? com.google.gson.JsonNull.INSTANCE : args);
+        try {
+            pt.postMessage(yeow.channel.DownMessage.cb(callbackId, data));
+        } catch (Exception e) {
+            yeow.channel.SyncCallbackHelper.remove(probeId);
+            respond(ex, 500, error("probe-send-failed", String.valueOf(e)));
+            return;
+        }
+        long timeout = 10000;
+        try {
+            String q = ex.getRequestURI().getQuery();
+            if (q != null) for (String part : q.split("&")) {
+                if (part.startsWith("timeout=")) timeout = Math.max(100, Math.min(60000, Long.parseLong(part.substring(8))));
+            }
+        } catch (Exception ignored) { }
+        Object result = yeow.channel.SyncCallbackHelper.waitFor(probeId, timeout);
+        boolean done = pending.isDone();
+        yeow.channel.SyncCallbackHelper.remove(probeId);
+        if (!done) {
+            respond(ex, 504, error("probe-timeout", "test probe timed out: " + plugin + "/" + probe));
+            return;
+        }
+        if (result instanceof JsonObject jo) {
+            if (jo.has("error") && !jo.get("error").isJsonNull()) {
+                respond(ex, 500, error("probe-error", jo.get("error").getAsString()));
+                return;
+            }
+            var out = new JsonObject();
+            out.add("result", jo.has("result") ? jo.get("result") : com.google.gson.JsonNull.INSTANCE);
+            respond(ex, 200, out);
+            return;
+        }
+        var out = new JsonObject();
+        out.addProperty("result", result == null ? null : String.valueOf(result));
+        respond(ex, 200, out);
     }
 
     private void handleConsole(HttpExchange ex) throws IOException {
@@ -410,4 +571,6 @@ public final class TestBridge {
     }
 
     private record LogEntry(long seq, long time, String level, String logger, String message) { }
+
+    private record TestEvent(long seq, long time, String plugin, String type, String name, JsonElement data) { }
 }
