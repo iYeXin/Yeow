@@ -53,6 +53,9 @@ jobs:
       - name: yeow-api
         run: npx --yes --package=typescript@7 tsc -p yeow-api
       # e2e 插件的 yeow.config.json 是 typecheck:false（避免构建走网络），此处显式补上类型检查
+      - name: Install e2e test plugin deps
+        working-directory: tests/e2e/plugins/e2e-tests
+        run: npm install --no-audit --no-fund --ignore-scripts
       - name: e2e test plugin
         run: npx --yes --package=typescript@7 tsc --noEmit -p tests/e2e/plugins/e2e-tests
 
