@@ -12,25 +12,20 @@
 npm create yeow@latest -- -y --ts    # 创建项目（-y 非交互；--ts 使用 TypeScript）
 cd my-plugin
 npm install                          # 安装依赖
-npm run dev                          # 启动 Paper 开发服务器（WebSocket 热重载 + source-map 错误定位）
+npm run dev -- -y                       # 前台启动 Paper 开发服务器（热重载 + source-map 错误定位）
 ```
 
 - `--ts`：生成 TypeScript 项目，提供类型定义与类型检查
 - `--name=xxx`：指定项目名；不带 `-y` 时交互式选择语言
-- `npm run dev -- --stop=2m`：2 分钟后自动停止
 
 ## 调试工作流（AI 代理）
 
-headless 模式适用于自动化脚本与 AI 代理：自动接受 EULA → 下载服务端 → 启动 → 检测加载完成 → 等待后命令自动结束，日志落盘、服务器进程可控：
+开发服务器有两种标准模式：
 
-```bash
-npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
-```
+1. **前台运行**：`npm run dev -- -y`。生命周期跟随终端，日志输出到标准输出；建议 AI 代理使用工具的“后台任务”能力启动该命令，并在需要时查询其输出，结束时停止该任务。
+2. **后台运行**：`npm run dev -- --start -y`。启动后立即返回，Paper 服务器与 Node 控制进程在后台运行；使用 `--list` 查看状态、`--log` 查询日志、`--stop` 停止。
 
-- `--eula`：自动接受 EULA；`--timeout=2m`：加载超时（默认 2m，超时可能代表网络问题，检查代理或加大超时时间）；`--wait=30s`：加载成功后等待（默认 30s，时间到命令自动结束）；`--outfile=log.txt`：日志输出文件；`--keep`：命令结束后**保留服务器进程**
-- 流程：输出 `Server PID` → 下载/启动 → 检测到 `Done (...)! For help` 视为加载完成 → 等待后命令结束
-- 调试方式：1. 引导用户进入测试服务器进行真实测试；2. 启动 http-server，通过外部请求调试；3. 编辑源代码后终止进程并重启开发服务器（headless 无热重载）
-- **加载成功后看日志**（`--outfile` 或控制台输出）；不需要服务器时按输出的 `Server PID` 杀死进程（`kill <pid>`）
+两种模式均支持 WebSocket 热重载与 source-map 错误定位。编辑 `src/` 或 `assets/` 后自动热重载，无需重启服务器。
 
 ## 测试与验证（AI 代理）
 

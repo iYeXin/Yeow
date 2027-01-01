@@ -103,7 +103,7 @@ create-yeow 生成的插件项目   .yeow/build.js、.yeow/dev-server.js 从 ass
 - **`native/quickjs` 是 git submodule**（QuickJS 本体），锁定其自身版本；本仓库只维护桥接层，不修改引擎源码。
 - **`yeow-tools`** 依赖 `lib/quickjs-java-wrapper.jar`（旧包装器，已过时），仅作历史诊断；新工作不要沿用其 API。
 - **`packages/`** 为独立发布的关联包，各自独立仓库，本地被 gitignore，**不入本仓库版本线**。
-- **Windows 控制台编码**：dev-server 的「继承控制台」路径不要强制 `-Dstdout.encoding=UTF-8`（中文 GBK 控制台会乱码）；headless 路径才强制 UTF-8。e2e harness 属 headless，强制 UTF-8。
+- **Windows 控制台编码**：dev-server 前台「继承控制台」路径不要强制 `-Dstdout.encoding=UTF-8`（中文 GBK 控制台会乱码）；后台模式输出到文件时使用 UTF-8。e2e harness 属 headless，强制 UTF-8。
 - **强杀/线程亲和**：`QuickJSContext` 有 owner-thread 守卫（除 `interrupt()` 外跨线程调用抛错）；中断不可捕获（`catch`/`finally` 吞不掉）；终止失败时遗弃+隔离是**临时**的（卡住调用返回后自回收）。不要移除这些不变量。
 - **`/yeow` 与平台管理面**：管理命令的分派、用法文本、Tab 补全在 core 的 `AdminCommand`——平台只把 `CommandSender` 适配成 `AdminCommand.Sender` 并注册命令（Paper/Folia 各一处）。改子命令/权限/文案只改这一处；新增平台时实现 `PlatformHost` 后按同样方式注册即可。`PlatformHost.debugCommand` 是可选的开发基准入口（Paper 切主线程；Folia 按区块投递 region 线程）。
 - **Profile 插桩**：检测点通过 `ProfileSink` 判空短路调用（`if (s != null) …`），聚合/告警逻辑放在 `collector`/`warnings`，运行时组件不直接依赖 Profiler（见 `CONTRIBUTING.md`）。

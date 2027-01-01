@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, createWriteStream, statSync, watch, readdirSync, rmSync, renameSync } from 'fs';
+import { existsSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, createWriteStream, statSync, watch, readdirSync, rmSync, renameSync, openSync, closeSync } from 'fs';
 import { resolve, dirname, basename } from 'path';
 import { spawn, execSync } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -16,22 +16,14 @@ const SERVER = resolve(DEVDIR, 'server');
 const WS_PORT = 17368;
 
 const YES = process.argv.includes('-y') || process.env.CI === 'true';
-const EULA = process.argv.includes('--eula') || YES;
-const STOP = (() => { const a = process.argv.find(a => a.startsWith('--stop=')); if (!a) return null; const m = a.split('=')[1].match(/^(\d+)(s|m|h)?$/); return m ? parseInt(m[1]) * (m[2] === 'm' ? 60 : m[2] === 'h' ? 3600 : 1) : null; })();
-
-// ── AI 工作流参数（headless 模式）─────────────────────────────
-function parseDur(flag, def) {
-  const a = process.argv.find(a => a.startsWith(flag));
-  if (!a) return def;
-  const m = a.split('=')[1].match(/^(\d+)(s|m|h)?$/);
-  return m ? parseInt(m[1]) * (m[2] === 'm' ? 60 : m[2] === 'h' ? 3600 : 1) : def;
-}
-const TIMEOUT = parseDur('--timeout=', 120);   // 服务器加载超时（秒，默认 2m）
-const WAIT = parseDur('--wait=', 30);          // 加载成功后等待（秒，默认 30s）
-const OUTFILE = process.argv.find(a => a.startsWith('--outfile='))?.split('=').slice(1).join('=') || null;
-const KEEP = process.argv.includes('--keep');
-const HEADLESS = process.argv.includes('--eula') || process.argv.includes('--timeout')
-  || process.argv.includes('--wait') || process.argv.includes('--outfile') || KEEP;
+const EULA = YES;
+const START_CMD = process.argv.includes('--start');
+const STOP_CMD = process.argv.includes('--stop');
+const LIST_CMD = process.argv.includes('--list');
+const LOG_CMD = process.argv.includes('--log');
+const DAEMON = process.argv.includes('--_daemon');
+const DEV_STATE = resolve(DEVDIR, 'run.json');
+const DEV_LOG = resolve(DEVDIR, 'dev.log');
 
 const cfg = JSON.parse(readFileSync(resolve(ROOT, 'yeow.config.json'), 'utf-8'));
 const RUNTIME = resolve(ROOT, '.yeow', 'assets', 'yeow-runtime-0.9.1.jar');
@@ -62,6 +54,117 @@ function resolveJavaBin() {
 }
 const JAVA_BIN = resolveJavaBin();
 
+// ── 后台模式状态与控制 ────────────────────────────────────────────
+function isAlive(pid) {
+    if (!pid) return false;
+    try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+function readBackgroundState() {
+    try { return JSON.parse(readFileSync(DEV_STATE, 'utf-8')); } catch { return null; }
+}
+
+function writeBackgroundState(state) {
+    mkdirSync(DEVDIR, { recursive: true });
+    writeFileSync(DEV_STATE, JSON.stringify(state, null, 2));
+}
+
+function removeBackgroundState() {
+    try { rmSync(DEV_STATE, { force: true }); } catch { /* ignore */ }
+}
+
+async function startBackground() {
+    if (!YES) {
+        fail('后台启动需要 -y（自动接受 EULA）');
+        process.exitCode = 1;
+        return;
+    }
+    const old = readBackgroundState();
+    if (old && isAlive(old.nodePid)) {
+        fail(`后台开发服务器已在运行（node PID ${old.nodePid}）。先执行 npm run dev -- --stop`);
+        process.exitCode = 1;
+        return;
+    }
+    if (!existsSync(RUNTIME)) {
+        fail(`Runtime JAR not found: ${RUNTIME}`);
+        process.exitCode = 1;
+        return;
+    }
+    mkdirSync(DEVDIR, { recursive: true });
+    const fd = openSync(DEV_LOG, 'w');
+    let child;
+    try {
+        child = spawn(process.execPath, [resolve(ROOT, '.yeow', 'dev-server.js'), '--_daemon', '-y'], {
+            cwd: ROOT,
+            detached: true,
+            stdio: ['ignore', fd, fd],
+            env: { ...process.env, YEOW_DEV_BACKGROUND: '1' },
+            windowsHide: true,
+        });
+    } finally {
+        closeSync(fd);
+    }
+    child.unref();
+    writeBackgroundState({
+        nodePid: child.pid,
+        serverPid: null,
+        port: cfg.dev?.port || 17367,
+        logFile: DEV_LOG,
+        startedAt: new Date().toISOString(),
+        status: 'starting',
+    });
+    console.log(`Background dev server started (node PID ${child.pid})`);
+    console.log(`Log: ${DEV_LOG}`);
+    console.log('Use: npm run dev -- --list | --log | --stop');
+}
+
+async function stopBackground() {
+    const state = readBackgroundState();
+    if (!state) {
+        console.log('No background dev server.');
+        return;
+    }
+    const pids = [state.nodePid, state.serverPid].filter((pid) => isAlive(pid));
+    for (const pid of pids) {
+        try { process.kill(pid, 'SIGTERM'); } catch { /* ignore */ }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    for (const pid of pids) {
+        if (!isAlive(pid)) continue;
+        try { process.kill(pid, 'SIGKILL'); } catch { /* ignore */ }
+    }
+    removeBackgroundState();
+    console.log('Background dev server stopped.');
+}
+
+function listBackground() {
+    const state = readBackgroundState();
+    if (!state) {
+        console.log('No background dev server.');
+        return;
+    }
+    const nodeAlive = isAlive(state.nodePid);
+    const serverAlive = state.serverPid ? isAlive(state.serverPid) : false;
+    if (!nodeAlive && !serverAlive) {
+        removeBackgroundState();
+        console.log('No background dev server.');
+        return;
+    }
+    console.log(`node:   ${state.nodePid} (${nodeAlive ? 'running' : 'stopped'})`);
+    console.log(`server: ${state.serverPid ?? 'starting'} (${serverAlive ? 'running' : 'stopped'})`);
+    console.log(`port:   ${state.port}`);
+    console.log(`log:    ${state.logFile}`);
+    console.log(`started:${state.startedAt}`);
+}
+
+function showBackgroundLog() {
+    if (!existsSync(DEV_LOG)) {
+        console.log('No background dev log.');
+        return;
+    }
+    process.stdout.write(readFileSync(DEV_LOG, 'utf-8'));
+}
+
 /**
  * 启动前校验 JDK 主版本 ≥ `yeow.config.json` 的 `java`：不满足时明确报错，
  * 而不是让 Paper 抛一段与 JDK 版本相关的晦涩异常（现象上很像"插件坏了"）。
@@ -71,7 +174,7 @@ function checkJavaVersion() {
     let text = '';
     try {
         // `java -version` 输出到 stderr；用 shell 合并两路再解析（execSync 只回传 stdout）
-        text = execSync(`"${JAVA_BIN}" -version 2>&1`, { stdio: 'pipe' }).toString();
+        text = execSync(`"${JAVA_BIN}" -version 2>&1`, { stdio: 'pipe', windowsHide: true }).toString();
     } catch (e) {
         text = String(e.stdout || '') + String(e.stderr || '');
         if (!text.trim()) { warn(`无法执行 java（${JAVA_BIN}）：${e.message}`); return; }
@@ -144,6 +247,7 @@ function cleanup() {
   if (cleaning) return;
   cleaning = true;
   stopping = true;
+  if (DAEMON) removeBackgroundState();
   if (wss) { try { wss.close(); } catch {} }
   if (proc && !proc.killed) {
     try { proc.stdin.write('stop\n'); } catch {}
@@ -229,14 +333,14 @@ function download(url, dest) {
             f.on('error', fail);
             res.on('data', chunk => {
                 dl += chunk.length;
-                if (total && !HEADLESS) process.stdout.write(`\r   ${c.B}Downloading...${c.r} ${(dl / 1024 / 1024).toFixed(1)}MB / ${(total / 1024 / 1024).toFixed(1)}MB`);
+                if (total && process.stdout.isTTY) process.stdout.write(`\r   ${c.B}Downloading...${c.r} ${(dl / 1024 / 1024).toFixed(1)}MB / ${(total / 1024 / 1024).toFixed(1)}MB`);
             });
             res.pipe(f);
             f.on('finish', () => {
                 if (settled) return;
                 settled = true;
                 f.close(() => {
-                    if (!HEADLESS) process.stdout.write('\n');
+                    if (process.stdout.isTTY) process.stdout.write('\n');
                     if (total && dl !== total) { cleanupTmp(); reject(new Error(`truncated download (${dl}/${total} bytes)`)); return; }
                     try { renameSync(tmp, dest); } catch (e) { cleanupTmp(); reject(e); return; }
                     resolve();
@@ -254,17 +358,17 @@ async function ensurePaper() {
     if (PAPER_URL) {
         // User-specified URL or file path
         if (PAPER_URL.startsWith('http://') || PAPER_URL.startsWith('https://')) {
-            if (existsSync(PAPER_PATH) && statSync(PAPER_PATH).size > 1_000_000) { if (!HEADLESS) ok('Paper found in cache'); return; }
+            if (existsSync(PAPER_PATH) && statSync(PAPER_PATH).size > 1_000_000) { ok('Paper found in cache'); return; }
             mkdirSync(CACHE, { recursive: true });
-            if (!HEADLESS) info('Downloading Paper...');
-            try { await download(PAPER_URL, PAPER_PATH); if (!HEADLESS) ok('Paper downloaded'); }
+            info('Downloading Paper...');
+            try { await download(PAPER_URL, PAPER_PATH); ok('Paper downloaded'); }
             catch (e) { fail('Download failed: ' + e.message); console.log('  Manually: ' + PAPER_PATH); process.exit(1); }
         } else {
             if (!existsSync(PAPER_PATH)) { fail(`Paper JAR not found: ${PAPER_PATH}`); process.exit(1); }
-            if (!HEADLESS) ok('Paper found at specified path');
+            ok('Paper found at specified path');
         }
     } else {
-        if (existsSync(PAPER_PATH) && statSync(PAPER_PATH).size > 1_000_000) { if (!HEADLESS) ok('Paper found in cache'); return; }
+        if (existsSync(PAPER_PATH) && statSync(PAPER_PATH).size > 1_000_000) { ok('Paper found in cache'); return; }
         mkdirSync(CACHE, { recursive: true });
         info('Downloading Paper...');
         try {
@@ -283,7 +387,7 @@ async function ensurePaper() {
             const dl = latest.downloads?.['server:default'] || Object.values(latest.downloads || {})[0];
             if (!dl || !dl.url) throw new Error(`no downloadable artifact for Paper ${PAPER_VERSION} build ${latest.id}`);
             await download(dl.url, PAPER_PATH);
-            if (!HEADLESS) ok(`Paper downloaded (build ${latest.id})`);
+            ok(`Paper downloaded (build ${latest.id})`);
         } catch (e) {
             fail('Download failed: ' + e.message);
             console.log('  Manually download to: ' + PAPER_PATH);
@@ -295,7 +399,7 @@ async function ensurePaper() {
 
 function buildPlugin() {
     info('Building plugin...');
-    try { execSync('node .yeow/build.js', { cwd: ROOT, stdio: 'inherit', env: { ...process.env, YEOW_DEV: 'true' } }); ok('Plugin built'); }
+    try { execSync('node .yeow/build.js', { cwd: ROOT, stdio: 'inherit', env: { ...process.env, YEOW_DEV: 'true' }, windowsHide: true }); ok('Plugin built'); }
     catch (e) { fail('Build failed: ' + e.message); process.exit(1); }
 }
 
@@ -345,7 +449,7 @@ async function initServer() {
     if (EULA) {
         if (!existsSync(resolve(SERVER, 'server.properties'))) {
             info('Initializing...');
-            await new Promise(r => { const p = spawn(JAVA_BIN, [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-jar', jar, '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] }); setTimeout(() => { p.kill(); r(); }, 120000); p.on('exit', r); p.on('error', r); });
+            await new Promise(r => { const p = spawn(JAVA_BIN, [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-jar', jar, '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true }); setTimeout(() => { p.kill(); r(); }, 120000); p.on('exit', r); p.on('error', r); });
         }
         writeFileSync(eula, 'eula=true\n'); ok('EULA auto-accepted');
     } else {
@@ -381,7 +485,7 @@ function startHotReload() {
             building = true;
             info('Source changed, rebuilding...');
             try {
-                execSync('node .yeow/build.js', { cwd: ROOT, stdio: 'pipe', env: { ...process.env, YEOW_DEV: 'true' } });
+                execSync('node .yeow/build.js', { cwd: ROOT, stdio: 'pipe', env: { ...process.env, YEOW_DEV: 'true' }, windowsHide: true });
                 const compiled = resolve(ROOT, 'dist', '.dev', 'main.js');
                 if (existsSync(compiled)) {
                     const devAssets = resolve(ROOT, 'dist', '.dev', '.assets');
@@ -568,31 +672,42 @@ async function printFormattedReport(err) {
 }
 
 function startServer() {
-    // 注意：不设 -Dstdout.encoding=UTF-8——主路径 stdout 直接继承控制台（stdio: inherit），
-    // 强制 UTF-8 会在 GBK 控制台（中文 Windows）产生中文乱码；不设时 JVM 自动匹配控制台编码。
-    // headless 路径（管道 + readline 解码）才需要 UTF-8 强制。
-    const jvmArgs = [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-Dfile.encoding=UTF-8', '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
+    // 不设 -Dstdout.encoding=UTF-8：前台路径 stdout 直接继承控制台（stdio: inherit），
+    // 强制 UTF-8 会在 GBK 控制台产生中文乱码；不设时 JVM 自动匹配控制台编码。
+    const jvmArgs = [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-Dfile.encoding=UTF-8',
+        ...(DAEMON ? ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'] : []),
+        '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
     info(`\nStarting Paper ${PAPER_VERSION} server...`);
-    proc = spawn(JAVA_BIN, [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'] });
+    proc = spawn(JAVA_BIN, [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
+    if (DAEMON) {
+        const prev = readBackgroundState() || {};
+        writeBackgroundState({
+            ...prev,
+            nodePid: process.pid,
+            serverPid: proc.pid,
+            port: cfg.dev?.port || 17367,
+            logFile: DEV_LOG,
+            startedAt: prev.startedAt || new Date().toISOString(),
+            status: 'running',
+        });
+    }
     proc.on('exit', code => {
         warn(`Server exited (${code})`);
+        if (DAEMON) removeBackgroundState();
         if (wss) wss.close();
         // 非计划退出（崩溃）必须以非零码结束：一律 exit(0) 会让 `npm run dev` 在脚本/CI 里
         // 看起来是成功的，只能靠人读日志才能发现服务端早就挂了。
         process.exit(stopping ? 0 : (code ?? 1));
     });
     process.stdin.on('data', d => { if (proc && !proc.killed) try { proc.stdin.write(d); } catch {} });
-    if (STOP) { info(`Auto-stop in ${STOP}s`); setTimeout(() => { warn('Auto-stop'); cleanup(); }, STOP * 1000); }
 }
 
 async function main() {
     console.log(`\n${c.b}${c.B}  Yeow Dev Server${c.r}\n`);
     if (!existsSync(RUNTIME)) { fail(`Runtime JAR not found: ${RUNTIME}`); process.exit(1); }
 
-    // JDK 版本前置校验（yeow.config.json 的 java）：两条路径共用，早于任何下载/构建
+    // JDK 版本前置校验（yeow.config.json 的 java）：早于任何下载/构建
     checkJavaVersion();
-
-    if (HEADLESS) { await runHeadless(); return; }
 
     startWebSocket();
     await ensurePaper();
@@ -609,80 +724,12 @@ async function main() {
     startServer();
 }
 
-// ── AI 工作流（headless）─────────────────────────────────────────
-// 适合 AI 代理/CI：--eula 自动接受 → 下载 → 启动 → 检测加载完成 →
-// 等待 --wait 秒后命令自动结束（--keep 保留服务器子进程，日志见 --outfile）。
-async function runHeadless() {
-    if (!EULA) {
-        fail('AI 模式需要 --eula（自动接受 EULA）');
-        process.exit(1);
-    }
-    const log = OUTFILE ? createWriteStream(OUTFILE, { flags: 'a' }) : null;
-    const out = (line) => { if (log) log.write(line + '\n'); else console.log(line); };
-
-    // 流程级超时：覆盖下载/初始化/启动/加载全程（--timeout，默认 2m）
-    let done = false;
-    const finish = (code) => {
-        if (waitTimer) clearTimeout(waitTimer);
-        try { if (log) log.end(); } catch {}
-        process.exit(code);
-    };
-    const failTimer = setTimeout(() => {
-        if (done) return;
-        fail(`流程在 ${TIMEOUT}s 内未完成加载——请检查网络/依赖下载，或加大超时（--timeout=3m）`);
-        killProc();
-        finish(1);
-    }, TIMEOUT * 1000);
-
-    info('正在下载/准备服务端…');
-    await ensurePaper();
-    mkdirSync(SERVER, { recursive: true });
-    await initServer();
-    serverProps(cfg.dev?.port || 17367);
-    buildPlugin();
-    removeStaleDevJar();
-    removeStaleRuntimeJars();
-    copyToYeowDir(resolve(ROOT, 'dist', 'plugins', `${cfg.name}-${cfg.version}.yeow.zip`), 'Plugin (.yeow.zip → plugins/Yeow/)');
-    copyToPlugins(RUNTIME, 'Runtime');
-
-    // 编码：确保子进程 stdout 按 UTF-8 输出（Windows 下避免中文字符乱码）
-    const jvmArgs = [`-Xmx${DEV_MEMORY}`, `-Xms${DEV_MEMORY}`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8',
-        '-Dyeow.dev=true', '-Dyeow.ws.port=' + WS_PORT];
-    info(`正在启动 Paper ${PAPER_VERSION}...`);
-    proc = spawn(JAVA_BIN, [...jvmArgs, '-jar', resolve(SERVER, PAPER_JAR), '--nogui'], { cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'] });
-    info(`Server PID: ${proc.pid}`);
-
-    let started = false, waitTimer = null;
-
-    const onLine = (line) => {
-        out(line);
-        if (!started && line.includes('Starting org.bukkit.craftbukkit.Main')) {
-            started = true;
-            info('开始加载（Starting org.bukkit.craftbukkit.Main）');
-        }
-        if (!done && line.includes('Done (') && line.includes('For help')) {
-            done = true;
-            clearTimeout(failTimer);
-            info(`加载完成——等待 ${WAIT}s 后命令结束${KEEP ? '（--keep 保留服务器进程）' : '（关闭服务器进程）'}…`);
-            waitTimer = setTimeout(() => {
-                info(`等待结束。日志${OUTFILE ? '：' + OUTFILE : '输出于上方'}；PID=${proc.pid}${KEEP ? '（服务器仍在运行，按需 kill）' : ''}`);
-                if (!KEEP) killProc();
-                finish(0);
-            }, WAIT * 1000);
-        }
-    };
-    createInterface({ input: proc.stdout }).on('line', onLine);
-    if (proc.stderr) createInterface({ input: proc.stderr }).on('line', (l) => out('[err] ' + l));
-
-    proc.on('exit', (code) => {
-        if (!done) fail(`服务器提前退出（code ${code}）——见${OUTFILE ? '日志 ' + OUTFILE : '上方输出'}`);
-        // done 之后自行退出（例如控制台输入 stop）不是失败——此前一律 finish(1) 会误报
-        finish(done ? 0 : 1);
-    });
+async function boot() {
+    if (START_CMD) { await startBackground(); return; }
+    if (STOP_CMD) { await stopBackground(); return; }
+    if (LIST_CMD) { listBackground(); return; }
+    if (LOG_CMD) { showBackgroundLog(); return; }
+    await main();
 }
 
-function killProc() {
-    if (proc && !proc.killed) { try { proc.kill('SIGKILL'); } catch {} }
-}
-
-main().catch(e => { fail(e.message); process.exit(1); });
+boot().catch(e => { fail(e.message); process.exit(1); });

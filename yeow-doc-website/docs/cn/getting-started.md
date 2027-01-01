@@ -26,9 +26,12 @@ npm install
 
 ```bash
 npm run dev                    # 启动 Paper 服务器 + 热重载
+npm run dev -- --start -y      # 后台启动（--list / --log / --stop 管理）
 ```
 
 编辑 `src/` 或 `assets/` 下的文件自动触发热重载，无需重启服务器。
+
+> 前台模式的日志直接输出到终端，生命周期跟随终端；AI 代理可将前台命令作为后台任务启动。后台模式启动后立即返回，可通过 `npm run dev -- --list`、`--log`、`--stop` 管理。详见 [CLI 参考](cli.md#开发服务器)。
 
 开发模式下，运行时错误会自动定位到**源码位置**（source-map 反解）并附带完整异步调用链，直接在终端展示：
 
