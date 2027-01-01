@@ -9,7 +9,7 @@
         "test": "node .yeow/build.js && node --test tests/*.test.mjs"
     },
     "dependencies": {
-        "yeow-api": "^0.9.0"
+        "yeow-api": "^0.9.1"
     },
     "devDependencies": {
         "@yeow/test-client": "^0.1.0",

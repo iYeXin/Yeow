@@ -30,7 +30,7 @@ npm run dev        # Paper test server + hot reload
 npm run build      # dist/<name>.yeow.zip + standard JAR
 ```
 
-Install the runtime on the server: put **`yeow-runtime-0.9.0.jar`** (or `yeow-runtime-folia-0.9.0.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
+Install the runtime on the server: put **`yeow-runtime-0.9.1.jar`** (or `yeow-runtime-folia-0.9.1.jar` on Folia) into `plugins/`. Drop your plugin's `.yeow.zip` into `plugins/Yeow/` (auto-scanned at startup) or load it live with `/yeow load`.
 
 ![Create Project](https://cdn.jsdelivr.net/npm/yeow-docs@0.1.1/assets/create-yeow-1.png)
 

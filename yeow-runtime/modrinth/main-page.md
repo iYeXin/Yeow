@@ -33,7 +33,7 @@ npm run build      # -> dist/<name>-<version>.jar + .yeow.zip
 
 On the server:
 
-1. Put **`yeow-runtime-0.9.0.jar`** into `plugins/` (use the **Folia** build on Folia servers).
+1. Put **`yeow-runtime-0.9.1.jar`** into `plugins/` (use the **Folia** build on Folia servers).
 2. Drop plugin packages (`.yeow.zip`) into `plugins/Yeow/` — they are scanned automatically — or load one live with `/yeow load <path|url>`.
 3. Manage plugins with `/yeow install`, `/yeow update`, `/yeow unload`, `/yeow reload`; inspect performance with `/yeow profile`.
 

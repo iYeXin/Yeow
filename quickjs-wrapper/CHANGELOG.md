@@ -1,5 +1,12 @@
 # Change Log
 
+## 0.9.1 *(2027-01-01)*
+
+### Changes
+- **Version aligned with `yeow-runtime` 0.9.1.** The bridge source is **unchanged** in this line - no API
+  or behaviour change. The artifact is rebuilt from the same tree purely so that the bridge, the runtime,
+  the template and the plugin API carry one version number.
+
 ## 0.9.0 *(2026-10-23)*
 
 ### Changes

@@ -4,7 +4,7 @@ Yeow 开发者套件的**无头虚拟客户端**：通过真实 Minecraft 协议
 
 它不依赖 Yeow 运行时，也不要求目标服务器装任何测试插件；可以直接单独使用。Yeow 插件测试的服务器夹具、运行时测试桥与 `create-yeow` 集成在后续阶段（见 [PLAN.md](./PLAN.md)）。
 
-> 当前为 `0.1.1` 版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
+> 当前为 `0.1.2` 版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
 
 ## 安装与要求
 
@@ -115,7 +115,7 @@ import { launchYeowServer } from '@yeow/test-client';
 const server = await launchYeowServer({
   mcVersion: '26.3',
   dir: '.yeow/test-server',
-  runtimeJar: '.yeow/assets/yeow-runtime-0.9.0.jar',
+  runtimeJar: '.yeow/assets/yeow-runtime-0.9.1.jar',
   pluginPackages: ['./dist/my-plugin.yeow.zip'],
   port: 25565,
   javaHome: 'C:\\Program Files\\Java\\jdk-25.0.3',
@@ -174,7 +174,7 @@ $env:YEOW_TEST_SMOKE_SERVER='127.0.0.1:25570'; npm test
 # 可选服务器夹具冒烟：
 $env:YEOW_TEST_SERVER_JAR='.../paper-26.3-278.jar'; $env:YEOW_TEST_JAVA_HOME='C:/Program Files/Java/jdk-25.0.3'; npm test
 # 可选 Yeow 测试桥冒烟（再加上运行时 jar）：
-$env:YEOW_TEST_RUNTIME_JAR='.../yeow-runtime-0.9.0.jar'; npm test
+$env:YEOW_TEST_RUNTIME_JAR='.../yeow-runtime-0.9.1.jar'; npm test
 ```
 
 当前已用 Paper 26.3、1.21.4、1.19.4 做过连接与基础行为冒烟；服务器夹具 + 运行时测试桥已用 Paper 26.3 + minimal 插件验证（状态、控制台、插件 reload/unload、日志）。

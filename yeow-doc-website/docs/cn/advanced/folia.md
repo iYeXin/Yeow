@@ -411,7 +411,7 @@ A：不能。回收只处理"已投递、且目标就是当前线程"的任务�
 
 **与 Paper 完全一致**：
 
-1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.9.0.jar`）放入服务器 `plugins/`
+1. 将 Folia 运行时 jar（`yeow-runtime-folia-0.9.1.jar`）放入服务器 `plugins/`
 2. 插件包（`.yeow.zip` 或模板 JAR）放入 `plugins/Yeow/`（自动扫描）或 `/yeow load <path>` 动态加载
 3. 插件数据、`/yeow` 管理命令、热重载等行为与 Paper 相同
 4. **服务器必须运行 JDK 17+**（运行时、模板与桥均为 Java 17 目标编译）

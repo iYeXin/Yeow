@@ -1,6 +1,6 @@
 {
   "name": "@yeow/test-client",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Headless Minecraft protocol test client for Yeow: virtual players, CLI, HTTP API and typed SDK",
   "type": "module",
   "main": "./src/index.js",

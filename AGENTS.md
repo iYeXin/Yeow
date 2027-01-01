@@ -6,7 +6,7 @@
 
 ## 1. 组件与构建依赖链
 
-构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.9.0；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
+构建/发布必须按依赖顺序进行（`<v>` 为版本号，当前 0.9.1；桥版本由 `quickjs-wrapper/CHANGELOG.md` 决定）：
 
 ```
 quickjs-wrapper/            node build.mjs jar

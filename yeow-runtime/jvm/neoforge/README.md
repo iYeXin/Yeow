@@ -3,7 +3,7 @@
 > **状态：开发预览（dev preview），不发布。** 服务端功能，当前覆盖 Minecraft **26.1 / 26.2 / 26.3**
 > （NeoForge `26.1.2.122` / `26.2.0.93` / `26.3.0.97`）。目标是把「同一份 `yeow-runtime-core`
 > + 同一份 `yeow-api` 插件，换平台/换 MC 版本也能跑」这条链路跑通，并把**还没对齐规范的部分**逐条
-> 标出来（见下方「状态」与 `COVERAGE.md`）。版本号与运行时一致（`0.9.0`）。
+> 标出来（见下方「状态」与 `COVERAGE.md`）。版本号与运行时一致（`0.9.1`）。
 
 ## 状态（开发预览）
 
@@ -121,7 +121,7 @@ cd yeow-runtime/jvm && mvn -q -DskipTests install && cd -
 
 # 2) 构建指定 MC 行（首次会下载对应 MC/NeoForge 产物，约 1-2 分钟；之后增量 ~5s）
 cd yeow-runtime/jvm/neoforge
-gradle :versions:26.1:build      # → versions/26.1/build/libs/yeow-neoforge-26.1-0.9.0.jar
+gradle :versions:26.1:build      # → versions/26.1/build/libs/yeow-neoforge-26.1-0.9.1.jar
 gradle :versions:26.2:build
 gradle :versions:26.3:build
 node build.mjs                   # 或：一次构建全部并列出产物
@@ -239,7 +239,7 @@ pwsh -File test-plugin/pack.ps1 -Mc 26.1                      # 冒烟插件 →
   `world.getBiome|getChunkAt|dropItem`、
   无上游事件的 4 项（`projectileLaunch`/`blockExplode` 等）、`inventoryClick` 仅自定义 Inventory，以及
   `player.setPlayerListName` / `player.performCommand`（待查）/ `client-sneak`（待查）。
-- 产物：`yeow-neoforge-<mc>-0.9.0.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
+- 产物：`yeow-neoforge-<mc>-0.9.1.jar`；校验无 `net/minecraft`、`net/neoforged` 类泄漏，
   含 core/common 类（26.3：common 25 + 版本层 7）、QuickJS 原生库、`META-INF/neoforge.mods.toml`
   （版本范围锁到各自 MC 行，如 26.3 → `[26.3,26.4)`）。
 - 26.1 额外验证：`playerJoin`/`playerQuit` 端到端投递（假客户端补 configuration 阶段 `pong` 后）；

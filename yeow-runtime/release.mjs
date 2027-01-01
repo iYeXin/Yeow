@@ -32,7 +32,7 @@ const API_BASE = 'https://hangar.papermc.io/api/v1';
 const MODRINTH_API_BASE = 'https://api.modrinth.com/v2';
 // 版本 Pin 只有内部端点（Hangar 前端同款）；公开 API 未提供替代。
 const API_INTERNAL = 'https://hangar.papermc.io/api/internal';
-const USER_AGENT = 'yeow-release/0.9.0 (+https://github.com/iyexin/yeow)';
+const USER_AGENT = 'yeow-release/0.9.1 (+https://github.com/iyexin/yeow)';
 
 // 平台版本兜底（沿用项目既有做法：列出具体小版本；可用 --platform-versions 覆盖）
 const FALLBACK_PLATFORM_VERSIONS = [
@@ -40,7 +40,7 @@ const FALLBACK_PLATFORM_VERSIONS = [
   '1.19', '1.19.1', '1.19.2', '1.19.3', '1.19.4',
   '1.20', '1.20.1', '1.20.2', '1.20.3', '1.20.4', '1.20.5', '1.20.6',
   '1.21', '1.21.1', '1.21.4', '1.21.8',
-  '26.1', '26.1.2',
+  '26.1', '26.1.2', '26.2', '26.3',
 ];
 
 // ── 参数 ────────────────────────────────────────────────────────────
@@ -272,7 +272,12 @@ function platformVersionsFrom(versions, latest) {
     return explicit.split(',').map((s) => s.trim()).filter(Boolean);
   }
   const inherited = latest?.platformDependencies?.PAPER;
-  if (Array.isArray(inherited) && inherited.length) return inherited;
+  if (Array.isArray(inherited) && inherited.length) {
+    // 新版本可能只声明在兜底列表里（例如最新线上版本尚未包含 26.3）；合并而不是丢弃。
+    const merged = [...inherited];
+    for (const v of FALLBACK_PLATFORM_VERSIONS) if (!merged.includes(v)) merged.push(v);
+    return merged;
+  }
   return FALLBACK_PLATFORM_VERSIONS;
 }
 

@@ -1,7 +1,7 @@
 // 根工程：只做公共配置；各版本子工程自带 neo_version / JDK 工具链 / mods.toml。
 allprojects {
     group = 'wiki.yexin'
-    version = findProperty('mod_version') ?: '0.9.0'
+    version = findProperty('mod_version') ?: '0.9.1'
 
     repositories {
         mavenLocal()   // yeow-runtime-core / yeow-quickjs（mvn install 的产物）

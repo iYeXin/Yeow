@@ -1,6 +1,6 @@
 # practical-tools · Yeow 实用工具插件
 
-面向 **Yeow 运行时 0.9.0** 的示例/实用插件，只依赖 `yeow-api`（**直接指向仓库源码**），
+面向 **Yeow 运行时 0.9.1** 的示例/实用插件，只依赖 `yeow-api`（**直接指向仓库源码**），
 不碰平台特有 API，因此 Paper / Folia / NeoForge 上都应能运行。
 
 ## 功能
