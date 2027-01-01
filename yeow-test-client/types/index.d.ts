@@ -33,6 +33,9 @@ export interface RawCapabilities {
   protocol: number;
   chatKind: string;
   chatSignature: 'none' | 'required';
+  commandAck: 'lastSeen' | 'none';
+  sneakVia: 'entity_action' | 'player_input' | 'none';
+  playerInputShiftFlag: string | null;
   positionField: 'onGround' | 'flags';
   useItemSequence: boolean;
   useItemRotation: boolean;

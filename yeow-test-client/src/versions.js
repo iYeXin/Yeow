@@ -29,21 +29,6 @@ const ALIASES = {
 /** 已知的服务端行为限制（不依赖版本正则；仅在构建 Profile 时声明）。 */
 function declaredLimitations(def, raw) {
   const out = {};
-  // 1.19–1.20.4 的 chat_command 需要已签名会话；离线假客户端没有 profile key。
-  if (raw.chatSignature === 'required') {
-    out.command = {
-      level: 'none',
-      reason: 'chat_command requires a signed chat session on this protocol (offline client has no profile key)',
-    };
-  }
-  // 现有 e2e 在 1.21.8 / 26.1.2 / 26.3 上未观察到 PlayerToggleSneakEvent。
-  // 客户端仍会发送 player_input；在行为层修复前如实标记为 approx。
-  if (cmpVersion(def.mc, '1.21.8') >= 0) {
-    out.sneak = {
-      level: 'approx',
-      reason: 'player_input path does not reliably trigger PlayerToggleSneakEvent on this version yet',
-    };
-  }
   if (!supportsPacket(def.clientVersion, 'window_click')) out.drop = { level: 'none', reason: 'window_click unavailable' };
   if (!supportsPacket(def.clientVersion, 'tick_end')) {
     // tick_end 不是行为能力，这里仅作为调试信息保留在 raw 中。

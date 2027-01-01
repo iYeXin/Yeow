@@ -53,7 +53,7 @@ export function clientLibraryFor(mcVersion) {
 }
 
 /** caps 结构版本；字段增删时递增。 */
-export const CAPS_SCHEMA = 1;
+export const CAPS_SCHEMA = 2;
 
 /** 默认客户端版本（无显式指定时的基准）。 */
 export const DEFAULT_VERSION = '1.21.4';
@@ -172,8 +172,8 @@ export const PACKETS = Object.freeze({
  * 载荷构造器（默认版本 1.21.4 基准）。字段改名/增删由 payloadsFor 按协议数据派生。
  */
 export const payloads = {
-  position: (x, y, z, flags = 1) => ({ x, y, z, flags }),
-  look: (yaw, pitch, flags = 1) => ({ yaw, pitch, flags }),
+  position: (x, y, z, onGround = true) => ({ x, y, z, flags: { onGround: !!onGround } }),
+  look: (yaw, pitch, onGround = true) => ({ yaw, pitch, flags: { onGround: !!onGround } }),
   teleportConfirm: (teleportId) => ({ teleportId }),
   tabComplete: (transactionId, text) => ({ transactionId, text }),
   windowClick: () => {
@@ -184,7 +184,7 @@ export const payloads = {
   useItem: (hand, sequence) => ({ hand, sequence, rotation: { x: 0, y: 0 } }),
   clientCommand: (actionId) => ({ actionId }),
   entityAction: (entityId, actionId, jumpBoost = 0) => ({ entityId, actionId, jumpBoost }),
-  playerInput: (on) => ({ inputs: on ? 0x20 : 0 }),
+  playerInput: (on) => ({ inputs: { shift: !!on } }),
   heldItem: (slotId) => ({ slotId }),
 };
 
@@ -235,6 +235,24 @@ export function emptyItemFor(mcVersion) {
   return chosen;
 }
 
+/** 取某个 serverbound 包字段的协议类型定义（供能力推导；包/字段缺失返回 null）。 */
+function toServerFieldType(mcVersion, packetName, fieldName) {
+  const data = protocolDataFor(mcVersion)?.play?.toServer?.types;
+  const sw = data ? findPacketSwitch(data.packet) : null;
+  const typeName = sw?.fields?.[packetName];
+  if (!typeName || !data?.[typeName]) return null;
+  let def = data[typeName];
+  if (Array.isArray(def) && Array.isArray(def[1])) def = def[1];
+  if (!Array.isArray(def)) return null;
+  return def.find((f) => f && f.name === fieldName)?.type ?? null;
+}
+
+function entityActionActionType(mcVersion, packetName) {
+  const type = toServerFieldType(mcVersion, packetName, 'actionId');
+  if (type === 'varint') return 'varint';
+  return type ? 'mapped' : null;
+}
+
 export function fieldTypeOf(mcVersion, packetName, field) {
   try {
     const json = JSON.stringify(protocolDataFor(mcVersion)?.play?.toServer?.types?.[packetName] ?? {});
@@ -254,12 +272,20 @@ export function capabilitiesFor(clientVersion) {
   const has = (name) => supportsPacket(clientVersion, name);
   const chatKind = cmdF.includes('message') ? 'chat' : 'chat_command';
   const chatSignature = (cmdF.includes('timestamp') || cmdF.includes('salt')) ? 'required' : 'none';
+  const commandAck = cmdF.includes('messageCount') ? 'lastSeen' : 'none';
+  const entityActionAction = entityActionActionType(clientVersion, pk.entityAction);
+  const sneakVia = entityActionAction === 'varint'
+    ? 'entity_action'
+    : (has(pk.playerInput) ? 'player_input' : 'none');
   return {
     schema: CAPS_SCHEMA,
     clientVersion,
     protocol: protocolNumber(clientVersion),
     chatKind,
     chatSignature,
+    commandAck,
+    sneakVia,
+    playerInputShiftFlag: has(pk.playerInput) ? 'shift' : null,
     positionField: posF.includes('onGround') ? 'onGround' : 'flags',
     useItemSequence: useF.includes('sequence'),
     useItemRotation: useF.includes('rotation'),
@@ -309,21 +335,19 @@ function chatPayload(mcVersion, packet, text, isCommand) {
   if (fields.includes('command')) p.command = String(text).replace(/^\//, '');
   if (fields.includes('timestamp')) p.timestamp = Date.now();
   if (fields.includes('salt')) p.salt = Math.floor(Math.random() * 0x7fffffff);
-  if (fields.includes('messageCount')) p.messageCount = ++chatMessageCount;
+  if (fields.includes('messageCount')) p.messageCount = 0;
   if (fields.includes('argumentSignatures')) p.argumentSignatures = [];
   if (fields.includes('offset')) p.offset = 0;
   if (fields.includes('acknowledged')) p.acknowledged = Buffer.alloc(3, 0);
   return p;
 }
 
-let chatMessageCount = 0;
-
 export function payloadsFor(mcVersion) {
   const pk = packetsFor(mcVersion);
   const caps = capabilitiesFor(mcVersion);
   const piF = packetFields(mcVersion, pk.playerInput);
 
-  const movementFlags = (onGround) => (caps.positionField === 'onGround' ? { onGround } : { flags: onGround ? 1 : 0 });
+  const movementFlags = (onGround) => (caps.positionField === 'onGround' ? { onGround } : { flags: { onGround: !!onGround } });
 
   return {
     ...payloads,
@@ -346,7 +370,7 @@ export function payloadsFor(mcVersion) {
     useItem: caps.useItemRotation
       ? (hand, sequence) => ({ hand, sequence: sequence ?? 0, rotation: { x: 0, y: 0 } })
       : (hand, sequence) => (caps.useItemSequence ? { hand, sequence: sequence ?? 0 } : { hand }),
-    playerInput: piF.length ? (on) => ({ [piF[0]]: on ? 0x20 : 0 }) : (on) => ({ inputs: on ? 0x20 : 0 }),
+    playerInput: (on) => ({ [piF[0] ?? 'inputs']: { shift: !!on } }),
     chatMessage: (text) => chatPayload(mcVersion, pk.chatMessage, text, false),
     command: (cmd) => chatPayload(mcVersion, pk.chatCommand, cmd, true),
   };

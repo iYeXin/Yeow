@@ -4,7 +4,7 @@ Yeow 开发者套件的**无头虚拟客户端**：通过真实 Minecraft 协议
 
 它不依赖 Yeow 运行时，也不要求目标服务器装任何测试插件；可以直接单独使用。Yeow 插件测试的服务器夹具、运行时测试桥与 `create-yeow` 集成在后续阶段（见 [PLAN.md](./PLAN.md)）。
 
-> 当前为 `0.1.2` 版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
+> 当前为 `0.1.3` 版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
 
 ## 安装与要求
 
@@ -168,8 +168,8 @@ await server.stop();
 
 能力由协议数据派生，并暴露为 `full | approx | none`：
 
-- **1.19–1.20.4** 的离线假客户端没有签名会话，`command` 声明为 `none`（原因为 signed chat session 缺失）；后续可通过在线认证/签名会话补齐。
-- **1.21.8 / 26.1.2 / 26.3** 的 `sneak` 目前声明为 `approx`：客户端会发送 `player_input`，但现有 e2e 尚未稳定观察到 `PlayerToggleSneakEvent`，需要继续调查服务端判定条件。
+- 1.19.4 / 1.20.4 的离线命令通过 `chat_command` 的 last-seen ack 字段发送；无签名会话时可执行命令。
+- 潜行按协议版本选择 `entity_action`（1.21.4 及更早）或 `player_input`（1.21.8+）；两者使用对应版本的 bitflags 结构。
 - **26.3** 的 `teleport_confirm` 带解析后的坐标/朝向；移动类包后会自动发送 `tick_end`（否则 Paper 26.3 会以 `invalid_player_movement` 踢人）。
 - **26.2+ 协议数据**当前依赖 `@wp2508` fork；`src/protocol.js` 中有一个范围很窄的 Node 模块解析 shim，把 fork 内部对 `minecraft-data` 的请求重定向到 fork 自己的数据。这是临时方案，后续计划把现代 driver 收敛为自有/内置实现（见 PLAN.md）。
 

@@ -155,6 +155,5 @@ const event = await bridge.waitForEvent('emit', { name: 'state-changed' });
 ## 版本与限制
 
 - 已声明的服务端版本包括 1.18.2、1.19.4、1.20.4、1.21.1、1.21.4、1.21.8、26.1.2 与 26.3；实际能力可通过 `GET /v1/versions` 或 `client.capabilities` 查询。
-- 1.19–1.20.4 的离线客户端没有签名会话，命令行为声明为不可用。
-- 1.21.8、26.1.2 与 26.3 的潜行状态目前为近似实现。
+- 离线模式支持命令与潜行：1.19.4 / 1.20.4 的 `chat_command` 使用 last-seen ack 字段；潜行按版本使用 `entity_action` 或 `player_input` 的 bitflags。
 - 服务器夹具目前支持 Paper 与 Folia；NeoForge 可通过虚拟客户端连接已启动的服务器。

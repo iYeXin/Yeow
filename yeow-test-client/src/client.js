@@ -1171,9 +1171,9 @@ export class VirtualClient extends EventEmitter {
     this._require('sneak');
     this._ensureJoined();
     const raw = this.profile.rawCapabilities;
-    // 1.21.2+ 服务端从 player_input 推导潜行；旧版本用 entity_action 的 press/release shift。
-    // entity_action 在 26.x 的 actionId 已改为枚举且不再包含潜行，不能对现代版本发送数字 action。
-    if (raw.hasPlayerInput) {
+    // 1.21.8+ 的潜行事件由 player_input 触发；旧版本（entity_action.actionId 为数字）走 press/release shift。
+    const via = raw.sneakVia ?? (raw.hasPlayerInput ? 'player_input' : 'entity_action');
+    if (via === 'player_input') {
       this._write(this.protocol.packets.playerInput, payloadsFor(this.clientVersion).playerInput(!!on));
       this._endTick();
     } else {

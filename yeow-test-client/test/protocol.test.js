@@ -17,14 +17,22 @@ test('version profiles cover the declared Yeow matrix', () => {
 });
 
 test('capabilities expose honest support levels', () => {
-  const v194 = resolveProfile('1.19.4');
-  assert.equal(v194.capabilities.command.level, 'none');
-  assert.match(v194.capabilities.command.reason, /signed chat/);
+  for (const version of ['1.19.4', '1.20.4']) {
+    const profile = resolveProfile(version);
+    assert.equal(profile.capabilities.command.level, 'full');
+    assert.equal(profile.rawCapabilities.commandAck, 'lastSeen');
+  }
   const v1214 = resolveProfile('1.21.4');
   assert.equal(v1214.capabilities.command.level, 'full');
+  assert.equal(v1214.rawCapabilities.commandAck, 'none');
+  assert.equal(v1214.rawCapabilities.sneakVia, 'entity_action');
+  for (const version of ['1.21.8', '26.1.2', '26.3']) {
+    const profile = resolveProfile(version);
+    assert.equal(profile.capabilities.sneak.level, 'full');
+    assert.equal(profile.rawCapabilities.sneakVia, 'player_input');
+  }
   const v263 = resolveProfile('26.3');
   assert.equal(v263.capabilities.command.level, 'full');
-  assert.equal(v263.capabilities.sneak.level, 'approx');
 });
 
 test('protocol payloads derive version-specific shapes', () => {
@@ -40,8 +48,16 @@ test('protocol payloads derive version-specific shapes', () => {
   assert.equal(protocol.packetFields('1.18.2', 'position').includes('onGround'), true);
   assert.equal(protocol.packetFields('26.3', 'player_input').length > 0, true);
   assert.equal(protocol.tickEndSupported('26.3'), true);
-  assert.deepEqual(protocol.payloadsFor('26.3').look(10, 20), { yaw: 10, pitch: 20, flags: 1 });
+  assert.deepEqual(protocol.payloadsFor('26.3').look(10, 20), { yaw: 10, pitch: 20, flags: { onGround: true } });
   assert.deepEqual(protocol.payloadsFor('1.18.2').look(10, 20), { yaw: 10, pitch: 20, onGround: true });
+  assert.deepEqual(protocol.payloadsFor('1.21.8').playerInput(true), { inputs: { shift: true } });
+  assert.deepEqual(protocol.payloadsFor('26.3').playerInput(false), { inputs: { shift: false } });
+  const command = protocol.payloadsFor('1.20.4').command('/list');
+  assert.equal(command.command, 'list');
+  assert.equal(command.messageCount, 0);
+  assert.deepEqual([...command.acknowledged], [0, 0, 0]);
+  assert.deepEqual(command.argumentSignatures, []);
+  assert.deepEqual(protocol.payloadsFor('1.19.4').command('/list').messageCount, 0);
 });
 
 test('server address parsing supports ports and IPv6', () => {
