@@ -98,7 +98,7 @@ Plugins can inspect the current runtime with `getEnv().spec.level` and `supports
 
 ## Requirements
 
-- **Minecraft:** Paper **1.18 – 26.2**, or Folia (use the Folia runtime build).
+- **Minecraft:** Paper **1.18 – 26.3**, or Folia (use the Folia runtime build).
 - **Java:** 17+ (use the Java version required by your server; 26.x servers run on Java 25).
 - **Node.js** 22+ is only needed on the developer machine, not on the server.
 

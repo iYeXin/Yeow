@@ -4,6 +4,14 @@
 
 ---
 
+## 2027-01-01
+
+### Paper 26.3 适配（运行时 + 测试矩阵）
+
+- **运行时文本兼容（Adventure 5）**：Paper/Folia 的 `parseMessage` 不再调用 `TranslatableComponent.args(...)`（Adventure 4.20 已改名、Adventure 5 已移除），改用 builder 的 `arguments(...)`；builder 的 `build()` 在 Adventure 4/5 的返回类型描述符不同，统一改用 `ComponentLike.asComponent()`（两种 Adventure 都存在且描述符稳定）。同时兼容 Paper 1.21.4（Adventure 4.20）与 Paper 26.3（Adventure 5.2）。已用 Paper API `26.3.build.278-stable` 编译通过并跑通单元测试；默认 1.21.4 API 构建/单测亦通过。
+- **测试矩阵新增 Paper 26.3**：`tests/e2e/versions.mjs` 增加 `26.3`（protocol 777，JDK 25，Paper build 278）；上游 `minecraft-protocol@1.68.0` / `minecraft-data` 尚无 26.2+ 协议数据，`tests/lib/protocol.mjs` 按版本选择：上游优先，缺失时回退到精确固定的 `@wp2508/minecraft-protocol@1.69.10` + `@wp2508/minecraft-data@3.111.9`（`tests/package.json` 的 `overrides` 把 fork 的 `minecraft-data` 隔离到 fork 内部，旧版本仍用上游数据）。新增 26.3 代号支持的假客户端适配：`teleport_confirm` 发送解析后的 x/y/z/yaw/pitch、每次带位置包后发送 `tick_end`（否则 26.3 以 `multiplayer.disconnect.invalid_player_movement` 踢人）、Paper 适配器强制 `white-list=false`（26.3 新服默认 true）；`protocol-selftest` 增加 26.3 用例。
+- **验证**：Paper 26.3 full **162 passed / 1 failed**（仅既有 `client-sneak-event`；不跑 block-bench 的矩阵口径；直接 full 含 block-bench 为 163/1）；回归矩阵 `1.21.4 paper/folia` 全绿、`26.1.2 paper` 162/1（同样的 sneak 既有失败）；`npm ci` + `protocol-selftest` 通过。**26.2 暂未列入矩阵**（同一 fork 可后续加入）；NeoForge e2e 仍以 26.1.2 为验证版本。
+- Modrinth 项目页要求更新为 Paper 1.18–26.3 并已同步；README/test docs 与 AGENTS 记录 26.3 的测试/协议约束。
 ## 2026-12-31
 
 ### Modrinth 发布接入 + 关联包仓库整合

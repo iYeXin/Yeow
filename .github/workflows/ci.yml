@@ -20,7 +20,8 @@ concurrency:
 
 env:
   JAVA_VERSION: '21'
-  NODE_VERSION: '20'
+  # 26.3 的测试协议库（@wp2508 fork）要求 Node >= 22；CI 统一用 Node 24
+  NODE_VERSION: '24'
   # 与 CONTRIBUTING.md 的环境要求一致（本仓库用 Zig 0.16 交叉编译六平台原生库）
   ZIG_VERSION: '0.16.0'
 
@@ -169,6 +170,15 @@ jobs:
       - name: core tier (Core conformance, Folia)
         run: node tests/run.mjs core --platform=folia --mc-version=1.21.4 --report=tests/e2e/.work/ci-core-folia.md
 
+      # Paper 26.3 需要 JDK 25（协议库 fork 已在 tests/npm install 阶段安装）
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: core tier (Core conformance, Paper 26.3)
+        run: node tests/run.mjs core --mc-version=26.3 --java-home="$JAVA_HOME" --report=tests/e2e/.work/ci-core-263.md
+
       - name: Upload the e2e report
         if: always()
         uses: actions/upload-artifact@v4
@@ -178,4 +188,5 @@ jobs:
             tests/e2e/.work/ci-paper.md
             tests/e2e/.work/ci-core.md
             tests/e2e/.work/ci-core-folia.md
+            tests/e2e/.work/ci-core-263.md
           if-no-files-found: ignore

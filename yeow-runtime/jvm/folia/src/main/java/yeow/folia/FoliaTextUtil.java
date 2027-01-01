@@ -30,10 +30,12 @@ public class FoliaTextUtil {
                 if (o.has("args")) {
                     var args = new ArrayList<Component>();
                     for (var a : o.getAsJsonArray("args")) args.add(parse(a));
-                    b.args(args);
+                    // Adventure 5 removed args(...); arguments(...) exists in both.
+                    b.arguments(args);
                 }
                 if (o.has("text")) b.fallback(o.get("text").getAsString());
-                return b.build();
+                // Builder.build() descriptor changed in Adventure 5; asComponent() is stable.
+                return b.asComponent();
             }
             return o.has("text") ? parse(o.get("text")) : Component.empty();
         }

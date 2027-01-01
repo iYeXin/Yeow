@@ -8,12 +8,10 @@
 //
 // 约定：版本差异不在这里做特判来"放过"失败；这里只声明"跑什么、用什么 JDK"，
 // 真实兼容性问题由测试如实暴露（见 AGENTS.md 的迭代同步要求）。
-import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-
-const require = createRequire(import.meta.url);
+import { protocolDataFor, protocolNumber } from '../lib/protocol.mjs';
 
 export const MATRIX = [
   { mc: '1.18.2', java: 21, platforms: ['paper'], note: '运行时为 Java 17 目标编译（class 61）：JDK 17/21 均可运行；矩阵统一用 JDK 21；客户端命令走 chat（无 chat_command）' },
@@ -23,6 +21,7 @@ export const MATRIX = [
   { mc: '1.21.4', java: 21, platforms: ['paper', 'folia'] },
   { mc: '1.21.8', java: 21, platforms: ['paper', 'folia'] },
   { mc: '26.1.2', clientVersion: '26.1', java: 25, platforms: ['paper'], note: '新版版本号命名：服务端需用 26.1.2（Fill 上 26.1 为 404），且**需要 JDK 25**（实测 jdk-25.0.3）；客户端协议数据同 26.1（proto 775）' },
+  { mc: '26.3', clientVersion: '26.3', java: 25, platforms: ['paper'], note: 'protocol 777（Paper 26.3 build 278，需 JDK 25）；上游 minecraft-protocol 尚无 26.3 协议数据，假客户端经 @wp2508 fork 选择；Paper 26.3 新服默认 white-list=true（适配器强制 false）' },
 ];
 
 /** 默认版本（未显式指定 --mc-version / --mc-versions 时）。 */
@@ -43,22 +42,14 @@ export function javaFor(mc) {
   return versionInfo(mc)?.java ?? 21;
 }
 
-/** 假客户端协议数据是否可用（由 minecraft-data 决定；不可用即**如实报告**，不伪造通过）。 */
+/** 假客户端协议数据是否可用（上游优先，缺失时由 @wp2508 fork 提供；不可用即**如实报告**，不伪造通过）。 */
 export function clientDataAvailable(mc) {
-  try {
-    return !!require('minecraft-data')(mc);
-  } catch {
-    return false;
-  }
+  return !!protocolDataFor(mc);
 }
 
 /** 协议号（客户端数据可用时）。 */
 export function protocolOf(mc) {
-  try {
-    return require('minecraft-data')(mc)?.version?.version ?? null;
-  } catch {
-    return null;
-  }
+  return protocolNumber(mc);
 }
 
 /**

@@ -49,7 +49,7 @@ public class TextUtil {
         if (e.isJsonObject()) {
             var o = e.getAsJsonObject();
             if (o.has("key") && !o.get("key").isJsonNull() && !o.get("key").getAsString().isEmpty()) {
-                var comp = Component.translatable(o.get("key").getAsString());
+                var b = Component.translatable().key(o.get("key").getAsString());
                 if (o.has("args") && o.get("args").isJsonArray() && o.getAsJsonArray("args").size() > 0) {
                     var args = new ArrayList<Component>();
                     for (var a : o.getAsJsonArray("args")) {
@@ -58,9 +58,13 @@ public class TextUtil {
                         else
                             args.add(Component.text(a.toString()));
                     }
-                    comp = comp.args(args);
+                    // Adventure 4.20+ renamed args(...) to arguments(...); Paper 26.2+ ships
+                    // Adventure 5 where the old overload was removed. `arguments` exists in both.
+                    b.arguments(args);
                 }
-                return comp;
+                // Builder.build() changed its descriptor between Adventure 4 (BuildableComponent)
+                // and 5 (Component); ComponentLike.asComponent() has a stable descriptor in both.
+                return b.asComponent();
             }
             if (o.has("text") && !o.get("text").isJsonNull())
                 return parse(o.get("text").getAsString());

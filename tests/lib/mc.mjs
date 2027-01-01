@@ -6,11 +6,10 @@
 import { createRequire } from 'node:module';
 import {
   PACKETS, payloads, payloadsFor, assertPacketsSupported,
-  protocolSupports, capabilitiesFor, resolveProtocol, itemIdFor, fieldTypeOf,
+  protocolSupports, capabilitiesFor, resolveProtocol, clientLibraryFor, itemIdFor, fieldTypeOf, supportsPacket,
 } from './protocol.mjs';
 
 const require = createRequire(import.meta.url);
-const mc = require('minecraft-protocol');
 
 // 兼容旧调用点：包名/载荷表来自 protocol.mjs（默认版本基准）。
 export { PACKETS, payloads };
@@ -51,11 +50,13 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   const P = assertPacketsSupported(version);
   const PL = payloadsFor(version);
   const caps = capabilitiesFor(version);
+  const canTickEnd = supportsPacket(version, P.tickEnd);
   if (!protocolSupports(version)) {
-    throw new Error(`minecraft-protocol ${mc.version ?? ''} does not support ${version}`);
+    throw new Error(`minecraft-protocol does not support ${version}`);
   }
+  const lib = clientLibraryFor(version);
   const state = { joined: false, error: null, ended: false, window: null, server: null, teleports: 0, clicks: 0, chats: 0, moves: 0, tabs: 0 };
-  const client = mc.createClient({
+  const client = lib.mc.createClient({
     host,
     port,
     username,
@@ -161,7 +162,13 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
   client.on('position', (p) => {
     if (p && typeof p.x === 'number') state.server = { x: p.x, y: p.y, z: p.z };
     try {
-      if (p && p.teleportId !== undefined) { client.write(P.teleportConfirm, PL.teleportConfirm(p.teleportId)); state.teleports++; }
+      if (p && p.teleportId !== undefined) {
+        client.write(P.teleportConfirm, PL.teleportConfirm(p));
+        state.teleports++;
+        // 26.3+：一个 tick 只接受一个带位置的包；teleport_confirm 之后也要结束该 tick，
+        // 否则紧随其后的 position 包会被服务端判 invalid_player_movement 踢下线。
+        if (canTickEnd) client.write(P.tickEnd, {});
+      }
     } catch { /* 版本不支持该包时忽略 */ }
   });
 
@@ -207,12 +214,18 @@ export function connectFake({ host = '127.0.0.1', port, username, version = '1.2
     /** 发送聊天（载荷按版本协议字段派生；库未提供 `client.chat`）。 */
     chat: (text) => { state.chats++; client.write(P.chatMessage, PL.chatMessage(text)); },
     /** 服务端位置包（flags bit0 = onGround）。 */
-    moveTo: (x, y, z) => { state.moves++; client.write(P.position, PL.position(x, y, z)); },
+    moveTo: (x, y, z) => {
+      state.moves++;
+      client.write(P.position, PL.position(x, y, z));
+      if (canTickEnd) client.write(P.tickEnd, {});
+    },
     /** 相对**服务端当前位置**做小步移动（避免被"移动过快"检查忽略）。 */
     moveBy: (dx, dy, dz) => {
       const p = state.server || { x: 0, y: 0, z: 0 };
       state.moves++;
       client.write(P.position, PL.position(p.x + dx, p.y + dy, p.z + dz));
+      // 26.3 起每 tick 只能有一个位置包：发完立即结束本 tick，否则下一个位置包会被踢。
+      if (canTickEnd) client.write(P.tickEnd, {});
     },
     /** 请求 Tab 补全。 */
     tabComplete: (text) => { state.tabs++; client.write(P.tabComplete, PL.tabComplete(state.tabs, text)); },

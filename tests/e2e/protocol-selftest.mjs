@@ -17,6 +17,7 @@ const CASES = [
   { client: '1.21.4', expect: { chatKind: 'chat_command', chatSignature: 'none', positionField: 'flags', hasPlayerInput: true, hasPlayerLoaded: true } },
   { client: '1.21.8', expect: { emptyItem: null } },
   { client: '26.1', expect: { emptyItem: null, hasPlayerInput: true } },
+  { client: '26.3', expect: { emptyItem: null, hasPlayerInput: true, hasPlayerLoaded: true } },
 ];
 
 let failed = 0;

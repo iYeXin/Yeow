@@ -95,7 +95,11 @@ export function minecraftAdapter({ name, resolveServerJar, resolveRuntimeJar }) 
       // **端口每次都必须改写**：端口现在是动态分配的（并行矩阵为每条版本行预留不同端口），
       // 沿用旧 `server.properties` 会让服务器监听旧端口、而套件/客户端连新端口 ⇒ ECONNREFUSED，
       // 表现为"假客户端没连上 → player.join 失败 → 一连串客户端断言红"。
-      patchServerProperties(propsFile, { 'server-port': String(options.port) });
+      patchServerProperties(propsFile, {
+    'server-port': String(options.port),
+    // Paper 26.3 全新服务器默认 white-list=true（旧版本默认 false）；测试假客户端不在白名单会被登录拒绝。
+    'white-list': 'false',
+  });
       // **确定性世界（默认开启）**：测试世界每次运行都会重建；随机种子会让地形（海洋/树冠/虚空/冰面）
       // 在两次运行间不同，从而把实体/方块/事件类断言变成"看运气"、让多版本矩阵结果不可复现。
       // 固定种子 + 关闭结构生成后，同一次改动的前后对比才有意义。

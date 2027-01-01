@@ -43,7 +43,7 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 会出现难以解释的断言失败。因此对本地构建产物会先等待其稳定（两次 stat 一致且 mtime 距今 ≥ 60s，最多等 30s），
 仍不稳定则**回退使用模板 assets 并显式告警**。**结论：重建 jar 期间不要跑测试**（或等它稳定后再跑）。
 
-### 服务端支持范围（2026-10-24 并行矩阵复测）
+### 服务端支持范围（2026-10-24 并行矩阵复测；26.3 为 2027-01-01 追加复测）
 
 矩阵命令（**并行**、唯一前缀）：
 `node tests/run.mjs full --mc-versions=matrix --matrix-jobs=<N> --no-block-bench --report=tests/e2e/.work/<日期>-matrix.md`
@@ -58,13 +58,14 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 | 1.21.4 | 通过 143 / 未通过 0 | 通过 141 / 未通过 0（+ 2 skipped） |
 | 1.21.8 | 通过 142 / 未通过 1（仅 `client-sneak-event`） | 通过 140 / 未通过 1（仅 `client-sneak-event`）+ 2 skipped |
 | 26.1.2 | 通过 142 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；假客户端用 26.1） | —（上游无 Folia 构建） |
+| 26.3 | 通过 162 / 未通过 1（仅 `client-sneak-event`；需 JDK 25；客户端版本 26.3，协议数据经 `@wp2508` fork） | — |
 
 > 本表为 **0.9.0 + tick 插桩** 后的实测（每行都含新增的 `profile:window-data` 探针：Paper 26–32 窗口、Folia 34–40 窗口）。
 > Folia 1.19.4 / 1.20.4 此前的 6–7 项未通过现已收敛到 1 项（`/yeow` 相关探针与 `reload`/`http` 清扫全部转绿）。
 
 > **矩阵并行**：`--matrix-jobs=<N>`（默认 `min(CPU-1, 空闲GB/5, 8)`，本机 20 核 / 47 GB ⇒ 6）。构建集中在一次串行
 > `--build-only` 中完成，随后各行以 `--no-build` + 预留端口启动：端口独占、服务器目录按版本隔离、运行锁按 (平台, 版本) 粒度。
-> 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 11 个可运行行、并行度 5 时约 **3.8 分钟**（1.21.8 folia 单行 85s 最长）。
+> 输出带 `[<mc> <platform>]` 前缀，行序按矩阵表；退出码语义不变（0 全绿 / 1 有未通过 / ≥2 基础设施错误）。整张矩阵 12 个可运行行、并行度 5 时约 **4 分钟**（26.x 行使用 JDK 25）。
 
 > **Folia 结果构成**：平台**能力缺失 2 项**（`scoreboard`、`player-teleport-event`）记为 **skipped**
 > （不计通过、不计失败，原因随报告展示、多版本矩阵同样可见）+ 版本项（1.19.4 的 `entity-target-event`、
@@ -76,7 +77,8 @@ Yeow 的自动化测试分为两层，统一入口为 `node tests/run.mjs <tier>
 > **可复现性**：适配器**默认固定世界种子**（并关闭结构生成），同一版本的结果稳定可复现；
 > 需要随机地形模糊时设 `E2E_RANDOM_SEED=1`（此时实体族可能偶发抖动，见第 5 类）。
 
-> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
+> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**。
+> **26.3 已纳入矩阵**：服务端为 Paper 26.3（protocol 777，需 JDK 25）；上游 `minecraft-protocol@1.68.0` / `minecraft-data` 尚无 26.2+ 协议数据，客户端版本 26.3 由测试依赖 **`@wp2508/minecraft-protocol@1.69.10` + `@wp2508/minecraft-data@3.111.9`** 提供（精确固定，仅当上游无该版本协议数据时选用；旧版本仍走上游）。Paper 26.3 新服默认 `white-list=true`，适配器强制 `white-list=false`。**26.2 暂未列入**（可用同一 fork 后续加入）。
 
 ### NeoForge 适配器（开发预览）
 
@@ -104,13 +106,13 @@ node tests/run.mjs full-neoforge --mc-version=26.1.2 --no-block-bench --timeout=
   `pdc`/`scoreboard`/`bossbar` 与事件覆盖。**不以通过率为目标**，
   这条适配器的价值是"同一套 e2e 能在 NeoForge 上跑完并如实报告"。
 
-> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**；**26.2+ 暂不纳入**。
+> 26.1.2 的假客户端使用 **`clientVersion: 26.1`**（minecraft-protocol 不支持补丁号）；服务端需 **JDK 25**。NeoForge e2e 目前仍以 26.1.2 为验证版本；26.2/26.3 版本层已能构建，但尚未纳入 NeoForge 实机矩阵。
 
 失败项归类：
 
 1. **平台能力缺失（记为 skipped，不计通过/失败）**：`scoreboard`（Folia 不允许创建全局目标）、`player-teleport-event`（Folia 的 `teleportAsync` 不派发该事件）——上游确实不具备的能力，原因随报告展示。
 2. **不可测（协议限制，如实标注）**：`client-player-command`（1.19–1.20.4 需已签名聊天会话；测试为离线、无 profile key ⇒ 未签名、被服务端拒绝），由 `caps.chatSignature === 'required'` 判定，不写版本正则。
-3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）。
+3. **协议性失败（待查）**：`client-sneak-event`（1.21.8 / 26.1.2 / 26.3；潜行判据在 `player_input`，客户端已发 `entity_action` + `player_input`）。
 4. **版本性失败（偶发）**：`entity-target-event`（1.19.4 / 1.20.4 偶发红，取决于僵尸自主锁定的时序；固定种子下多数运行通过）。
 5. **地形相关抖动（已由「确定性世界」消除）**：实体族曾因随机种子 + 复杂地形（海洋/冰面/树冠）偶发"生成后查不到"。现在适配器**默认固定种子 + 关闭结构生成**，且所有实体生成点统一走 `safeStand`（含 `entityTarget` 的铁傀儡/僵尸）；仅 `E2E_RANDOM_SEED=1` 时可能复现。
 6. **已根治（确定性）**：`command-completer`/`client:tab-complete`（命令建议树同步，Paper ≤1.20.4）、实体生成择地、事件列表上限挤占（目标实体不受上限约束）。

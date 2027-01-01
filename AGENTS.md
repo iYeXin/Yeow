@@ -211,8 +211,9 @@ node yeow-runtime/release.mjs --sync-page-only --main-page-file=yeow-runtime/han
 - `full-folia`：实机 Folia，复用同一套件核心，仅切换适配器（`--platform=folia`）。Folia 无全局 TPS：相关断言自动降级。首跑需下载/补丁 Folia（较慢），之后走缓存。
 - `full-neoforge`：NeoForge（开发预览），用 **Gradle 开发服务器**（MC 行 26.1 / 26.2 / 26.3）；gameDir 隔离到 `tests/e2e/.work/server-neoforge-<mc>/`，插件数据目录 `<gameDir>/plugins/<name>`。**无控制台通道**（Gradle 不转发 stdin）→ 套件跳过 `/yeow` 探针；未实现任务如实失败（历史 full 记录 132/6，进度以 `neoforge/COVERAGE.md` 为准；2026-12-31 `core` 套件 27/27 通过；Paper/Folia 28/28）。
 - `core`：**核心规范一致性套件**（Core 档，默认 Paper；`--platform=folia|neoforge` 切换）——只跑 `--suite=env,core`（含客户端协同 `core-chat-rewrite`/`core-chat-cancel`），是「新平台接入 = 通过 core」的验收面。改动 Core 语义（任务/事件/文本/错误对象/环境能力）必须同步 `tests/e2e/plugins/e2e-tests/src/suites/core.ts` 与 `tests/e2e/interactions.mjs`。
+- **测试矩阵**：`tests/e2e/versions.mjs` 的 `MATRIX` 是版本/JDK 的单一事实来源（目前含 Paper 26.3，需 JDK 25）。上游 `minecraft-protocol` / `minecraft-data` 尚无 26.2+ 协议数据，`tests/lib/protocol.mjs` 按版本选择：上游优先、缺失时回退到精确固定的 `@wp2508/minecraft-protocol@1.69.10` + `@wp2508/minecraft-data@3.111.9`（`tests/package.json` 用 `overrides` 隔离 fork 的 `minecraft-data`）。26.3 的 `teleport_confirm` 带解析后坐标，`tick_end` 必须在每个带位置包之后发送，否则 Paper 26.3 会以 `invalid_player_movement` 踢人；Paper 26.3 新服默认 `white-list=true`，Paper 适配器强制改为 false。
 
-**CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测。
+**CI**（`.github/workflows/ci.yml`，此前根仓库没有任何 workflow）：`consistency` / `typescript` / `java`（桥 + 单测）/ `e2e-paper` 四个 job。e2e job 按 §4 先构建运行时与模板、**把产物同步进模板资产**，再跑 `full`——否则 e2e 会回退到仓库里已提交的旧 jar，源码改动等于没测；随后跑 Paper/Folia core，并用 JDK 25 追加 **Paper 26.3 core**（CI Node 统一为 24，满足 `@wp2508` 协议 fork 的 engines）。
 
 新增 full 场景：在 `tests/e2e/plugins/` 增加插件目录（`package.json` + `yeow.config.json` + `src/index.ts`，`yeow-api` 相对依赖），套件自动构建并加载；插件需实现端点发现（`plugins/<name>/e2e.json`）+ `POST /report`（参考 `minimal`）。新增能力断言：在 `e2e-tests` 的 `src/suites/` 加模块并登记到 `src/suites/index.ts`；需客户端配合时同步扩展 `tests/e2e/client-script.mjs`（同一行为两侧各断言一次）。
 

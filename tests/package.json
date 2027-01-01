@@ -6,10 +6,18 @@
   "description": "Yeow test suite (not published)",
   "license": "MIT",
   "devDependencies": {
+    "@wp2508/minecraft-data": "3.111.9",
+    "@wp2508/minecraft-protocol": "1.69.10",
     "adm-zip": "^0.6.1",
     "esbuild": "^0.28.2",
+    "minecraft-data": "3.116.0",
     "minecraft-protocol": "^1.68.0",
     "picocolors": "^1.1.1",
     "systeminformation": "^5.33.12"
+  },
+  "overrides": {
+    "@wp2508/minecraft-protocol": {
+      "minecraft-data": "npm:@wp2508/minecraft-data@3.111.9"
+    }
   }
 }

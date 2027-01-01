@@ -16,7 +16,33 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const mc = require('minecraft-protocol');
+
+/**
+ * 可选的协议库链：上游 `minecraft-protocol` / `minecraft-data` 优先，
+ * 上游尚未发布的 MC 版本（目前 26.2+）回退到 @wp2508 fork。
+ * 两者都是 devDependency；fork 只在上游不含该客户端版本协议数据时被选中，
+ * 旧版本的协议数据/行为保持完全不变。
+ */
+const PROTOCOL_LIBS = [];
+for (const [pkg, dataPkg] of [
+  ['minecraft-protocol', 'minecraft-data'],
+  ['@wp2508/minecraft-protocol', '@wp2508/minecraft-data'],
+]) {
+  try {
+    PROTOCOL_LIBS.push({ pkg, mc: require(pkg), data: require(dataPkg) });
+  } catch { /* 可选依赖未安装 */ }
+}
+
+/** 返回该客户端版本可用的协议库与协议数据（upstream 优先）；不可用返回 null。 */
+export function clientLibraryFor(mcVersion) {
+  for (const lib of PROTOCOL_LIBS) {
+    if (!lib.mc.supportedVersions.includes(mcVersion)) continue;
+    let data = null;
+    try { data = lib.data(mcVersion); } catch { /* 不在该库 */ }
+    if (data) return { ...lib, data };
+  }
+  return null;
+}
 
 /** caps 结构版本：字段增删时递增（插件/套件据此判断兼容性）。 */
 export const CAPS_SCHEMA = 1;
@@ -28,12 +54,12 @@ export const DEFAULT_VERSION = '1.21.4';
 
 /** 读取某版本的协议数据（不可用返回 null）。 */
 export function protocolDataFor(mcVersion) {
-  try { return require('minecraft-data')(mcVersion)?.protocol ?? null; } catch { return null; }
+  return clientLibraryFor(mcVersion)?.data?.protocol ?? null;
 }
 
 /** 协议号（不可用返回 null）。 */
 export function protocolNumber(mcVersion) {
-  try { return require('minecraft-data')(mcVersion)?.version?.version ?? null; } catch { return null; }
+  return clientLibraryFor(mcVersion)?.data?.version?.version ?? null;
 }
 
 /** 版本比较：26.1 > 1.21.4（新版命名按数值比较）。 */
@@ -48,7 +74,7 @@ export function cmpVersion(a, b) {
 }
 
 export function protocolSupports(version) {
-  return mc.supportedVersions.includes(version);
+  return !!clientLibraryFor(version);
 }
 
 // ── 包字段 / 存在性（协议数据驱动）────────────────────────────────────
@@ -105,7 +131,7 @@ export function supportsPacket(mcVersion, name) {
  */
 export function itemIdFor(mcVersion, name) {
   try {
-    const data = require('minecraft-data')(mcVersion);
+    const data = clientLibraryFor(mcVersion)?.data;
     const key = String(name).replace(/^minecraft:/, '');
     const item = data?.itemsByName?.[key] ?? data?.items?.[Number(key)] ?? null;
     return item && typeof item.id === 'number' ? item.id : null;
@@ -132,6 +158,7 @@ export const PACKETS = Object.freeze({
   clientCommand: 'client_command',
   entityAction: 'entity_action',
   playerInput: 'player_input',     // 1.21.2+：真实输入状态（bit5 = 潜行），新版服务端的潜行判据
+  tickEnd: 'tick_end',             // 26.x 客户端 tick 结束（26.3 起：两个位置包之间必须有一个 tick_end）
 });
 
 /**
@@ -182,7 +209,9 @@ export function packetsFor(mcVersion) {
 
 function serializerProto(mcVersion) {
   try {
-    const { createSerializer } = require('minecraft-protocol/src/transforms/serializer.js');
+    const lib = clientLibraryFor(mcVersion);
+    if (!lib) return null;
+    const { createSerializer } = require(lib.pkg + '/src/transforms/serializer.js');
     return createSerializer({ state: 'play', isServer: false, version: mcVersion }).proto;
   } catch { return null; }
 }
@@ -278,7 +307,7 @@ export function resolveProtocol({ serverVersion = DEFAULT_VERSION, clientVersion
 
 // ── 载荷构造（按版本协议的真实字段名/类型派生）──────────────────────
 
-const OPTIONAL_PACKETS = new Set(['playerInput']);
+const OPTIONAL_PACKETS = new Set(['playerInput', 'tickEnd']);
 
 /** 用 minecraft-data 校验：包名必须存在于该版本的协议数据（不可用或缺失即抛错）。 */
 export function assertPacketsSupported(mcVersion, table = packetsFor(mcVersion)) {
@@ -339,6 +368,14 @@ export function payloadsFor(mcVersion) {
     position: caps.positionField === 'onGround'
       ? (x, y, z, onGround = true) => ({ x, y, z, onGround })
       : (x, y, z, onGround = true) => ({ x, y, z, flags: onGround ? 1 : 0 }),
+    // 26.3+ 的 teleport_confirm 带解析后的坐标/朝向；旧版本只有 teleportId（由协议字段派生）。
+    teleportConfirm: (p) => {
+      const tp = p && typeof p === 'object' ? p : { teleportId: p };
+      const fields = packetFields(mcVersion, pk.teleportConfirm);
+      return fields.includes('x')
+        ? { teleportId: tp.teleportId, x: tp.x, y: tp.y, z: tp.z, yaw: tp.yaw, pitch: tp.pitch }
+        : { teleportId: tp.teleportId };
+    },
     // 物品栈：按该版本协议的**真实类型**派生空物品（1.21.8+/26.x 是 option 形态 ⇒ 必须为 null）
     windowClick: (windowId, stateId, slot, mode, mouseButton = 0) => ({
       windowId, stateId, slot, mouseButton, mode, changedSlots: [], cursorItem: emptyItemFor(mcVersion),
