@@ -4,7 +4,7 @@ Yeow 开发者套件的**无头虚拟客户端**：通过真实 Minecraft 协议
 
 它不依赖 Yeow 运行时，也不要求目标服务器装任何测试插件；可以直接单独使用。Yeow 插件测试的服务器夹具、运行时测试桥与 `create-yeow` 集成在后续阶段（见 [PLAN.md](./PLAN.md)）。
 
-> 当前为 `0.1.0` 初始版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
+> 当前为 `0.1.1` 版本（Phase 1 核心 + Phase 2 服务器夹具/运行时测试桥基础）。包在主仓库顶层 `yeow-test-client/`，npm 共享作用域包名 `@yeow/test-client`。
 
 ## 安装与要求
 
