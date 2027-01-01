@@ -83,26 +83,32 @@ async function downloadFile(url, dest) {
 }
 
 /**
- * 定位或下载 Paper 服务端 jar（Fill API v3）。优先使用缓存；缓存按版本与 build 号选择最高构建。
+ * 定位或下载服务端 jar（Fill API v3；当前支持 paper / folia）。优先使用缓存；缓存按版本与 build 号选择最高构建。
  */
-export async function ensurePaperJar({ version = '1.21.4', cacheDir = defaultCacheDir(), build } = {}) {
+export async function ensureServerJar({ project = 'paper', version = '1.21.4', cacheDir = defaultCacheDir(), build } = {}) {
+  if (project !== 'paper' && project !== 'folia') throw new Error(`unsupported server project: ${project}`);
   mkdirSync(cacheDir, { recursive: true });
   if (build) {
-    const f = join(cacheDir, `paper-${version}-${build}.jar`);
+    const f = join(cacheDir, `${project}-${version}-${build}.jar`);
     if (existsSync(f) && statSync(f).size > 1_000_000) return f;
-    throw new Error(`Paper ${version} build ${build} 不在缓存中：${f}；请先去掉 build 以自动下载最新构建`);
+    throw new Error(`${project} ${version} build ${build} 不在缓存中：${f}；请先去掉 build 以自动下载最新构建`);
   }
-  const cached = findCachedServerJar(cacheDir, 'paper', version);
+  const cached = findCachedServerJar(cacheDir, project, version);
   if (cached) return cached;
-  const api = `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(version)}/builds`;
+  const api = `https://fill.papermc.io/v3/projects/${project}/versions/${encodeURIComponent(version)}/builds`;
   const builds = await fetchJson(api);
-  if (!Array.isArray(builds) || builds.length === 0) throw new Error(`没有可用的 Paper 构建：${version}`);
+  if (!Array.isArray(builds) || builds.length === 0) throw new Error(`没有可用的 ${project} 构建：${version}`);
   const latest = builds.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a), builds[0]);
   const dl = latest.downloads?.['server:default'] || Object.values(latest.downloads || {})[0];
-  if (!dl?.url) throw new Error(`Paper ${version} build ${latest.id} 没有可下载构件`);
-  const dest = join(cacheDir, dl.name || `paper-${version}-${latest.id}.jar`);
+  if (!dl?.url) throw new Error(`${project} ${version} build ${latest.id} 没有可下载构件`);
+  const dest = join(cacheDir, dl.name || `${project}-${version}-${latest.id}.jar`);
   await downloadFile(dl.url, dest);
   return dest;
+}
+
+/** 兼容旧名称：Paper 服务端 jar。 */
+export function ensurePaperJar(options = {}) {
+  return ensureServerJar({ ...options, project: 'paper' });
 }
 
 export function patchServerProperties(file, patch) {
@@ -147,9 +153,10 @@ export async function launchServer(options = {}) {
   const java = options.java || (javaHome
     ? join(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
     : 'java');
+  const serverProject = options.server || 'paper';
   const serverJar = options.serverJar
     ? resolve(options.serverJar)
-    : await ensurePaperJar({ version: mcVersion, cacheDir: options.cacheDir || defaultCacheDir() });
+    : await ensureServerJar({ project: serverProject, version: mcVersion, cacheDir: options.cacheDir || defaultCacheDir() });
   if (!existsSync(serverJar)) throw new Error(`server jar not found: ${serverJar}`);
 
   mkdirSync(dir, { recursive: true });
@@ -237,6 +244,7 @@ export async function launchServer(options = {}) {
   handle.host = host;
   handle.port = port;
   handle.mcVersion = mcVersion;
+  handle.server = serverProject;
   handle.serverJar = serverJar;
   handle.process = child;
   handle.pluginsDir = pluginsDir;

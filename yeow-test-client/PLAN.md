@@ -85,7 +85,7 @@ Protocol Profile / Driver（protocol.js + versions.js）
 - **仍待完成**：
   - 现有 e2e 客户端/服务器夹具迁移：把 `tests/lib/mc.mjs` 迁移到 `VirtualClient`、tests 服务器适配器迁移到 `launchYeowServer`/测试桥（协议层已完成）；
   - 插件测试探针 API（`test.ready` / `test.emit` / `test.handle`）与更完整的 bridge（事件/NeoForge 控制台）；
-  - Folia/NeoForge 服务器夹具（当前 Paper 优先；Folia/NeoForge 已运行服务器可直接连 VirtualClient）。
+  - Folia 服务器夹具已支持（`server: 'folia'` + Folia 运行时 jar；已用 1.21.4 验证测试桥/连接）；NeoForge 可通过已运行 Gradle 开发服务器连接；产品化 Gradle 夹具待后续。
 
 ### Phase 3：Yeow 运行时开发/测试桥（基础已在 Phase 2 提前实现）
 

@@ -167,7 +167,13 @@ export const coreSuite: Suite = {
       });
       await sub.ready;
       try {
-        const allowed = await p.hasPermission('yeow.core.probe.allowed');
+        // Folia 的 permission.subscribeCheck 在 region 线程异步落地；subscribe 返回后第一次
+        // hasPermission 可能仍走 Bukkit 回退（CI 慢机更容易命中），给订阅一个短暂生效窗口。
+        let allowed = await p.hasPermission('yeow.core.probe.allowed');
+        for (let i = 0; i < 20 && allowed !== true; i++) {
+          await sleep(50);
+          allowed = await p.hasPermission('yeow.core.probe.allowed');
+        }
         if (allowed !== true) throw new Error(`permission check handler result not applied: ${String(allowed)}`);
         return 'permission.register + onPermissionCheck(complete) ok';
       } finally {

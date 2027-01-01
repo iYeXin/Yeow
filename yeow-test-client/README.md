@@ -133,13 +133,13 @@ await alice.close();
 await server.stop();
 ```
 
-- `launchServer({...})` 不传 `runtimeJar` 时就是普通离线 Paper 服务器，可独立配合 `VirtualClient` 使用。
-- 自动下载 Paper 构建到缓存目录（默认 `~/.yeow/test-client/servers`）；也可用 `serverJar` 指定本地 jar。`port: 0` 自动选择空闲端口；未指定 `dir` 时使用独立临时目录。
+- `launchServer({...})` 不传 `runtimeJar` 时就是普通离线服务端，可独立配合 `VirtualClient` 使用；`server: 'paper' | 'folia'` 自动下载对应服务端（默认 Paper）。
+- 自动下载构建到缓存目录（默认 `~/.yeow/test-client/servers`）；也可用 `serverJar` 指定本地 jar。`port: 0` 自动选择空闲端口；未指定 `dir` 时使用独立临时目录。
 - `bridge.waitForLog(pattern, options)` 可等待插件日志（如 Ready 标记）；`bridge.status()` / `plugins()` 可检查插件是否运行。
 - 服务器夹具会强制 `white-list=false`、`online-mode=false`、固定种子、关闭结构生成；`keepWorld: true` 可保留世界加速调试。
 - `pluginPackages` 会复制到 `plugins/Yeow/`；`runtimeJar` 会复制为 `plugins/yeow-runtime.jar` 并写入测试运行时配置。
 - **运行时测试桥默认关闭**；`test.enabled: true` 时只监听 `127.0.0.1` 的随机端口，token 写入 `plugins/Yeow/test-endpoint.json`，服务端不会向外部暴露测试控制面。当前支持状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload 与日志环；插件探针与 NeoForge 控制台命令留待后续。
-- 当前服务器下载脚手架面向 Paper；Folia/NeoForge 可通过已运行的服务器继续使用 `VirtualClient`。
+- 当前服务器夹具面向 Paper/Folia（`server` 选项；Folia 需提供 Folia 运行时 jar）；NeoForge 可通过已运行的 Gradle 开发服务器继续使用 `VirtualClient`（插件探针/NeoForge 控制台待后续）。
 
 ## 版本支持与已知限制
 

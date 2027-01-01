@@ -8,9 +8,14 @@ export interface EnsurePaperOptions {
   build?: number | string;
 }
 
+export interface EnsureServerOptions extends EnsurePaperOptions {
+  project?: 'paper' | 'folia';
+}
+
 export interface LaunchServerOptions {
   mcVersion?: string;
   version?: string;
+  server?: 'paper' | 'folia';
   dir?: string;
   port?: number;
   host?: string;
@@ -38,6 +43,7 @@ export interface ServerHandle extends EventEmitter {
   host: string;
   port: number;
   mcVersion: string;
+  server: 'paper' | 'folia';
   serverJar: string;
   pluginsDir: string;
   yeowDir: string;
@@ -55,6 +61,7 @@ export interface ServerHandle extends EventEmitter {
 }
 
 export function ensurePaperJar(options?: EnsurePaperOptions): Promise<string>;
+export function ensureServerJar(options?: EnsureServerOptions): Promise<string>;
 export function patchServerProperties(file: string, patch: Record<string, string | number | boolean>): void;
 export function launchServer(options?: LaunchServerOptions): Promise<ServerHandle>;
 export function launchYeowServer(options?: LaunchServerOptions): Promise<ServerHandle>;
