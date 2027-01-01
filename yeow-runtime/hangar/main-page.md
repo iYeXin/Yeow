@@ -104,7 +104,7 @@ command.register('heal', {
 - `registerCommand` / `registerPermission` return a `Promise`; `http.listen` returns a `Promise`
 - `getEnv()` no longer includes `timestamp`
 
-Full notes: [Changelog](https://yexin.wiki/yeow/v1/changelog) · rationale: [Why the sync API was removed](https://yexin.wiki/yeow/v1/advanced/sync-api-removal)
+Full notes: [Changelog](https://en.yexin.wiki/yeow/v1/changelog) · rationale: [Why the sync API was removed](https://en.yexin.wiki/yeow/v1/advanced/sync-api-removal)
 
 ---
 
@@ -116,13 +116,13 @@ Yeow ships a **`yeow-runtime-folia`** build with region-resident scheduling, hot
 
 ## Documentation
 
-- [Quick Start](https://yexin.wiki/yeow/v1/getting-started)
-- [API Reference](https://yexin.wiki/yeow/v1/api/) — every module, typed
-- [Platform Specifications](https://yexin.wiki/yeow/v1/specifications/) — protocol/adapters for other runtimes
-- [Advanced](https://yexin.wiki/yeow/v1/advanced) — architecture, scheduler, events, lifecycle
-- [Runtime Operations](https://yexin.wiki/yeow/v1/operations) — `/yeow` admin commands & config
-- [Offline docs (.zip)](https://yexin.wiki/yeow/v1/docs.zip) — full documentation as Markdown
-- [Changelog](https://yexin.wiki/yeow/v1/changelog)
+- [Quick Start](https://en.yexin.wiki/yeow/v1/getting-started)
+- [API Reference](https://en.yexin.wiki/yeow/v1/api/) — every module, typed
+- [Platform Specifications](https://en.yexin.wiki/yeow/v1/specifications/) — protocol/adapters for other runtimes
+- [Advanced](https://en.yexin.wiki/yeow/v1/advanced) — architecture, scheduler, events, lifecycle
+- [Runtime Operations](https://en.yexin.wiki/yeow/v1/operations) — `/yeow` admin commands & config
+- [Offline docs (.zip)](https://en.yexin.wiki/yeow/v1/docs.zip) — full documentation as Markdown
+- [Changelog](https://en.yexin.wiki/yeow/v1/changelog)
 
 ---
 

@@ -42,11 +42,11 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 
 | Material                                     | URL                                             |
 | -------------------------------------------- | ----------------------------------------------- |
-| **Sitemap** (all page titles + summaries + URLs) | https://yexin.wiki/yeow/v1/sitemap         |
-| **Documentation Package** (full Markdown, can directly feed to AI) | https://yexin.wiki/yeow/v1/docs.zip        |
-| Quick Start                                  | https://yexin.wiki/yeow/v1/getting-started |
-| API Reference (index)                        | https://yexin.wiki/yeow/v1/api/            |
-| Advanced (architecture/thread/scheduler)     | https://yexin.wiki/yeow/v1/advanced        |
-| Platform Specification (protocol layer)      | https://yexin.wiki/yeow/v1/specifications/ |
+| **Sitemap** (all page titles + summaries + URLs) | https://en.yexin.wiki/yeow/v1/sitemap         |
+| **Documentation Package** (full Markdown, can directly feed to AI) | https://en.yexin.wiki/yeow/v1/docs.zip        |
+| Quick Start                                  | https://en.yexin.wiki/yeow/v1/getting-started |
+| API Reference (index)                        | https://en.yexin.wiki/yeow/v1/api/            |
+| Advanced (architecture/thread/scheduler)     | https://en.yexin.wiki/yeow/v1/advanced        |
+| Platform Specification (protocol layer)      | https://en.yexin.wiki/yeow/v1/specifications/ |
 
 > **Strategy**: In any Harness product (Codex, OpenCode, Zcode, Trae etc.), copy **this page content or sitemap** to AI, describe your needs (e.g., "create a plugin with a /back command"), AI will guide you through project creation, development and debugging.

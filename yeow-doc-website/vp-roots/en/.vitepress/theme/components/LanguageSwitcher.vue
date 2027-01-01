@@ -3,8 +3,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, withBase } from 'vitepress'
 
 // Language switcher (matches VitePress native locale button style: globe icon).
-// Dual-domain dual-build: yexin.wiki (EN) ↔ cn.yexin.wiki (CN), same base (/yeow/v1/),
-// carries current path when switching languages.
+// Dual-domain dual-build: cn.yexin.wiki (CN) ↔ en.yexin.wiki (EN), same base (/yeow/v1/);
+// yexin.wiki defaults/redirects to the Chinese site. Carries current path when switching.
 // Uses VitePress reactive route (not window.location) so it works after client-side navigation.
 const open = ref(false)
 const rootEl = ref(null)
@@ -12,12 +12,13 @@ const route = useRoute()
 
 const target = computed(() => {
   if (typeof window === 'undefined') return { label: '中文', href: '/' }
-  const isCn = window.location.hostname === 'cn.yexin.wiki'
+  const host = window.location.hostname
+  const isEn = host === 'en.yexin.wiki' || host === 'docs.yexin.wiki'
   // route.path already includes base prefix (/yeow/v1/...), no withBase() needed
   const path = route.path + window.location.search + window.location.hash
   return {
-    label: isCn ? 'English' : '中文',
-    href: `https://${isCn ? 'yexin.wiki' : 'cn.yexin.wiki'}${path}`,
+    label: isEn ? '中文' : 'English',
+    href: `https://${isEn ? 'cn.yexin.wiki' : 'en.yexin.wiki'}${path}`,
   }
 })
 

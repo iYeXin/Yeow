@@ -10,16 +10,16 @@
 
 - **Core event fixes**: `playerChat` on Paper/Folia now bridges `AsyncChatEvent` and dispatches synchronously (message rewrite and cancel take effect; `format` deprecated); NeoForge `entityDamage` uses `LivingIncomingDamageEvent` (true cancellation); `cause`/`deathType` are R1 damage type keys; value domains and event pages document field tiers and spawn `yaw/pitch` behaviour.
 - **Core conformance suite**: `node tests/run.mjs core` (Paper by default, `--platform=folia|neoforge`; Core tier only), wired into CI; Paper 24/24 and Folia 24/24 pass; `full` Paper 158 passed / 1 failed (pre-existing `client-sneak-event`).
-- **Plugin-developer docs**: new [Cross-Platform Compatibility & Tiers](https://yexin.wiki/yeow/v1/api/compatibility) (cn/en with a generated per-module tier table); `api/text.md` gains the tier/degradation table; `v1-pre` updated with what landed vs what remains. See the repository root `changelog.md` for details.
+- **Plugin-developer docs**: new [Cross-Platform Compatibility & Tiers](https://en.yexin.wiki/yeow/v1/api/compatibility) (cn/en with a generated per-module tier table); `api/text.md` gains the tier/degradation table; `v1-pre` updated with what landed vs what remains. See the repository root `changelog.md` for details.
 ## 2026-12-18
 
 > Start of the three-tier specification: new "Three-Tier Specification" page (Core/Standard/Extension); value appendix rewritten (no Paper enums, version-dependent game rules, block-state list removed, tiers split).
 
-- **Three-tier specification**: new [Three-Tier Specification](https://yexin.wiki/yeow/v1/specifications/tiers) (cn/en) — definitions, support levels (`full`/`approx`/`none`) and hard rules for Core (MUST) / Standard (SHOULD) / Extension (MAY); first summary: tasks 110/114/9, events 21/13/7, control frames all Core.
+- **Three-tier specification**: new [Three-Tier Specification](https://en.yexin.wiki/yeow/v1/specifications/tiers) (cn/en) — definitions, support levels (`full`/`approx`/`none`) and hard rules for Core (MUST) / Standard (SHOULD) / Extension (MAY); first summary: tasks 110/114/9, events 21/13/7, control frames all Core.
 - **Value appendix**: reorganized into three tiers; Core value domains no longer contain Paper-proprietary enums; `Sound` is now an R1 key (e.g. `minecraft:block.note_block.pling`); game rules are a version-dependent Standard domain (26.x `advanceTime`, historical aliases accepted on input); exhaustive block-state key list removed; `UNKNOWN` → `minecraft:generic`. See the repository root `changelog.md` for details.
 
-- **Tier metadata and core checklist**: new `spec-tiers.json` and `scripts/spec-tiers.mjs`; every task/event module page now starts with a "Tiers" quick list; new [Core Specification Checklist](https://yexin.wiki/yeow/v1/specifications/core). `consistency` checks tier coverage and generated-doc sync. See the repository root `changelog.md` for details.
-- **Capability matrix**: new [Capability Matrix](https://yexin.wiki/yeow/v1/specifications/capability-matrix) (Paper/Folia/NeoForge × tier, generated from implementations); `consistency` also verifies the generated file.
+- **Tier metadata and core checklist**: new `spec-tiers.json` and `scripts/spec-tiers.mjs`; every task/event module page now starts with a "Tiers" quick list; new [Core Specification Checklist](https://en.yexin.wiki/yeow/v1/specifications/core). `consistency` checks tier coverage and generated-doc sync. See the repository root `changelog.md` for details.
+- **Capability matrix**: new [Capability Matrix](https://en.yexin.wiki/yeow/v1/specifications/capability-matrix) (Paper/Folia/NeoForge × tier, generated from implementations); `consistency` also verifies the generated file.
 
 - **Runtime capabilities and error semantics**: `getEnv()` now exposes `spec.level` and `capabilities.tasks/events`, plus `supports('task:…')` / `supports('event:…')` (Core-only fallback on old runtimes); task error objects now carry `code` (`not-implemented`, etc.) and unimplemented tasks use `Not implemented: <type>`. See the repository root `changelog.md` for details.
 

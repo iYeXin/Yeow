@@ -1,9 +1,9 @@
 import { defineConfig } from 'vitepress'
 
-// ── 中文站点（cn.yexin.wiki/yeow/v1）────────────────────────────────
+// ── 中文站点（cn.yexin.wiki/yeow/v1；yexin.wiki 默认指向本站）──────────────
 // 构建 root：vp-roots/cn（vitepress build vp-roots/cn），srcDir 指向上级 docs/cn（仓库内直接提交）。
 // 「上次修改」由内置 VPLastUpdated 读取入库文件 git 提交日期（不写回 md）。
-// 多语言：英文站见 vp-roots/en/.vitepress/config.mts（部署于 yexin.wiki/yeow/v1）；
+// 多语言：英文站见 vp-roots/en/.vitepress/config.mts（部署于 en.yexin.wiki/yeow/v1）；
 // 导航语言切换由 vp-roots/cn/.vitepress/theme 的 LanguageSwitcher 实现（vt-locales-btn 原生样式，跨域跳转携带路径）。
 // base /yeow/v1/（版本化，后续 v2 可并存）。本构建（中文）输出 vp-roots/cn/.vitepress/dist（publish 依赖该路径）。
 const base = '/yeow/v1/'

@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitepress'
 
-// ── English site (yexin.wiki/yeow/v1) ────────────────────────────
+// ── English site (en.yexin.wiki/yeow/v1) ─────────────────────────
 // Build root: vp-roots/en (vitepress build vp-roots/en), srcDir points to ../docs/en.
-// Same base /yeow/v1/ as CN site, different deployment domain; language switching
+// Same base /yeow/v1/ as CN site (cn.yexin.wiki; yexin.wiki defaults to CN), different deployment domain; language switching
 // via vp-roots/en/.vitepress/theme's LanguageSwitcher (vt-locales-btn native style, cross-domain jump with path).
 // Output: vp-roots/en/.vitepress/dist (does not overwrite CN site vp-roots/cn/.vitepress/dist).
 const base = '/yeow/v1/'
@@ -11,7 +11,7 @@ export default defineConfig({
     lang: 'en-US',
     title: 'Yeow',
     description: 'Write Minecraft cross-platform plugins (Paper / Folia) in TypeScript · QuickJS engine',
-    site: 'https://yexin.wiki/yeow/v1/',
+    site: 'https://en.yexin.wiki/yeow/v1/',
     base,
     srcDir: '../../docs/en',
     appearance: 'dark',

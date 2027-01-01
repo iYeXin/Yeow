@@ -1,6 +1,6 @@
 # Yeow v0
 
-> **英文文档站已进入只读状态**：不再进行常规更新，内容可能落后于中文文档；以中文文档为准（英文站见 [yexin.wiki/yeow/v1](https://yexin.wiki/yeow/v1/)）。
+> **英文文档站已进入只读状态**：不再进行常规更新，内容可能落后于中文文档；以中文文档为准（英文站见 [en.yexin.wiki/yeow/v1](https://en.yexin.wiki/yeow/v1/)）。
 
 **用 JavaScript / TypeScript 编写 Minecraft Paper 插件。QuickJS 引擎。**
 

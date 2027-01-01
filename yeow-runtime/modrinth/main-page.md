@@ -121,7 +121,7 @@ Full [changelog](https://cn.yexin.wiki/yeow/v1/changelog).
 ## Documentation and links
 
 - **Chinese documentation (maintained):** https://cn.yexin.wiki/yeow/v1/
-- **English documentation (read-only archive):** https://docs.yexin.wiki/yeow/v1/
+- **English documentation (read-only archive):** https://en.yexin.wiki/yeow/v1/
 - **Getting started:** https://cn.yexin.wiki/yeow/v1/getting-started
 - **API reference:** https://cn.yexin.wiki/yeow/v1/api/
 - **Compatibility tiers:** https://cn.yexin.wiki/yeow/v1/api/compatibility

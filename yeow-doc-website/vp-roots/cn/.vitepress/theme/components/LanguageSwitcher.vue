@@ -8,11 +8,12 @@ const route = useRoute()
 
 const target = computed(() => {
   if (typeof window === 'undefined') return { label: 'English', href: '/' }
-  const isCn = window.location.hostname === 'cn.yexin.wiki'
+  const host = window.location.hostname
+  const isEn = host === 'en.yexin.wiki' || host === 'docs.yexin.wiki'
   const path = route.path + window.location.search + window.location.hash
   return {
-    label: isCn ? 'English' : '中文',
-    href: `https://${isCn ? 'yexin.wiki' : 'cn.yexin.wiki'}${path}`,
+    label: isEn ? '中文' : 'English',
+    href: `https://${isEn ? 'cn.yexin.wiki' : 'en.yexin.wiki'}${path}`,
   }
 })
 
