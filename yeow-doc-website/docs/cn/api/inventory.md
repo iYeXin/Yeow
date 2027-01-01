@@ -6,7 +6,7 @@
 |---|---|---|
 | 玩家物品栏 | `player.inventory` | uuid 寻址 |
 | 容器方块 | `block.getInventory()` | 世界坐标寻址（Chest / Furnace / Hopper / Barrel / Dispenser / Dropper / BrewingStand 等 Container；需方块有 location） |
-| 自定义 Inventory（自定义箱子界面） | `await Inventory.create(size, title)` | 句柄 id 寻址（原 GUI 改名统一） |
+| 自定义 Inventory（自定义箱子界面） | `await Inventory.create(size, title)` | 句柄 id 寻址 |
 
 ```js
 import { Inventory, ItemStack } from 'yeow-api';
@@ -89,7 +89,7 @@ eventSubscribe('inventoryClose', (e) => {
 
 ## 生命周期
 
-自定义 Inventory 由插件创建和管理，`destroy()` 显式释放；忘记销毁时在热重载或插件停用时自动清理。`inventoryClick` 事件可拦截其中点击行为。
+自定义 Inventory 由插件创建和管理，`destroy()` 显式释放；未调用 `destroy()` 的会在热重载或插件停用时自动清理。`inventoryClick` 事件可拦截其中点击行为。
 
 ## 示例
 

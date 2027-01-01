@@ -55,7 +55,7 @@
 | `world.getSpawnLocation` | `{ "world": "<name>" }` | `{ "x": <double>, "y": <double>, "z": <double>, "yaw": <double>, "pitch": <double> }` |
 | `world.setSpawnLocation` | `{ "world": "<name>", "x": <int>, "y": <int>, "z": <int> }` | `true` |
 
-> 原版世界出生点不保存朝向：`yaw` / `pitch` 固定为 0（平台可用的默认值，插件不应依赖其非零）；`setSpawnLocation` 只接受坐标。
+> 原版世界出生点不保存朝向：`yaw` / `pitch` 固定为 0；`setSpawnLocation` 只接受坐标。
 
 ### 游戏规则
 
@@ -193,7 +193,7 @@
 
 ---
 
-## 世界信息与 WorldBorder（2026-08-13）
+## 世界信息与 WorldBorder
 
 ### 世界信息
 
@@ -239,7 +239,7 @@
 | `gameRules` | object | 规则名（当前 MC 版本规范名）→ 字符串值（一次读全，如 `{ "keepInventory": "false" }`；26.x 可能为 `advanceTime`） |
 | `border` | object | 与 `world.getBorder` **同形** |
 
-- **不含**玩家/实体列表：那会随平台与运行时变化，代价也不恒定（需要遍历区块）
+- **不含**玩家/实体列表：结果随平台与运行时变化，且需要遍历区块
 - `world.snap` 读取的是**全局状态**：Folia 实现把它投递到全局 region 线程执行（与 `world.set*` 同策略）
 
 > 涉及值域（方块/物品/材料、实体类型、生物群系、音效、粒子、游戏规则、难度、环境、世界类型等）的格式规则与清单见 [值域附录](../values.md)。

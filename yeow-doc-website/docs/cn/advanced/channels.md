@@ -61,7 +61,7 @@ console.log('hello');     // → [MyPlugin] hello
 console.warn('warning');  // → [MyPlugin] warning
 ```
 
-**report 通道** — JS 侧上报（错误 / 用法告警）到 dev-server source-map 解析：
+**report 通道** — JS 侧上报（错误 / 用法告警），由 dev-server 进行 source-map 解析：
 
 ```js
 import { logError, reportWarning } from 'yeow-api';

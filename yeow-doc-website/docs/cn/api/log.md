@@ -15,8 +15,6 @@ log.error('Failed to load config');
 // 控制台输出: [MyPlugin] Server started
 ```
 
-自动添加 `[插件名]` 前缀。
-
 ## Logger（自定义前缀）
 
 ```ts

@@ -4,7 +4,7 @@
 > **档位速查**：核心 — `inventory.addItem`、`inventory.clear`、`inventory.fill`、`inventory.getContents`、`inventory.getItem`、`inventory.getSize`、`inventory.getType`、`inventory.removeItem`、`inventory.setContents`、`inventory.setItem`、`inventory.setItems`；标准 — `inventory.close`、`inventory.closePlayer`、`inventory.create`、`inventory.destroy`、`inventory.getViewers`、`inventory.open`
 <!-- spec-tiers:end -->
 
-统一容器操作（2026-08-13 重构：原 gui.* 任务族并入 inventory.*）。
+统一容器操作（原 gui.* 任务族已并入 inventory.*）。
 
 **三寻址**（任务参数按持有者携带对应字段）：
 
@@ -96,4 +96,4 @@
 | `meta.skullOwner` | string | 否 | 玩家头颅：玩家名 / UUID / base64 纹理值 |
 | `meta.attributeModifiers` | object[] | 否 | 属性修饰符：`{attribute, amount, operation, slot?}`（`attribute` 为 minecraft 注册键如 `minecraft:attack_damage`，兼容旧式枚举名；operation: `ADD_NUMBER`/`ADD_SCALED_AMOUNT`/`MULTIPLY_SCALED_1`；slot: `mainhand`/`offhand`/`feet`/`legs`/`chest`/`head`/`body`/`any`） |
 
-> 扩展字段（damage/color/potionEffects/skullOwner/attributeModifiers，2026-08-13）：运行时不支持的字段**静默忽略**（跨版本兼容）。
+> 扩展字段（damage/color/potionEffects/skullOwner/attributeModifiers）：运行时不支持的字段**静默忽略**（跨版本兼容）。

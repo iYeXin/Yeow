@@ -40,8 +40,7 @@ interface ManualCompleter {
 **必须调用 `complete(result)`**：运行时最多等 **1 秒**（`command.tabComplete` 的等待窗口）。到时间仍未调用，补全请求超时（`tab.timeout` 告警）、按**空列表**回传，并且**玩家每按一次 Tab 都要重走一遍这个超时**。
 
 > [!WARNING]
-> `{ manualComplete: true, handler: () => {} }` 是纯负收益：既不返回结果，又让每次按键等待满 1 秒。
-> 没有异步需求时用自动模式（同步返回数组）；需要异步查询时才用 `complete(...)`。
+> 没有异步需求时使用自动模式（同步返回数组）；需要异步查询时使用 `complete(...)`。`{ manualComplete: true, handler: () => {} }` 不返回结果，且每次按键都会等待满 1 秒。
 
 **`args` 不含命令名**：命令名与别名在 `label` 字段，`args` 只是参数（`/home foo bar` → `label='home'`、`args=['foo','bar']`）。
 
@@ -120,7 +119,7 @@ new CommandSchema().player('p').number('p1', false).number('p2', false)
 
 `/someCmd YeXin 100` 中的 `100` 将被解析为 `p1`
 
-我们**不建议滥用可选参数**，对于复杂的需求，建议拆分为多个重载。例如设计为一个执行入口 + 多个调用它的重载（在重载中进行参数归一化）。
+可选参数应仅用于简单场景；复杂需求建议拆分为多个重载，例如一个执行入口加多个调用它的重载（在重载中归一化参数）。
 
 `p.parsed` 类型由 `.add()` 时传入的 `schema` 自动推断——必选参数始终存在，可选参数为 `T | undefined`，无需 `as` 断言。
 
@@ -181,7 +180,7 @@ Command.register(fillCmd); // 自动调用 build()
 
 `usage` 在无重载匹配时自动发送用法提示。也可通过 `default` 自定义执行器。
 
-`.build()` 锁定命令对象，之后不允许再 `.add()`。通常情况下，开发者无需显式书写，`Command.register()` 可自动 `.build()`。
+`.build()` 锁定命令对象，之后不允许再 `.add()`。`Command.register()` 会自动调用 `.build()`，通常无需显式调用。
 
 ### CompleterOptions
 

@@ -134,8 +134,8 @@ app.mountAssets(getAssetsPath('web'), '/static');   // 带 URL 前缀
 
 - `dir` 应使用 `getAssetsPath()` 获取（构建期注入命名空间 id），不要硬编码
 - 与 `mount` 相同的路径穿越防护与 Content-Type 推断
-- **性能略差但可接受**：Zip 支持读取单个文件——每次请求从 .zip 解压目标文件；适合**小文件 / 低频访问**（如页面、图标、小脚本）
-- **大文件或高频访问**请用 `mount`（先检测 + 提取到数据目录），或缓存 `assetsRead(path, 'base64')` 结果
+- **按请求读取单个文件**：每次请求从 .zip 读取目标文件，适用于小文件或低频访问（如页面、图标、小脚本）。
+- **大文件或高频访问**使用 `mount`（先检测 + 提取到数据目录），或缓存 `assetsRead(path, 'base64')` 结果
 
 - `dir`：插件数据目录下的目录（可带尾 `/`）；`prefix`：URL 前缀（默认 `/`）
 - 支持常见类型（html/css/js/json/svg/png/jpg/gif/webp/woff2/zip/pdf/wasm 等），未知扩展名回退 `application/octet-stream`
@@ -182,7 +182,7 @@ handler 可以返回：
 - `{status, body, headers}` → 自定义响应
 - `undefined` → 不自动响应，可通过 `respond(...)` 手动响应
 
-**handler 支持 async**（返回 Promise 时自动 `await`，完成后才响应——不会把 Promise 当作 body 回传）；handler 内抛错时自动响应 500：
+**handler 支持 async**：返回 Promise 时自动 `await`，完成后响应；handler 内抛错时自动响应 500：
 
 ## 示例
 
@@ -228,7 +228,7 @@ close(serverId);
 
 `respond` 的 `body` 支持三种形态（与 `fs.writeFile` 同语义）：**`Uint8Array` 直接作为二进制**；字符串默认 UTF-8 文本；字符串 + `{ encoding: 'base64' }` 视为 base64 编码的二进制数据。
 
-> **端口告知**：HTTP 监听端口需**插件作者自行保证可用**（未被占用、服务器防火墙放行）——请在插件文档/说明中**告知服主监听的端口号**，由服主配置防火墙与转发。
+> **端口**：插件作者需保证监听的端口可用（未被占用、防火墙放行），并在插件文档中说明端口号，由服主配置防火墙与转发。
 
 ### 完整闭环：资源包下载并发送给玩家
 
@@ -260,7 +260,7 @@ eventSubscribe('playerJoin', async (e) => {
 
 `sendResourcePack` 的 `hash` 为 **SHA-1 十六进制**（可选但建议提供，客户端据此校验完整性）；`hash`/`prompt`/`force` 均可省略。`hash` 需插件自行提供（如构建时对资源包文件计算后写入配置）。
 
-> **公网地址配置**：`url` 必须由**玩家客户端**可访问——插件作者应让**服主在配置中填写公网可达的 IP 或域名**，以及可用端口，并在插件文档中说明：端口需放行防火墙、如在内网/家宽需做端口转发。
+> **公网地址配置**：`url` 必须能被玩家客户端访问。插件作者应让服主在配置中填写公网可达的 IP 或域名及可用端口，并在插件文档中说明：端口需放行防火墙，内网或家庭宽带环境需做端口转发。
 
-> **⚠ 生产环境建议**：资源包**理论上应当通过 CDN 分发**（如对象存储 + CDN、GitHub Releases 等）。**本示例（插件自带 HTTP 服务器直出）仅用于临时场景**，或用户自定义资源包的情形。
+> 生产环境中资源包宜通过 CDN 分发（如对象存储加 CDN、GitHub Releases）。本示例使用插件内置 HTTP 服务器直接提供文件，适用于临时场景或用户自定义资源包。
 

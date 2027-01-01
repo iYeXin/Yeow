@@ -62,7 +62,7 @@
 | `deathMessage` | [Message 对象](../task/player.md#message-对象可翻译组件) | 死亡消息：`{ "key": "<翻译键>", "args": [...], "text": "<纯文本>" }`——`key`/`args` 可翻译组件（原始消息为可翻译组件时）与 `text` 纯文本兜底**同时传递**。**可回写**：`mods.deathMessage` 为 Message 对象或字符串 |
 | `deathType`    | string                                                   | 伤害类型注册键，例如 `minecraft:lava`（值域附录 R1）                                                                                                                          |
 
-> 插件可直接把 `deathMessage` 转发给发送消息 API（`broadcast`、`player.sendMessage` 等）——Message 对象天然兼容。
+> `deathMessage` 的 Message 对象可直接传给发送消息 API（`broadcast`、`player.sendMessage` 等）。
 >
 > **字段级档位**：`deathMessage` 的 `key`/`args` 展开与 `mods.deathMessage` 回写是**标准字段**；核心合同只保证只读 + `{text}` 纯文本兜底。`deathType` 属于核心字段（R1 伤害类型键）。
 

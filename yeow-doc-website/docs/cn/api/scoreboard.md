@@ -7,13 +7,7 @@ import { Scoreboard } from 'yeow-api';
 ```
 
 > [!WARNING]
-> **Folia 平台限制**：Folia 的 Scoreboard 实现**不支持创建**计分板对象——
-> `board.createObjective(...)` / `board.createTeam(...)` 在 Folia 上 reject
-> （`Folia does not support creating new objectives/teams`）。
-> 原因：Folia（1.21）的 `registerNewObjective` / `registerNewTeam` 全部重载直接抛
-> `UnsupportedOperationException`，仅实现了**读取与修改已存在对象**的能力
-> （`setScore`、`team.setPrefix`、`obj.setDisplay` 等修改操作可用）。
-> **Paper 上无此限制。**
+> **Folia 平台限制**：Folia 不支持创建计分板对象——`board.createObjective(...)` / `board.createTeam(...)` 在 Folia 上 reject（`Folia does not support creating new objectives/teams`）。Folia 仅支持读取与修改已存在的对象（`setScore`、`team.setPrefix`、`obj.setDisplay` 等可用）。Paper 无此限制。
 
 ## 获取计分板
 

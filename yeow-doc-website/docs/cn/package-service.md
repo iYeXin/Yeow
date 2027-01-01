@@ -47,7 +47,7 @@ export async function onBalanceChange(handler: (p: { player: string; balance: nu
 
 包内实现服务方逻辑（纯 JS），入口处尝试注册：**成功 → 本插件成为唯一服务实例（返回属主 `PluginService` 句柄）；失败（同名 public 服务已存在）→ 降级为调用方**，用 `err.serviceId` 经 `getService` 接入既有服务：
 
-> **封装铁律（服务端与客户端隔离）**：一个 service 的封装包括**服务端逻辑**（`onRequest`、`publish`）与**客户端逻辑**（`subscribe`、`request`）。由于 public 服务同一时刻只能存在一个服务端，包内必须先**尝试注册服务端**，再**以客户端身份封装对外接口**；无论注册是否成功，对外暴露的逻辑一致。**绝对不允许暴露任何直接调用服务端能力的接口（最典型是发布事件）**——注册失败时拿不到 `token`，逻辑缺失；即使拿到 `token`，各插件 JS 上下文不同，外部发布也会造成致命的状态不一致。哪怕需求只是单纯发布事件，也应走 `svc.request('/publishEvent', { body: event })` 由服务端配合。详见 [Service API · 场景 3（自包含设计）](api/service.md)。
+> **服务端与客户端隔离**：一个 service 的封装包括服务端逻辑（`onRequest`、`publish`）与客户端逻辑（`subscribe`、`request`）。由于 public 服务同一时刻只能存在一个服务端，包内必须先尝试注册服务端，再以客户端身份封装对外接口；无论注册是否成功，对外暴露的逻辑一致。不得暴露直接调用服务端能力的接口（最典型的是发布事件）：注册失败时拿不到 `token`，逻辑缺失；即使拿到 `token`，各插件 JS 上下文不同，外部发布也会造成状态不一致。如果需求只是发布事件，应走 `svc.request('/publishEvent', { body: event })` 由服务端配合。详见 [Service API · 场景 3（自包含设计）](api/service.md)。
 
 ```ts
 // yeow-stats —— JS 服务 + 调用方封装
@@ -87,9 +87,9 @@ export async function publishEvent(event: string, payload: unknown) {
 ```
 
 要点：
-- **服务唯一**：多个插件引入同一包时，第一个注册的插件成为服务方，其余自动降级为调用方。所有插件的 `record()` 最终都请求到**同一个服务实例**，行为一致
-- **全局唯一状态**：服务方的状态（如 `store`）只存在于服务方插件的 JS 上下文中——上下文不可跨插件共享，这正是"全局唯一"的价值
-- 降级后本包的调用封装依然可用（消费者句柄经 `getService(err.serviceId)` 获取，路由到既有服务），调用方无需感知
+- **服务唯一**：多个插件引入同一包时，第一个注册的插件成为服务方，其余自动降级为调用方。所有插件的 `record()` 最终都请求到同一个服务实例，行为一致
+- **全局唯一状态**：服务方的状态（如 `store`）只存在于服务方插件的 JS 上下文中，上下文不可跨插件共享
+- 降级后本包的调用封装依然可用（消费者句柄经 `getService(err.serviceId)` 获取，路由到既有服务）
 
 ## 类型 3 —— 原生服务
 

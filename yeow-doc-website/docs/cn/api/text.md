@@ -1,6 +1,8 @@
 # 文本与 MiniMessage
 
-Yeow 的**富文本入口**（聊天消息、ActionBar、标题、Tab 头/尾、广播、BossBar 标题、计分板显示名/前缀、自定义 Inventory 标题、物品显示名/lore、`serverPing` 的 motd 等）统一经 **MiniMessage** 解析——**MiniMessage 优先，回退 legacy § 格式**。\n\n> **纯文本字段**：`player.getDisplayName`/`setDisplayName`、`entity.getCustomName`/`setCustomName`、`player.kick` 的原因、`server.setMotd` 等以原始字符串传输的字段**不解析 MiniMessage**（按平台 legacy 语义处理）。这些字段不要塞 MiniMessage 标签；核心规范的富文本保证只覆盖上面列出的入口。
+Yeow 的**富文本入口**（聊天消息、ActionBar、标题、Tab 头/尾、广播、BossBar 标题、计分板显示名/前缀、自定义 Inventory 标题、物品显示名/lore、`serverPing` 的 motd 等）统一经 **MiniMessage** 解析——**MiniMessage 优先，回退 legacy § 格式**。
+
+> **纯文本字段**：`player.getDisplayName`/`setDisplayName`、`entity.getCustomName`/`setCustomName`、`player.kick` 的原因、`server.setMotd` 等以原始字符串传输的字段**不解析 MiniMessage**（按平台 legacy 语义处理）。这些字段不解析 MiniMessage 标签；核心规范的富文本保证仅覆盖上述入口。
 
 > MiniMessage 是 Adventure（Paper 的文本库）的标记语言，支持颜色、装饰、点击/悬停事件等。语法参考：[Paper 官方 MiniMessage 文档](https://docs.papermc.io/adventure/minimessage/)。
 
@@ -17,7 +19,7 @@ eventOn('serverPing', () => ({ motd: '<green>第一行</green><newline><aqua>第
 
 ## 转义规则
 
-Yeow 将文本视为 **MiniMessage 字面量**——解析完全遵循 [MiniMessage 规范](https://docs.papermc.io/adventure/minimessage/)：`\` 只转义标签字符（`\\` → 字面 `\`、`\<` → 字面 `<`），**`\n` 等不是 MiniMessage 转义，按字面处理**。同时确保**真实控制字符**（真实换行/tab 等）在转换中不消失：
+Yeow 将文本视为 **MiniMessage 字面量**——解析完全遵循 [MiniMessage 规范](https://docs.papermc.io/adventure/minimessage/)：`\` 只转义标签字符（`\\` → 字面 `\`、`\<` → 字面 `<`），**`\n` 等不是 MiniMessage 转义，按字面处理**。同时保留**真实控制字符**（真实换行/tab 等）：
 
 | 输入                            | 结果                                                              |
 | ------------------------------- | ----------------------------------------------------------------- |
@@ -44,7 +46,7 @@ Yeow 将文本视为 **MiniMessage 字面量**——解析完全遵循 [MiniMess
 const motd = userText.replace(/\\n/g, '\n');   // 字面 \n → 真实换行
 ```
 
-即：把"用户输入的转义约定"翻译成 Yeow 的真实换行语义。
+即把用户输入的转义约定转换为 Yeow 的真实换行语义。
 
 ## Message 对象（可翻译组件）
 

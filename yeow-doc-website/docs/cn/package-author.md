@@ -1,6 +1,6 @@
 # 编写 Yeow 依赖包指南
 
-Yeow 插件可以把共享逻辑和资源封装为 npm 包，供其他插件复用。典型场景：
+Yeow 插件可以把共享逻辑和资源封装为 npm 包，供其他插件复用。常见场景：
 
 - 封装 Service（三类包：SDK / JS 服务 / 原生服务，见下文「[封装 Service 的包（三种类型）](#封装-service-的包三种类型)」）
 - 封装 Native Service（如 `yeow-image` 打包 `image-svc.exe` + 注册/调用逻辑）
@@ -62,10 +62,10 @@ npm install --save-dev yeow-api
 | `peerDependencies` | 使用者侧（npm 安装期 + **构建期**） | 契约：使用者的插件必须有 yeow-api。范围不重叠时 npm 会为包安装独立 yeow-api 副本——**多副本可安全共存**（见下文「构建时的自动处理」）。**同时是构建器识别依赖项的标记**——存在 `assets/` 且 peer 含 `yeow-api` 的包才会参与资产打包与权限合并（漏声明 → 资源静默不进 JAR） |
 | `devDependencies`  | 开发期（作者侧）                    | 独立开发时的类型/提示；**不随包发布**，不影响运行时                                                                                                                                                                                                                      |
 
-**版本策略（两个范围、各司其职，不必相同）**：
+**版本策略（两个范围可不同）**：
 
-- `devDependencies` = **开发目标版本**——你开发/类型检查时用的版本，可窄
-- `peerDependencies` = **兼容的最宽范围**——npm 7+ 在范围不重叠时会为消费端**另装一份 yeow-api**（bundle 体积增加）；宽范围避免重复安装。只用了各版本共有 API 的老包可写 `^0.3.0 || ^0.4.0`；依赖包源码会被使用者的 `tsc --noEmit`（构建时 typecheck）检查，只要包只用范围内版本都有的 API，宽范围天然安全。**即使版本不兼容也不影响运行**：多个 yeow-api 副本共享生命周期/事件/GC 全局注册表，可安全共存（见下文）
+- `devDependencies` = 开发目标版本，即开发与类型检查时使用的版本，可窄
+- `peerDependencies` = 兼容的最宽范围。npm 7+ 在范围不重叠时会为消费端另装一份 yeow-api（增加 bundle 体积），宽范围可避免重复安装。只用了各版本共有 API 的包可写 `^0.3.0 || ^0.4.0`；依赖包源码会被使用者的 `tsc --noEmit`（构建时 typecheck）检查，只要包只用范围内版本都有的 API，宽范围即安全。多个 yeow-api 副本共享生命周期/事件/GC 全局注册表，可共存（见下文）
 
 ---
 
@@ -109,13 +109,13 @@ export async function registerImageService(): Promise<string> {
 }
 ```
 
-> **为什么从 `yeow-dev` 引入？** `getAssetsPath` 必须知道调用代码属于哪个依赖项（以注入对应的命名空间 id），而 `yeow-dev` 是构建期虚拟模块——构建器按 importer 归属解析。`yeow-dev` 已发布为空包（可不安装，类型声明由 `yeow-api` 提供）。
+> **为什么从 `yeow-dev` 引入？** `getAssetsPath` 需要知道调用代码属于哪个依赖项（以注入对应的命名空间 id），`yeow-dev` 是构建期虚拟模块，构建器按 importer 归属解析。`yeow-dev` 已发布为空包（可不安装，类型声明由 `yeow-api` 提供）。
 
 **构建时自动处理：**
 
-- 构建器扫描主项目与所有依赖包的 `assets/`，为每个依赖项分配唯一命名空间 id（8 位十六进制），内容**原样**复制到 JAR `assets/<id>/`
+- 构建器扫描主项目与所有依赖包的 `assets/`，为每个依赖项分配唯一命名空间 id（8 位十六进制），内容原样复制到 JAR `assets/<id>/`
 - `getAssetsPath('image-svc.exe')` 在构建后返回 `"assets/<id>/image-svc.exe"`（真实路径）
-- **无需任何额外配置** — 构建插件自动扫描所有依赖包（见下文「依赖项识别」）
+- 构建插件自动扫描所有依赖包，无需额外配置（见下文「依赖项识别」）
 
 ### 单文件与自包含
 
@@ -139,7 +139,7 @@ const svc = await registerNativeService('my-svc', {
 
 构建器**不强制**把 `import 'yeow-api'` 统一到主项目实例——安装由包管理器按语义化版本规则自行决定：peer 范围不重叠（如主项目 `^0.4.0` 与依赖包 `^0.3.0`）时，npm 为依赖包安装**独立 yeow-api 副本**，bundle 中两个副本共存。
 
-> **为什么安全**：yeow-api 对底层协议是纯封装（协议 1.0.0 之后无破坏性变更），多副本只是重复封装同一协议；生命周期钩子（`onInit` / `onLoad` / `onUnload`）注册在**共享全局注册表**（`__yeowInitCbs` 等——读已有、绝不覆盖），事件处理器与句柄 GC 队列同样共享——多个副本的回调进入同一注册表，运行时一次 INIT/LOAD 分发**全部执行**，不会互相覆盖丢失（曾因覆盖 `__yeowInitCbs` 表现为 `onLoad` 不执行）。
+> **为什么安全**：yeow-api 对底层协议是纯封装（协议 1.0.0 之后无破坏性变更），多副本只是重复封装同一协议。生命周期钩子（`onInit` / `onLoad` / `onUnload`）注册在共享全局注册表（`__yeowInitCbs` 等，读已有、不覆盖），事件处理器与句柄 GC 队列同样共享。多个副本的回调进入同一注册表，运行时一次 INIT/LOAD 分发全部执行。
 
 ### 2. 资产插件
 
@@ -290,7 +290,7 @@ assets/
 | `linux` / `linux-x64` / `linux-arm64` | Linux x86_64 / ARM64        |
 | `macos` / `macos-x64` / `macos-arm64` | macOS Intel / Apple Silicon |
 
-> **建议至少提供 `windows-x64` + `linux-x64` + `linux-arm64`**：绝大多数 Paper 服务器部署在 Linux x64 VPS、Linux ARM（树莓派/NAS/ARM 云主机）或 Windows x64。缺少当前平台的配置时，注册返回错误 `No binary for platform: <os> (<os>-<arch>)`。
+> 建议至少提供 `windows-x64`、`linux-x64` 与 `linux-arm64`。缺少当前平台的配置时，注册返回错误 `No binary for platform: <os> (<os>-<arch>)`。
 
 使用者在主插件中：
 

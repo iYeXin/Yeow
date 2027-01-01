@@ -60,7 +60,7 @@ try {
 
 ## 通信协议
 
-TCP 连接使用**帧协议**（破坏性替换旧的 JSON line）：
+TCP 连接使用**帧协议**：
 
 ```
 [u32 headerLen][header JSON (UTF-8)] [u32 chunkLen][chunk bytes] ... [u32 0]
@@ -129,7 +129,7 @@ body 为原始字节：JSON 请求即对象序列化后的 UTF-8 文本；二进
 | `eventPath` | 事件路径                   |
 | body        | 事件体（JSON 对象，UTF-8） |
 
-事件分发语义不变：运行时解析 JSON body 后投递给匹配 `eventPath` 的订阅者。
+运行时解析 JSON body 后，将事件投递给匹配 `eventPath` 的订阅者。
 
 ### 5. 关闭 (runtime → child)
 
@@ -156,7 +156,7 @@ Yeow-Runtime (TCP 服务端)
   └─ ...
 ```
 
-Yeow-Runtime 是多路复用中转站：插件通过 `request` / `subscribe` / `publish` 与 Native Service 交互，运行时负责转发。单个 TCP 服务端处理所有 Native Service 连接（通过 `serviceId` 字段区分）。
+Yeow-Runtime 负责多路复用与转发：插件通过 `request` / `subscribe` / `publish` 与 Native Service 交互。单个 TCP 服务端处理所有 Native Service 连接（通过 `serviceId` 字段区分）。
 
 ## 退出
 
@@ -186,11 +186,11 @@ Yeow-Runtime 是多路复用中转站：插件通过 `request` / `subscribe` / `
 
 **注册校验（运行时，始终执行）**：注册原生服务时校验三项——serviceId 已声明、二进制路径已声明、SHA-256 匹配；缺一即**拒绝注册**（`ready()` reject，错误指明未声明或哈希不符——可执行文件可能被篡改）。
 
-**不可信开关（插件加载层）**：**声明 ≠ 可信**。默认（`native-service-allow-untrusted: true`）声明了原生服务的插件正常加载，但控制台打印醒目的不可信警告；`false` 时申请该权限的插件**加载时被拒绝**（控制台指引改回 `true`）。
+**不可信开关（插件加载层）**：声明不等于可信。默认（`native-service-allow-untrusted: true`）声明了原生服务的插件正常加载，但控制台会打印不可信警告；`false` 时申请该权限的插件**加载时被拒绝**（控制台指引改回 `true`）。
 
 **配置持久化**：
 
-- `config.yml` 的 `native-service-allow-untrusted`——运行时读取生效；已有配置缺失该字段时加载时自动合并默认并写回（平滑升级）
+- `config.yml` 的 `native-service-allow-untrusted`——运行时读取生效；已有配置缺失该字段时加载时自动合并默认并写回
 - 文件位于 `plugins/Yeow/runtime/`（`config.yml`）——该目录受 fs 写保护，插件无法通过 fs API 修改
 
 无论是否声明，加载/注册时照常打印风险日志（视为不可信）。在线安全性校验（比对官方维护的安全清单）能力已在规划中：届时命中清单的二进制加载时不再警告。

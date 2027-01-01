@@ -27,7 +27,7 @@ await setMotd('<red>New MOTD</red>')    // Promise — 支持 MiniMessage
 
 ## 服务器列表响应（serverPing 事件）
 
-**服务器列表（MOTD / 图标 / 人数）按次回写请在 `serverPing` 事件中修改**——`setMotd` 设置的是**全局默认 MOTD**（持久，所有客户端可见）；`serverPing` 的回写只影响**该次** ping 响应，**优先级更高，覆盖 `setMotd`/`server-icon.png` 的结果**。需要"修改 MOTD 但不持久化"时也用此方式：
+按次回写服务器列表（MOTD / 图标 / 人数）应使用 `serverPing` 事件——`setMotd` 设置的是**全局默认 MOTD**（持久，所有客户端可见）；`serverPing` 的回写只影响**该次** ping 响应，**优先级更高，覆盖 `setMotd`/`server-icon.png` 的结果**。修改 MOTD 但不希望持久化时使用此方式：
 
 ```js
 eventOn('serverPing', (e) => {

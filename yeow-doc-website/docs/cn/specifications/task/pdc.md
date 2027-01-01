@@ -23,7 +23,7 @@
 | `pdc.keys` | `{ "uuid": "<uuid>" \| "world": "<name>" }` | `string[]`（完整 key 格式，含命名空间） |
 | `pdc.getAll` | `{ "uuid": "<uuid>" \| "world": "<name>" }` | `{ "<key>": "<value>" }`（**本插件命名空间**的键值，key 不含命名空间） |
 
-> `pdc.getAll`（2026-08-13）：仅返回当前插件命名空间的键——配合 `_plugin` 归属注入，避免跨插件数据串扰。
+> `pdc.getAll` 仅返回当前插件命名空间的键；配合 `_plugin` 归属注入，避免跨插件数据串扰。
 
 ---
 

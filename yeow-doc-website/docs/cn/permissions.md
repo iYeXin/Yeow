@@ -1,6 +1,6 @@
 # 权限与原生服务可信性
 
-> 插件开发者视角的**安全主题完整参考**。快速上手只需知道：**只读写自己插件数据目录时无需声明任何权限**；确需敏感能力（服务器文件、HTTP、原生进程、解压资源）时在此声明。平台规范（实现者视角）的权限模型见 [平台规范 · 权限模型](specifications/README.md#权限模型)。
+> 面向插件开发者的权限说明。只读写插件自身数据目录时无需声明任何权限；确需敏感能力（服务器文件、HTTP、原生进程、解压资源）时在此声明。平台规范（实现者视角）的权限模型见 [平台规范 · 权限模型](specifications/README.md#权限模型)。
 
 ## 一、声明式权限
 
@@ -37,7 +37,7 @@ Yeow 对**敏感消息节点**实施声明式权限：插件在 `yeow.config.jso
 - 未声明而调用 → 返回错误（`Permission denied: <node>`），异步 API 以 Promise reject 呈现
 - 其余消息节点（如 `service:request`、`assets:read`）默认允许，无需声明
 
-> **⚠ 权限建议**：直接声明 `fs:*` 是**危险且不专业的**。只读写插件自己的配置文件时**无需声明任何 fs 权限**（`fs:plugin.*` 节点默认允许）。确需访问服务器文件时，**尽可能精确声明**（如 `fs:server.readFile`、`fs:outer.systemPaths`），而非整组或通道通配。
+> **⚠ 权限建议**：直接声明 `fs:*` 会授予全部 fs 节点。只读写插件自己的配置文件时无需声明任何 fs 权限（`fs:plugin.*` 节点默认允许）。确需访问服务器文件时，应尽可能精确声明（如 `fs:server.readFile`、`fs:outer.systemPaths`），而非整组或通道通配。
 
 > [!WARNING]
 > 全局 `fetch` 底层依赖 `http:requestAsync` —— 未声明 http 权限时 `fetch` 会返回 `Permission denied: http:requestAsync`。使用 `fetch` / `request` 前请确保声明了 `"http:*"` 或 `"http:requestAsync"`。
@@ -102,15 +102,13 @@ Yeow 对**敏感消息节点**实施声明式权限：插件在 `yeow.config.jso
 
 ### 不可信服务开关（默认允许加载并警告）
 
-**默认情况下全部原生服务均视为不可信**（即使有哈希声明）。申请了 `service:registerNative` 权限的插件正常加载，但控制台会打印醒目的不可信警告（是否固定 SHA-256、有无 `native` 声明一并说明）：
+**默认情况下全部原生服务均视为不可信**（即使有哈希声明）。申请了 `service:registerNative` 权限的插件正常加载，但控制台会打印不可信警告（同时说明是否固定 SHA-256、有无 `native` 声明）：
 
 - 允许加载 → 插件正常运行（`onLoad` 执行），控制台警告提示其将以子进程运行不可信二进制
 - **配置**：`plugins/Yeow/runtime/config.yml` 的 `native-service-allow-untrusted`（默认 `true`；`false` = 申请了 `service:registerNative` 权限的插件**拒绝加载**，控制台提示改配置项）。已有配置缺失该字段时，运行时加载会自动合并默认并写回（平滑升级）
 - **runtime 目录受 fs 写保护**——插件无法通过 fs API 修改其中的文件（`config.yml`）
 
-> **开发者**：错误处理与降级示例（区分"服务已存在 / 可执行文件被篡改"）见 [Service API](api/service.md) 与 [封装 Service 的依赖包](package-service.md)。
-
-> **未来展望**：在线安全性校验（比对官方维护的安全清单）能力已在规划中——若二进制哈希命中官方安全清单，加载时将不再提示风险（当前版本命中清单与否均按不可信处理并警告）。
+> **开发者**：错误处理与降级示例（区分服务已存在与可执行文件被篡改）见 [Service API](api/service.md) 与 [封装 Service 的依赖包](package-service.md)。
 
 ## 三、相关文档
 

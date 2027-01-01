@@ -38,7 +38,7 @@ supports('value:game-rules');             // 值域能力
 ```
 
 - `id` 形如 `task:<taskType>`、`event:<eventKey>`、`text:<textKey>`、`format:<formatKey>`、`value:<valueKey>`（键与 `specifications/tiers.md` 的元数据及规范页一致；`text/formats/values` 也接受复数形式）。
-- 运行时上报了 `capabilities` 时直接返回逐项支持度；**旧运行时**（未上报）按 **Core-only** 兜底：仅 Core 档条目返回 `full`，其余 `none`。因此插件可以始终用 `supports()` 探测，不必判断运行时版本/平台。
+- 运行时上报了 `capabilities` 时直接返回逐项支持度；**旧运行时**（未上报）按 **Core-only** 兜底：仅 Core 档条目返回 `full`，其余 `none`。插件可用 `supports()` 统一探测。
 - 纯本地读取，无往返。
 - 使用建议：只依赖 **Core** 的功能不需要探测；**Standard** 的关键行为（取消语义、精确字段、平台指标）对 `approx` 做降级；**Extension** 必须先探测再调用，并提供降级路径。
-- `spec.level` 是运行时宣示的最高连续**已实现**（非 `none`）档位，按 tasks / events / text / formats / values 全部类别综合判断；Core 条目的 `approx` 表示该运行时尚未达到严格的核心一致性（参考运行时当前待修项见能力矩阵/各平台限制文档）。
+- `spec.level` 是运行时宣示的最高连续**已实现**（非 `none`）档位，按 tasks / events / text / formats / values 全部类别综合判断；Core 条目的 `approx` 表示该运行时尚未达到严格的核心一致性（具体条目见能力矩阵与各平台限制文档）。

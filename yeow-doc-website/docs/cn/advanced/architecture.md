@@ -198,7 +198,7 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 - **打包顺序**：`build.js` 先对每个 Worker `esbuild`（`entry → assets/<rootId>/<dist>`，dev 带 sourcemap），**再打包主插件**——主插件经 `getAssetsPath(dist)` 读取 Worker 产物，构建期依赖（`yeow-dev`）按主插件命名空间注入，Worker 与主插件共用 `yeow-api`
 - **热重载**：dev-server 监听 Worker `entry` 所在目录——源码变化 → 重建（Worker + 主插件）→ hot-reload → 主插件重新 `createWorker`/`load`，Worker 随之重建
 - **错误/告警回显**：`js-error` / `js-warning` 消息携带 `origin`（`main` 或 worker 名）——dev-server 按 `origin` 选择对应 source-map（`dist/.dev/.assets/<id>/worker/<name>.js.map`）反解，输出 `JS Error|Warning in Worker <name>` + 代码上下文
-- **依赖包作者**：在真实项目中调试，测试成功后自行将打包后的 Worker 文件放入资源目录（`dist` 声明路径）
+- **依赖包作者**：在真实项目中调试，调试通过后自行将打包后的 Worker 文件放入资源目录（`dist` 声明路径）
 
 ## 开发模式错误回显
 
@@ -215,5 +215,5 @@ Worker 是**虚拟插件**——`PluginEntity` 的一个具体实现（`WorkerTh
 
 **异步栈追踪**（仅开发模式）：每个回调/异步请求在**注册时**捕获用户调用栈，出错时以 `--- cb registered at ---`、`--- promise chain ---`、`--- outer callback ---` 分段附加到错误——多层嵌套回调也能还原来源。`console.log` 不受影响；生产模式无任何栈捕获开销（错误只输出到服务器日志）。
 
-- 手动上报：`logError(e, context?)`（`catch` 块中主动上报，享受同样的 source-map 定位）
+- 手动上报：`logError(e, context?)`（`catch` 块中主动上报，同样支持 source-map 定位）
 - 详见 [CLI 参考 - 调试体验](/cli#调试体验)

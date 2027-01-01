@@ -1,6 +1,6 @@
 # Chunk API
 
-**进阶性能工具**——用于需要批量读取区块方块数据的场景。日常开发使用 [World API](world.md) 即可。
+用于批量读取区块方块数据的工具。常规方块访问使用 [World API](world.md)。
 
 ```js
 import { World, Chunk, ChunkSnapshot, ChunkTopSnapshot } from 'yeow-api';
@@ -37,7 +37,7 @@ const cx = Math.floor(wx / 16), cz = Math.floor(wz / 16);  // 世界坐标 → �
 
 - 在未探索区域调用会**触发区块生成**（磁盘 IO / 主线程负载）
 - 加载的区块保持驻留，直到被正常卸载
-- **只读检查请用 `isChunkLoaded`**：未加载时自行决定是否 `loadChunk` / 跳过
+- **只读检查使用 `isChunkLoaded`**：未加载时自行决定是否 `loadChunk` / 跳过
 
 ```ts
 if (!await world.isChunkLoaded(cx, cz)) {
@@ -68,7 +68,7 @@ snap.minY / snap.height                   // 世界最低高度 / 层数
 - **遍历顺序**：`y` 外层 → `z` 中层 → `x` 内层；偏移量 = `((y - minY) * 16 + z) * 16 + x`
 - `y` 为**世界绝对高度**
 - 越界坐标与未知索引回退 `'minecraft:air'`
-- **操作较重**：单次快照约 10 万次索引（任务层通过 base64 打包传输，约 255 KB），但比使用 `world.getBlock()` 遍历高效得多。
+- **操作较重**：单次快照数据量较大（约 255 KB），批量读取时优于逐块调用 `world.getBlock()`。
 
 ## ChunkTopSnapshot（顶部快照，2D）
 
@@ -86,7 +86,7 @@ top.height                                 // Uint16Array | undefined（256 元�
 
 - **遍历顺序**：`z` 外层 → `x` 内层；偏移量 = `z * 16 + x`（`data` 与 `height` 同布局）
 - 虚空列（无方块）`getTop` 回退 `'minecraft:air'`，`getTopHeight` 返回实际最低高度
-- 底层用 `World.getHighestBlockYAt`（世界坐标）直接查询，轻量高效
+- 底层通过 `World.getHighestBlockYAt`（世界坐标）查询
 
 ## 示例：绘制地图
 

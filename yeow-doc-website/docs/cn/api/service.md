@@ -11,7 +11,7 @@ import {
 
 ## 三种场景（按复杂度）
 
-按"服务由谁提供、你的包扮演什么角色"分为三种，复杂度递增。多数情况只需前两种——**不需要**一上来就考虑"公共服务的自包含 / 唯一实例降级"（那是场景 3 的问题）。
+按服务提供者与包的角色分为三种，复杂度递增。多数情况只需前两种；服务自包含与唯一实例降级仅涉及场景 3。
 
 | 场景                                | 服务来源 | 你的包扮演        | 复杂度 | 典型                   |
 | ----------------------------------- | -------- | ----------------- | :----: | ---------------------- |
@@ -23,7 +23,7 @@ import {
 
 ### 场景 1：插件包自身提供公共服务
 
-最直接：插件在 `onLoad` 里注册服务，之后用返回的 `PluginService` 句柄请求 / 发布 / 订阅（参考下文「示例」中的经济插件核心）。
+插件在 `onLoad` 中注册服务，之后使用返回的 `PluginService` 句柄请求、发布、订阅（参考下文「示例」中的经济插件核心）。
 
 ```ts
 import { PluginService, registerService, onLoad } from 'yeow-api';
@@ -48,7 +48,7 @@ onLoad(async () => {
 ```
 
 - 服务随插件生命周期：卸载 / 热重载时自动清理。
-- 无需 token 隔离、无需降级——本插件是唯一提供者。
+- 不需要 token 隔离或降级：本插件是唯一提供者。
 
 ### 场景 2：依赖包只封装调用与事件监听
 
@@ -117,15 +117,13 @@ export async function deposit(player: string, amount: number) {
 }
 ```
 
-> **禁止对外暴露服务端能力（尤其是 `publish`）**：注册失败时根本拿不到 `token`；即便泄露，各插件上下文独立，外部 `publish` 会绕过服务端造成**致命的状态不一致**。哪怕需求只是"广播一个事件"（如 `deposit` 成功后广播余额变化），也应让调用方 `svc.request('/publishEvent', { body: event })`，由服务端内部 `publish`。
+> **不要对外暴露服务端能力（尤其是 `publish`）**：注册失败时无法获得 `token`；各插件上下文独立，外部 `publish` 会绕过服务端，导致状态不一致。仅需广播事件（如 `deposit` 成功后广播余额变化）时，也应让调用方调用 `svc.request('/publishEvent', { body: event })`，由服务端内部 `publish`。
 >
 > **`token` 是服务方私有凭证**，只在注册时返回一次，不应外传。
 >
-> **不要用「先 `hasService` 判断再注册」**：检查与注册**不是原子操作**，并发下有竞态；必须 `try-catch` 包裹注册，并在捕获到「已存在」时降级（见下文「获取与检查服务」）。
+> **不要先 `hasService` 判断再注册**：检查与注册不是原子操作，并发下存在竞态；注册必须用 `try-catch` 包裹，并在捕获到「已存在」时降级（见下文「获取与检查服务」）。
 
 > **serviceId 命名规范：** 公共服务的 serviceId 即 `refName`。为避免不同作者 / 版本冲突，用 `作者.服务名.版本`，如 `iyexin.economy.v1`。
-
-> 更多依赖包封装示例（纯调用 / 内嵌 JS 服务 / 内嵌原生服务 / JS 门面 + 原生引擎）见 [封装 Service 的依赖包](../package-service.md)。
 
 > 依赖包封装服务的具体类型（纯调用 SDK / 内嵌 JS 服务 / 内嵌原生服务 / JS 门面 + 原生引擎）与完整代码示例见 [封装 Service 的依赖包](../package-service.md)。
 
@@ -227,7 +225,7 @@ const svc2 = await registerNativeService('myNative', {
 await svc2.ready();
 ```
 
-> **强制声明与哈希校验**：插件（或依赖包）**必须**在 `yeow.config.json` 声明 `native` 字段（serviceId + 二进制文件），构建时计算 SHA-256 写入 `yeow.json`，加载插件时作为元数据保存。
+> **强制声明与哈希校验**：插件（或依赖包）**必须**在 `yeow.config.json` 声明 `native` 字段（serviceId + 二进制文件）。
 >
 > - **强制声明（构建 / 加载层）**：申请了 `service:registerNative` 权限但 `native` 清单为空 → **构建失败**（构建器）/ 加载时**拒绝加载**
 > - **注册校验（运行时）**：`registerNativeService` 时 serviceId 未声明、二进制路径未声明、目录模式、或 SHA-256 不匹配 → **拒绝注册**，Promise reject
@@ -258,9 +256,9 @@ const svc = await registerNativeService('iyexin.image-svc.v1', {
 });
 ```
 
-> **建议至少提供 `windows-x64` + `linux-x64` + `linux-arm64`**：绝大多数 Paper 服务器部署在 Linux x64 VPS、Linux ARM（树莓派/NAS/ARM 云主机）或 Windows x64。缺少当前平台的配置时，注册返回错误 `No binary for platform: <os> (<os>-<arch>)`。
+> **建议至少提供 `windows-x64` + `linux-x64` + `linux-arm64`**。缺少当前平台的配置时，注册返回错误 `No binary for platform: <os> (<os>-<arch>)`。
 
-`platforms` 对应各平台相对于 `assets/` 目录的路径。仅支持**单文件**：运行时只把该文件提取到临时目录，因此原生二进制需**自包含**（静态链接，或把依赖打进单一可执行文件）。目录模式已移除。构建时 `assets/` 下的文件随插件打包进 JAR。
+`platforms` 对应各平台相对于 `assets/` 目录的路径。仅支持**单文件**：运行时只把该文件提取到临时目录，因此原生二进制需**自包含**（静态链接，或把依赖打进单一可执行文件）。构建时 `assets/` 下的文件随插件打包进 JAR。
 
 > **重复注册：** `isPublic: true` 且同名服务已存在时，Promise reject，`Error` 带 `serviceId` 字段——服务进程不会被重复启动。调用方捕获错误后用 `err.serviceId`、经 `await getService(err.serviceId)` 以调用者身份接入既有服务实例（`svc.request` / `svc.subscribe`），而不是再次注册。详见上文「场景 3（自包含设计）」。
 
@@ -277,7 +275,7 @@ const svc = await registerNativeService('iyexin.image-svc.v1', {
 > });
 > ```
 
-> **推荐用法：** 使用 `getAssetsPath()` 获取资源路径，而非手写字符串。它按调用方所属依赖项注入命名空间，确保发布 npm 包后路径仍然正确：
+> **推荐用法：** 使用 `getAssetsPath()` 获取资源路径，避免手写字符串。它按调用方所属依赖项注入命名空间，确保发布 npm 包后路径仍然正确：
 >
 > ```js
 > import { registerNativeService } from 'yeow-api';
@@ -289,7 +287,7 @@ const svc = await registerNativeService('iyexin.image-svc.v1', {
 > });
 > ```
 > 
-> 当封装为 npm 公共库时尤为重要——你的 `assets/` 目录中的二进制文件会被正确的哈希复制到最终 JAR，不会因为包名或路径冲突覆盖其他包的资源。
+> 封装为 npm 公共库时，`assets/` 目录中的二进制文件会按哈希复制到最终 JAR，避免因包名或路径冲突覆盖其他包的资源。
 
 注册时二进制文件被提取到 `%TEMP%/yeow-native-services/<serviceId>/`（每次启动时自动清理上次残留）。
 
@@ -319,7 +317,7 @@ svc.onTerminate((info) => {
 
 回调参数 `NativeTerminateInfo`：`{ serviceId, reason, exitCode?, output? }`。`output` 为子进程 stdout+stderr 合并输出（若已有内容）。仅服务持有者（属主插件）可注册，重复调用会替换之前的处理器。
 
-> **调用方如何感知服务终止？** 挂起的 `svc.request(...)` Promise 会在服务终止时 reject（错误消息含原因）。订阅的事件不会主动通知终止——调用方可在收到请求失败后自行处理。
+> **调用方感知服务终止的方式**：挂起的 `svc.request(...)` Promise 会在服务终止时 reject（错误消息含原因）。订阅的事件不会主动通知终止，调用方可在收到请求失败后自行处理。
 
 ### 可执行文件协议
 
@@ -339,7 +337,7 @@ const exist = await hasService('iyexin.economy.v1'); // 仅用于展示 / 诊断
 - `getService(id)` —— 按 id 获取句柄；不存在时抛错（`error.serviceId`）。返回的是**消费者句柄**（无 token）：`kind === 'plugin'` 时为 `PluginService`，但 `publish` / `unregister` 会抛错；`kind === 'native'` 时为 `NativeService`。
 - `hasService(id)` —— 检查是否存在。
 
-> **警告：不能用「先 `hasService` 判断再注册」！** 检查与注册**不是原子操作**，并发下会竞态——两个插件可能同时检查到不存在，随后一个注册成功、另一个被拒绝。注册必须用 `try-catch` 包裹 `registerService`，捕获到「已存在」时用 `error.serviceId` 降级接入既有服务。`hasService` 仅用于展示/诊断。
+> **不要先 `hasService` 判断再注册**：检查与注册不是原子操作，并发下存在竞态——两个插件可能同时检查到不存在，随后一个注册成功、另一个被拒绝。注册必须用 `try-catch` 包裹 `registerService`，捕获到「已存在」时用 `error.serviceId` 降级接入既有服务。`hasService` 仅用于展示与诊断。
 
 ## 请求服务
 
@@ -371,7 +369,7 @@ const ab = await bin.arrayBuffer();
 - 服务内部错误
 - 服务卸载 / 终止——错误消息 `Native service <id> terminated (<reason>)`
 
-Plugin Service 和 Native Service 使用方式完全一致——调用方不感知服务类型。
+Plugin Service 和 Native Service 使用方式一致，调用方不感知服务类型。
 
 ## 订阅事件
 
@@ -383,7 +381,7 @@ const unsubscribe = svc.subscribe('status', (body, eventPath) => {
 unsubscribe();
 ```
 
-返回 `() => void` 取消函数。插件 unload / hot-reload 时 Runtime 自动清理订阅。事件订阅语义不变。
+返回 `() => void` 取消函数。插件 unload / hot-reload 时 Runtime 自动清理订阅。
 
 ## 卸载服务
 

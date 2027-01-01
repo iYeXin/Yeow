@@ -93,9 +93,9 @@
 ```
 
 - `args` 的最后一个元素为正在输入中的参数（可能为空字符串）
-- `_reqId` 为**本次补全请求**的唯一 id（同事件的 `_eventId` 手法）——必须原样带回 `command.tabComplete`；
-  不要用 `completerCbId` 代替：它是"每条命令一个"的持久 id，并发请求（两名玩家同时按 Tab）
-  无法区分，会互相覆盖等待槽位
+- `_reqId` 为**本次补全请求**的唯一 id（与事件的 `_eventId` 相同）——必须原样带回 `command.tabComplete`；
+  不要用 `completerCbId` 代替：它是"每条命令一个"的持久 id，无法区分并发请求（两名玩家同时按 Tab），
+  会互相覆盖等待槽位
 - 补全器**必须**通过 `command.tabComplete` 任务返回结果
 
 ### `command.tabComplete`
@@ -119,8 +119,8 @@
 
 ### 异步补全
 
-补全器可以是 async 函数。若返回 Promise，补全在第一个 `await` 时自动提交空补全列表（等效于 `complete([])`），异步逻辑在后台继续执行但对当前 Tab 补全无影响。
+补全器可以是 async 函数。若返回 Promise，补全在第一个 `await` 时自动提交空补全列表（等效于 `complete([])`），异步逻辑在后台继续执行。
 
 ### 手动补全模式
 
-若应用代码需要在异步获取数据后再进行补全，可以不立即返回补全列表，而是在异步操作完成后由代码自行调用 `command.tabComplete` 提交结果。
+若需在异步获取数据后补全，可在异步操作完成后由代码调用 `command.tabComplete` 提交结果，不在返回时给出补全列表。

@@ -98,7 +98,7 @@
 | `player.sendActionBar` | `{ "uuid": "<uuid>", "message": <Message> }` | `true` | 发送操作栏消息（同上） |
 | `player.sendTitle` | `{ "uuid": "<uuid>", "title": "<text>", "subtitle": "<text>", "fadeIn": <int>, "stay": <int>, "fadeOut": <int> }` | `true` | 发送标题/副标题（MiniMessage）。`fadeIn`/`stay`/`fadeOut` 单位为 tick（默认 10/70/20）；`title`/`subtitle` 传 `null` 清空对应栏 |
 | `player.playSound` | `{ "uuid": "<uuid>", "sound": "<key>", "volume": <float>, "pitch": <float> }` | `true` | 播放音效（sound 为 R1 音效注册键，如 `minecraft:block.note_block.pling`；输入可省略命名空间并兼容旧枚举名） |
-| `player.stopSound` | `{ "uuid": "<uuid>", "sound": "<key>" }` | `true` | 停止指定音效。`sound` 按注册表 key 解析（如 `minecraft:block.note_block.pling`），**未知音效返回错误**（不会误停所有音效） |
+| `player.stopSound` | `{ "uuid": "<uuid>", "sound": "<key>" }` | `true` | 停止指定音效。`sound` 按注册表 key 解析（如 `minecraft:block.note_block.pling`），**未知音效返回错误** |
 | `player.stopAllSounds` | `{ "uuid": "<uuid>" }` | `true` | 停止所有音效 |
 | `player.kick` | `{ "uuid": "<uuid>", "reason": "<text>" }` | `true` | 踢出玩家 |
 | `player.giveExp` | `{ "uuid": "<uuid>", "amount": <int> }` | `true` | 给予经验值 |
@@ -140,7 +140,7 @@
 | `player.setItemInMainHand` | `{ "uuid": "<uuid>", "item": <ItemStack \| null> }` | `true` | 设置主手物品（完整 ItemStack 含 meta；null 清空） |
 | `player.setItemInOffHand` | `{ "uuid": "<uuid>", "item": <ItemStack \| null> }` | `true` | 设置副手物品（同左） |
 
-### Tab 列表 / 边界（2026-08-13）
+### Tab 列表 / 边界
 
 | 任务 | 请求 | 返回 | 说明 |
 |------|------|------|------|
@@ -168,7 +168,7 @@
 ## 快照
 
 快照把**多个单字段读取合并成一次往返**：实现方在游戏线程上一次性读取并返回只读副本。
-副本反映**读取时刻**的状态——之后的变化不会反映在它上面。
+副本反映**读取时刻**的状态，之后的修改不会反映到副本中。
 
 ### `player.snap`
 

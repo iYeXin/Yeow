@@ -1,6 +1,6 @@
 # 构建与分发
 
-`npm run build` 一次构建产出**两种分发格式**，建议同时上传。
+`npm run build` 一次构建产出两种分发格式，建议同时上传。
 
 ## 构建产物
 
@@ -18,17 +18,17 @@ npm run build
 ## 方式一：JAR（兼容）
 
 - 放入服务器 `plugins/` 目录即可运行，与其他 Java 插件行为一致（Paper 系会在启动时先加载前置 Yeow 运行时）
-- 可在 **Modrinth / CurseForge / Hangar** 等主流平台直接分发
+- 可在 Modrinth / CurseForge / Hangar 等平台分发
 - 适合：
   - 使用其他 Java 插件管理器的用户
   - 需要与原生 Java 插件完全一致部署体验的场景
 
 ## 方式二：.yeow.zip（推荐）
 
-- **平台无关**：纯 ZIP（JS 代码 + 资源 + 元信息），不依赖 Java / Paper 系——任何实现[平台规范](specifications/README.md)的运行时都能运行同一份插件。**现已支持 Paper 与 [Folia](https://papermc.io/software/folia/) 双平台**（Folia 服务器使用 Folia 版 Yeow 运行时即可，插件包与 Paper 完全通用，详见[进阶知识 · Folia](advanced/folia.md)），未来跨平台兼容性更优
+- **平台无关**：纯 ZIP（JS 代码 + 资源 + 元信息），不依赖 Java / Paper 系，符合[平台规范](specifications/README.md)的运行时都能运行同一份插件。支持 Paper 与 [Folia](https://papermc.io/software/folia/)（Folia 服务器使用 Folia 版 Yeow 运行时，插件包与 Paper 通用，详见[进阶知识 · Folia](advanced/folia.md)）。
 - 部署方式：
-  - 放入 `plugins/Yeow/`，服务器启动时**自动扫描加载**
-  - 或管理员执行 `/yeow install <url>` 一键安装
+  - 放入 `plugins/Yeow/`，服务器启动时自动扫描加载
+  - 或管理员执行 `/yeow install <url>` 安装
   - 或 `/yeow load <url | path | name>` 临时/动态加载
 - 适合：
   - 面向 Yeow 生态的分发（用户已装 Yeow 运行时）
@@ -38,7 +38,7 @@ npm run build
 
 ---
 
-## 一键安装：`/yeow install <url>`
+## 安装：`/yeow install <url>`
 
 服务器管理员可在游戏内/控制台直接安装你的插件：
 
@@ -59,7 +59,7 @@ npm run build
 
 ```
 1. 安装 Yeow 运行时（一次性）：把 yeow-runtime jar 放入 plugins/ 并重启
-2. /yeow install https://cdn.modrinth.com/.../my-plugin-1.0.0.yeow.zip   ← 一键安装
+2. /yeow install https://cdn.modrinth.com/.../my-plugin-1.0.0.yeow.zip   ← 安装
 3. /yeow update <同款直链>   ← 升级
 4. /yeow uninstall my-plugin ← 移除
 ```
@@ -71,5 +71,5 @@ npm run build
 - [ ] `npm run build` 生成 `.jar` 与 `.yeow.zip`，两者均上传
 - [ ] 项目描述注明前置：Yeow 插件（https://hangar.papermc.io/iYeXin/Yeow/versions）
 - [ ] 说明插件声明的[权限节点](permissions.md)（`fs:server.*` / `fs:outer.*`、`http:*`、`service:registerNative` 等；assets 通道不设权限拦截）
-- [ ] 提供 `/yeow install <直链>` 一键安装示例
+- [ ] 提供 `/yeow install <直链>` 安装示例
 - [ ] 说明数据目录位置（`plugins/<name>/`）与备份机制（`plugins/Yeow/.backup/`）

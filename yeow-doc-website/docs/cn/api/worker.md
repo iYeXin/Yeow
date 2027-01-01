@@ -18,7 +18,7 @@ const worker = createWorker({
         // allow: ['task:player.*'],           // 白名单（只允许命中的节点；不可提权）
     },
 });
-// createWorker 仅注册到注册表并返回句柄——worker.load() 才真正启动
+// createWorker 仅注册到注册表并返回句柄；worker.load() 才启动
 
 await worker.load();            // 启动：init.js → worker-inject.js → Worker 代码 → INIT → LOAD（已加载为 no-op）
 worker.onMessage((msg) => {     // 接收 Worker 发来的消息
@@ -98,4 +98,4 @@ Worker 与普通插件开发类似：可调用全部 yeow-api（task/fs/http/ass
 - dev 模式 worker 打包带 sourcemap——Worker 错误反解到源码（`JS Error in Worker <name>` + 代码上下文）
 - Worker 与主插件共用 `yeow-api` 依赖
 
-**依赖包作者**：在真实项目中调试，测试成功后自行将打包后的 worker 文件放入资源目录。
+**依赖包作者**：将打包后的 worker 文件放入资源目录。

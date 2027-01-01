@@ -56,7 +56,7 @@ npm run dev [-- options]
 
 ### AI 调试工作流（headless 模式）
 
-面向 AI 代理 / CI：自动接受 EULA → 下载服务端 → 启动 → 检测加载完成 → 等待后命令自动结束。**任一 AI 参数出现即进入 headless 模式**（不启动 WebSocket/热重载）：
+面向 AI 代理与自动化脚本：自动接受 EULA → 下载服务端 → 启动 → 检测加载完成 → 等待后命令自动结束。任一 AI 参数出现即进入 headless 模式（不启动 WebSocket/热重载）：
 
 ```bash
 npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
@@ -110,7 +110,7 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 
 ### 调试体验
 
-开发模式（`npm run dev`）下，dev-server 提供完整的错误定位体验。以下能力**仅在开发环境启用**（`-Dyeow.dev=true`）——生产构建不携带 source-map、不捕获异步栈，错误只输出到服务器日志。
+开发模式（`npm run dev`）下，dev-server 提供错误定位。以下能力仅在开发环境启用（`-Dyeow.dev=true`）；生产构建不携带 source-map、不捕获异步栈，错误只输出到服务器日志。
 
 #### 源码映射（Source Map）
 
@@ -133,7 +133,7 @@ npm run dev -- --eula --keep --timeout=2m --wait=30s --outfile=log.txt
 
 #### 异步调用栈追踪
 
-异步错误很难定位：错误发生在回调或微任务里，而问题出在**注册异步调用**的代码行。Yeow 在开发模式下重建完整异步调用链，出错时附加到错误信息尾部：
+错误发生在回调或微任务中时，问题通常位于**注册异步调用**的代码行。Yeow 在开发模式下重建异步调用链，出错时附加到错误信息尾部：
 
 ```
 Stack:
@@ -156,13 +156,13 @@ Stack:
 - **`--- outer callback ---`**：多层回调嵌套（如 `setTimeout` 套 `setTimeout`）时逐层还原外层回调的注册点
 - **最近回调上下文**：`await` 恢复后的微任务里发起的 `.then` 也能拼上发起它的回调的用户调用链；非回调消息（LOAD 等）会清空上下文，避免误归因
 
-> **已知边界**：`await` 之后的语句由引擎内部调度，**async 函数之间的中间调用帧无法重建**（JS 引擎不跨 await 边界保留调用栈）——但"错误抛出点 + 注册链"两端始终完整，足以定位问题。
+> **已知边界**：`await` 之后的语句由引擎内部调度，async 函数之间的中间调用帧无法重建（JS 引擎不跨 await 边界保留调用栈）。错误抛出点与注册链两端仍可还原。
 
 > [!TIP]
 > 堆栈中的路径（如 `src/index.js:56:10`）是 source-map 反解后的**真实源码位置**——在多数现代编辑器的内置终端中可以直接 **Ctrl + 点击**（VS Code、WebStorm、IntelliJ IDEA 等）跳转到对应代码行。
 
 > [!WARNING]
-> 异步堆栈追踪在**开发模式**下会降低性能：每叠加一层回调 / `.then` 链，性能下降约 **10%**（栈捕获成本）。**生产模式没有任何损耗**（无拦截、无栈捕获、无 source-map），无需担心。
+> 异步堆栈追踪在开发模式下会降低性能：每叠加一层回调 / `.then` 链，性能下降约 10%（栈捕获成本）。生产模式不启用这些机制。
 
 #### 自动高亮与代码过滤
 
@@ -185,15 +185,13 @@ try {
 }
 ```
 
-错误经 `debug` 通道（`report`，`type=jserror`）发送到运行时：开发模式下转发 dev-server 做 source-map 解析（享受上述全部体验），生产模式下输出到服务器日志（`[插件名] JS Error: ...`，含文件名/行号与栈前 3 帧）。
+错误经 `debug` 通道（`report`，`type=jserror`）发送到运行时：开发模式下由 dev-server 做 source-map 解析；生产模式下输出到服务器日志（`[插件名] JS Error: ...`，包含文件名/行号与栈前 3 帧）。
 
-同一通道还支持 **JS 侧用法告警**（`type=warning`）：`reportWarning(code, message, details?)`——带稳定 code，日志行形如
-`[插件名] JS Warning: ... [code]`。库/插件作者可以用它把"不抛错但一定是用错了"的情况报出来
-（yeow-api 就是这样自动检测"事件结束后写字段"的）。
+同一通道支持 JS 侧用法告警（`type=warning`）：`reportWarning(code, message, details?)`。日志行包含稳定 `code`，形如 `[插件名] JS Warning: ... [code]`，用于报告不抛错但会导致行为不正确的用法。
 
-> **提示**：运行时报错时，`--- runtime executer error(for reference) ---` 段为 Java 侧执行器的完整堆栈，仅作参考——排查业务逻辑请以上方的 `--- promise chain ---` / `--- outer callback ---` 段为准。
+> **提示**：运行时报错时，`--- runtime executer error(for reference) ---` 段为 Java 侧执行器的完整堆栈，仅作参考；排查业务逻辑以上方的 `--- promise chain ---` / `--- outer callback ---` 段为准。
 
-`runtime executer error` 段不应该被你看到，如果你真的看到了它，请向 [Yeow](https://github.com/iYeXin/Yeow) 项目报告问题（Yeow 运行时错误）。
+若该段出现，说明运行时内部出错，请向 [Yeow](https://github.com/iYeXin/Yeow) 项目报告。
 
 ## 性能分析
 
@@ -223,4 +221,4 @@ npm run build
 
 > 开发模式下构建产物放在 `dist/.dev/`，与生产 `dist/` 隔离。`yeow.config.json` 的 `permissions` 字段会写入 `yeow.json`，作为插件加载时的权限声明。
 
-> **分发**：两种产物的对比与 Modrinth 等平台的上传建议、`/yeow install <url>` 一键安装，见 [构建与分发](distribution.md)。
+> **分发**：两种产物的对比、Modrinth 等平台的上传建议以及 `/yeow install <url>` 安装方式，见 [构建与分发](distribution.md)。

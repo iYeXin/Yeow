@@ -4,7 +4,7 @@
 >
 > 本附录按 **核心（Core）/ 标准（Standard）/ 扩展（Extension）** 分档维护：核心值域在所有 Yeow 运行时都必须实现；标准值域应当尽可能实现（允许已声明的近似）；扩展值域可选实现。
 >
-> **核心值域铁律**：不出现平台专有枚举名（如 Paper 的 `Sound` / `ChatColor` / `ClickType` 枚举名）；注册键一律 R1；输入宽松、输出严格。
+> **核心值域规则**：不出现平台专有枚举名（如 Paper 的 `Sound` / `ChatColor` / `ClickType` 枚举名）；注册键一律 R1；输入宽松、输出严格。
 
 ---
 
@@ -256,5 +256,5 @@ R4 原版翻译键，小写点分（如 `death.attack.lava`、`item.minecraft.di
 2. **音效**改为明确的 R1 注册键（`minecraft:block.note_block.pling`），不再把 Paper `Sound` 枚举名当作规范值。
 3. **`entityDamage.cause`** 改为 R1 伤害类型键；`playerTeleport.cause` / `entityRegainHealth.reason` 保持 R5 规范化枚举（平台可给 `CUSTOM` 等近似值）；旧 R5 伤害枚举清单不再维护（仅保留为兼容输入）。
 4. **`inventoryType`（规范化容器枚举）、环境、游戏模式、难度、颜色名**明确为**核心**固定枚举；计分板/BossBar/ItemFlag/交互动作等为**标准**固定枚举；`world.getWorldType`、`playerResourcePackStatus.status`、`ClickType` 为**扩展**枚举。
-5. **方块状态完整键清单**不再写死在规范里（版本相关的无底洞）；改为「常用键值规范 + 运行时/游戏版本为准」。
+5. **方块状态完整键清单**不再写死在规范里（版本相关）；改为「常用键值规范 + 以运行时与游戏版本为准」。
 6. 伤害类型无法判定时由 `UNKNOWN` 改为 `minecraft:generic`（保持 R1 格式）。

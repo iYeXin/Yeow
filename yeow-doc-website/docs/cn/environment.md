@@ -1,18 +1,18 @@
 # 运行时环境能力
 
-面向 Yeow 插件开发者的**运行环境速览**：你的插件代码运行在一个**每插件独立的 QuickJS 单线程**里（Java 侧），不是浏览器、也不是完整 Node.js。本文说明“你有哪些能力、哪些没有”，以及与标准浏览器 / Node 环境的差异。底层细节见 [运行时环境标准](specifications/runtime/index.md)。
+面向 Yeow 插件开发者的运行环境说明：插件代码运行在每个插件独立的 QuickJS 单线程中（Java 侧）。本文说明可用能力及其与浏览器 / Node.js 的差异，底层细节见 [运行时环境标准](specifications/runtime/index.md)。
 
 ## 线程模型与异步
 
 - 每个插件一个 **QuickJS 执行线程（单线程）**，事件 / 命令 / 回调 / 定时器都在这条线程上串行执行。
-- 插件代码用 **`async` / `await`** 写异步：手写 `$send(...)` 的**同步形态**（规范入口，但同步会阻塞）会**卡住整条 JS 线程**——期间无法处理事件 / 命令（可能触发 `event.timeout` 告警）。**事件处理器 / 高频场景务必用异步 API**（`await xxx()`）。
+- 插件代码用 `async` / `await` 写异步：手写 `$send(...)` 的同步形态会阻塞整条 JS 线程，期间无法处理事件 / 命令（可能触发 `event.timeout` 告警）。事件处理器与高频场景应使用异步 API（`await xxx()`）。
 - 真正的 IO（网络、文件、压缩）在运行时侧的 `ioExecutor` / 调度器执行，不占用你的 JS 线程。
 
 ## 全局可用（内置，无需 import）
 
 | 能力                                                            | 说明                                                                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `$send(channel, t, p)`                                       | **唯一** JS→运行时通信入口（自动 JSON 序列化）。底层 `$_send` 属内部实现，**已被 init.js 闭包持有并从全局移除**——直接引用报 `ReferenceError`，只能使用 `$send`。 |
+| `$send(channel, t, p)`                                       | 唯一 JS→运行时通信入口（自动 JSON 序列化）。底层 `$_send` 属内部实现，由 init.js 闭包持有并从全局移除；直接引用会报 `ReferenceError`。 |
 | `fetch(url, init?)`                                             | HTTP 客户端（Promise）。响应为 `Response`，提供 `text()` / `json()` / `base64()` / `arrayBuffer()`。需声明 `http:requestAsync` 权限。                            |
 | `TextEncoder` / `TextDecoder`                                   | **utf-8** 编解码（Web 语义；环境要求存在）。为**同步** API。仅 utf-8，无 gbk 等。                                                                                |
 | `performance.now()` / `performance.timeOrigin`                   | 高精度单调时间（Web Performance API 语义）：`now()` 返回相对上下文起点的毫秒数（Double，亚毫秒精度），`timeOrigin` 为上下文创建时的 epoch 毫秒。                    |
@@ -49,5 +49,5 @@
 ## 建议
 
 - **面向插件开发**：优先 TS + yeow-api（API 导出与全局能力类型完整）。
-- **性能**：**同步** UTF-8 编解码直接用 `TextEncoder` / `TextDecoder`（性能最好——小载荷纯 JS 直转、零往返）；大规模**非阻塞**编解码用 yeow-api 的 `stringToBytes` / `bytesToString`（异步，ioExecutor 执行）。
+- **性能**：同步 UTF-8 编解码直接用 `TextEncoder` / `TextDecoder`（小载荷直接在 JS 侧转换）；大规模非阻塞编解码用 yeow-api 的 `stringToBytes` / `bytesToString`（异步，由 ioExecutor 执行）。
 - **权限**：敏感能力（HTTP、服务器文件、插件管理等）需在 `yeow.config.json` 声明，见 [权限与原生服务可信性](permissions.md)。

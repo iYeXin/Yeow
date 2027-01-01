@@ -1,14 +1,12 @@
 # 运行时运维
 
-> 服主 / 服务器管理员视角：`/yeow` 管理命令、运行时配置（`config.yml`）、部署形态速查。插件开发者通常只需要[快速开始](getting-started.md)与[权限声明](permissions.md)。
+> 面向服主 / 服务器管理员：`/yeow` 管理命令、运行时配置（`config.yml`）、部署形态速查。插件开发者通常只需要[快速开始](getting-started.md)与[权限声明](permissions.md)。
 
 ## 插件管理命令
 
 运行时提供 `/yeow` 命令，支持 Tab 补全：
 
-> **平台范围**：`/yeow` 由 **Paper 系运行时（`yeow-runtime`）与 Folia 运行时（`yeow-runtime-folia`）共同提供**——
-> 分派逻辑在 core 的 `AdminCommand`（含 Tab 补全），两个平台只做发送者适配与命令注册。Folia 上命令运行在
-> region/全局线程上，重载、卸载、动态扩容等内部操作由运行时自动路由到正确的线程。
+> **平台范围**：`/yeow` 由 Paper 与 Folia 运行时共同提供，支持 Tab 补全。Folia 上命令按平台调度要求执行。
 
 > **权限**：`yeow.admin`（管理命令：load / install / update / unload / uninstall / reload）与 `yeow.profile`（性能命令）均由运行时注册，**默认授予 OP**（可在权限插件中单独调整）。
 
@@ -33,7 +31,7 @@
 /yeow reload my-plugin https://example.com/my-plugin.yeow.zip # 从新来源重载（临时）
 ```
 
-> **`.yeow.zip` 优先规则**：Yeow 的管理命令（load / install / update / reload）以 `.yeow.zip` 为主要支持对象（JAR 仅 `load`/`reload` 支持本地路径）。**如果一个插件同时部署了模板 JAR（`plugins/<name>.jar`）和 `.yeow.zip`（`plugins/Yeow/`），两者会注册同一个插件名，产生冲突警告（重复加载被拒绝）**——需要手动解决：保留其一、移除另一个。
+> **`.yeow.zip` 优先规则**：Yeow 的管理命令（load / install / update / reload）以 `.yeow.zip` 为主要支持对象，JAR 仅 `load`/`reload` 支持本地路径。如果一个插件同时部署了模板 JAR（`plugins/<name>.jar`）和 `.yeow.zip`（`plugins/Yeow/`），两者会注册同一个插件名并触发冲突警告（重复加载被拒绝），需移除其中之一。
 
 重复加载同名插件时输出警告并拒绝（无论通过自动扫描、命令还是模板 JAR 注册）。
 
@@ -80,8 +78,8 @@ profile:
     max-multiplier: 3.0          # 最大扩容上限
 
 test:
-  enabled: false                 # 开发/测试桥，默认关闭；开启后仅监听 127.0.0.1 随机端口
-  port: 0                        # 0 = 系统分配；实际地址/token 写入 plugins/Yeow/test-endpoint.json
+  enabled: false                 # 测试桥，默认关闭；开启后仅监听 127.0.0.1 随机端口
+  port: 0                        # 0 = 系统分配；端点地址与 token 写入 plugins/Yeow/test-endpoint.json
 
 folia:
   tick-budget-ms: 20             # 每 50ms 窗口内调度器活跃的物理时间上限（ms）
@@ -92,9 +90,9 @@ folia:
 
 > **运行时配置目录写保护**：`plugins/Yeow/runtime/` 目录（含 `config.yml`）受 fs 写保护——插件无法通过 fs API 修改其中的文件。
 
-> **配置平滑升级**：运行时加载时若发现已有配置缺失字段，会自动与默认配置合并后写回（用户原有值保留），新版本新增配置项无需手动补写。
+> **配置兼容**：运行时加载时会合并已缺失的默认字段并写回，保留已有配置值；新增配置项无需手动补写。
 
-> **测试桥（`test.enabled`）**：仅供开发/测试使用，生产应保持关闭。启用后运行时只监听 `127.0.0.1` 的随机端口，随机 token 写入 `plugins/Yeow/test-endpoint.json`；提供状态/插件列表、控制台命令（Paper/Folia）、插件 load/reload/unload、日志环，以及插件侧测试钩子（`yeow-api` 的 `test.ready(data)`、`test.emit`、`test.handle`，由测试脚本通过探针反向调用）。虚拟客户端仍按真实协议连接，不是服务端作弊通道。Node 侧可用 `@yeow/test-client` 的服务器夹具与 `TestBridgeClient` 自动发现 endpoint。
+> **测试桥（`test.enabled`）**：用于开发与测试，默认关闭。开启后运行时仅监听 `127.0.0.1` 的随机端口，端点地址与 token 写入 `plugins/Yeow/test-endpoint.json`，提供状态查询、插件管理、日志与测试钩子。生产环境应保持关闭。
 
 ## 告警与性能分析
 
@@ -106,6 +104,6 @@ folia:
 | --------------------- | --------------- | ---------------------------------------------------- |
 | 标准 JAR              | `plugins/`      | 与原生 Java 插件部署一致（需同时安装 Yeow 运行时）   |
 | `.yeow.zip`           | `plugins/Yeow/` | 启动自动扫描加载；**平台无关**（Paper / Folia 通用） |
-| `/yeow install <url>` | `plugins/Yeow/` | 一键下载安装，重启保留                               |
+| `/yeow install <url>` | `plugins/Yeow/` | 下载并安装，重启保留                               |
 
 分发与检查清单见[构建与分发](distribution.md)。

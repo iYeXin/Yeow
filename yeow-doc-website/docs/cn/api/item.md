@@ -70,7 +70,7 @@ ItemStack.equals(sword, copy);   // true
 - **纯数据**：描述一个物品的"长相"，不指向任何真实物品——读取/构造/传递都不会产生副作用
 - **值语义**：作为参数传入时是快照；作为返回值（如 `getItemInMainHand`、`inventory.getItem`）时是当时的序列化数据，之后真实物品变化不会反映在已返回的对象上
 - **可序列化**：跨插件、跨平台一致（协议层 JSON 载荷）
-- **兼容性**：meta 字段全部可选；运行时不支持的字段静默忽略（跨版本安全）。文本字段（displayName/lore）支持 MiniMessage；color 支持 `"#RRGGBB"` 或 `{r,g,b}`
+- **兼容性**：meta 字段全部可选；运行时忽略不支持的字段。文本字段（displayName/lore）支持 MiniMessage；color 支持 `"#RRGGBB"` 或 `{r,g,b}`
 
 ## 使用场景
 
@@ -100,4 +100,4 @@ await b.breakNaturally(pickaxe);                 // 模拟用该工具破坏（�
 
 ## 真实物品交互
 
-`ItemStack` 是数据，**不操作真实物品**。
+`ItemStack` 仅表示数据，不操作真实物品。

@@ -56,7 +56,7 @@ interface GzipDecompressOptions {
 
 ## 流式 gzip（分块输入）
 
-大文件/大数据的压缩与解压应使用流式——**分块喂入，逐块取输出**，内存占用与块大小成正比，不要求一次性装载全部数据。
+大文件或大数据应使用流式压缩/解压：**分块输入，逐块读取输出**，内存占用与块大小成正比，不要求一次性装载全部数据。
 
 **背压机制：显式响应**——每个操作 `await` 结果后才发起下一块；处理速度由调用方消费速度决定。
 
@@ -125,7 +125,7 @@ UTF-8 字符串 → 字节（异步，ioExecutor 执行）。
 
 运行时通过 polyfill 提供**全局 `TextEncoder` / `TextDecoder`**（utf-8，Web 语义；详见 [运行时环境](../specifications/runtime/index.md#textencoder--textdecoder)）。二者为**同步** API。
 
-**本地 UTF-8 编解码优先用 `TextEncoder` / `TextDecoder`**（小载荷纯 JS 直转、零往返）。
+**本地 UTF-8 编解码优先用 `TextEncoder` / `TextDecoder`**（小载荷可直接在 JS 侧转换，无跨线程往返）。
 
 > **大载荷**用异步的 `stringToBytes` / `bytesToString`（ioExecutor 执行，JS 线程保持空闲）。
 

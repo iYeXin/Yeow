@@ -114,7 +114,7 @@ Base64 编码的二进制读写与追加。`appendBase64` 与 `appendFile` 相�
 - **p**：无需参数
 - **返回**：`{ "home": "<用户主目录>", "desktop": "<桌面路径>", "temp": "<系统临时目录>" }`
 
-获取常用系统路径（JVM 属性，无 IO）。`desktop` = `<home>/Desktop`（可能不存在），`temp` = `java.io.tmpdir`。此节点仅 `outer` 前缀可用（`outer.systemPaths`），其他前缀调用返回错误。
+获取常用系统路径（JVM 属性，不进行 IO）。`desktop` = `<home>/Desktop`（可能不存在），`temp` = `java.io.tmpdir`。此节点仅 `outer` 前缀可用（`outer.systemPaths`），其他前缀调用返回错误。
 
 ### `getServerPath`（仅 `outer` 前缀）
 

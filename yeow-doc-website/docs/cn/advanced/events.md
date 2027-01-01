@@ -40,7 +40,7 @@ Paper 系事件触发
 | 运行时 | 注册 pend + 自旋等待 `event.complete`（handler 返回即归还） | 注册 pend + 自旋等待**你调用** `complete()` | 投递后**立即继续**（无 pend、无等待） |
 | 事件数据 | 含 `_eventId` | 含 `_eventId` | 不含 `_eventId` |
 | 回写 | 应用 `applyMods` | 应用 `applyMods` | 无（类型上是 `Readonly`） |
-| 风险 | 处理器慢/抛错会拖到事件超时（5s 兜底） | 同左，且**事件攥在你手里的时长由你负责** | 不阻塞游戏线程 |
+| 风险 | 处理器慢/抛错会拖到事件超时（5s 兜底） | 同左，事件完成前的等待时长由处理器负责 | 不阻塞游戏线程 |
 | 典型场景 | 取消、改消息、MOTD | 异步判定后才决定 | 日志、统计、转发、状态同步 |
 
 > 同一事件可以同时有订阅者与监听者：**先投订阅者（不等待），再处理监听者（等待）**。
@@ -68,7 +68,7 @@ Paper 系事件触发
 > **`playerChat` 的可写字段与取消**：Paper/Folia 桥接 Adventure 的 `AsyncChatEvent`，NeoForge 桥接 `ServerChatEvent`——
 > **`e.message = …` / `return { message }` / `e.cancelled = true` 都会生效**（核心合同）。`format` 字段已废弃：
 > 不再出现在载荷中、写入被忽略（旧版 legacy `AsyncPlayerChatEvent` 桥接已被替换）。
-> 这是核心规范的一部分；e2e 的 `playerChat` 断言口径同步更新。
+> 这是核心规范的一部分。
 
 ## 事件处理器中的操作
 
@@ -127,7 +127,7 @@ blockBreak 事件 → 事件线程自旋
 > 背景见[为什么移除同步 API](sync-api-removal.md)。
 ## 事件 handler 怎么写
 
-**只观察、不改结果 → `event.subscribe`**：运行时不等待，async 随便用：
+**只观察、不改结果 → `event.subscribe`**：运行时不等待，可自由使用 async 处理器：
 
 ```
 eventSubscribe('playerJoin', async (e) => {
@@ -160,10 +160,10 @@ eventOn('blockBreak', async (e) => {
 | ------------------------------------------ | ----------------- | -------------------------------------------------------- |
 | 仅触发逻辑／观察（发消息、记录日志、统计） | `event.subscribe` | 完全不阻塞运行时，async 自由使用                         |
 | 需要同步决定结果（取消、改消息、MOTD）     | `event.on`        | 直接赋值事件字段（或 return mods），同步段内生效         |
-| 需要异步获取数据后决定结果                 | `event.manual`    | 由你控制 `event.complete` 的时机（攥久了会拖慢事件桥） |
+| 需要异步获取数据后决定结果                 | `event.manual`    | 由处理器控制 `event.complete` 的时机（延迟完成会拖慢事件桥） |
 
-> **规则**：事件桥自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能——
-> 能用 `event.subscribe` 观察的，就不要放进会被等待的那两条路径里。
+> **规则**：事件桥自旋等待 JS 结果期间无法处理 tick、AI、物理等，长时间自旋会影响服务器性能。
+> 能用 `event.subscribe` 观察的场景，不应使用会被等待的注册方式。
 >
-> **写晚了会被指出**：`event.subscribe` 里写字段、或事件归还之后才写（`await` 之后、`complete()` 之后）都不会生效，
-> yeow-api 会上报 `event.write-readonly` / `event.write-after-release`（dev-server 可定位到注册点）。
+> **无效写入**：`event.subscribe` 里写字段、或事件归还之后才写（`await` 之后、`complete()` 之后）都不会生效，
+> yeow-api 会上报 `event.write-readonly` / `event.write-after-release`。

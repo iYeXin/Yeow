@@ -38,7 +38,7 @@ import { Player } from 'yeow-api';
 | `getBedLocation()` | `Promise<Location \| null>` | 床的重生点 |
 | `getWalkSpeed()` / `setWalkSpeed(v)` | `Promise<number>` / `Promise<void>` | 行走速度 0-1 |
 | `getFlySpeed()` / `setFlySpeed(v)` | `Promise<number>` / `Promise<void>` | 飞行速度 0-1 |
-| `inventory` | `Inventory` | 物品栏句柄（**纯本地**，无往返） |
+| `inventory` | `Inventory` | 物品栏句柄（**纯本地**，无跨线程往返） |
 
 > 游戏模式取值（`gamemode`）见 [值域附录](../specifications/values.md)。
 > 读多个字段时优先 `await player.snap()`——见下文[只读快照](#只读快照snap)。
@@ -130,7 +130,7 @@ player.setItemInMainHand(item)      // Promise — 设置主手（完整 ItemSta
 player.setItemInOffHand(item)       // Promise — 设置副手（同左）
 ```
 
-返回完整 `ItemStack`（含 meta），手心为空时返回 `null`。`ItemStack` 为纯数据（快照），详见 [ItemStack](item.md)。
+返回完整 `ItemStack`（含 meta），主手/副手为空时返回 `null`。`ItemStack` 为纯数据（快照），详见 [ItemStack](item.md)。
 
 ### Tab 列表
 
@@ -177,7 +177,7 @@ log.info(`${s.name} hp=${s.health}/${s.maxHealth} @${s.location.world} `
 `world`、`isGlowing`、`isInvulnerable`、`isSilent`、`hasGravity`、`passengers`、`vehicle`、
 `boundingBox`、`velocity`、`fireTicks`、`ticksLived`、`isOnGround`。
 
-辅助方法（全部本地计算，零往返）：
+辅助方法（全部本地计算，无跨线程往返）：
 
 - `isAlive()` —— `health > 0`
 - `distanceTo({x,y,z})` / `isWithin({x,y,z}, radius)`

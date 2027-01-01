@@ -1,13 +1,12 @@
 # 快速开始
 
-> **Yeow Beta 已发布**：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · [Modrinth](https://modrinth.com/mod/yeow/versions)
+> 运行时下载：[Hangar](https://hangar.papermc.io/iYeXin/Yeow/versions) · [Modrinth](https://modrinth.com/mod/yeow/versions)
 
 > [!TIP]
-> **AI 辅助编程**：本页为人工阅读版。若你正在使用 AI 编程助手（Codex、OpenCode、DSH 等 Harness 产品），建议先让 AI 阅读 [AI 辅助启动指南](/ai-agent)——在任何 Harness 产品中，**复制该链接或页面内容发送给 AI**，并描述你的需求（如"创建一个带 /back 命令的插件"），AI 将带领你完成项目创建、开发与调试。完整文档亦可打包下载（[docs.zip](/docs.zip)）喂给 AI。
+> 使用 AI 编程助手时，可先阅读 [AI 辅助启动指南](/ai-agent)；文档可下载为 [docs.zip](/docs.zip)。
 
 > [!NOTE]
-> 本 API 全部为异步：字段通过 `await player.getXxx()` / `await player.setXxx(v)` 读写，需要一次取多个字段时用
-> `await player.snap()`。阻塞式调用会占住插件的 JS 线程，请在事件处理器与命令执行器里保持 `await` 的习惯。
+> API 为异步接口：字段通过 `await player.getXxx()` / `await player.setXxx(v)` 读写，批量读取使用 `await player.snap()`。阻塞调用会占用插件 JS 线程，事件与命令处理器应使用异步 API。
 
 ## 创建项目
 
@@ -19,7 +18,7 @@ npm install
 ```
 
 > [!IMPORTANT]
-> **强烈建议优先选用 TypeScript**——尤其是** AI 辅助编程**：完整的类型推断（命令参数、事件 payload、API 返回值）让编辑器与 AI 获得完善的类型支持，杜绝静态错误，显著降低"模型幻觉"（编造不存在的 API/字段/类型）。`npm create yeow@latest -- -y --ts` 一步创建。
+> 建议使用 TypeScript。类型定义覆盖命令参数、事件载荷与 API 返回值，可减少接口误用。使用 `npm create yeow@latest -- -y --ts` 创建 TypeScript 项目。
 
 ![创建 Yeow 项目](assets/create-yeow.png)
 
@@ -56,9 +55,9 @@ npm run build                  # 生产产物 → dist/<name>-<version>.jar + .y
 
 > **同名实例唯一**：无论通过哪种方式加载，一个插件名只能存在一个实例——重复加载会被拒绝并输出警告。
 
-> **分发建议**：两种产物应同时上传（`.yeow.zip` 推荐、`.jar` 兼容），并提供 `/yeow install <url>` 一键安装。详见 [构建与分发](distribution.md)。
+> **分发建议**：两种产物应同时上传（`.yeow.zip` 推荐、`.jar` 兼容），并说明 `/yeow install <url>` 安装方式。详见 [构建与分发](distribution.md)。
 
-> **平台无关（Paper / Folia 双平台通用）**：`.yeow.zip` 本身不依赖 Java 或 Paper 系——任何实现 [平台规范](specifications/README.md) 的运行时（理解包结构、调度器、执行器、JS 桥）都能运行同一份插件。**同一份插件包可直接在 Paper 与 [Folia](https://papermc.io/software/folia/) 服务器间互换**：Folia 服务器只需安装 Folia 版 [Yeow 运行时](https://hangar.papermc.io/iYeXin/Yeow/versions)（Hangar 提供），插件自动享受 Folia 的多线程优势（详见 [进阶知识 · Folia](advanced/folia.md)）。Paper 系（Paper/Purpur/Leaf 等）的 yeow-runtime 是官方实现示例。
+> **平台无关（Paper / Folia 双平台通用）**：`.yeow.zip` 不依赖 Java 或 Paper 系，符合 [平台规范](specifications/README.md) 的运行时（包含包结构、调度器、执行器、JS 桥）都能运行同一份插件。同一份插件包可在 Paper 与 [Folia](https://papermc.io/software/folia/) 服务器间互换：Folia 服务器需安装 Folia 版 [Yeow 运行时](https://hangar.papermc.io/iYeXin/Yeow/versions)（详见 [进阶知识 · Folia](advanced/folia.md)）。Paper 系（Paper、Purpur、Leaf 等）的 yeow-runtime 是一种实现。
 
 ## 项目结构
 
@@ -184,5 +183,5 @@ Yeow 对**敏感消息节点**实施声明式权限（服务器文件、HTTP、�
 
 ## 文档压缩包与站点地图
 
-- **站点地图**：全部文档页面的结构（标题 + 摘要 + URL），便于 AI 代理 / Vibe Coding 快速定位资料：[站点地图](/sitemap)
-- **文档压缩包**：全部 Markdown 源码（含站点地图）打包下载，供离线查阅 / 喂给 AI：[docs.zip](/docs.zip)（构建时生成，zip 格式）
+- **站点地图**：全部文档页面的结构（标题 + 摘要 + URL），便于定位资料：[站点地图](/sitemap)
+- **文档压缩包**：全部 Markdown 源码（含站点地图）打包下载，供离线查阅：[docs.zip](/docs.zip)（构建时生成，zip 格式）

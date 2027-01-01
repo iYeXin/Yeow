@@ -18,12 +18,12 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 
 | `mode` | 语义 | 运行时行为 |
 |--------|------|-----------|
-| 缺省 | **监听（listen）** | 投递后**等待** `event.complete`；`r` 携带 `_eventId`，回写字段（mods）在完成时应用；超时 5s 兜底 |
-| `"watch"` | **订阅（observe）** | 投递后**立即继续**——不生成 `_eventId`、不等待、不应用任何回写；观察者因此不会让游戏线程自旋 |
+| 缺省 | **监听（listen）** | 投递后**等待** `event.complete`；`r` 携带 `_eventId`，回写字段（mods）在完成时应用；超时 5s |
+| `"watch"` | **订阅（observe）** | 投递后**立即继续**：不生成 `_eventId`、不等待、不应用任何回写；不阻塞游戏线程 |
 
 > **默认路径是监听**：`yeow-api` 的 `eventOn()` / `eventManual()` 不发送 `mode` 字段（监听、会被等待），
 > 只有 `eventSubscribe()` 发送 `mode: "watch"`（只读、不等待）。
-> 权限检查已抽离为独立 API（`onPermissionCheck`，handler 必须同步给出 `{ allowed }`），不再属于事件体系
+> 权限检查是独立 API（`onPermissionCheck`，handler 必须同步返回 `{ allowed }`），不属于事件体系
 > （见下文「权限检查（独立通道）」）。
 >
 > 订阅者与监听者可以同时存在于同一事件：实现方应先投递订阅者（不等待），再处理监听者（等待）。
@@ -89,17 +89,17 @@ Yeow 事件系统是运行时向插件投递游戏事件的机制。插件通过
 
 ## 权限检查（`onPermissionCheck`）（Yeow 生态权限检查）
 
-> **一般插件不要注册检查器**：它每次 Yeow 权限检查都会被询问，且等待回答期间主线程自旋——
-> 这是**专门留给权限管理插件**的扩展点（角色 / 白名单 / 限时 VIP 等）。
+> **适用范围**：该扩展点面向权限管理插件（角色、白名单、限时 VIP 等）。
+> 每次 Yeow 权限检查都会询问已注册的检查器，等待回答期间主线程自旋。
 
 **Yeow 插件**通过 handler 返回 `{ "allowed": <bool> }` 拦截权限检查；**不返回视为未处理**。多个 handler 返回冲突时以**最后一个返回的为准**（不保证执行顺序）。
 
 - **触发范围（仅限 Yeow 生态）**：
   - `player.hasPermission` 任务
   - Yeow 插件注册命令的**执行时检查**
-  - **其他 Java 插件的 `hasPermission` / 命令执行不会触发**——本检查不捆绑其他生态
-- **优先级**：权限检查（`onPermissionCheck`） 有结果时**覆盖 Paper 系 `hasPermission`**；无处理时回退 Paper 系
-- **节点融合**：权限节点仍同时注册进 Paper 系权限系统（传统 Java 插件 / 权限插件可管理），只是 Yeow 检查优先级更高
+  - 其他 Java 插件的 `hasPermission` 与命令执行不会触发本检查
+- **优先级**：权限检查（`onPermissionCheck`）有结果时**覆盖 Paper 系 `hasPermission`**；未处理时回退 Paper 系
+- **节点融合**：权限节点同时注册进 Paper 系权限系统，可由传统 Java 插件与权限插件管理；Yeow 检查优先级更高
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -118,10 +118,10 @@ $hm(t="cb", p="<cbId>", r={ "target": "<uuid>", "node": "myplugin.home", "permis
 
 ## 模块文档
 
-| 模块                                    | 说明                          |
-| --------------------------------------- | ----------------------------- |
-| [player-events](player-events.md)       | 21 个玩家事件                 |
-| [entity-events](entity-events.md)       | 6 个实体事件 + 2 个弹射物事件 |
-| [block-events](block-events.md)         | 6 个方块事件                  |
-| [inventory-events](inventory-events.md) | 3 个库存事件                  |
-| [server-events](server-events.md)       | 3 个服务器事件                |
+| 模块                                    | 说明                |
+| --------------------------------------- | ------------------- |
+| [player-events](player-events.md)       | 玩家事件            |
+| [entity-events](entity-events.md)       | 实体与弹射物事件    |
+| [block-events](block-events.md)         | 方块事件            |
+| [inventory-events](inventory-events.md) | 库存事件            |
+| [server-events](server-events.md)       | 服务器事件          |

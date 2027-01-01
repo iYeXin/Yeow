@@ -95,14 +95,13 @@ $hm(t="cb", p="<requestId>", r={ "contentType": "<ct>", "headers": {...}, "base6
 若 `r` 含 `err` 字段，表示请求失败。JS 侧把回调结果包装为 fetch 风格 `ServiceResponse`（`json()` / `text()` / `bytes()` / `arrayBuffer()` / `base64()`；`headers` 为响应头，`contentType` 为其便捷视图）。
 
 **Plugin Service** 的处理方式：
-- ServiceManager 定位服务所在插件线程
-- 通过该线程的 `onRequestCb` 投递请求（JSON 值原生投递；二进制为 `{contentType, headers, base64}` 承载对象）
+- 通过服务所在插件线程的 `onRequest` 回调投递请求（JSON 值原生投递；二进制为 `{contentType, headers, base64}` 承载对象）
 - 服务方通过 `response` 操作回复（JSON 响应体由运行时序列化为字节）
 
 **Native Service** 的处理方式：
-- ServiceManager 通过**帧协议**（header JSON + raw body，见 [Native Service 规范](../native-service/index.md)）向子进程发送请求；帧 header 形如 `{"type":"request","id":"...","path":"...","headers":{...},"contentType":"..."}`
+- 通过**帧协议**（header JSON + raw body，见 [Native Service 规范](../native-service/index.md)）向子进程发送请求；帧 header 形如 `{"type":"request","id":"...","path":"...","headers":{...},"contentType":"..."}`
 - 子进程处理后以同协议返回响应（帧 header 形如 `{"type":"response","id":"...","headers":{...},"contentType":"..."}` + 原始字节）
-- ServiceManager 把响应体（字节 + headers + contentType）投递到消费者
+- 运行时把响应体（字节 + headers + contentType）投递到消费者
 
 **挂起请求**：服务在请求挂起期间终止（连接断开 / 进程退出 / 卸载 / 运行时关闭）时，运行时拒绝该服务的所有挂起请求：`respond(requestId, consumer, { "err": "Native service <id> terminated (<reason>)" })`，消费者 Promise reject。
 
@@ -133,9 +132,9 @@ $hm(t="cb", p="<cbId>", r={ "serviceId": "<id>", "reason": "<reason>", "exitCode
 | 已就绪              | 立即 `respond(cbId, { ok: true })`                         |
 | 等待就绪（进程存续） | 注册到等待队列，收到 `ready` TCP 消息后 resolve            |
 | 进程已退出          | 立即 `respond(cbId, { err: "Native service xxx exited..." })` |
-| 服务被卸载          | purgePluginServices / shutdown 时 reject                   |
+| 服务被卸载          | 卸载或运行时关闭时 reject                                   |
 
-在 `handleNativeSocket` 收到 ready 消息（`nativeSocket` 绑定完毕后）或监控线程检测到进程退出时，消费等待队列。
+收到 ready 消息或检测到进程退出时，处理等待队列。
 
 ### `response` — 回复请求（服务方）
 
@@ -177,7 +176,7 @@ Native Service 通过 TCP 发送的 `publish` 消息无需 `token`（Runtime 自
 
 ## 生命周期
 
-- 插件 unload / hot-reload → Runtime 调用 `purgePluginServices(name)` 清理该插件所有注册（服务、订阅、挂起请求），并拒绝该插件的挂起 `awaitReady` 与消费者挂起请求
+- 插件 unload / hot-reload → Runtime 清理该插件所有注册（服务、订阅、挂起请求），并拒绝该插件的挂起 `awaitReady` 与消费者挂起请求
 - Plugin Service 随插件线程销毁自然失效
-- Native Service 子进程被 `destroyForcibly()` 终止
+- Native Service 子进程被强制终止
 - 服务终止（断开/退出/卸载/关闭）时触发属主插件的 `registerNativeTerminate` 钩子（一次），并拒绝该服务所有挂起请求

@@ -141,7 +141,7 @@ fs.outer.getServerPath(): Promise<string>
 
 属于 outer 段节点（`fs:outer.getServerPath`），需要 `fs:outer.*` 或 `fs:outer.getServerPath` 权限。
 
-> **⚠ 权限建议**：直接声明 `fs:*`（整个 fs 通道）是**危险且不专业的**——等于把服务器根与任意路径的读写权交给插件。只读写插件自己的配置文件时**无需声明任何 fs 权限**（`fs:plugin.*` 节点默认允许）。确需访问服务器文件时，尽可能**精确声明**（如 `fs:server.readFile`、`fs:outer.systemPaths`），而非整组/通道通配。即使声明 `fs:*`，构建的 `computedPermissions` 也会自动展开为 `fs:outer.*, fs:server.*`。
+> **权限建议**：声明 `fs:*` 会授予插件整个 fs 通道（含 `fs.server.*` 与 `fs.outer.*`）的读写权限。仅读写插件自身配置文件时无需声明 fs 权限（`fs:plugin.*` 节点默认允许）。访问服务器文件时应精确声明所需节点（如 `fs:server.readFile`、`fs:outer.systemPaths`），避免整组或通道通配；声明 `fs:*` 时，构建出的 `computedPermissions` 会展开为 `fs:outer.*, fs:server.*`。
 
 ## 流式读写（大文件）
 

@@ -157,13 +157,13 @@ const keepInv = s.gameRule('keepInventory');
 | `gameRules` | `Record<string, string>` | 规则名（当前 MC 版本规范名）→ 字符串值（一次读全） |
 | `border` | `WorldBorderInfo` | 边界（与 `getBorder()` 同形） |
 
-辅助方法（本地计算，零往返）：
+辅助方法（本地计算，无跨线程往返）：
 
 - `gameRule(name)` —— 取规则值（名称宽松：`keepInventory` / `KEEP_INVENTORY` 均可）；未知返回 `null`
 - `isRaining()` —— `storm || thundering`
 - `toObject()` / `toJSON()`
 
-> **不含玩家/实体列表**：那会随平台与运行时变化，代价也不恒定（需要遍历区块）。
+> **不含玩家/实体列表**：其代价随平台与运行时变化（需要遍历区块）。
 > 快照是某一时刻的副本。
 
 ## 示例

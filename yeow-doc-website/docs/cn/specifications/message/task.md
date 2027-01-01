@@ -21,7 +21,7 @@
 > 插件侧（`yeow-api`）在 Promise 拒绝的 `Error` 上提供 `code`、`javaType`、`taskType` 字段；
 > 未实现类错误可直接用 `err.code === 'not-implemented'` 判断，不要解析平台文案。
 
-## 批量任务（2026-08-13）
+## 批量任务
 
 payload 以 `tasks` 数组替代单个 `{type, params}`，一次提交多个任务，结果按原顺序一次返回（逐个独立执行，**无原子性**）：
 

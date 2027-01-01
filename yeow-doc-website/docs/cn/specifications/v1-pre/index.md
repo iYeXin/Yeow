@@ -4,17 +4,16 @@ title: V1 前规划
 
 # V1 前规划（v1-pre）
 
-> **本页只写规划，不构成实现承诺，也不要求任何运行时实现。**
-> V1 之前，基础层（任务/事件协议、载荷形状、取消语义、平台能力模型）仍可能发生破坏性变化；
-> 此时往规范里增加更多任务/事件，只会带来无意义的复杂度与迁移成本。
-> 因此本目录**不新增规范条目**，只记录「V1 冻结后再评估」的候选池与判断依据。
+> **本页仅记录 V1 冻结前的候选方向，不构成实现承诺。**
+> V1 之前，基础层（任务/事件协议、载荷形状、取消语义、平台能力模型）仍可能发生破坏性变化。
+> 本目录**不新增规范条目**，只记录「V1 冻结后再评估」的候选池与判断依据。
 
 ## 定位与原则
 
 - **v1-pre 是候选池**：所有条目都可能在 V1 前被修改、合并或丢弃，插件**不应**依赖其中任何内容。
 - **先修基础，再扩面**：只有「跨平台可实现 + 取消语义可表达 + 载荷可中立化」同时成立，才考虑进入规范。
 - **不做的三件事**：不新增 `task` / `event` 条目；不改既有请求/响应/事件签名；不把平台专属枚举（Bukkit `Material` / `ChatColor` / `Sound` 等）引入核心值域。
-- **进入规范的门槛**（V1 后）：规范条目 + **≥2 个平台实现** + e2e 断言 + 能力矩阵标注，缺一不可。
+- **进入规范的门槛**（V1 后）：规范条目、**≥2 个平台实现**与能力矩阵标注。
 
 ## 事件规划
 
@@ -58,15 +57,14 @@ title: V1 前规划
 | `playerResourcePackStatus` | 平台扩展 | 低频 |
 | `blockFade` / `blockSpread` | mixin 或 Paper 扩展 | 低频，Paper 绑定较重 |
 
-### 5. 能力元数据（2026-12 已部分落地；剩余项留待 V1 后）
+### 5. 能力元数据（已部分落地；剩余项留待 V1 后）
 
 已落地（见 [三档规范](../tiers.md)）：
-- 三档规范定义（核心/标准/扩展）、分档元数据 `spec-tiers.json` 与能力矩阵生成（[capability-matrix.md](../capability-matrix.md)，纳入 `consistency` 校验）；
+- 三档规范定义（核心/标准/扩展）、分档元数据与能力矩阵（[capability-matrix.md](../capability-matrix.md)）；
 - 运行时能力声明：`getEnv().spec.level`、`getEnv().capabilities.tasks/events`（`full` / `approx` / `none`）、`supports('task:<type>')` / `supports('event:<key>')`；
-- 错误语义：错误对象 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），未实现统一 `Not implemented: <type>`；
-- 核心一致性套件 `node tests/run.mjs core`（只跑 Core 档，新平台接入验收面）。
+- 错误语义：错误对象 `code`（`not-implemented` / `platform-unsupported` / `permission-denied` / `invalid-argument` / `error`），未实现统一 `Not implemented: <type>`。
 
-仍属规划（V1 后）：事件级 `EventSpec`（`cancellable` / `cancelSemantics` / `frequency` 等字段，当前用「三档 + 平台近似覆盖表 + 平台限制文档」表达）、跨平台逐字段一致性 e2e、`mixin` 支持态的机器可读声明：
+仍属规划（V1 后）：事件级 `EventSpec`（`cancellable` / `cancelSemantics` / `frequency` 等字段，当前用「三档 + 平台近似覆盖表 + 平台限制文档」表达）、跨平台逐字段一致性验证、`mixin` 支持态的机器可读声明：
 
 ```ts
 type Support = 'full' | 'approx' | 'mixin' | 'none';
@@ -85,7 +83,7 @@ interface EventSpec {
 
 ## 任务规划
 
-### 1. 值域去 Bukkit 化
+### 1. 值域去除 Bukkit 枚举
 
 - `Material` → 物品/方块注册表 key（保留枚举别名做兼容）；
 - `ChatColor` / `Sound` / `InventoryType` / `DisplaySlot` / `ItemFlag` → 统一 key 或平台中立枚举；
@@ -99,15 +97,15 @@ interface EventSpec {
 | **P1** | `player.getClientBrand` / `getLocale`、`server.getMotd`、`entity.getPose`、`world.getWeather`（若未覆盖） |
 | **P2** | 其余平台能力（区块相关高级操作等） |
 
-### 3. 能力不可移植项（统一声明，不假装支持）
+### 3. 能力不可移植项（统一声明）
 
 `recipe.add` / `recipe.remove`（应定义「数据包 + reload」的异步语义）、`player.setPlayerListName`（accessor / mixin）、`player.setBorder`（已移除）、`world.getWorldType`（无对应）、自定义计分板持久化、per-player board（包实现）、世界级 PDC（JSON 落盘）。
 
 ## 规范机制（部分已落地）
 
-- **能力矩阵**：`platforms` × `cancellable` × `support`，从实现生成并随覆盖文档校验——**已落地**（三档 + 平台近似覆盖表，纳入 `consistency`）；
+- **能力矩阵**：`platforms` × `cancellable` × `support`，从实现生成并随覆盖文档校验——**已落地**（三档 + 平台近似覆盖表）；
 - **错误语义**：区分 `not-implemented` 与 `approximated`，插件可据此决定降级策略——**已落地**（错误对象 `code`；近似项在能力表逐项声明，不在每次调用返回错误）；
-- **跨平台一致性 e2e**：同一事件在多个平台断言同一组字段（现有 e2e 具备能力，缺的是字段清单）——**核心套件已落地**（`node tests/run.mjs core`），逐字段跨平台矩阵仍待补。
+- **跨平台一致性验证**：同一事件在多个平台检查同一组字段；逐字段跨平台矩阵仍待补。
 
 ## 明确不做（V1 前）
 
@@ -119,6 +117,6 @@ interface EventSpec {
 ## V1 门槛（建议）
 
 1. 任务/事件协议冻结（含取消语义与载荷字段）；
-2. 能力矩阵生成并纳入 CI 校验（与规范漂移检查同一条流水线）；
+2. 能力矩阵生成并与规范保持同步；
 3. 事件取消语义在三平台一致，或显式声明平台差异；
-4. 跨平台载荷一致性 e2e 覆盖 P0 事件。
+4. P0 事件的跨平台载荷一致性得到验证。

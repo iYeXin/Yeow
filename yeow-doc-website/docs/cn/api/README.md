@@ -1,8 +1,8 @@
 # API 参考
 
-按模块分组的完整 API 索引。标注 ⭐ 为**常用 API**（绝大多数插件都会用到的核心能力）。
+按模块分组的 API 索引。⭐ 标注常用 API。
 
-> 写可移植插件？先读 [跨平台兼容与三档规范](compatibility.md)：核心（Core）档插件无需探测即可在所有运行时运行；标准/扩展能力用 `supports()` 探测并降级。
+> 编写可移植插件前，请阅读 [跨平台兼容与三档规范](compatibility.md)：核心（Core）档插件无需探测即可在所有运行时运行；标准/扩展能力用 `supports()` 探测并降级。
 
 本参考中的方法均返回 `Promise`，示例统一使用 `await`。
 
@@ -63,7 +63,7 @@
 | [Assets](assets.md) | 打包资源：`getAssetsPath`（`yeow-dev`）+ 读取/解压 |
 | [HTTP](http.md) | 底层 HTTP 客户端：`request` / 全局 `fetch` |
 | [HTTP Server](http-server.md) | HTTP 服务端（`yeow-server` `createServer`） |
-| [Service](service.md) | 插件间/原生服务：注册、请求、订阅（**较进阶**，多数插件用不到） |
+| [Service](service.md) | 插件间/原生服务：注册、请求、订阅（进阶） |
 
 ## 服务器与运行环境
 

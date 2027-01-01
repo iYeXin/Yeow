@@ -26,7 +26,7 @@ eventOn('blockBreak', (e) => {
 ```
 
 - handler 在**游戏线程的事件派发窗口**内执行——保持同步，只做轻量工作；
-- **handler 返回 Promise 时事件立即结束**：同步段写入的字段照样生效，`await` 之后的工作在后台继续（此后对事件对象的赋值不再生效）。需要"异步查完再决定"请用 [`event.manual`](#按需eventmanualeventtype-handler)；
+- **handler 返回 Promise 时事件立即结束**：同步段写入的字段照样生效，`await` 之后的工作在后台继续（此后对事件对象的赋值不再生效）。需要异步取得结果再决定时使用 [`event.manual`](#按需eventmanualeventtype-handler)；
 - 返回订阅句柄：调用它退订；`await sub.ready` 可等待注册在运行时落地。
 
 ## 按需：`event.manual(eventType, handler)`
@@ -42,13 +42,13 @@ eventManual('blockBreak', (e, complete) => {
 });
 ```
 
-`complete(result)` 的参数与 handler 内的字段直接赋值（`e.cancelled = true` 等）**合并后一起回写**；同名字段以**直接赋值**为准（与 `event.on` 一致）。因此 `complete()` / `complete({})` 也会把已写入的字段提交上去，只有在不方便写成字段赋值时才需要经 `complete({...})` 传。`complete` 只会生效一次，后续调用被忽略。
+`complete(result)` 的参数与 handler 内的字段直接赋值（`e.cancelled = true` 等）**合并后一起回写**；同名字段以**直接赋值**为准（与 `event.on` 一致）。因此 `complete()` / `complete({})` 也会把已写入的字段提交上去，仅在无法直接赋值字段时才需要通过 `complete({...})` 传入。`complete` 只会生效一次，后续调用被忽略。
 
-> **别把事件攥在手里**：事件桥会一直等你的 `complete()`（超过等待窗口按超时兜底）。只有"必须异步拿到结果才能决定"时才用它；能同步决定的就用 `event.on`。
+> `event.manual` 会让事件桥等待 `complete()`，超过等待窗口按超时处理。仅在必须异步取得结果才能决定时使用；可同步决定时使用 `event.on`。
 
 ## 进阶：`event.subscribe(eventType, handler)`
 
-**只读观察，完全不阻塞**：运行时不等待它，也不应用任何回写——日志、统计、转发等"看过就算"的场景用它最省。
+**只读观察，不阻塞事件**：运行时不等待它，也不应用回写。适用于日志、统计、转发等只读取事件的场景。
 
 ```js
 const sub = eventSubscribe('playerJoin', async (e) => {
@@ -168,16 +168,13 @@ JS 模式下事件对象的字段名与类型表一致，`player` 字段自动�
 | `serverCommand`            | command, sender                       |   ✔    |
 | `playerResourcePackStatus` | player, status, hash                  |        |
 
-> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（本地构造，零往返）。**载荷不含玩家名**：需要时用 `await e.player.getName()`（handler 若必须在同步段拿到名字，请用 [`event.manual`](#按需eventmanualeventtype-handler) 或在别处缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
+> `player` 字段在 JS 侧自动转为 `new Player(uuid)`（本地构造，零往返）。**载荷不含玩家名**：需要时用 `await e.player.getName()`（handler 若必须在同步段拿到名字，使用 [`event.manual`](#按需eventmanualeventtype-handler) 或在别处缓存）。`block` 为命名空间 ID（如 `minecraft:stone`）。
 
 ## 事件回写
 
 > **回写只对 `event.on` / `event.manual` 生效**：`event.subscribe` 是只读观察，写字段与返回值都不会被应用。
 >
-> **写错了会自动告诉你**：在 `event.subscribe` 里写字段、或在事件已经归还之后才写（`await` 之后再赋值、
-> async handler `return { ... }`、`complete()` 之后再改）都不会生效——yeow-api 会检测到并经 `debug` 通道上报一条
-> `JS Warning`：`event.write-readonly` / `event.write-after-release`（含事件类型与被丢弃的字段名）。
-> 开发模式下 dev-server 会按 source-map 定位到 **handler 的注册点**；每个 handler 每种告警只报一次。
+> 在 `event.subscribe` 中写字段，或在事件已经归还之后写入（`await` 之后赋值、async handler `return { ... }`、`complete()` 之后修改）都不会生效。`yeow-api` 会检测这些写入并经 `debug` 通道上报 `JS Warning`：`event.write-readonly` / `event.write-after-release`（含事件类型与被丢弃的字段名）；每个 handler 每种告警只报一次。
 
 事件结果通过**三种方式**回写。回写只在 handler 的**同步段**生效——`event.on` 的 handler 返回 Promise 时事件立即释放，`await` 之后的修改一律无效（见下文各方式的约束）。
 
@@ -238,7 +235,7 @@ eventOn('blockBreak', (e) => {
 > | `entityRegainHealth` | `amount` | 回复量 |
 > | `entityTarget` | `target` | 目标实体 UUID 或 `null`（清除目标） |
 > | `inventoryClick` | `clickedItem` / `cursorItem` | 点击物品 / 光标物品：`{type, amount?}`（`cursorItem` 的 `amount: 0` 表示清空光标） |
-> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | 见事件表（`numPlayers` 要求派发的事件实例是 Paper 的 `PaperServerListPingEvent`——两平台通常都成立（Folia 派生自 Paper），仅当上游派发基类 `ServerListPingEvent` 时该项不可写） |
+> | `serverPing` | `motd` / `maxPlayers` / `numPlayers` / `icon` | 见事件表（`numPlayers` 要求派发的事件实例为 Paper 的 `PaperServerListPingEvent`；Folia 派生自 Paper，仅当上游派发基类 `ServerListPingEvent` 时该项不可写） |
 > | 全部可取消事件 | `cancelled` | 取消 |
 
 ### 方式 3：手动结束 `complete(mods)` — `event.manual`
